@@ -14,7 +14,10 @@
 #include <stdlib.h>
 
 extern void vk_bridge_int(void), vk_bridge_float(void), vk_bridge_rev(void);
+void *vk_astc_hook(const char *name, void *fn);  // vk_astc.c: ASTC textures on GPUs without ASTC
+void vk_astc_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa);
 void *window_hwnd(void);
+void window_size(int *w, int *h);
 
 static HMODULE g_vk;
 static VkInstance g_vk_last_instance;  // for instance-level lookups made from device creation
@@ -84,6 +87,8 @@ static bool float_args(const char *name) {
     return !strcmp(name, "vkCmdSetLineWidth") || !strcmp(name, "vkCmdSetDepthBias") || !strcmp(name, "vkCmdSetDepthBounds");
 }
 static void *wrap(const char *name, PFN_vkVoidFunction f) {
+    void *hook = f ? vk_astc_hook(name, (void *)f) : NULL;
+    if (hook) return hook;
     return make_stub_named((void *)f, float_args(name) ? (void *)vk_bridge_float : (void *)vk_bridge_int, name);
 }
 static void *wrap_callback(void *sysv_fn) {
@@ -198,7 +203,7 @@ static SYSV VkResult vk_CreateDevice(VkPhysicalDevice pd, const VkDeviceCreateIn
     c.enabledExtensionCount = ne; c.ppEnabledExtensionNames = exts;
     c.enabledLayerCount = 0; c.ppEnabledLayerNames = NULL;
     VkResult r = real(pd, &c, NULL, out);
-    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; }
+    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); }
     // Drivers and implicit layers may install their own first-chance exception handlers; put ours
     // back in front so crashes in game code are still reported.
     void crash_install(void);
@@ -245,10 +250,20 @@ static SYSV VkResult vk_CreateInstance_track(const VkInstanceCreateInfo *ci, con
 
 // ---- frame capture (--capture-frame N): copies swapchain image N to <data_root>\frame_N.bmp ----
 int g_vk_capture_frame;  // 0 = off
+// --capture-at SEC (repeatable): capture the first frame presented after SEC seconds of run time.
+double g_vk_capture_at[8];
+int g_vk_capture_at_n;
 static struct { VkQueue q; uint32_t family; } g_queues[16];
 static int g_nqueues;
 static struct { VkSwapchainKHR sc; VkFormat fmt; VkExtent2D ext; uint32_t n; VkImage img[16]; } g_sc;
 static volatile long g_presents;
+
+static bool swapchain_size_changed(VkSwapchainKHR sc) {
+    if (!sc || sc != g_sc.sc) return false;
+    int w, h;
+    window_size(&w, &h);
+    return w > 0 && h > 0 && ((uint32_t)w != g_sc.ext.width || (uint32_t)h != g_sc.ext.height);
+}
 
 #define DEV_FN(name) PFN_##name name = (PFN_##name)p_gdpa(g_dev, #name)
 
@@ -260,6 +275,12 @@ static SYSV void vk_GetDeviceQueue(VkDevice dev, uint32_t family, uint32_t index
 static SYSV VkResult vk_CreateSwapchainKHR(VkDevice dev, const VkSwapchainCreateInfoKHR *ci, const VkAllocationCallbacks *a, VkSwapchainKHR *out) {
     PFN_vkCreateSwapchainKHR real = (PFN_vkCreateSwapchainKHR)p_gdpa(dev, "vkCreateSwapchainKHR");
     VkSwapchainCreateInfoKHR c = *ci;
+    int ww, wh;
+    window_size(&ww, &wh);
+    if (ww > 0 && wh > 0 && c.imageExtent.width != UINT32_MAX) {
+        c.imageExtent.width = (uint32_t)ww;
+        c.imageExtent.height = (uint32_t)wh;
+    }
     c.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;  // for frame capture
     // Android pre-rotation / inherited alpha have no meaning on a desktop window
     c.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
@@ -275,6 +296,12 @@ static SYSV VkResult vk_CreateSwapchainKHR(VkDevice dev, const VkSwapchainCreate
         gi(dev, *out, &g_sc.n, g_sc.img);
     }
     return r;
+}
+static SYSV VkResult vk_AcquireNextImageKHR(VkDevice dev, VkSwapchainKHR sc, uint64_t timeout,
+                                            VkSemaphore semaphore, VkFence fence, uint32_t *index) {
+    if (swapchain_size_changed(sc)) return VK_ERROR_OUT_OF_DATE_KHR;
+    PFN_vkAcquireNextImageKHR real = (PFN_vkAcquireNextImageKHR)p_gdpa(dev, "vkAcquireNextImageKHR");
+    return real(dev, sc, timeout, semaphore, fence, index);
 }
 static uint32_t find_mem(VkPhysicalDevice pd, uint32_t bits, VkMemoryPropertyFlags want) {
     PFN_vkGetPhysicalDeviceMemoryProperties gm = (void *)p_gipa(g_vk_last_instance, "vkGetPhysicalDeviceMemoryProperties");
@@ -378,12 +405,29 @@ static void capture(VkQueue q, uint32_t image_index, int frame) {
 static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     static PFN_vkQueuePresentKHR real;
     if (!real) real = (PFN_vkQueuePresentKHR)p_gdpa(g_dev, "vkQueuePresentKHR");
+    // A swapchain of the old window size is still presented and reported out of date afterwards:
+    // the present has to run so that its wait semaphores are consumed (the engine reuses them).
+    bool stale = false;
+    for (uint32_t i = 0; i < pi->swapchainCount; i++) stale |= swapchain_size_changed(pi->pSwapchains[i]);
     long n = InterlockedIncrement(&g_presents);
     if (n == 1) LOGI("vulkan: first frame presented");
-    if (n == 60 || n == 600 || n == 3600) LOGI("vulkan: %ld frames presented", n);
+    if (n == 60 || n == 600 || n % 1800 == 0) LOGI("vulkan: %ld frames presented", n);
     if (g_vk_capture_frame && n == g_vk_capture_frame && pi->swapchainCount && pi->pSwapchains[0] == g_sc.sc)
         capture(q, pi->pImageIndices[0], (int)n);
-    return real(q, pi);
+    if (g_vk_capture_at_n && pi->swapchainCount && pi->pSwapchains[0] == g_sc.sc) {
+        static ULONGLONG t0;
+        if (!t0) t0 = GetTickCount64();
+        double t = (double)(GetTickCount64() - t0) / 1000.0;
+        for (int i = 0; i < g_vk_capture_at_n; i++)
+            if (g_vk_capture_at[i] > 0 && t >= g_vk_capture_at[i]) {
+                LOGI("vulkan: capture at %.0f s (run time %.1f s) is frame %ld", g_vk_capture_at[i], t, n);
+                g_vk_capture_at[i] = 0;
+                capture(q, pi->pImageIndices[0], (int)n);
+                break;
+            }
+    }
+    VkResult r = real(q, pi);
+    return stale && r >= 0 ? VK_ERROR_OUT_OF_DATE_KHR : r;
 }
 
 static SYSV PFN_vkVoidFunction vk_GetInstanceProcAddr(VkInstance inst, const char *name);
@@ -400,6 +444,7 @@ static const struct { const char *name; void *fn; } g_custom[] = {
     { "vkCreateDebugReportCallbackEXT", (void *)vk_CreateDebugReportCallbackEXT },
     { "vkGetDeviceQueue", (void *)vk_GetDeviceQueue },
     { "vkCreateSwapchainKHR", (void *)vk_CreateSwapchainKHR },
+    { "vkAcquireNextImageKHR", (void *)vk_AcquireNextImageKHR },
     { "vkQueuePresentKHR", (void *)vk_QueuePresentKHR },
 };
 static void *custom(const char *name) {

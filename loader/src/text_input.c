@@ -92,7 +92,7 @@ bool text_input_active(void) {
     return active;
 }
 
-static size_t utf8_encode(uint32_t c, char out[4]) {
+static size_t text_utf8(uint32_t c, char out[4]) {
     if (c < 0x80) { out[0] = (char)c; return 1; }
     if (c < 0x800) { out[0] = (char)(0xC0 | c >> 6); out[1] = (char)(0x80 | (c & 0x3F)); return 2; }
     if (c < 0x10000) {
@@ -122,7 +122,7 @@ static size_t utf16_len(const char *s) {
 void text_input_char(uint32_t c) {
     if (c < 0x20 || (c >= 0x7F && c < 0xA0) || (c >= 0xD800 && c < 0xE000) || c > 0x10FFFF) return;
     char u[4];
-    size_t n = utf8_encode(c, u);
+    size_t n = text_utf8(c, u);
     AcquireSRWLockExclusive(&g_lock);
     bool fits = g_len + n < TEXT_MAX && (!g_limit || utf16_len(g_text) + (c > 0xFFFF ? 2 : 1) <= g_limit);
     if (g_active && fits) {

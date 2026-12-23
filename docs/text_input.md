@@ -44,6 +44,11 @@ creation and in Settings > Feedback. The meanings come from the scripts (`CUITex
   `runtime/gate_db.json`, and `bodyType`, `voice` and `pronoun` in its `pub_info`. With no character
   at all, this client creates one without a name and goes straight to Haven.
 
+Tested again on 2026-12-23 with client 1.3.61482375 in the name field, with `--touch-keys` on: the suggested name goes with
+Backspace, W and E type instead of walking and shooting, Enter and Esc keep the text and later keys no longer reach the
+field, 22 characters turn it red, and START sends the typed name (`ReqCreateAvatar`). The keys were window messages, and
+the parameters of the field are the same as in 1.4.
+
 ## Tests outside the game
 
 A message-only Win32 window using the loader's window procedure and text queue passed an
@@ -59,7 +64,8 @@ The same test covers the maximum length and a text replaced by the game.
 
 A key belongs to the game or to the field from its press to its release. Without that, W held while
 a field opens filled it with w's, and a held Backspace erased its text: Windows keeps sending
-repeats (`WM_KEYDOWN` and `WM_CHAR`). The test covers both, a fresh press after the release, a field
+repeats (`WM_KEYDOWN` and `WM_CHAR`). With `--touch-keys`
+the release lifts the finger from the touch button. The test covers both, a fresh press after the release, a field
 that closes with a key held, and the loss of the focus. The window procedure without the fix fails it.
 
 Run the isolated callback test from the repository root with clang on PATH.

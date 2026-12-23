@@ -8,6 +8,7 @@ void input_touch(int action, float x, float y);
 void input_scroll(float x, float y, float vscroll);
 void input_key(int keycode, bool down, int repeat);
 int input_keycode_from_vk(unsigned vk);
+bool input_touch_key(unsigned vk, bool down);
 bool text_input_active(void);
 void text_input_char(uint32_t codepoint);
 void text_input_key(unsigned vk);
@@ -43,6 +44,11 @@ static void set_fullscreen(HWND h, bool fullscreen) {
     LOGI("window: %s", fullscreen ? "borderless fullscreen" : "windowed");
 }
 
+// A key for the game: a finger on the touch control it stands for (--touch-keys), or the key itself.
+static void game_key(unsigned vk, bool down, bool repeat) {
+    if (!input_touch_key(vk, down)) input_key(input_keycode_from_vk(vk), down, repeat);
+}
+
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     // A key belongs to the game or to the text field from its press to its release. WM_CHAR only names the
     // key by its scan code (0 = unknown, for example a character sent by another program).
@@ -52,7 +58,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KILLFOCUS:
         high = 0;
         for (unsigned vk = 0; vk < 256; ++vk) {
-            if (game_down[vk]) input_key(input_keycode_from_vk(vk), false, 0);
+            if (game_down[vk]) game_key(vk, false, false);
             game_down[vk] = false;
         }
         memset(game_scan, 0, sizeof game_scan);
@@ -94,6 +100,11 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         LOGI("window: close requested");
         InterlockedExchange(&g_closed, 1);
         return 0;
+    case WM_APP + 64: {
+        extern volatile LONG g_vk_capture_now;
+        InterlockedExchange(&g_vk_capture_now, 1);
+        return 0;
+    }
     case WM_ERASEBKGND:
         return 1;  // Vulkan presents the whole client area
     // ---- input (M4): the mouse is one finger on the touchscreen ----
@@ -135,7 +146,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             high = 0;
             if (game_down[wp]) {
                 if (repeat) return 0;
-                input_key(input_keycode_from_vk((unsigned)wp), false, 0);  // a new press: its release was missed
+                game_key((unsigned)wp, false, false);  // a new press: its release was missed
                 game_down[wp] = false;
             }
             game_scan[scan] = false;
@@ -147,7 +158,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if ((!down || repeat) && !game_down[wp]) return 0;
         game_down[wp] = down;
         if (scan) game_scan[scan] = down;
-        input_key(input_keycode_from_vk((unsigned)wp), down, repeat);
+        game_key((unsigned)wp, down, repeat);
         return 0;
     }
     }

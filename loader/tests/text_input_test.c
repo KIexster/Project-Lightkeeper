@@ -15,6 +15,16 @@ void log_msg(int level, const char *tag, const char *fmt, ...) {}
 void input_touch(int action, float x, float y) {}
 void input_scroll(float x, float y, float v) {}
 void input_key(int code, bool down, int repeat) { gameplay_keys++; if (!repeat) gameplay_held += down ? 1 : -1; }
+static bool touch_keys;
+static int touch_held;
+bool input_touch_key(unsigned vk, bool down) {
+    static bool held;
+    if (!touch_keys || vk != 'W') return false;
+    touch_held += down - held;
+    held = down;
+    return true;
+}
+volatile LONG g_vk_capture_now;
 int input_keycode_from_vk(unsigned vk) { return vk; }
 void *elf_sym(struct elf_lib *lib, const char *name) { return NULL; }
 void jni_register(const char *cls, const char *name, const char *sig, jni_handler h) {}
@@ -152,6 +162,25 @@ int main(void) {
     SendMessageW(h, WM_KEYDOWN, 'W', W);
     SendMessageW(h, WM_CHAR, 'w', W);
     CHECK(!strcmp(g_text, "heldw") && gameplay_keys == 6);
+    h_close(&m, NULL, args);
+    SendMessageW(h, WM_KEYUP, 'W', W | UP);
+    // With --touch-keys a key is a finger: it is lifted by its release in a field and by the loss of the focus.
+    touch_keys = true;
+    SendMessageW(h, WM_KEYDOWN, 'W', W);
+    CHECK(touch_held == 1 && gameplay_keys == 6);
+    CHECK(h_show(&m, NULL, args).z);
+    SendMessageW(h, WM_KEYDOWN, 'W', W | REPEAT);
+    SendMessageW(h, WM_CHAR, 'w', W | REPEAT);
+    SendMessageW(h, WM_KEYUP, 'W', W | UP);
+    CHECK(touch_held == 0 && !strcmp(g_text, "held"));
+    SendMessageW(h, WM_KEYDOWN, 'W', W);
+    SendMessageW(h, WM_CHAR, 'w', W);
+    SendMessageW(h, WM_KEYUP, 'W', W | UP);
+    CHECK(touch_held == 0 && !strcmp(g_text, "heldw"));
+    h_close(&m, NULL, args);
+    SendMessageW(h, WM_KEYDOWN, 'W', W);
+    SendMessageW(h, WM_KILLFOCUS, 0, 0);
+    CHECK(touch_held == 0 && gameplay_keys == 6);
     DestroyWindow(h);
     CloseHandle(t);
     CloseHandle(finished);

@@ -57,6 +57,11 @@ change from a closed field was discarded after reopening. Forcing allocation fai
 returned false, while forcing it at Enter still delivered the reserved finish event.
 The same test covers the maximum length and a text replaced by the game.
 
+A key belongs to the game or to the field from its press to its release. Without that, W held while
+a field opens filled it with w's, and a held Backspace erased its text: Windows keeps sending
+repeats (`WM_KEYDOWN` and `WM_CHAR`). The test covers both, a fresh press after the release, a field
+that closes with a key held, and the loss of the focus. The window procedure without the fix fails it.
+
 Run the isolated callback test from the repository root with clang on PATH.
 
 ~~~powershell

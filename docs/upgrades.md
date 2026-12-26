@@ -91,7 +91,7 @@ says that his strike hurts more by that share. The notes call an ability as `Ski
 | what burns, burns longer | Wolf 3: 12 seconds instead of 8 |
 
 Ours: that it multiplies what the ability does otherwise. A new recharge time comes with the next weapon that he takes into his hands. Tested with simulated
-fights, not in the game yet.
+fights (`tools/test_feats.py`), not in the game yet.
 
 **Not there yet:** the other talents, and what else these do; the traits, Weapon Mastery and Ascend. They can be unlocked, count for the Power and for the
 Handbook, and the client knows about them.

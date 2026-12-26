@@ -34,6 +34,7 @@ class Feats:
     """Those of the character that a session's player is."""
     def __init__(self, session):
         self.session, self.levels = session, {}
+        self.counted = True  # whether they counted when his health and shield were worked out
         self.reset()
 
     def reset(self):
@@ -58,10 +59,7 @@ class Feats:
 
     def number(self, skill, name):
         """One of its numbers at the level that he has; 0 if he does not have it, or if it does not count here."""
-        return self.worth(skill, name) if self.usable else 0.0
-
-    def worth(self, skill, name):
-        level = self.levels.get(skill, 0)
+        level = self.levels.get(skill, 0) if self.usable else 0
         return abilities.number(f"@Artifact_Att_{skill}_{name}", level) if level else 0.0
 
     @property
@@ -86,8 +84,17 @@ class Feats:
 
     def full(self, health, shield):
         """How much health and shield he has with them."""
-        return (health * (1 + sum(sign * self.worth(skill, HEALTH_NUMBER[skill]) for skill, sign in HEALTH.items())),
-                shield * (1 + sum(sign * self.worth(skill, SHIELD_NUMBER[skill]) for skill, sign in SHIELD.items())))
+        self.counted = self.usable
+        return (health * (1 + sum(sign * self.number(skill, HEALTH_NUMBER[skill]) for skill, sign in HEALTH.items())),
+                shield * (1 + sum(sign * self.number(skill, SHIELD_NUMBER[skill]) for skill, sign in SHIELD.items())))
+
+    def refit(self):
+        """They begin to count, or no longer do: Bulwark Ops begins, or he has left it. He keeps the same share of his health and shield."""
+        fight = self.session.combat
+        shares = {name: fight.life[name] / max(1.0, most) for name, most in fight.full.items()}
+        props = fight.grow()
+        fight.life = {name: share * fight.full[name] for name, share in shares.items()}
+        self.session.set_props(self.session.avatar_id, {**props, **fight.life})
 
     # ---- how hard hits are ----
     def always(self):
@@ -159,6 +166,8 @@ class Feats:
 
     def tick(self, now):
         """Ten times a second."""
+        if self.usable != self.counted:
+            self.refit()
         position = self.session.position
         if self.place is None:
             self.place = tuple(position)

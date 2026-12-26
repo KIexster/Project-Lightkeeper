@@ -141,14 +141,15 @@ English texts of them. So the server only does what the name and the notes say w
 | 1664 | body shots hurt more, precise ones less |
 | 1671 | more weapon damage from 20 m on, and again from 30 m on |
 | 1672 | more weapon damage for 10 seconds after a signature ability |
-| 1682 | hits hurt less for 3 seconds after a reload |
+| 1682 | hits hurt less for 3 seconds after a reload that has brought bullets |
 | 1943 | more damage of explosions of weapons; that he also moves faster is not there |
 | 1556, 1597, 1593 | less health for more shield; the other way round; less health, but hits hurt less |
 | 1573 | a kill with an ability heals, one of an elite more |
 | 1390, 1537 | below 50 % health he is healed at once, below 30 % for 6 seconds; again after 30 and 40 seconds |
 
 Ours: that they are added up and multiply the rest; that at least a fifth of a hit gets through; half a second without a step is standing; the healing of 1537
-comes once a second; a skill that an artifact and a suit have counts once, with the higher level; and that they do nothing in Bulwark Ops, like the perks.
+comes once a second; a skill that an artifact and a suit have counts once, with the higher level; and that they do nothing in Bulwark Ops, like the perks
+(his health and shield change when it begins and when he has left it).
 Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), not in the game yet.
 
 **Not there yet:** the other skills: those with Light shields, stacks of buffs, summoned things, dashes, melee or rapid fire, those for allies, and those where the

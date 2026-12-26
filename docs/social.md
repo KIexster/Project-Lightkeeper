@@ -67,6 +67,10 @@ What a new character has (the emblem Wolfborn, two impressions, the default them
 Name (`Name.Rename`) and intro (`PersonalInterface.SetSignature`) can be changed on the same page: the first new name is free, any other costs a Rename
 Card; the intro five times a month, as the client says.
 
+## Rankings
+
+`xyq-rank`, and the second tab of the titles: `docs/rankings.md`.
+
 ## What is ours
 
 - The numbers of the parts, the address, and that the token is not signed.
@@ -76,8 +80,8 @@ Card; the intro five times a month, as the client says.
 ## Not there yet
 
 - Triumphs and Seals (0 on the page), commendations, gold medals, matches of the Crucible.
-- Rankings (`xyq-rank`), mail (`igc`, `cmd` 323 asks for the list), friends (`saf`), the timeline (Updates), the Mentor Handbook.
-- Rank titles (the second tab of the titles), and what `PersonalInterface.SetRoleExpression` chooses for the poses.
+- Mail (`igc`, `cmd` 323 asks for the list), friends (`saf`), the timeline (Updates), the Mentor Handbook.
+- What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.
 - Name cards of players who are not online on this server.

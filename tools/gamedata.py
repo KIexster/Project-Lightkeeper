@@ -60,6 +60,7 @@ TABLES = {  # what the emulator has them for
                       'WeaponCatalystNodeData',
     'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
     'the profile': 'EmblemData ImpressionData',
+    'the rankings and their titles': 'RankData RankTitleData FishRankData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these

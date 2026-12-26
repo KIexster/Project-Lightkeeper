@@ -98,8 +98,9 @@ class Commander:
     def finish(self, *numbers):
         """He takes what these teams have brought."""
         state, now = self.state(), time.time()
-        back = [number for number in numbers if 0 <= number < len(state["teams"]) and state["teams"][number]["end"] <= now]
-        for team in [state["teams"].pop(number) for number in sorted(back, reverse=True)]:
+        back = {number for number in numbers if 0 <= number < len(state["teams"]) and state["teams"][number]["end"] <= now}
+        for number in sorted(back, reverse=True):
+            team = state["teams"][number]
             final = operation(team["gameplay"])["finalGameplayID"]
             ways = combat.table("GameplayRewardData").get(str(final), {}).get("Normal", {})
             wish = self.session.avatar.get("wishes", {}).get(highs.playlist(final), "choose1")
@@ -108,9 +109,13 @@ class Commander:
             # what an activity costs is worth the same, no matter how strong they are
             energy = rewards.ENERGY + str(rewards.cost(final))
             more = rewards.roll(energy, self.session.rewards.rank)
+            # give() saves the avatar. Keep unpaid teams and save this team's allowance with its loot.
+            state["teams"].pop(number)
+            if better:
+                self.session.highs.spend(final, better["count"])
             self.session.rewards.give(way.get("rewardID"), times=team["share"], **{energy: more})
             if better:
-                self.session.highs.take(final, better["count"])
+                self.session.highs.tell()
         self.tell(gone=back)
 
     def end(self, number):

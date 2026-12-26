@@ -70,15 +70,18 @@ class Highs:
             gate.DB.save()
             self.session.set_attr(self.session.avatar_id, ["Gameplay_mutatorWish", int(gameplay)], wish)
 
-    def take(self, gameplay, count=None):
-        """He has got a better one."""
+    def spend(self, gameplay, count):
+        """Update the allowance in memory so a payout can save both changes together."""
         number = control(gameplay)
-        if count is None:
-            count = self.way(gameplay)[0]["count"]
         when = PERIODS[combat.table("GameRewardControlData")[str(number)]["period"]]()
         highs = self.session.avatar.setdefault("highs", {})
         had, before = highs.get(str(number), (0, 0))
         highs[str(number)] = [had * (before == when) + count, when]
+        return number
+
+    def take(self, gameplay):
+        """He has got a better one."""
+        number = self.spend(gameplay, self.way(gameplay)[0]["count"])
         gate.DB.save()
         self.tell()
         self.session.log(f"better reward of {gameplay}: {self.left(number)} left")

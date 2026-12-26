@@ -31,7 +31,8 @@ The keys are in the Seasonal Shop (`VendorItem` `10000` to `10002`).
 
 At collection, the server checks the final activity's shared allowance (see [strikes](strikes.md)).
 An eligible `weekly` or `week_<wish>` row replaces the ordinary reward. Each team spends the row's
-`count` before the next team is paid. Power scales the loot only. Deployments skip first-clear rewards.
+`count` before the next team is paid. Each payout saves the updated allowance with the loot, leaving teams still waiting for payment in the save.
+Power scales the loot only. Deployments skip first-clear rewards.
 Sharing the allowance with played activities and checking it at collection are assumptions pending client verification.
 
 ## Not there yet

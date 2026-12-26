@@ -49,7 +49,10 @@ def player(old=None):
         at = who.seen
         for step in path[:-1]:
             at = at.setdefault(step, {})
-        at[path[-1]] = value
+        if value is None:
+            del at[path[-1]]  # deleting what is not there is an error for the client
+        else:
+            at[path[-1]] = value
     who.set_attr = set_attr
     who.entity_call = lambda name, *args, **kw: who.sent.append((name, *args))
     return who
@@ -126,6 +129,41 @@ same("for everybody", all(data["roleEmoteSlots"] == {3: dance} for data in me.se
 same("one answer", me.sent[-1], ("Emote.OnApplyEmoteToAllRoleResult", HIM))
 for kind in wardrobe.EMOTES:
     same(f"the client has the answers for {kind}", all(hasattr(me, f"cs_Emote__{name}") for name in (f"Change{kind}Slot", f"Apply{kind}ToAllRole")), True)
+
+# a layout, not a mixture: B has 2, A has 3
+other = next(role for role in characters.everybody() if role != HIM)
+me.cs_Emote__ChangeEmoteSlot(b"", other, 2, dance)
+me.cs_Emote__ApplyEmoteToAllRole(b"", HIM)
+same("stale places go", role_of(me, other)["roleEmoteSlots"], {3: dance})
+me.sent.clear()
+me.cs_Emote__ChangeEmoteSlot(b"", HIM, 3, CLOTHES)
+same("a refused one: the answer has what is there", me.sent, [("Emote.OnChangeEmoteSlotResult", HIM, 3, dance)])
+old = player({**me.avatar, "looks": {}, "roles": {}})
+props = {"Role_roleData": {HIM: {"roleEmoteSlots": {1: dance}}, other: {"roleEmoteSlots": {2: dance}}}, "Dress_vehicleBag": {}}
+old.wardrobe.props(props)
+old.seen = props
+old.wardrobe.spread("Emote", HIM)
+same("those from the live game are part of it", old.wardrobe.emotes[other]["Emote"], {1: dance})
+
+# ---- which outfit is on ----
+for role in (HIM, other):
+    me.wardrobe.wear(role, {"vehicle": SPARROW})
+    me.wardrobe.keep(role, 1)
+me.cs_Vehicle__PutOnRoleVehicle(b"", sparrow.MINE, HIM, True)
+same("another Sparrow for everybody: nobody wears his outfit", [role_of(me, role)["dressSuitIndex"] for role in (HIM, other)], [-1, -1])
+me.wardrobe.switch(HIM, 1)
+same("put on again", (role_of(me)["dressSuitIndex"], role_of(me)["dresses"]["vehicle"]), (1, SPARROW))
+me.cs_Vehicle__PutOnRoleVehicle(b"", SPARROW, HIM, False)
+same("the same Sparrow changes nothing", role_of(me)["dressSuitIndex"], 1)
+unowned = next(n for n in things("vehicle") if n not in (*OWNED, sparrow.MINE))
+me.cs_Vehicle__PutOnRoleVehicle(b"", unowned, HIM, False)
+me.cs_Dress__PutOnHelmet(b"", 999, HIM)
+same("what he does not have changes nothing", (role_of(me)["dresses"]["vehicle"], me.sparrow.items[HIM], role_of(me)["dressSuitIndex"]), (SPARROW, SPARROW, 1))
+me.wardrobe.saved(HIM)["outfits"]["1"]["vehicle"] = unowned
+me.wardrobe.wear(HIM, {"vehicle": sparrow.MINE})
+me.wardrobe.switch(HIM, 1)
+same("half an outfit is not that outfit", role_of(me)["dressSuitIndex"], -1)
+me.wardrobe.saved(HIM)["outfits"]["1"]["vehicle"] = SPARROW  # as the client has it
 
 # ---- red dots ----
 me.sent.clear()

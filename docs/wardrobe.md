@@ -37,7 +37,8 @@ looks for names that fit such numbers. One in 300 fits by accident, so it has to
 
 - What a character cannot wear, or the player does not have, is left out. An emote only has to be one of its kind: we do not know which ones everybody
   has from the beginning.
-- When he changes something by himself, he wears none of his saved outfits any more.
+- When he changes something by himself, or a saved outfit does not fit as a whole, he wears none of his outfits any more.
+- Emotes for all characters: they get the same ones in the same places, and lose their own in the others.
 
 ## Not there yet
 

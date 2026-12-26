@@ -16,7 +16,8 @@ EMOTES = {"Emote": ("roleEmoteSlots", "facialExpression"), "SettleEmote": ("role
           "BadgeEmote": ("roleBadgeEmoteSlots", "emoteBadge"), "BubbleEmote": ("roleBubbleEmoteSlots", "emoteBubble")}
 PLACES = range(1, 21)  # more than any page has; the numbers are constants of the client (EMOTE_SLOT_MAX_NUM)
 # How the client hears that one thing has changed. For the Sparrow and the Ghost we know that the arguments are the item and the character
-ANSWERS = {GHOST: "Ghost.OnRoleGhostChanged", DRESS: "Dress.OnChangeRoleDressResult", RELIC: "Dress.OnReliquarySkinChange",
+ANSWERS = {VEHICLE: "Vehicle.OnRoleVehicleChanged", GHOST: "Ghost.OnRoleGhostChanged",
+           DRESS: "Dress.OnChangeRoleDressResult", RELIC: "Dress.OnReliquarySkinChange",
            TELEPORT: "Dress.OnRoleTeleportEffectChanged", HELMET: "Dress.OnChangeHelmetResult"}
 # The calls for one thing at a time are not in the scripts that we could read. These names are worked out: from that of the Sparrow
 # (Vehicle.PutOnRoleVehicle, which fits the number that the client sent) and from the answers. A wrong one is never called
@@ -41,7 +42,8 @@ class Wardrobe:
     """That of a session's player."""
     def __init__(self, session):
         self.session = session
-        self.dresses, self.shown, self.arrived = {}, {}, False  # role -> {slot: item}; what one sees now
+        self.dresses, self.emotes = {}, {}  # role -> {slot: item}, role -> {kind: {place: item}}
+        self.shown, self.arrived = {}, False  # what one sees now
 
     def saved(self, role):
         return self.session.avatar.setdefault("looks", {}).setdefault(role, {})
@@ -59,8 +61,8 @@ class Wardrobe:
             data["dressSuitIndex"] = saved.get("outfit", data.get("dressSuitIndex", NONE))
             for number, outfit in saved.get("outfits", {}).items():
                 data[f"dressSuit{number}"] = dict(outfit)
-            for kind, places in saved.get("emotes", {}).items():
-                data[EMOTES[kind][0]] = {**data.get(EMOTES[kind][0], {}), **rewards.numbers(places)}
+            self.emotes[role] = {kind: rewards.numbers(saved.get("emotes", {}).get(kind, data.get(name, {}))) for kind, (name, _) in EMOTES.items()}
+            data.update({EMOTES[kind][0]: dict(places) for kind, places in self.emotes[role].items() if places})
         role = self.session.characters.role
         if self.dresses.get(role) or "Dress_dressData" not in props:
             props["Dress_dressData"] = self.look(role)
@@ -95,21 +97,32 @@ class Wardrobe:
                 and (not roles or role in roles))
 
     def wear(self, role, dresses, outfit=NONE):
-        """He puts these on: {slot: item}. What does not fit stays off."""
+        """He puts these on: {slot: item}, and what does not fit stays off. outfit: the saved one that this is. It is only that if all of it
+        fits, and he only takes it off by changing something."""
+        whole, changed = True, False
         for slot, item in dresses.items():
             if slot not in CLASSES or not isinstance(item, int) or not self.fits(role, slot, item):
                 self.session.log(f"wardrobe: {role} cannot wear {item} as {slot}")
-            elif slot == VEHICLE:
-                self.session.sparrow.choose(item or sparrow.MINE, role)
-                self.dresses[role][slot] = item or sparrow.MINE
+                whole = False
+                continue
+            item = item or (sparrow.MINE if slot == VEHICLE else 0)
+            changed |= item != (self.dresses[role].get(slot) or 0)
+            if slot == VEHICLE:
+                self.session.sparrow.choose(item, role)
+                self.dresses[role][slot] = item
             else:
                 self.dresses[role][slot] = self.saved(role).setdefault("dresses", {})[slot] = item
                 self.tell(role, "dresses", slot, value=item)
-        if self.saved(role).get("outfit") != outfit:
+        outfit = outfit if whole else NONE
+        if self.worn(role) != outfit and (changed or outfit != NONE):
             self.saved(role)["outfit"] = outfit
             self.tell(role, "dressSuitIndex", value=outfit)
         gate.DB.save()
         self.show()
+
+    def worn(self, role):
+        """Which of his outfits he wears."""
+        return self.saved(role).get("outfit", NONE)
 
     def put_on(self, slot, item, role, everybody=False):
         """One thing, for him or for everybody whom it fits."""
@@ -138,26 +151,36 @@ class Wardrobe:
         self.session.entity_call("Dress.OnSwitchSchemeSuccess", role, number, eid=self.session.avatar_id)
 
     # ---- emotes ----
-    def emote(self, kind, role, place, item, tell=True):
+    def emote(self, kind, role, place, item):
         """An emote in one of the places of a character; 0 empties it. He can take any of its kind: we do not know which ones are there from
         the beginning (DEFAULT_ROLE_EMOTES)."""
         name, cls = EMOTES[kind]
         if role not in self.dresses or place not in PLACES or item and rewards.items().get(item, [None])[0] != cls:
             self.session.log(f"wardrobe: {role} cannot have {item} in place {place} of {name}")
+            item = self.emotes.get(role, {}).get(kind, {}).get(place, 0)
         else:
-            self.saved(role).setdefault("emotes", {}).setdefault(kind, {})[str(place)] = item
-            self.tell(role, name, place, value=item)
+            self.place(kind, role, place, item)
             gate.DB.save()
-        if tell:
-            self.session.entity_call(f"Emote.OnChange{kind}SlotResult", role, place, item, eid=self.session.avatar_id)
+        self.session.entity_call(f"Emote.OnChange{kind}SlotResult", role, place, item, eid=self.session.avatar_id)
+
+    def place(self, kind, role, place, item):
+        """None: he has not chosen anything there."""
+        places = self.emotes[role][kind]
+        if item is None:
+            places.pop(place, None)
+        else:
+            places[place] = item
+        self.saved(role).setdefault("emotes", {})[kind] = {str(number): one for number, one in places.items()}
+        self.tell(role, EMOTES[kind][0], place, value=item)
 
     def spread(self, kind, role):
-        """Everybody gets the emotes of this one."""
-        places = self.saved(role).get("emotes", {}).get(kind, {}) if role in self.dresses else {}
-        for other in self.dresses if places else ():
-            for place, item in places.items():
-                if other != role:
-                    self.emote(kind, other, int(place), item, tell=False)
+        """Everybody gets the emotes of this one, place by place. Where he has chosen none, the client's own come back."""
+        places = self.emotes.get(role, {}).get(kind, {})
+        for other in self.emotes if role in self.emotes else ():
+            for place in {*places, *self.emotes[other][kind]}:
+                if self.emotes[other][kind].get(place) != places.get(place):
+                    self.place(kind, other, place, places.get(place))
+        gate.DB.save()
         self.session.entity_call(f"Emote.OnApply{kind}ToAllRoleResult", role, eid=self.session.avatar_id)
 
     # ---- what is new ----

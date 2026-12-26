@@ -1079,6 +1079,7 @@ class Prologue:
             taken = min(magazine(weapon)[0] - loaded, reserve)
             self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
             more = min(self.perks.reloaded(slot), reserve - taken)
+            self.feats.reloaded()
             self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
             self.show_ammo(slot, reloaded=True)
 
@@ -1261,7 +1262,7 @@ class Prologue:
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
-            amount *= self.perks.stronger(monster, enemy, weak, grenade, away)
+            amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away)
             self.damage(monster, hit, amount, weak, how=weapon)
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
 
@@ -1328,6 +1329,7 @@ class Prologue:
                 self.strikes.kills += 1
                 self.nine.gifts.killed(monster, enemy, weak, how)
                 self.perks.killed(monster, enemy, weak, how)
+                self.feats.killed(enemy, how)
                 self.emanare.killed()
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)

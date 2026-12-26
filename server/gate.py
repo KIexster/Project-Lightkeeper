@@ -50,6 +50,7 @@ import duels
 import emanare
 import enchant
 import enemies
+import feats
 import fishing
 import football
 import handbook
@@ -351,7 +352,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.sparrow = sparrow.Sparrow(self)
         self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
-        self.artifacts = artifacts.Artifacts(self)
+        self.artifacts, self.feats = artifacts.Artifacts(self), feats.Feats(self)
         self.weaponry = weaponry.Weaponry(self)
         self.conditions = conditions.Conditions(self)
         self.prologue_init()
@@ -713,6 +714,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.dungeon = (ex_data or {}).get("dungeon")
         self.begin_mission(self.dungeon)
         self.perks.reset()
+        self.feats.reset()
         self.enemies.leave()
         self.strikes.leave()
         self.prey.leave()

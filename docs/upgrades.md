@@ -1,6 +1,6 @@
 # Upgrades: how a character gets stronger
 
-`server/relics.py`, `server/artifacts.py`, `server/weaponry.py`, `server/conditions.py`. Client 1.4.64158322: Relic Abilities, the Talent Tree, Ascend,
+`server/relics.py`, `server/artifacts.py`, `server/feats.py`, `server/weaponry.py`, `server/conditions.py`. Client 1.4.64158322: Relic Abilities, the Talent Tree, Ascend,
 artifacts, weapons with their mods, the Power, and the conditions that the client waits for.
 
 ## The pages
@@ -128,8 +128,31 @@ attributes the points that the other artifact has, in the order of their numbers
 **In a fight** the server uses the shares that need no more than a number: how fast health comes back, healing, the damage of Primary and Power weapons, of
 abilities, Supers and elements, and how much less a hit hurts, from near and from afar. That they are added up is ours.
 
-**Not there yet:** the skills of the artifacts and of the attributes in a fight ("Casting Signature Abilities grants more weapon damage"), Refactor (from gear
-level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
+**What the skills do in a fight** (`server/feats.py`). `SkillInfo` has an entry for each of the 100 skills of artifacts and the 19 of attributes, and
+`SkillLiteParamData` its numbers (`Artifact_Att_<skill>_<name>`), with a note what each is and a value for every level (`PVEVal`, `PVEVal_2` and so on). We have no
+English texts of them. So the server only does what the name and the notes say without doubt:
+
+| Skill | |
+|---|---|
+| 1559, 1562, 1567 | more damage in the air, while standing (and hits hurt less), while moving |
+| 1564, 1565 | more weapon damage in the air; more ability damage while moving |
+| 1615, 1617, 1677 | hits hurt less while standing, in the air, while moving |
+| 1618 | more damage for each tenth of his health that is gone |
+| 1664 | body shots hurt more, precise ones less |
+| 1671 | more weapon damage from 20 m on, and again from 30 m on |
+| 1672 | more weapon damage for 10 seconds after a signature ability |
+| 1682 | hits hurt less for 3 seconds after a reload |
+| 1943 | more damage of explosions of weapons; that he also moves faster is not there |
+| 1556, 1597, 1593 | less health for more shield; the other way round; less health, but hits hurt less |
+| 1573 | a kill with an ability heals, one of an elite more |
+| 1390, 1537 | below 50 % health he is healed at once, below 30 % for 6 seconds; again after 30 and 40 seconds |
+
+Ours: that they are added up and multiply the rest; that at least a fifth of a hit gets through; half a second without a step is standing; the healing of 1537
+comes once a second; a skill that an artifact and a suit have counts once, with the higher level; and that they do nothing in Bulwark Ops, like the perks.
+Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), not in the game yet.
+
+**Not there yet:** the other skills: those with Light shields, stacks of buffs, summoned things, dashes, melee or rapid fire, those for allies, and those where the
+notes do not say what sets them off. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
 
 ## Weapons
 

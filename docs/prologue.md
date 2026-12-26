@@ -182,12 +182,12 @@ Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`Monster
 - **Weak spots** (`MonsterWeakSpotData`). A state is 0 shut, 1 open or 2 destroyed, and changes with the attribute
   `WeakSpot_weakSpotData[name]["state"]`. State 2 swaps the model of a leg for the broken one. The core (`FallenWalkerNeck`) is
   shut at first; `hitRatio` 1.0 is added to the usual damage, so a hit there counts double.
-- **A leg breaks** after 8 % of the health of the Walker. The Walker breaks off what it does and is down for 9 s, as in the
-  recording, with its core open. Without any legs the core stays open. The red core is the effect `e31005`.
-- **The fall is missing.** In the recording the body drops flat on the ground. Here the Walker only stands still (state Stun): none of
-  the animations of its model that we know is that fall (`CombatantGraphAnimation` and `CombatantAnimationPool` of m11501), and the
-  states ShieldVulnerable, FakeDead, Numb and Frozen and the state of the weak spots show nothing. In the skill 02 of the raid the body
-  sinks a little, with fire at the knees.
+- **A leg breaks** after 8 % of the health of the Walker. The Walker breaks off what it does and is down for 11 s. Its core opens 2.3 s
+  after the leg, as in the recording; without any legs it stays open. The red core is the effect `e31005`. When it is up again it
+  begins with a blast of electricity (skill 07).
+- **How it is down.** The state Stun (209, and 210 for the end) lifts its body so that the neck shows. The animation is called
+  `vehicle_spider_tank_any_expose_weakspot_r_50`: in the recording the Walker turns to its right meanwhile. The client does not turn
+  it here, so the server does (`twist`). The states Anim (44, `nonPlayerShowID` 190001 and 190002) show the same pose.
 - **It never walks.** In the recording it stays at the top of the stairs and turns to the player. It is also hard to do: the client
   (`SpiderMoveProxy`) walks by its own animation, ignores a `path`, and with `exArgs["targetPos"]` ends up somewhere else.
 
@@ -270,17 +270,34 @@ last one: the films have their own sound. 15 is what the last film goes on with 
 `militia.py`. The level script has five soldiers (`Npc` "和稳港民兵_1" to "_5", n2224 to n2228). They are in the `BattleState`: there
 the client shows their rifles. They aim at the nearest enemy and shoot with the skill `NS_Common_01`, which the client loads only when it is
 used: `tools/gamedata.py` has it after a run with `DRGATE_LEVELS=1`. Without it they only aim. Their bullets cost nothing.
+Two of them (n2227, n2228) run back to the steps when the first enemies are there, as in the recording: the posture `RunF` with
+`faceType` 1, so that they keep facing the enemy. The client has no posture for kneeling (`PostureType`).
 
 ### What the player picks up
 
 The rifle and the grenade launcher are each an `InteractEntity` of the level script with the choice 138 (`InteractData`). The client
 says `Interact.OnInteractEnd`, and the weapon is in his hands 1.2 s later. Whoever stands there for 20 s gets it anyway.
 
+The first Dreg after the grenade launcher always leaves a brick of heavy ammunition, others by the usual chances. It holds 2 to 10
+grenades, and he never has more than 27. When a leg of the Walker breaks, four bricks lie around it.
+
 ### What happens in the background
 
 `scene` in `STORY` plays a `TimelineMovieData` entry of the type 3: a scene in the world that leaves the player alone. The names
 say what they are: `cj_m1_fallenpaguo...` are Fallen that crawl past. That it is `cj_m1_fallenpaguo_new` whose shadows are on the wall
 of the library is a guess from its length.
+
+### What one sees on the way
+
+`sights.py`, all of it from the level script:
+
+- **Jump marks** (`SceneEffect`): start, landing and line of the three double jumps (`JUMPS`), gone with the next step.
+- **Films far away** (`TimelineMovieData`): two deer and a building that falls. An entry in the player's `Movie_sceneMontageMap`
+  repeats the beginning; `movieTime` = `lastLoop` lets the rest of it come when the player is near.
+- **Birds** (`SceneEffect` with `playAfterReconnect`), five places.
+- **Related terms**: the button is there when `Task_etsKeyWords` has entries, `{"word": NarrativeKeywordData, "status": n}`, 1 for the place
+  where he is and 2 for where he goes. The hint 233 points at it.
+- **Zev's signs**: the notice, the thumb and the heart beside him.
 
 ### The doors they come from
 

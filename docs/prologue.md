@@ -187,7 +187,8 @@ Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`Monster
   begins with a blast of electricity (skill 07).
 - **How it is down.** The state Stun (209, and 210 for the end) lifts its body so that the neck shows. The animation is called
   `vehicle_spider_tank_any_expose_weakspot_r_50`: in the recording the Walker turns to the left of the player meanwhile. The
-  client does not turn it here, so the server does (`twist`): in this state it ignores `yawAngle`, and hears `ServerDirctionModify`. The states Anim (44, `nonPlayerShowID` 190001 and 190002) show the same pose.
+  client does not turn it here, so the server does (`twist`): in this state it ignores `yawAngle`, and hears `ServerDirctionModify`.
+  When a blow is broken off for it, the state has to come a second time 0.4 s later (`stay`), or it does not turn. The states Anim (44, `nonPlayerShowID` 190001 and 190002) show the same pose.
 - **It never walks.** In the recording it stays at the top of the stairs and turns to the player. It is also hard to do: the client
   (`SpiderMoveProxy`) walks by its own animation, ignores a `path`, and with `exArgs["targetPos"]` ends up somewhere else.
 

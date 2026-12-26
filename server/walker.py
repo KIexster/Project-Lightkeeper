@@ -26,6 +26,7 @@ OPENS, PULSE, WAKES = 2.3, "MS_Walker_Default_07", 2.5  # seconds until its core
 BRICKS = [(-549.3, 103.0, 726.4), (-557.2, 102.5, 732.7), (-543.6, 102.7, 747.1), (-537.1, 102.7, 739.6)]  # where ammunition falls from it: the posts around it
 BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
 ASIDE, TWISTS = math.radians(-60), 10  # it falls to the left of the player, so that its core shows, in so many tenths of a second; estimated
+AGAIN_DOWN = 0.4  # seconds until it hears that it is down a second time
 SETTLES = 3.0  # seconds from there until its first attack; ours
 BAR, NO_BAR = 2, 3  # UConst.MonsterHpUIEnum: its health at the top of the screen, or nowhere
 FRONT, ABOVE = 4.0, 5.0  # metres from its middle to its core when it is down, and up from there to the hint, which would hide it; estimated
@@ -83,6 +84,7 @@ class Walker:
         self.until = now + DOWN_TIME
         self.session.combat.interrupt(self.enemy)
         self.state(DOWN)
+        asyncio.get_running_loop().call_later(AGAIN_DOWN, self.stay)
         yaw = enemies.direction(self.enemy.pos, self.session.position) + ASIDE
         self.twist((yaw - self.enemy.yaw + math.pi) % math.tau - math.pi, TWISTS)
         asyncio.get_running_loop().call_later(OPENS, self.open)
@@ -101,6 +103,11 @@ class Walker:
         """The big gun lies still, too: it does not follow the player meanwhile."""
         for one in (self.enemy, *self.enemy.parts):
             self.session.entity_call("State.HandleFromRPC", command, {}, eid=one.eid)
+
+    def stay(self):
+        """Down once more: when it breaks off a blow for it, the client leaves the state at once and would not turn it."""
+        if self.session.monsters.get(self.enemy.eid, 0) > 0 and self.busy(time.monotonic()):
+            self.state(DOWN)
 
     def twist(self, angle, steps):
         """It turns by this angle while it falls. Said again until it stands up: the client forgets it while it breaks off a blow."""

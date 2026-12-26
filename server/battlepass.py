@@ -63,6 +63,12 @@ def goods():
     return {row[name]: kind for name, kind in SELLS.items() if name in row}
 
 
+def level_cost():
+    """What a level costs, as the client says: (the currency, how many). None without that table."""
+    for cost in combat.table("CostData").get("bp_level_up", {}).get("currencyConsume") or ():
+        return int(cost["currency"]), cost["currencyNum"]
+
+
 class BattlePass:
     """That of a session's player. Saved in avatar["pass"]: its number (id), his XP (exp) and that of the weekly quests (gained), whether he has seen
     the poster, how far his quests are (counts), how often their rewards can be claimed (ready) and were claimed this week (rounds), and the
@@ -162,6 +168,11 @@ class BattlePass:
         if (combat.table("ItemData").get(str(item), {}).get("clsParam") or {}).get("weekLimit", 1):
             more = min(more, max(0, limit() - state["gained"]))
             state["gained"] += more
+        self.gain(more)
+
+    def gain(self, more):
+        """So much XP, and the levels that come with it."""
+        state = self.state()
         before, chests, more_chests = self.level(), state["full"], state["more"]
         state["exp"] += more
         now = self.level()
@@ -236,6 +247,21 @@ class BattlePass:
         if state["adv"] == S_ADV and extra:
             self.session.rewards.give(extra)
 
+    def buy_levels(self, number):
+        """BUY RANK: so many levels more, up to the last one of the table. The XP for them does not count for the week."""
+        cost, wrong = level_cost(), None
+        if not isinstance(number, int) or not 0 < number <= len(levels()) - self.level():
+            wrong = BUY_LIMIT
+        elif not cost:
+            wrong = OFF_SALE
+        elif not self.session.rewards.pay(cost[0], cost[1] * number):
+            wrong = LACK_MONEY
+        self.session.log(f"battle pass: {number} levels" + (f" refused ({wrong})" if wrong else f" for {cost[1] * number} x item {cost[0]}"))
+        if wrong:
+            self.session.entity_call("ShopCenter.BuyResult", 0, 1, False, wrong, eid=self.session.avatar_id)
+        else:
+            self.gain(number * XP)
+
     def shown(self):
         """He has seen that the premium row is open."""
         self.state()["shown"] = True
@@ -262,6 +288,9 @@ class Handlers:
 
     def cs_Seasonpass__ReceiveFullReward(self, eid, *rest):
         self.battlepass.claim_levels(chests_only=True)
+
+    def cs_Seasonpass__BuyLevel(self, eid, number, *rest):
+        self.battlepass.buy_levels(number)
 
     def cs_Seasonpass__SetAdvUnlockShow(self, eid, *rest):
         self.battlepass.shown()

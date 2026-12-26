@@ -57,8 +57,11 @@ component `Seasonpass`:
 | `shopUnlockState` | the last pass whose "unlocked" screen he has seen (`Seasonpass.SetShopUnlockState(state)`); as long as it is behind `advState` the screen comes back each time that the page opens, and he cannot leave it |
 
 `Seasonpass.ReceiveAllTaskReward(type)` claims all quests of a type (0: of the act, 1: weekly), `ReceiveRewardAll()` the levels,
-`ReceiveFullReward()` the chests. `BuyLevel(n)` (BUY RANK) is not there: the game asks 100 Lumia Leaves for a rank, and nothing happens and
-nothing is paid when he confirms it.
+`ReceiveFullReward()` the chests. `BuyLevel(n)` (BUY RANK) gives n levels, up to level 50. It was never sold for money: a level
+costs 100 Lumia Leaves in the client's own table (`CostData`, `bp_level_up`). That its XP does not count for the weekly limit is ours.
+
+The limit is ours: 1200 for each week of the act so far. The only one that we know, 10800, is from a recording in the ninth week of an act.
+That the free row has chests above level 50 is from the tables; the rules in the game speak of them only for the premium pass.
 
 ### The premium pass
 
@@ -82,9 +85,6 @@ same save, take those counts out too: otherwise he pays and gets nothing.
 
 Ours are the prices, and that a pass that is bought late also gives the premium rewards of the levels that he had already reached.
 The premium row gives 300 leaves back at level 1.
-
-The limit is ours: 1200 for each week of the act so far. The only one that we know, 10800, is from a recording in the ninth week of an act.
-That the free row has chests above level 50 is from the tables; the rules in the game speak of them only for the premium pass.
 
 ## What is ours, and not there yet
 

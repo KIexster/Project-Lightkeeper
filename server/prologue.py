@@ -1415,6 +1415,9 @@ class Prologue:
             self.sights.sign(*args)
         elif kind == "words":  # NarrativeKeywordData
             self.sights.words(dict.fromkeys(args, 0))
+        elif kind == "tell":  # "zev" or "enemy", a method and its arguments
+            who, *what = args
+            self.entity_call(*what, eid=self.zev.eid if who == "zev" else self.fight[0])
         elif kind == "state":  # StateCmdType and its arguments, for the first enemy of this step
             self.entity_call("State.HandleFromRPC", *args, eid=self.fight[0])
         elif kind == "zev":

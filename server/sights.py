@@ -19,7 +19,7 @@ SCENES = {  # TimelineMovieData: a film that repeats its beginning until the pla
     "cj_m1_xiaolu001": ((-448.1, 120.0, 180.9), 6.0), "cj_m1_daotache": ((-443.3, 124.1, 214.2), 6.0),
     "cj_m1_xiaolu002": ((-467.5, 121.1, 258.4), 6.0)}
 FLOWN = 12.0  # seconds until the birds are gone; ours
-NOTICE, THUMB, HEART = 1, 2, 3  # what Zev shows: ChatImagesData
+NOTICE, THUMB, HEART = 7, 33, 12  # what Zev shows: ChatImagesData. In the recording they are plainer pictures in a green frame
 QUICK_MESSAGE = 50  # PingData
 WORDS = "Task_etsKeyWords"  # what the button with the words of the mission shows: NarrativeKeywordData, and 1 for where he is, 2 for where he goes
 

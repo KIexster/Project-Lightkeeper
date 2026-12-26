@@ -22,7 +22,9 @@ import gate  # the module that imports this one: used only when a session runs
 import militia
 import missions
 import nine
+import rewards
 import shields
+import sights
 import strikes
 import unsheathed
 import walker
@@ -64,6 +66,7 @@ PAD_KNOWS = ("charid", "launcherUseTime", "calibrationRBRadius", "startPosUseOff
 # What the client explains on the screen (GuideInfo). The first one stops the game while it is read, and leads to a hint
 JUMP_UP = 204
 LOOK, MOVE, JUMP, FIRE, RELOAD, MELEE, ABILITY = 152, 153, 154, 155, 162, 163, 164  # hints: which key to press
+READ = 233  # the same: the button with the words of the mission
 POWER_WEAPONS = 60011  # GuideScreenHalfUI: a small window at the side that does not stop the game, and goes away by itself
 POWER_AMMO, LEGS, CORE = 50001, 50002, 50017  # GuideTipMessage: a box at a place in the world, for some seconds
 TIP_POS = 1  # the kind of tip that stays at a place
@@ -78,6 +81,7 @@ DREG, WRETCH, SHANK, VANDAL, ELITE, WALKER = (
 RIFLE, LAUNCHER = "aw01c01", "aw13c01"  # WeaponData: what the player finds on the way
 SWORD = "relic308"  # the same: the sword; it is in the hands only while an ability needs it
 BULLETS = {RIFLE: (37, 370), LAUNCHER: (6, 21)}  # in the magazine, in reserve
+BRICK = 2, 10  # grenades in a brick of ammunition, at least and at most
 
 
 # Where the enemies of a post come from: the posts of the level script have it as an angle and a distance (capsuleModelBorn...).
@@ -117,6 +121,11 @@ FLIGHTS = [(1, "LECZcsETaYNw4mjcNnH5MY", (-450.9, 132.1, 681.3), (-748.4, 143.8,
 TO_GUN, TO_FIGHT, TO_BALCONY = "q2WHzBm5e7U9BXfAA4nm3U", "dtV6PukQBvzef6Qgca6MTT", "V9z3QYqgy8osZxFG8tDef6"
 TO_STAIRS, UP_STAIRS, TO_GRENADES = "AeogaEDDMr8V34HcgkrzM3", "woUofkXwBjoVs7iXStnivd", "7XPYmwjJwXoNK8dzNVwWEW"
 RIFLE_THERE, LAUNCHER_THERE, RELIC_THERE = "DEF5228urEaBWYnQijYMYa", "XrJFFqSJsTZvi6psbXtMtA", "LFjq7PZ7p73JhpdMmMcteJ"
+# What shows where to jump: the start, the landing and the line between them
+JUMPS = [("VryJKdrSQQb6yHFuzvDuom", "7yzBtFVT6ufZM32cMsiJgf", "Jvt3x2HAY5SGYjojYRELJE"),
+         ("Vvcusvi6jmENPkcea3THrD", "WDCvvw3KbAmA2fw7yMnkE5", "oyQ4HdycgsZVh4iqexuHSX"),
+         ("8HqrU3rFbo2f8kr2yq3qQ4", "2QTRygVRVstXvmGhBmDg4i", "qqBNfvbsnUKuvLmubWxQzZ")]
+WORDS = {60030: 1, 60003: 0, 60004: 0, 60032: 2}  # the Old City Library, Ghosts, Lightbearers, Haven
 DEAD = "Qaoe3ARyrjSUwdX4FJK8xB"  # the Lightbearer whose sword it was
 TAKE, TAKE_RELIC = 138, 139  # InteractData: to get a weapon, or the sword, in this mission
 TAKES, DRAWS, FORGETS = 1.2, 0.1, 60.0  # seconds until it is in his hands, until the film of the sword begins, and until he has it if he stands there and does not press the button
@@ -187,6 +196,10 @@ SWAPS, BLACK = 1.0, 2.0  # seconds until a thing with a button is there for sure
 #   doors   those that are open or shut from here on: {key in the level script: whether it is open}
 #   flight  two ships of the Fallen fly over the city
 #   scene   something happens in the background when the player passes a place: (the place, TimelineMovieData key)
+#   marks   the effects of the level script that show where to jump, during this step
+#   films   what happens far away, over and over, until the player gets there (sights.SCENES)
+#   signs   what Zev shows above his head: (after how many seconds, image, for how many seconds)
+#   words   what the button under the radar tells about, from here on (Sights.words)
 #   guides  what the client explains: (after how many seconds, GuideInfo key)
 #   panel   a small window that explains something: (after how many seconds, GuideScreenHalfUI key)
 #   tip     a box in the world that explains something: (after how many seconds, GuideTipMessage key, place)
@@ -215,24 +228,24 @@ STORY = [
     {"quest": "Resurrection", "go": "Follow Zev out of the library.", "says": [(0.5, "02_4")], "doors": {HALL: True}, "at": (-259.7, 123.6, 307.3), "range": 7, "both": True,
      "zev": (-243.6, 120.3, 261.0), "leads": TO_BALCONY},
     {"talk": "04", "music": 4, "hides": 0},
-    {"go": "Find a way out of the library.", "says": [(1.5, "04_1")], "music": 5, "doors": {BALCONY: True}, "leads": TO_STAIRS, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), 0.086)},
+    {"go": "Find a way out of the library.", "says": [(1.5, "04_1")], "music": 5, "words": WORDS, "guides": [(1, READ)], "doors": {BALCONY: True}, "leads": TO_STAIRS, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), 0.086)},
     {"go": "Find a way out.", "at": (-293.3, 121.1, 225.1), "range": 6, "back": ((-316.3, 112.2, 258.5), 2.572), "floor": 106, "leads": UP_STAIRS,
-     "guides": [(1, JUMP_UP)], "says": [(0.5, "05")]},
-    {"go": "Find a way out.", "at": (-292.1, 123.9, 194.7), "range": 6, "says": [(0.5, "05_2")]},
-    {"go": "Find a way out.", "says": [(0.5, "05_3")], "at": (-328.1, 133.0, 181.8), "range": 7, "back": ((-293.9, 125.2, 185.1), -1.346)},
-    {"quest": "Escape", "fight": "Defeat the Fallen blocking your way.", "back": ((-335.0, 130.4, 168.5), -2.666), "floor": 100, "guides": [(4, MELEE)], "says": [(0.5, "13")], "hides": None,
+     "guides": [(1, JUMP_UP)], "marks": JUMPS[0], "signs": [(0.5, sights.NOTICE, 2)], "says": [(0.5, "05")]},
+    {"go": "Find a way out.", "at": (-292.1, 123.9, 194.7), "range": 6, "marks": JUMPS[1], "signs": [(0.3, sights.THUMB, 2)], "says": [(0.5, "05_2")]},
+    {"go": "Find a way out.", "marks": JUMPS[2], "signs": [(0.3, sights.THUMB, 2)], "says": [(0.5, "05_3")], "at": (-328.1, 133.0, 181.8), "range": 7, "back": ((-293.9, 125.2, 185.1), -1.346)},
+    {"quest": "Escape", "fight": "Defeat the Fallen blocking your way.", "back": ((-335.0, 130.4, 168.5), -2.666), "floor": 100, "guides": [(4, MELEE)], "signs": [(0.3, sights.HEART, 4)], "says": [(0.5, "13")], "hides": None,
      "enemies": [(WRETCH, (-357.2, 133.1, 133.1), 87), (WRETCH, (-377.7, 133.0, 142.6), 97)]},
     {"fight": "Defeat the Fallen blocking your way.", "says": [(0.5, "18")], "enemies": [
         (WRETCH, (-407.3, 133.2, 141.6), 81), (WRETCH, (-407.4, 133.1, 144.2), 90), (DREG, (-428.0, 133.4, 135.7), 93),
         (DREG, (-450.0, 133.2, 135.4), -1)]},
     {"fight": "Defeat the Fallen blocking your way.", "says": [(0.5, "15")], "enemies": [
         (VANDAL, (-448.2, 125.8, 158.0), 0), (DREG, (-450.9, 125.7, 167.4), 104), (DREG, (-445.3, 125.6, 166.1), 104)]},
-    {"go": "Leave the library.", "music": 6, "doors": {EXIT: True}, "at": (-450.0, 125.6, 178.0), "zev": (-450.1, 127.4, 154.9), "leads": TO_GRENADES,
+    {"go": "Leave the library.", "music": 6, "doors": {EXIT: True}, "films": tuple(sights.SCENES), "at": (-450.0, 125.6, 178.0), "zev": (-450.1, 127.4, 154.9), "leads": TO_GRENADES,
      "back": ((-449.9, 125.6, 174.1), 0.208)},
     {"quest": "The Old City", "go": "Traverse the urban district of the Old City.", "at": (-477.6, 121.1, 258.4), "range": 8,
-     "says": [(2, "25")]},
+     "signs": [(1, sights.NOTICE, 4)], "says": [(2, "25")]},
     {"go": "Explore the building ahead.", "music": 7, "at": (-538.0, 124.3, 261.0), "back": ((-507.3, 118.6, 266.1), -1.578)},
-    {"quest": "Old City", "go": "Take the grenade launcher.", "picks": LAUNCHER_THERE, "says": [(1, "33")], "at": (-546.8, 125.1, 267.5)},
+    {"quest": "Old City", "go": "Take the grenade launcher.", "picks": LAUNCHER_THERE, "signs": [(0.5, sights.NOTICE, 2)], "says": [(1, "33")], "at": (-546.8, 125.1, 267.5)},
     {"fight": "Traverse the urban district of the Old City.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), 0.051), "floor": 88, "panel": (1, POWER_WEAPONS), "tip": (5, POWER_AMMO, (-554.0, 115.0, 297.7)), "says": [(4, "38")],
      "doors": {GRENADES: True}, "hides": 0, "enemies": [
         (DREG, (-554.0, 114.0, 297.7), 177), (DREG, (-558.7, 103.6, 316.0), 165), (VANDAL, (-559.3, 103.7, 318.0), 143)]},
@@ -251,7 +264,7 @@ STORY = [
     {"movie": "iec_m1_wanjiabajian_new", "things": {RELIC_THERE: BLACK}},
     {"fight": "Defeat the incoming Fallen.", "skill": FLAMES_SKILL, "music": 10, "guides": [(2, ABILITY)], "hides": 0, "enemies": [
         (SHANK, at, -157) for at in FILM_SHANKS.values()]},
-    {"fight": "Defeat the incoming Fallen.", "says": [(0.5, "97")], "enemies": [
+    {"fight": "Defeat the incoming Fallen.", "guides": [(0.5, ABILITY)], "says": [(0.5, "97")], "enemies": [
         *some(3, SHANK, (-498.6, 98.6, 553.4), -174), *some(3, SHANK, (-499.9, 98.6, 556.6), -179)]},
     {"fight": "Defeat the incoming Fallen.", "enemies": [
         *some(3, SHANK, (-503.5, 98.9, 556.4), 157), *some(3, SHANK, (-493.1, 99.1, 554.6), -130)]},
@@ -349,7 +362,7 @@ class Prologue:
         self.mission = None  # the dungeon whose story runs
         self.step = -1
         self.node = None  # id of the objective on screen
-        self.zev, self.militia = zev.Zev(self), militia.Militia(self)
+        self.zev, self.militia, self.sights = zev.Zev(self), militia.Militia(self), sights.Sights(self)
         self.meets = False  # he is there, and waits for Zev
         self.staged = -1  # the step whose `scene` he has seen
         self.taking, self.waits = None, False  # the thing that he is to pick up, and whether he stands there
@@ -394,6 +407,9 @@ class Prologue:
         self.staged = -1
         self.zev.forget()
         self.militia.forget()
+        if self.sights.told:
+            self.sights.words({})
+        self.sights.forget()
         self.way = math.inf, 0.0, 0.0
         self.fight, self.helpers, self.to_come, self.floor = [], [], [], -1000.0
         self.stood.clear()
@@ -445,6 +461,12 @@ class Prologue:
             self.frozen = True
         if "militia" in step:
             self.militia.come()
+        if self.beginner:
+            self.sights.mark(step.get("marks", ()))
+            self.sights.begin(step.get("films", ()))
+            self.sights.signs(step.get("signs", ()))
+        if "words" in step:
+            self.sights.words(step["words"])
         self.set_doors(step.get("doors", {}))
         self.lines = []  # nobody goes on about what is over
         if "movie" in step:
@@ -550,6 +572,8 @@ class Prologue:
 
     def show_tip(self, tip, place):
         """AddSceneTips: whose, place, bone, kind, text, whether to remove it, second place, offset, shape, shader."""
+        if tip == LEGS and any(e.walker and e.walker.falls for e in self.enemies.alive()):
+            return  # he knows already, and it would hide the core
         place = list(place)
         self.entity_call("Guide.AddSceneTips", "", place, "", TIP_POS, tip, False, place, [0.0, 0.0, 0.0], "", "", eid=self.avatar_id)
 
@@ -727,6 +751,8 @@ class Prologue:
         self.set_attr(self.avatar_id, ["Movie_curMovie", "movieID"], movie)
 
     def cs_Movie__PlayMontageOver(self, eid, movie, *rest):
+        if self.sights.over(movie):
+            return
         self.set_attr(self.avatar_id, ["Movie_curMovie", "movieID"], "")
         self.strikes.film_over(movie)
         self.quests.film_over(movie)
@@ -757,7 +783,7 @@ class Prologue:
 
     def resume(self, number):
         """Go on from a checkpoint after a new login, with what the player had found by then."""
-        self.step, wait, doors, ghost, ghosts, music, things = number, 0, {}, {}, {"zev", "leads", "hides"}, None, {}
+        self.step, wait, doors, ghost, ghosts, music, things, words = number, 0, {}, {}, {"zev", "leads", "hides"}, None, {}, None
         for step in self.story[:number]:
             self.quest = step.get("quest", self.quest)
             self.back, self.floor = step.get("back", self.back), step.get("floor", self.floor)
@@ -773,10 +799,13 @@ class Prologue:
             doors.update(step.get("doors", {}))
             things.update(step.get("things", {}))
             music = step.get("music", music)
+            words = step.get("words", words)
         self.set_doors(doors)
         self.lay({key: gone for key, gone in things.items() if not gone})
         if music and "music" not in self.story[number]:
             self.play_music(music)
+        if words:
+            self.sights.words(words)
         if not ghosts & self.story[number].keys():
             self.place_zev(ghost)
         self.later(wait or 0.1, number, functools.partial(self.next_step, number))
@@ -837,6 +866,8 @@ class Prologue:
         """The player is in another place now, on his feet or on a platform."""
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
         self.feel_ground()
+        if self.beginner and self.step >= 0:
+            self.sights.pass_by(self.position)
         if "scene" in step and self.staged != self.step and math.dist(self.position, step["scene"][0]) < 4:
             self.staged = self.step
             self.play_movie(step["scene"][1])
@@ -1018,7 +1049,10 @@ class Prologue:
         for slot, ammo in self.ammo.items():
             if table("WeaponData").get(ammo[1], {}).get("ammoType", 1) == kind:
                 size, reserve = magazine(ammo[1])
-                ammo[3] = min(ammo[3] + size, reserve)
+                if self.beginner and kind == 3:  # in the recording a brick gives 2 to 10, and he never has more than at the start
+                    ammo[3] = min(ammo[3] + random.randint(*BRICK), size + reserve - ammo[2])
+                else:
+                    ammo[3] = min(ammo[3] + size, reserve)
                 self.show_ammo(slot)
                 self.perks.picked(slot)
 
@@ -1303,6 +1337,8 @@ class Prologue:
                 self.trove.killed(enemy)
                 self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
+            if self.beginner and enemy:
+                self.drop_ammo(monster, enemy)
             if enemy and enemy.bursts:
                 self.combat.burst(enemy)
             else:
@@ -1317,6 +1353,16 @@ class Prologue:
         if enemy:
             self.nine.gifts.struck(monster, amount, weak, how)
             self.prey.struck(monster, amount, how)
+
+    def drop_ammo(self, monster, enemy):
+        """In the first mission the enemies leave grenades from when the player has something to shoot them with. The very first one does in
+        any case: the hint is there (POWER_AMMO)."""
+        if any(weapon == LAUNCHER for _, weapon, *_ in self.ammo.values()):
+            if self.story[self.step].get("gun") == LAUNCHER and monster in self.fight[:1]:
+                self.rewards.lay(rewards.HEAVY_AMMO, self.places[monster])
+            else:
+                tier = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("numericTier", 1)
+                self.rewards.leave_ammo("Normal" if tier == 1 else "Elite", self.places[monster])
 
     def beaten(self, monster):
         """An enemy is dead: by the player, or because it has blown itself up. With the last one the fight is over."""
@@ -1367,6 +1413,22 @@ class Prologue:
                 self.give_weapon(weapon)
         elif kind == "step":
             self.next_step(*args)
+        elif kind == "sign":  # ChatImagesData or a picture of the client, seconds
+            self.sights.sign(*args)
+        elif kind == "words":  # NarrativeKeywordData
+            self.sights.words(dict.fromkeys(args, 0))
+        elif kind == "tip":  # a text in the bubble of Zev, or "" for none
+            self.sights.tip(*args)
+        elif kind == "effect":  # its key in the level script, and how many metres before him to the north: does the client show it at all?
+            key, north = args
+            x, y, z = self.position
+            self.create_in_space("SceneEffect", {**missions.ids(missions.script(self.mission), key), "translation": [x, y, z + north],
+                                                 "createTime": time.time()}, [x, y, z + north])
+        elif kind == "tell":  # "zev" or "enemy", a method and its arguments
+            who, *what = args
+            self.entity_call(*what, eid=self.zev.eid if who == "zev" else self.fight[0])
+        elif kind == "state":  # StateCmdType and its arguments, for the first enemy of this step
+            self.entity_call("State.HandleFromRPC", *args, eid=self.fight[0])
         elif kind == "zev":
             self.zev.appear(args)
         elif kind == "teleport":  # position, yaw

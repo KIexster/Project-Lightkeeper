@@ -408,7 +408,7 @@ class Enemies:
         self.learn(player, now)
         moved += self.flown(now)
         moved += self.session.zev.tick(player, STEP)
-        self.session.militia.tick(now)
+        moved += self.session.militia.tick(now)
         hidden, changed = True, False
         for group in self.groups[:]:
             away = math.dist(player, group.points[0])
@@ -514,6 +514,8 @@ class Enemies:
         """The turret of a tank. The client says for each by itself whether it sees him. player: where he is, if they fight."""
         part.pos, away = whole.pos, player and math.dist(whole.pos, player)
         self.session.combat.go_on(part, now)
+        if whole.walker and whole.walker.busy(now):
+            return
         if not player or part.strike or whole.led or whole.immune or not part.in_sight or self.session.combat.dead:
             return
         if skill := self.session.combat.blow(part, away, now):

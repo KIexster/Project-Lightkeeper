@@ -750,6 +750,9 @@ class Rewards:
                     self.lay(weighted(picks)["itemID"], position)
                 else:
                     self.give(name)
+        self.leave_ammo(rank, position)
+
+    def leave_ammo(self, rank, position):
         for ammo in entry("RewardDrop", AMMO_DROPS[rank]).values():
             if random.random() < ammo.get("weight", 1.0):
                 self.lay(ammo["itemID"], position)

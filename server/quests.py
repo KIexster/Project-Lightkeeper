@@ -564,15 +564,16 @@ class Quests:
 
     def complete(self, quest):
         session, again = self.session, self.session.commissions.holds(quest)  # a daily commission can come again
-        if again and not session.commissions.pay(quest):  # it stays at its last step, and start() tries again at the next arrival
-            return
-        clean(self.switches(), quest)
-        del self.active()[str(quest)]
-        if session.avatar.get("topTask") == quest:
-            del session.avatar["topTask"]
-        if not again:
-            self.finished()[str(quest)] = 1
-        gate.DB.save()
+        with gate.DB.whole():
+            if again and not session.commissions.pay(quest):  # it stays at its last step, and start() tries again at the next arrival
+                return
+            clean(self.switches(), quest)
+            del self.active()[str(quest)]
+            if session.avatar.get("topTask") == quest:
+                del session.avatar["topTask"]
+            if not again:
+                self.finished()[str(quest)] = 1
+            gate.DB.save()
         if not again:
             session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], {"taskID": quest})
         if quest in self.told:  # deleting what is not there is an error for the client

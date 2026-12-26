@@ -64,6 +64,27 @@ def player(old=None, place=100201):
     return who
 
 
+def written(who, act):
+    """Everything that is written to the file during act(): what a server that stops then would find."""
+    found, patched = [], gate.DB.save
+    del gate.DB.save  # the real one (simfight has put it away)
+    gate.DB.write = lambda: found.append(json.loads(json.dumps(who.avatar)))
+    try:
+        act()
+    finally:
+        gate.DB.save = patched
+        del gate.DB.write
+    return found
+
+
+def paying(who):
+    """A reward that saves in the middle, as team XP and others do."""
+    def give(*rewards, **more):
+        who.avatar["bag"] = who.avatar.get("bag", 0) + 1
+        gate.DB.save()
+    return give
+
+
 def play(who, quest):
     """All steps of a quest, as the client reports them, or as the server sees them."""
     for _ in range(400):
@@ -172,6 +193,15 @@ same("which gives it", (who.given[0], str(quest) in who.quests.active(), dots(wh
 same("nothing is saved in between", [each for each in saves if str(quest) not in each["quests"] and each["commissions"]["done"] != 1], [])
 who.quests.arrive()
 same("and only once", who.given.count(LIB[str(quest)]["highRewardID"]), 1)
+
+who = player(place=100201)
+who.cs_DailyTask__ReceiveTask(b"", 1002)
+quest = who.avatar["topTask"]
+who.rewards.give = paying(who)
+saves = written(who, lambda: play(who, quest))
+same("the reward and the end of the quest are saved at once",
+     {(one.get("bag", 0), str(quest) in one["quests"], quest in one["commissions"]["quests"], one["commissions"]["done"]) for one in saves},
+     {(0, True, True, 0), (1, False, False, 1)})
 
 usual = combat.table
 for lost, paid in (("BasicDailyTaskData", True), ("DailyTaskLibData", False)):

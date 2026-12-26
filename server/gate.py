@@ -20,6 +20,7 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
 """
 import asyncio
 import base64
+import contextlib
 import hashlib
 import importlib
 import os
@@ -43,6 +44,7 @@ import catalysts
 import characters
 import combat
 import commander
+import commissions
 import conditions
 import cordon
 import draws
@@ -293,7 +295,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers):
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
+                  commissions.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -327,6 +330,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
+        self.commissions = commissions.Commissions(self)
         self.season = season.Season(self)
         self.battlepass = battlepass.BattlePass(self)
         self.cordon = cordon.Cordon(self)
@@ -667,7 +671,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                              **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
-                              **self.playercard.props(),
+                              **self.playercard.props(), **self.commissions.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
@@ -788,6 +792,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 choices = [DUEL, *choices]
             if not combat.table("VendorItem"):  # the other shops say that they are closed, the card shop fails (CardBattleShopUI)
                 choices = [c for c in choices if c[1] != "EnterCardShop"]
+            if not combat.table("BasicDailyTaskData"):
+                choices = [c for c in choices if c != commissions.CHOICE]
         # with showWeapon (the default) they stand as if they held a rifle; with belongEtsName and
         # entityKey the client finds them in its own copy of the level script (ParseEtsDataMgr): their
         # voice lines, the camera and how near one has to be to talk to them
@@ -858,6 +864,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.conditions.arrive()
         self.rewards.arrive()
         self.playercard.arrive()
+        self.commissions.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
@@ -1495,7 +1502,7 @@ NPC_CHOICES = {
     "n2050": [(158, "BlackMarketerInteractive"), DUEL, (131, "CheckCardCompetitorLevel"),
               (132, "EnterCardShop")],  # Wu Ming, as in a recording: Black Market, the duel, View Duelist Level, Card Vendor
     "n2060": [(180, "Vendor_ARTIFACT")],  # Saoirse: Artifact Institute
-    "n2080": [(77, "RenownReward_JSM")],  # Mu Ying: Your Reputation (Jiangshi)
+    "n2080": [(77, "RenownReward_JSM"), commissions.CHOICE],  # Mu Ying: Your Reputation (Jiangshi), the daily commissions
     "n2120": [(13, "ActivityPanel_PVE_Strike")],  # Kevarrh: Strike Entrance
     "n2135": [(114, "Vendor_WEAPON")],  # Bazinet: Decrypt Engrams
     "n2139": [(50, "ActivityPanel_PVE_DC_Total"), (56, "Vendor_DC")],  # Xur: Enter the Realm of the IX, Paraverse
@@ -1503,7 +1510,7 @@ NPC_CHOICES = {
               (161, "Exchange_FISH")],  # Pandora-7, as in a recording: the draws, Fishing Level, Fishing Ability, Fishing Supplies
     "n2177": [(122, "Vendor_TREASURE_BEACON")],  # Ata: Specialty Exchange
     "n2217": [(135, "Vendor_TROVE")],  # Donovan-17: Donovan's Exchange
-    "n2333": [(77, "RenownReward1")],  # Shira: Your Reputation (Red Sea Rift)
+    "n2333": [(77, "RenownReward1"), commissions.CHOICE],  # Shira: Your Reputation (Red Sea Rift), the daily commissions
     "n2373": [(122, "Vendor_TREASURE_BEACON_REDSEA")],  # Ahmed: Specialty Exchange
 }
 
@@ -1594,8 +1601,26 @@ class GateDb:
         self.data = {"avatars": {}}
         if os.path.exists(path):
             self.data = json.load(open(path, encoding="utf-8"))
+        self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
+
+    @contextlib.contextmanager
+    def whole(self):
+        """What happens in here is saved at once, at the end: a reward and that he has had it. The server may stop at any moment, and
+        what is saved in between would give the reward again."""
+        self.held += 1
+        try:
+            yield
+        finally:
+            self.held -= 1
+            if self.wanted and not self.held:
+                self.save()
 
     def save(self):
+        self.wanted = bool(self.held)
+        if not self.held:
+            self.write()
+
+    def write(self):
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=1)

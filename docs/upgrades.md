@@ -87,7 +87,7 @@ says that his strike hurts more by that share. The notes call an ability as `Ski
 | | |
 |---|---|
 | one ability hurts more | the Super: Ikora the Hidden 5, Siorra 5, Umeko 4, Efrideet 3; another one: Ikora 6, Ikora the Hidden 4, Kabr 5, Xuan Wei 5, Maru 5, Finnala 2, Kabr (211) 4, Wolf 3, Umeko 3 |
-| one ability is ready sooner | Kabr 4, Jolder 4, Xuan Wei 3, Kabr (211) 3 and 5, Siorra 3, Wolf 4: `rateData` of its slot, for which the client only takes our word |
+| one ability is ready sooner | Kabr 4, Jolder 4, Xuan Wei 3, Kabr (211) 3 and 5, Siorra 3, Wolf 4: `rateData` of its slot, from which the client counts by itself |
 | what burns, burns longer | Wolf 3: 12 seconds instead of 8 |
 
 Ours: that it multiplies what the ability does otherwise. A new recharge time comes with the next weapon that he takes into his hands. Tested with simulated

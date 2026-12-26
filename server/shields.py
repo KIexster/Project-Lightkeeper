@@ -223,7 +223,7 @@ class Shields:
         if shield.now <= 0:
             self.burst(eid, shield)
             if shield.kind == PIERCING:
-                self.session.perks.cracked(eid, how)
+                self.session.perks.cracked(eid, how, shinka=True)
         return 0.0, {KEY_ON_SHIELD: True, KEY_CAUGHT: amount}
 
     def burst(self, eid, shield):

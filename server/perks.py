@@ -244,8 +244,8 @@ class Perks:
         # the magazine
         if (p := n("389")) and (grown := self.grown.get((uid, "389"), (0, NEVER)))[1] > now:
             more += p["num_0"] * (2.0 - 0.5 ** (grown[0] - 1))
-        if (p := n("311")) and weak and load["armed"] and load["until"] > now:
-            more += p["num_3" if load["armed"] == 2 else "num_4"] - 1.0
+        if (p := n("311")) and weak and load["shot armed"]:
+            more += p["num_3" if load["shot armed"] == 2 else "num_4"] - 1.0
         if p := n("114"):  # High-Impact Reserves
             more += p["num_0"] * lower
         if p := n("296"):  # Fire Rush
@@ -327,9 +327,10 @@ class Perks:
             if (p := known.get("182")) and random.random() < p["num_0"]:  # Mulligan
                 self.load(slot, 1, free=True)
             load["row"] = 0
-        if (p := known.get("295")) and load["shots"] > 1 and load["precise before"] and not load["precise now"] and random.random() < p["num_0"]:
-            self.load(slot, 1, free=True)
+            if (p := known.get("295")) and load["precise before"] and random.random() < p["num_0"]:  # it has missed; for a body shot see struck
+                self.load(slot, 1, free=True)
         load["precise before"], load["precise now"] = load["precise now"], 0
+        load["shot armed"] = load["armed"] if load["until"] > now else 0  # the same for everybody whom this bullet hits
         if load["shots"] and not load["shot kills"]:
             load["no kill"] += 1
         elif load["shots"]:
@@ -358,6 +359,8 @@ class Perks:
             load["hits"] += 1
             load["precise"] += weak
             load["precise now"] = int(weak)
+            if (p := known.get("295")) and load["precise before"] and not weak and random.random() < p["num_0"]:
+                self.load(slot, 1, free=True)
             load["on", monster] += 1
             load["top precise"] += weak and self.left(uid) >= size / 2
             load["first precise"] += weak and load["shots"] == 1
@@ -417,11 +420,11 @@ class Perks:
         if charged:
             self.power = self.stored.pop(self.hand, 0)
 
-    def cracked(self, monster, how):
-        """The shield of an enemy is gone. how: as for killed."""
+    def cracked(self, monster, how, shinka=False):
+        """The shield of an enemy is gone. how: as for killed; shinka: it was that of a Shinka for precise hits, which only e211 speaks of."""
         if not isinstance(how, str) or not (known := self.of(self.hand)):
             return
-        if p := known.get("ot108"):
+        if (p := known.get("ot108")) and not shinka:
             self.load(self.session.slot, p["num_0"])
         if p := known.get("e211"):
             self.open[monster] = time.monotonic() + p["num_0"], p["num_1"]

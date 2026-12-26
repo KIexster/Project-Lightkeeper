@@ -181,6 +181,29 @@ me.spaceno = 100101
 same("a butterfly in Haven", box in moved(me, lambda: me.triumphs.rewarded(butterfly)), True)
 me.spaceno = 100201
 same("a butterfly elsewhere", box in moved(me, lambda: me.triumphs.rewarded(butterfly)), False)
+# ---- when giving fails, nothing is ticked off ----
+def fails(*rewards, **more):
+    raise OSError
+
+
+def tried(work):
+    try:
+        work()
+    except OSError:
+        return True
+
+
+other = player()
+other.triumphs.happened("DeleteItem", WANT(PLAIN)["targetValue"], itemID=WANT(PLAIN)["condition"]["itemID"])
+other.triumphs.check()
+other.rewards.give = fails
+same("the reward fails", (tried(lambda: other.triumphs.claim(PLAIN)), other.triumphs.state()["ready"]), (True, [PLAIN]))
+for number in ROW:
+    other.triumphs.state()["done"].setdefault(str(number), 1)
+point = other.triumphs.points_ready()[0]
+same("that of the points", (tried(lambda: other.triumphs.claim_points(point)), other.triumphs.state()["paid"]), (True, []))
+same("no target waits twice", [event for event, waiting in triumphs.listening().items() if len(waiting) != len({*waiting})], [])
+
 del me.rewards.give
 weapon = next(int(n) for n, row in combat.table("ItemData").items() if triumphs.rewards.items().get(int(n), [None])[0] == "weaponKinetic")
 heard = []

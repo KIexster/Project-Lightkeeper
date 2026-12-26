@@ -73,7 +73,7 @@ def rows():
 def listening():
     """{event: the targets that wait for it}, with those that a Triumph consists of (subTargets)."""
     found = {}
-    for target in (*triumphs(), *{part for number in triumphs() for part in parts(number)}):
+    for target in sorted({*triumphs(), *(part for number in triumphs() for part in parts(number))}):
         if event := handbook.wanted(target).get("listenEvent"):
             found.setdefault(event, []).append(target)
     return found
@@ -260,36 +260,39 @@ class Triumphs:
 
     # ---- the rewards ----
     def claim(self, *wishes):
-        """The rewards of these. The last one of a Seal brings the Seal and its title."""
+        """The rewards of these. The last one of a Seal brings the Seal and its title. Only what he has got is ticked off: he can ask again if
+        giving it fails."""
         state = self.state()
         wishes = [number for number in dict.fromkeys(wishes) if number in state["ready"]]
         if not wishes:
             return
+        full, titles = [], {}
+        for seal in {triumphs()[number].get("badgeID") for number in wishes if number in triumphs()} - {None, *state["seals"]}:
+            if all(str(number) in state["done"] and (number in wishes or number not in state["ready"]) for number in parts_of(seal)):
+                full.append(seal)
+                if title := seals().get(seal, {}).get("titleItem"):
+                    titles[title, None] = 1
+        self.session.rewards.give(*(triumphs()[number]["finishReward"] for number in wishes if number in triumphs()),
+                                  **({"Achievement": titles} if titles else {}))
         for number in wishes:
             self.session.list_pop(self.session.avatar_id, DONE + "needReceiveRewardAchi", state["ready"].index(number))
             state["ready"].remove(number)
-        titles = {}
-        for seal in {triumphs()[number].get("badgeID") for number in wishes if number in triumphs()} - {None, *state["seals"]}:
-            if all(str(number) in state["done"] and number not in state["ready"] for number in parts_of(seal)):
-                state["seals"].append(seal)
-                self.session.log(f"triumphs: Seal {seal}")
-                self.bit(seal)
-                if title := seals().get(seal, {}).get("titleItem"):
-                    titles[title, None] = 1
+        for seal in full:
+            state["seals"].append(seal)
+            self.session.log(f"triumphs: Seal {seal}")
+            self.bit(seal)
         gate.DB.save()
-        self.session.rewards.give(*(triumphs()[number]["finishReward"] for number in wishes if number in triumphs()),
-                                  **({"Achievement": titles} if titles else {}))
-        if titles:
+        if full:
             self.check()  # now he can gild it
 
     def claim_points(self, points):
         if points not in self.points_ready():
             return
+        self.session.rewards.give(steps()[points])
         self.session.list_pop(self.session.avatar_id, DONE + "needReceiveRewardAchiNum", self.waiting.index(points))
         self.waiting.remove(points)
         self.state()["paid"].append(points)
         gate.DB.save()
-        self.session.rewards.give(steps()[points])
 
     def track(self, number, on):
         """He follows one, or no longer."""

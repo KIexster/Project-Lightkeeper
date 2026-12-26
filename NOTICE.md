@@ -37,6 +37,8 @@ This permission is only about the code of this project. It gives no right to cop
   text is at the top of each file and in `loader/fsr3/amd/LICENSE.txt`. It also covers the parts compiled into
   `loader/fsr3/fsr3_spv.h` and `loader/fsr3/framegen_spv.h`. None of AMD's binaries are used.
 - This project is not affiliated with, or endorsed by, AMD.
+- **Jost**: the word "PROJECT" in `loader/assets/title_logo.png` is set in this font, <https://github.com/indestructible-type/Jost>.
+  Copyright 2020 The Jost Project Authors. SIL Open Font License 1.1; the font itself is not in this repository.
 
 ## What this license does not cover
 

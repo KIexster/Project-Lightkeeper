@@ -20,8 +20,9 @@ HURT, MENDED, PACED = "hurt", "mended", "precise hit, with a pause"
 ALL, PRECISE, DIRECT, BLAST = "all", "precise", "direct", "blast"
 # OURS: seconds for what the texts call "temporarily", "a short time" or "rapid"; until a fight is over; how much of his health in how many seconds
 # is "a large amount"; hits until Target Lock is at its most; seconds without a shot until Eager Aspirant is; how far a ricochet flies; chances of
-# Bullseye Rebate; seconds without a step until he stands still
-SHORT, RAPID, FIGHT, LARGE, LOCK, EAGER, RICOCHET, REBATE, STANDS = 5.0, 1.5, 6.0, (0.3, 3.0), 10, 10.0, 12.0, (0.05, 0.25), 0.5
+# Bullseye Rebate; seconds without a step until he stands still; how many enemies near him surround him; and from its text, how many seconds
+# ctaw05s03_02 lasts
+SHORT, RAPID, FIGHT, LARGE, LOCK, EAGER, RICOCHET, REBATE, STANDS, CROWD, SPOTTED = 5.0, 1.5, 6.0, (0.3, 3.0), 10, 10.0, 12.0, (0.05, 0.25), 0.5, 3, 6.0
 # Perks that get stronger when something happens: perk -> (what, how much for each time, how often at most, for how many seconds, for which hits).
 # A text is one of its numbers. RELOAD: until the weapon is reloaded or put away; LIFE: until he dies
 RELOAD, LIFE = "reload", "life"
@@ -74,6 +75,8 @@ def perks(weapon):
     found, levels = {}, weapon.get("perkLevel") or []
     names = [*weapon.get("perkList", ()), weapon.get("masterWorkPerk"), weapon.get("fixPerk")]
     for number, perk in enumerate(names):
+        if (perk or "").startswith("ctaw"):  # that of the catalyst: the weapon names it even if he has not unlocked it. See Perks.of
+            continue
         if number < len(levels) and levels[number] and f"{perk}et1" in combat.table("PerkItemData"):
             perk = f"{perk}et1"
         if perk:
@@ -112,9 +115,10 @@ class Perks:
         weapon = self.session.weapons.get(uid) if self.usable else None
         if not weapon:
             return {}
-        made = repr((weapon.get("perkList"), weapon.get("perkLevel"), weapon.get("masterWorkPerk"), weapon.get("fixPerk")))
+        nodes = self.session.catalysts.perks(weapon["weaponID"])
+        made = repr((weapon.get("perkList"), weapon.get("perkLevel"), weapon.get("masterWorkPerk"), weapon.get("fixPerk"), nodes))
         if self.known.get(uid, ("",))[0] != made:
-            self.known[uid] = made, perks(weapon)
+            self.known[uid] = made, {**perks(weapon), **{node: numbers(node) for node in nodes}}
         return self.known[uid][1]
 
     @property
@@ -177,7 +181,7 @@ class Perks:
             stacks, until = self.grown.get((uid, perk), (0, NEVER))
             _, share, _, _, kind = GROWS[perk]
             if until > now and (kind == ALL or kind == (BLAST if blast else DIRECT) or kind == PRECISE and weak):
-                more += stacks * known[perk].get(share, 0.0)
+                more += stacks * (known["ctaw06s02_01"]["num_1"] if perk == "e214" and "ctaw06s02_01" in known else known[perk].get(share, 0.0))
         for perk in known:
             more += self.gifts.get((uid, perk), 0.0)
         # what the enemy is like
@@ -226,6 +230,31 @@ class Perks:
             more += p["num_0"] if self.life() > 0.6 else p["num_2"]
         if p := n("605"):  # En Garde
             more += p["num_1"] * (now - self.drawn < p["num_0"])
+        # catalysts of exotic weapons
+        if p := n("ctaw04s02"):
+            more += p["num_1"] * (len(session.nine.gifts.near(session.position, combat.NEAR)) >= CROWD)
+        if p := n("ctaw04s03_01"):
+            more += p["num_0"] * load["shot follows"]
+        if (p := n("ctaw05s03_02")) and weak and self.until.get((uid, "ctaw05s03_02", monster), NEVER) > now:
+            more += p["num_1"]
+        if p := n("ctaw08s04_01"):
+            more += p["num_0"] * top
+        if (p := n("ctaw10s01_01")) and self.matches(monster):
+            more += p["num_0"]
+        if (p := n("ctaw12s02_02")) and self.heavy and self.charged:
+            more += p["num_0"] * (1.0 - health)
+        if (p := n("ctaw14s01_01")) and not blast:
+            more += p["num_0"]
+        if p := n("ctaw15s01"):
+            more += p["num_1"] * (away <= p["num_0"])
+        if (p := n("ctaw15s02_02") or n("ctaw15s02_01")) and blast:
+            more += p["num_0"] * (load["on", monster] > 0)
+        if (p := n("ctaw16s05_02") or n("ctaw16s05_01")) and self.same[0] == monster:
+            more += p["num_0"] * min(LOCK, self.same[1]) / LOCK
+        if p := n("ctaw01s02"):
+            more += p["num_4"] * load["shot unstable"]
+        if (p := n("ctaw03s02_02") or n("ctaw03s02")) and not blast:
+            more += p.get("num_1", p["num_0"]) * load["rest"]
         # swords
         blow = self.heavy and self.charged
         if (p := n("287")) and self.heavy:
@@ -337,9 +366,14 @@ class Perks:
             load["no kill"] = 0
         load["shot kills"] = 0
         self.eager = max(0.0, min(1.0, self.eager + max(0.0, now - self.fired - 0.5) / EAGER) - 0.1)
+        pause = max(0.0, now - max(self.fired, self.loaded.get(uid, NEVER)) - 0.5)  # without a shot
         self.shot, self.fired, self.shots = False, now, self.shots + 1
         self.before, self.many = self.many, 1
         load["shots"] += 1
+        load["shot follows"], load["follows"] = load["follows"], 0
+        load["shot unstable"] = int(left - 1 < self.size(uid) / 2 and load["energy"] > 0)
+        load["energy"] -= load["shot unstable"]
+        load["rest"] = min(1.0, load["rest"] + pause / known["ctaw03s02"]["num_0"]) if "ctaw03s02" in known else 0
         load["double"] = 0
         if (p := known.get("609")) and left > p["num_1"] and random.random() < p["num_0"]:
             load["double"] = 1
@@ -378,6 +412,16 @@ class Perks:
                     self.grown.get((uid, "173"), (0, NEVER))[1] > now or now >= self.until.get((uid, "173"), NEVER)):
                 self.grow(uid, "173")
                 self.until[uid, "173"] = self.grown[uid, "173"][1] + p["num_2"]
+            if "ctaw04s03_01" in known and self.session.monsters.get(monster, 0) > 0:
+                load["follows"] = 1
+            load["aimed"] = 0 if not weak else load["aimed"] + 1 if self.same[1] > 1 else 1
+            if (p := known.get("ctaw05s03_02")) and load["aimed"] >= p["num_0"]:
+                self.until[uid, "ctaw05s03_02", monster] = now + SPOTTED
+            if (p := known.get("ctaw01s02")) and self.left(uid) >= size / 2:
+                load["pairs"] += 1
+                load["energy"] += p["num_1"] * (load["pairs"] % p["num_0"] == 0)
+            if "ctaw10s04" in known and weak and any(now - when < RAPID for when in self.precise):
+                self.load(slot, 1)
             if p := known.get("311"):
                 if load["armed"] and load["until"] > now:
                     load["armed"] -= weak
@@ -420,12 +464,26 @@ class Perks:
         if charged:
             self.power = self.stored.pop(self.hand, 0)
 
-    def cracked(self, monster, how, shinka=False):
-        """The shield of an enemy is gone. how: as for killed; shinka: it was that of a Shinka for precise hits, which only e211 speaks of."""
+    def matches(self, monster):
+        """Whether the enemy has a shield of the element of the weapon in his hands."""
+        shield, uid = self.session.shields.on.get(monster), self.hand
+        return bool(shield and shield.now > 0 and combat.table("WeaponData").get(
+            self.session.weapons[uid]["weaponID"], {}).get("elementType") == shield.element)
+
+    def bursting(self, how):
+        """How much stronger the explosion of a shield of the same element is."""
+        p = self.of(self.hand).get("ctaw10s01_02") if isinstance(how, str) else None
+        return 1.0 + p["num_0"] if p else 1.0
+
+    def cracked(self, monster, how, shinka=False, same=False):
+        """The shield of an enemy is gone. how: as for killed; shinka: it was that of a Shinka for precise hits, of which ot108 says nothing; same:
+        it was of the element of the hit."""
         if not isinstance(how, str) or not (known := self.of(self.hand)):
             return
         if (p := known.get("ot108")) and not shinka:
             self.load(self.session.slot, p["num_0"])
+        if "ctaw05s03" in known:
+            self.load(self.session.slot, 1.0, free=same)
         if p := known.get("e211"):
             self.open[monster] = time.monotonic() + p["num_0"], p["num_1"]
 
@@ -487,6 +545,13 @@ class Perks:
             if p := known.get("368"):
                 self.load(slot, p["num_1" if weak else "num_0"])
                 self.others(slot, p["num_1" if weak else "num_0"])
+            if "ctaw06s02" in known or weak and known.keys() & {"ctaw08s05_01", "ctaw09s02"}:
+                self.load(slot, 1.0)
+            if (p := known.get("ctaw01s02")) and self.left(uid) >= size / 2:
+                load["energy"] += p["num_2"]
+            tier = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("numericTier", 1)
+            if "ctaw11s02" in known and quick + (tier > 2) >= 2:  # a strong one counts for two
+                self.mend()
             if "e181" in known:
                 self.mend()
                 if weak:

@@ -209,7 +209,24 @@ a fight yet.
 (`WeaponCatalystNodeData`: price, condition, weapons of the same kind, Power). The first one takes the catalyst of the weapon (`WeaponCatalystData`).
 `WeaponCatalyst_weaponCatalyst` is `{weapon: {group: its last node}}`, and the page waits for `OnCatalystNodeUnlock(weapon, group)`.
 
-**Not there yet:** what most catalysts do in a fight. Only the seven that just make some hits stronger do. How one gets a catalyst (the wish list, the kills that
+**What catalysts do in a fight.** Seven nodes only make some hits stronger (`STRONGER`). 23 more are in `server/perks.py`, which takes the nodes that he has
+unlocked for perks of the weapon (`Catalysts.perks`). The record of an exotic weapon names the perk of its catalyst (`WeaponData.featurePerk`) even while that is
+locked, so it does not count from there.
+
+| | |
+|---|---|
+| more damage | 01s02, 03s02 and 03s02_02, 04s02, 04s03_01, 05s03_02, 06s02_01, 08s04_01, 10s01_01, 12s02_02, 14s01_01, 15s01, 15s02_01 and _02, 16s05_01 and _02 |
+| bullets | 05s03, 06s02, 08s05_01, 09s02, 10s04 |
+| the explosion of a shield, health | 10s01_02; 11s02 |
+
+(All begin with `ctaw`.) Ours: that three enemies near him surround him (04s02); that 16s05 is at its most after ten hits, and 11s02 for two kills in three seconds;
+that 05s03 fills the whole magazine; and that the time without a shot counts from half a second on (03s02). Not there: the three bullets that 03s02 gives each
+second, the shorter charge time of 04s02 and 11s02. Tested with simulated fights, not in the game yet.
+
+**Ascend** has a number for each of its five levels (`SkillLiteParamData`, `308_prime_1`: more damage, `211_prime_2`: less damage taken). When they count is only in
+texts that we have not read, and those of three characters (103, 305, 308) are larger than the others, so the server does not use them yet.
+
+**Not there yet:** what the other catalysts do in a fight. How one gets a catalyst (the wish list, the kills that
 its task counts) is missing, too: they come from Synthesis and from rewards that have them.
 
 ## Synthesis

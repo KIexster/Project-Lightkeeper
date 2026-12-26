@@ -1241,7 +1241,8 @@ class Prologue:
                     self.explain(RELOAD)
             if command == CMD_HIT:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
-                self.perks.many = max(self.perks.many, len({hit[KEY_TARGET_ID] for hit in hits_in(data)}))
+                self.traits.many = len({hit[KEY_TARGET_ID] for hit in hits_in(data)})
+                self.perks.many = max(self.perks.many, self.traits.many)
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
                     if self.legacy.hit(monster, data.get(KEY_ID) in self.abilities.spells):
@@ -1264,8 +1265,10 @@ class Prologue:
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away)
+            amount *= self.traits.gun(monster, weapon)
             self.damage(monster, hit, amount, weak, how=weapon)
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
+            self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0) * share)
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than
@@ -1331,6 +1334,7 @@ class Prologue:
                 self.nine.gifts.killed(monster, enemy, weak, how)
                 self.perks.killed(monster, enemy, weak, how)
                 self.feats.killed(enemy, how)
+                self.traits.killed(monster, how)
                 self.emanare.killed()
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)

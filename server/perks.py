@@ -22,7 +22,8 @@ ALL, PRECISE, DIRECT, BLAST = "all", "precise", "direct", "blast"
 # is "a large amount"; hits until Target Lock is at its most; seconds without a shot until Eager Aspirant is; how far a ricochet flies; chances of
 # Bullseye Rebate; seconds without a step until he stands still; how many enemies near him surround him; and from its text, how many seconds
 # ctaw05s03_02 lasts
-SHORT, RAPID, FIGHT, LARGE, LOCK, EAGER, RICOCHET, REBATE, STANDS, CROWD, SPOTTED = 5.0, 1.5, 6.0, (0.3, 3.0), 10, 10.0, 12.0, (0.05, 0.25), 0.5, 3, 6.0
+SHORT, RAPID, FIGHT, LARGE, LOCK, EAGER, RICOCHET, REBATE = 5.0, 1.5, 6.0, (0.3, 3.0), 10, 10.0, 12.0, (0.05, 0.25)
+STANDS, CROWD, SPOTTED = 0.5, 3, 6.0
 # Perks that get stronger when something happens: perk -> (what, how much for each time, how often at most, for how many seconds, for which hits).
 # A text is one of its numbers. RELOAD: until the weapon is reloaded or put away; LIFE: until he dies
 RELOAD, LIFE = "reload", "life"

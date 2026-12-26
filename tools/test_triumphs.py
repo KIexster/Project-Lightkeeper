@@ -1,5 +1,6 @@
 """The Triumphs (server/triumphs.py) without the game: python -I tools/test_triumphs.py [folder with the tables]"""
 import collections
+import json
 import os
 import sys
 import types
@@ -43,6 +44,27 @@ def same(name, got, want):
     if got != want:
         print(f"  {name}: {got!r}, not {want!r}")
     check(name, got == want, True)
+
+
+def written(who, act):
+    """Everything that is written to the file during act(): what a server that stops then would find."""
+    found, patched = [], gate.DB.save
+    del gate.DB.save  # the real one (simfight has put it away)
+    gate.DB.write = lambda: found.append(json.loads(json.dumps(who.avatar)))
+    try:
+        act()
+    finally:
+        gate.DB.save = patched
+        del gate.DB.write
+    return found
+
+
+def paying(who):
+    """A reward that saves in the middle, as team XP and others do."""
+    def give(*rewards, **more):
+        who.avatar["bag"] = who.avatar.get("bag", 0) + 1
+        gate.DB.save()
+    return give
 
 
 def alike(who):
@@ -235,4 +257,12 @@ same("nobody said whether he died", calm & moved(me, lambda: me.season.won(play,
 # ---- what the server can count today: written down in docs/triumphs.md ----
 events = collections.Counter(WANT(n).get("listenEvent") for n in ROW)
 print(len(ROW), "Triumphs,", len(triumphs.seals()), "Seals,", len(events), "events")
+
+# ---- the server may stop at any moment ----
+other.seen = other.triumphs.props()
+for what, claim, had in ((PLAIN, other.triumphs.claim, lambda one: PLAIN not in one["ready"]),
+                         (point, other.triumphs.claim_points, lambda one: point in one["paid"])):
+    other.avatar["bag"], other.rewards.give = 0, paying(other)
+    saves = written(other, lambda: claim(what))
+    same("the reward and that he has had it", [(one["bag"], had(one["triumphs"])) for one in saves], [(1, True)])
 done()

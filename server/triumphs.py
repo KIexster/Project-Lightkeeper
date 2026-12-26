@@ -272,27 +272,29 @@ class Triumphs:
                 full.append(seal)
                 if title := seals().get(seal, {}).get("titleItem"):
                     titles[title, None] = 1
-        self.session.rewards.give(*(triumphs()[number]["finishReward"] for number in wishes if number in triumphs()),
-                                  **({"Achievement": titles} if titles else {}))
-        for number in wishes:
-            self.session.list_pop(self.session.avatar_id, DONE + "needReceiveRewardAchi", state["ready"].index(number))
-            state["ready"].remove(number)
-        for seal in full:
-            state["seals"].append(seal)
-            self.session.log(f"triumphs: Seal {seal}")
-            self.bit(seal)
-        gate.DB.save()
+        with gate.DB.whole():
+            self.session.rewards.give(*(triumphs()[number]["finishReward"] for number in wishes if number in triumphs()),
+                                      **({"Achievement": titles} if titles else {}))
+            for number in wishes:
+                self.session.list_pop(self.session.avatar_id, DONE + "needReceiveRewardAchi", state["ready"].index(number))
+                state["ready"].remove(number)
+            for seal in full:
+                state["seals"].append(seal)
+                self.session.log(f"triumphs: Seal {seal}")
+                self.bit(seal)
+            gate.DB.save()
         if full:
             self.check()  # now he can gild it
 
     def claim_points(self, points):
         if points not in self.points_ready():
             return
-        self.session.rewards.give(steps()[points])
-        self.session.list_pop(self.session.avatar_id, DONE + "needReceiveRewardAchiNum", self.waiting.index(points))
-        self.waiting.remove(points)
-        self.state()["paid"].append(points)
-        gate.DB.save()
+        with gate.DB.whole():
+            self.session.rewards.give(steps()[points])
+            self.session.list_pop(self.session.avatar_id, DONE + "needReceiveRewardAchiNum", self.waiting.index(points))
+            self.waiting.remove(points)
+            self.state()["paid"].append(points)
+            gate.DB.save()
 
     def track(self, number, on):
         """He follows one, or no longer."""

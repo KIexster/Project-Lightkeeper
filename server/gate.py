@@ -20,6 +20,7 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
 """
 import asyncio
 import base64
+import contextlib
 import hashlib
 import importlib
 import os
@@ -1598,8 +1599,26 @@ class GateDb:
         self.data = {"avatars": {}}
         if os.path.exists(path):
             self.data = json.load(open(path, encoding="utf-8"))
+        self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
+
+    @contextlib.contextmanager
+    def whole(self):
+        """What happens in here is saved at once, at the end: a reward and that he has had it. The server may stop at any moment, and
+        what is saved in between would give the reward again."""
+        self.held += 1
+        try:
+            yield
+        finally:
+            self.held -= 1
+            if self.wanted and not self.held:
+                self.save()
 
     def save(self):
+        self.wanted = bool(self.held)
+        if not self.held:
+            self.write()
+
+    def write(self):
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=1)

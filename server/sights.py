@@ -19,7 +19,7 @@ SCENES = {  # TimelineMovieData: a film that repeats its beginning until the pla
     "cj_m1_xiaolu001": ((-448.1, 120.0, 180.9), 6.0), "cj_m1_daotache": ((-443.3, 124.1, 214.2), 6.0),
     "cj_m1_xiaolu002": ((-467.5, 121.1, 258.4), 6.0)}
 FLOWN = 12.0  # seconds until the birds are gone; ours
-NOTICE, THUMB, HEART = 7, 33, 12  # what Zev shows: ChatImagesData. In the recording they are plainer pictures in a green frame
+NOTICE, THUMB, HEART = (f"icon_ghost_{name}.png" for name in ("Exclamation", "Thumbup", "Heart"))  # what Zev shows: pictures of the client
 QUICK_MESSAGE = 50  # PingData
 WORDS = "Task_etsKeyWords"  # what the button with the words of the mission shows: NarrativeKeywordData, and 1 for where he is, 2 for where he goes
 
@@ -66,7 +66,7 @@ class Sights:
                 self.scared.add(key)
                 if birds := self.effect(key):
                     asyncio.get_running_loop().call_later(FLOWN, self.remove, birds)
-        for film in [film for film in self.scenes if math.dist(position, SCENES[film][0]) < SCENES[film][1]]:
+        for film in [film for film in self.scenes if math.dist(position[::2], SCENES[film][0][::2]) < SCENES[film][1]]:
             self.go_on(film)
 
     def go_on(self, film):

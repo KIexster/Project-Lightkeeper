@@ -186,8 +186,8 @@ Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`Monster
   after the leg, as in the recording; without any legs it stays open. The red core is the effect `e31005`. When it is up again it
   begins with a blast of electricity (skill 07).
 - **How it is down.** The state Stun (209, and 210 for the end) lifts its body so that the neck shows. The animation is called
-  `vehicle_spider_tank_any_expose_weakspot_r_50`: in the recording the Walker turns to its right meanwhile. The client does not turn
-  it here, so the server does (`twist`). The states Anim (44, `nonPlayerShowID` 190001 and 190002) show the same pose.
+  `vehicle_spider_tank_any_expose_weakspot_r_50`: in the recording the Walker turns to the left of the player meanwhile. The
+  client does not turn it here, so the server does (`twist`): in this state it ignores `yawAngle`, and hears `ServerDirctionModify`. The states Anim (44, `nonPlayerShowID` 190001 and 190002) show the same pose.
 - **It never walks.** In the recording it stays at the top of the stairs and turns to the player. It is also hard to do: the client
   (`SpiderMoveProxy`) walks by its own animation, ignores a `path`, and with `exArgs["targetPos"]` ends up somewhere else.
 
@@ -297,7 +297,9 @@ of the library is a guess from its length.
 - **Birds** (`SceneEffect` with `playAfterReconnect`), five places.
 - **Related terms**: the button is there when `Task_etsKeyWords` has entries, `{"word": NarrativeKeywordData, "status": n}`, 1 for the place
   where he is and 2 for where he goes. The hint 233 points at it.
-- **Zev's signs**: the notice, the thumb and the heart beside him.
+- **Zev's signs**: the pictures `icon_ghost_Exclamation.png`, `icon_ghost_Thumbup.png` and `icon_ghost_Heart.png`. `Ping.EnsureAddPingData` on
+  the player, with the type 50 and Zev as `targetId`, puts one in a bubble beside him. In the recording the bubble has a green frame (`bubbleType` 1
+  of `NpcTalkBubbleUI`): only an effect of a skill (`CreateTalkBubble`) can ask for that one, and we do not know which.
 
 ### The doors they come from
 

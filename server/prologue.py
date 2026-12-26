@@ -1411,7 +1411,7 @@ class Prologue:
                 self.give_weapon(weapon)
         elif kind == "step":
             self.next_step(*args)
-        elif kind == "sign":  # ChatImagesData, seconds
+        elif kind == "sign":  # ChatImagesData or a picture of the client, seconds
             self.sights.sign(*args)
         elif kind == "words":  # NarrativeKeywordData
             self.sights.words(dict.fromkeys(args, 0))

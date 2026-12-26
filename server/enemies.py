@@ -612,11 +612,7 @@ class Enemies:
         enemy.turning = abs(side) > (TURN if enemy.turning else math.pi / 3)
         if enemy.turning:
             enemy.yaw += math.copysign(TURN, side)
-            self.face(enemy)
-
-    def face(self, enemy):
-        """The client hears where an enemy looks that stays where it is."""
-        self.session.set_props(enemy.eid, {"yawAngle": enemy.yaw})
+            self.session.set_props(enemy.eid, {"yawAngle": enemy.yaw})
 
 
 def shorter(way, length):

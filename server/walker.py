@@ -25,7 +25,7 @@ DOWN, UP, DOWN_TIME = 209, 210, 11.0  # StateCmdType: into and out of the state 
 OPENS, PULSE, WAKES = 2.3, "MS_Walker_Default_07", 2.5  # seconds until its core is open; the blow with which it comes back, and when
 BRICKS = [(-549.3, 103.0, 726.4), (-557.2, 102.5, 732.7), (-543.6, 102.7, 747.1), (-537.1, 102.7, 739.6)]  # where ammunition falls from it: the posts around it
 BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
-ASIDE, TWISTS = math.radians(60), 10  # it falls to its right, so that its core shows, in so many tenths of a second; estimated
+ASIDE, TWISTS = math.radians(-60), 10  # it falls to the left of the player, so that its core shows, in so many tenths of a second; estimated
 SETTLES = 3.0  # seconds from there until its first attack; ours
 BAR, NO_BAR = 2, 3  # UConst.MonsterHpUIEnum: its health at the top of the screen, or nowhere
 FRONT, ABOVE = 4.0, 5.0  # metres from its middle to its core when it is down, and up from there to the hint, which would hide it; estimated
@@ -106,7 +106,7 @@ class Walker:
         if self.session.monsters.get(self.enemy.eid, 0) <= 0 or not steps:
             return
         self.enemy.yaw += angle / steps
-        self.session.enemies.face(self.enemy)
+        self.session.entity_call("ServerDirctionModify", self.enemy.yaw, eid=self.enemy.eid)  # in the state Stun it does not hear yawAngle
         asyncio.get_running_loop().call_later(0.1, self.twist, angle - angle / steps, steps - 1)
 
     def open(self):

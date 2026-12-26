@@ -11,10 +11,9 @@ import combat
 import gate
 import missions
 
-BIRDS = {  # SceneEffect, by its key in the level script -> where the player scares them up, and how near he has to be
-    "q6PqLn8BHMPVD6kmVSvGLH": ((-255.8, 123.8, 282.8), 4.0), "UeT9dPkGQN9k5VmsUFobNm": ((-259.7, 124.2, 307.3), 4.0),
-    "vtYJdU2xpFNboKCYqC3EbB": ((-443.3, 124.1, 214.2), 5.0), "36EYaFXUxjs9dcNWfKsY5h": ((-548.4, 101.5, 384.3), 5.0),
-    "4Xqp6U3tmgRSm8zKqATR9b": ((-500.2, 109.4, 632.2), 6.0)}
+BIRDS = {  # SceneEffect, by its key in the level script: a flock that he scares up -> where, and how near he has to be
+    "UeT9dPkGQN9k5VmsUFobNm": ((-259.7, 124.2, 307.3), 4.0), "36EYaFXUxjs9dcNWfKsY5h": ((-548.4, 101.5, 384.3), 5.0)}
+PERCHED, IN_VIEW = ("q6PqLn8BHMPVD6kmVSvGLH", "vtYJdU2xpFNboKCYqC3EbB", "4Xqp6U3tmgRSm8zKqATR9b"), 70.0  # birds that sit there; from how far on: ours
 SCENES = {  # TimelineMovieData: a film that repeats its beginning until the player gets there -> where that is, and how near
     "cj_m1_xiaolu001": ((-448.1, 120.0, 180.9), 6.0), "cj_m1_daotache": ((-443.3, 124.1, 214.2), 6.0),
     "cj_m1_xiaolu002": ((-467.5, 121.1, 258.4), 6.0)}
@@ -31,6 +30,7 @@ class Sights:
 
     def forget(self):
         """The player travels. The client drops them by itself."""
+        self.sitting = {}  # those that sit there now: {key: entity}
         self.marks = []  # the entities of the marks of this step
         self.scared = set()  # the birds that are gone
         self.scenes = set()  # the films that repeat
@@ -66,6 +66,13 @@ class Sights:
                 self.scared.add(key)
                 if birds := self.effect(key):
                     asyncio.get_running_loop().call_later(FLOWN, self.remove, birds)
+        for key in PERCHED:
+            thing = missions.script(self.session.mission).get(key)
+            seen = thing and math.dist(position, thing["Property"]["position"]) < IN_VIEW
+            if seen and key not in self.sitting:
+                self.sitting[key] = self.effect(key)
+            elif not seen and key in self.sitting:
+                self.remove(self.sitting.pop(key))
         for film in [film for film in self.scenes if math.dist(position[::2], SCENES[film][0][::2]) < SCENES[film][1]]:
             self.go_on(film)
 

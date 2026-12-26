@@ -294,7 +294,8 @@ of the library is a guess from its length.
 - **Jump marks** (`SceneEffect`): start, landing and line of the three double jumps (`JUMPS`), gone with the next step.
 - **Films far away** (`TimelineMovieData`): two deer and a building that falls. An entry in the player's `Movie_sceneMontageMap`
   repeats the beginning; `movieTime` = `lastLoop` lets the rest of it come when the player is near.
-- **Birds** (`SceneEffect` with `playAfterReconnect`), five places.
+- **Birds** (`SceneEffect`): two flocks fly up when the player comes (e30338, e30570), and in three places birds sit in a row (e30626,
+  e30627), those with `playAfterReconnect`. The client takes the effect from the `entityKey`, whatever `sceneEffectIDStr` says.
 - **Related terms**: the button is there when `Task_etsKeyWords` has entries, `{"word": NarrativeKeywordData, "status": n}`, 1 for the place
   where he is and 2 for where he goes. The hint 233 points at it.
 - **Zev's signs**: the pictures `icon_ghost_Exclamation.png`, `icon_ghost_Thumbup.png` and `icon_ghost_Heart.png`. `Ping.EnsureAddPingData` on

@@ -177,7 +177,7 @@ and when a shield breaks (`Shields.catch`). Ours: that 173 waits ten seconds aft
 stands still (613); that each enemy hit by a light blow counts for 286 and 629; and that "150 % precise damage" is half as much more (311). A miss with the last bullet of a magazine gives none back (295):
 only the next shot tells that it was one. Of 173 to ot108 the
 server only does the damage and the bullets: not the faster blows (331, e212), the energy of the sword (629) or the larger explosion and faster shots (373).
-Tested with simulated fights, not in the game yet.
+Tested with simulated fights (`tools/test_perks.py`), not in the game yet.
 
 **Not there yet:** perks for handling, stability and reload speed, those that need allies, and most of those of exotic weapons. What the client shows while a perk is
 active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).

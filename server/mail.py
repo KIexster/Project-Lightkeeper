@@ -110,10 +110,11 @@ class Mail:
                 for item, number in things(known[name]).items():
                     found[item, None] = found.get((item, None), 0) + number
         if taken:
-            self.session.rewards.give(Mail=found)
-            for name in taken:
-                state[name]["states"].append(TAKEN)
-            gate.DB.save()
+            with gate.DB.whole():
+                self.session.rewards.give(Mail=found)
+                for name in taken:
+                    state[name]["states"].append(TAKEN)
+                gate.DB.save()
             self.session.log(f"mail: {taken} taken")
             self.session.entity_call("Mail.GetMailRewardResult", taken, eid=self.session.avatar_id)
 

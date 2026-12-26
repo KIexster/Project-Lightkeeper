@@ -40,6 +40,27 @@ def ask(cmd, wish, part=IGC, aid="1"):
     return json.loads(base64.b64decode(answer["body"]["payload"]))
 
 
+def written(who, act):
+    """Everything that is written to the file during act(): what a server that stops then would find."""
+    found, patched = [], gate.DB.save
+    del gate.DB.save  # the real one (simfight has put it away)
+    gate.DB.write = lambda: found.append(json.loads(json.dumps(who.avatar)))
+    try:
+        act()
+    finally:
+        gate.DB.save = patched
+        del gate.DB.write
+    return found
+
+
+def paying(who):
+    """A reward that saves in the middle, as team XP and others do."""
+    def give(*rewards, **more):
+        who.avatar["bag"] = who.avatar.get("bag", 0) + 1
+        gate.DB.save()
+    return give
+
+
 ALL = {"before_time": 0, "limit": 50, "excludeStates": ["deleted"]}
 me = session()
 social.sessions["1"] = me
@@ -100,6 +121,16 @@ write([{"id": "a", "items": {str(ITEM): 5}}, {"id": "c", "items": {str(ITEM): 1}
 same("a new letter, and a deleted one stays away", [one["mailId"] for one in ask(323, ALL)["data"]], ["c"])
 me.cs_Mail__GetAllMailReward(b"")
 same("all at once", given[-1], ((), {"Mail": {(ITEM, None): 1}}))
+
+# ---- the server may stop at any moment ----
+write([{"id": "d", "items": {str(ITEM): 5}}])
+ask(323, ALL)
+me.avatar.pop("bag", None)
+me.rewards.give = paying(me)
+saves = written(me, lambda: me.cs_Mail__GetSingleMailReward(b"", "d"))
+same("the reward and that he has had it", [(one["bag"], one["mail"]["d"]["states"]) for one in saves], [(1, [mail.TAKEN])])
+me.cs_Mail__GetSingleMailReward(b"", "d")
+same("not twice", me.avatar["bag"], 1)
 
 # ---- others ----
 same("the chat is not mail", [ask(999, wish) for wish in ({}, {"channel": 1, "limit": 5}, {"limit": 5, "beg_ts": 1})], [{}] * 3)

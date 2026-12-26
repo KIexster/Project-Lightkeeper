@@ -15,6 +15,7 @@ class Elements(unittest.TestCase):
     def setUp(self):
         self.session = Mock(full={1: 100}, monsters={1: 100}, avatar_id=b"player")
         self.session.mutated.holds.return_value = False
+        self.session.perks.bursting.return_value = 1.0  # tower shots carry no weapon catalyst
         self.shields = self.session.shields = shields.Shields(self.session)
         self.shields.affixes = Mock(return_value=[])
         self.game = bulwark.Bulwark(self.session)

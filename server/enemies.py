@@ -514,6 +514,8 @@ class Enemies:
         """The turret of a tank. The client says for each by itself whether it sees him. player: where he is, if they fight."""
         part.pos, away = whole.pos, player and math.dist(whole.pos, player)
         self.session.combat.go_on(part, now)
+        if whole.walker and whole.walker.busy(now):
+            return
         if not player or part.strike or whole.led or whole.immune or not part.in_sight or self.session.combat.dead:
             return
         if skill := self.session.combat.blow(part, away, now):
@@ -610,7 +612,11 @@ class Enemies:
         enemy.turning = abs(side) > (TURN if enemy.turning else math.pi / 3)
         if enemy.turning:
             enemy.yaw += math.copysign(TURN, side)
-            self.session.set_props(enemy.eid, {"yawAngle": enemy.yaw})
+            self.face(enemy)
+
+    def face(self, enemy):
+        """The client hears where an enemy looks that stays where it is."""
+        self.session.set_props(enemy.eid, {"yawAngle": enemy.yaw})
 
 
 def shorter(way, length):

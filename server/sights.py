@@ -83,6 +83,12 @@ class Sights:
         self.session.set_attr(self.session.avatar_id, ["Movie_sceneMontageMap", film], None)
         return True
 
+    def tip(self, text):
+        """What the client shows beside Zev (GhostTipsUI) until it changes."""
+        who = self.session.zev.eid.decode() if text else ""
+        for field, value in ("content", text), ("fromID", who):
+            self.session.set_attr(self.session.avatar_id, ["MainUIControl_ghostTips", field], value)
+
     def sign(self, image, seconds=None):
         """Zev shows what he thinks. It is the picture that a player of the team can send (PingData, type quickMsg); the client says how long."""
         zev = self.session.zev.eid

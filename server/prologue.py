@@ -1415,6 +1415,15 @@ class Prologue:
             self.sights.sign(*args)
         elif kind == "words":  # NarrativeKeywordData
             self.sights.words(dict.fromkeys(args, 0))
+        elif kind == "tip":  # a text in the bubble of Zev, or "" for none
+            self.sights.tip(*args)
+        elif kind == "effect":  # BaseModel, and how many metres before him to the north: does the client show it at all?
+            key = next(key for key, thing in missions.script(self.mission).items() if thing["Type"] == "SceneEffect")
+            name, north, *more = args
+            x, y, z = self.position
+            self.create_in_space("SceneEffect", {**missions.ids(missions.script(self.mission), key), "rotation": [0.0, 0.0, 0.0], "scale": 1.0,
+                                                 "sceneEffectIDStr": name, "translation": [x, y, z + north], "createTime": time.time(),
+                                                 **(more[0] if more else {})}, [x, y, z + north])
         elif kind == "tell":  # "zev" or "enemy", a method and its arguments
             who, *what = args
             self.entity_call(*what, eid=self.zev.eid if who == "zev" else self.fight[0])

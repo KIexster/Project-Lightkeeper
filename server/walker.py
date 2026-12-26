@@ -25,6 +25,7 @@ DOWN, UP, DOWN_TIME = 209, 210, 11.0  # StateCmdType: into and out of the state 
 OPENS, PULSE, WAKES = 2.3, "MS_Walker_Default_07", 2.5  # seconds until its core is open; the blow with which it comes back, and when
 BRICKS = [(-549.3, 103.0, 726.4), (-557.2, 102.5, 732.7), (-543.6, 102.7, 747.1), (-537.1, 102.7, 739.6)]  # where ammunition falls from it: the posts around it
 BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
+ASIDE, TWISTS = math.radians(60), 10  # it falls to its right, so that its core shows, in so many tenths of a second; estimated
 SETTLES = 3.0  # seconds from there until its first attack; ours
 BAR, NO_BAR = 2, 3  # UConst.MonsterHpUIEnum: its health at the top of the screen, or nowhere
 FRONT, ABOVE = 4.0, 5.0  # metres from its middle to its core when it is down, and up from there to the hint, which would hide it; estimated
@@ -80,12 +81,13 @@ class Walker:
             return
         self.until = now + DOWN_TIME
         self.session.combat.interrupt(self.enemy)
-        self.session.entity_call("State.HandleFromRPC", DOWN, {}, eid=self.enemy.eid)
+        self.state(DOWN)
+        yaw = enemies.direction(self.enemy.pos, self.session.position) + ASIDE
+        self.twist((yaw - self.enemy.yaw + math.pi) % math.tau - math.pi, TWISTS)
         asyncio.get_running_loop().call_later(OPENS, self.open)
         if not self.falls:
             self.session.show_fight(AIM)
             x, y, z = self.enemy.pos
-            yaw = enemies.direction(self.enemy.pos, self.session.position)
             self.session.show_tip(prologue.CORE, (x + FRONT * math.sin(yaw), y + ABOVE, z + FRONT * math.cos(yaw)))
         self.session.hush()  # that is more important than what they are saying
         self.session.lines = []
@@ -93,6 +95,19 @@ class Walker:
             self.session.say(prologue.VOICE + line)
         self.falls += 1
         asyncio.get_running_loop().call_later(DOWN_TIME, self.rise)
+
+    def state(self, command):
+        """The big gun lies still, too: it does not follow the player meanwhile."""
+        for one in (self.enemy, *self.enemy.parts):
+            self.session.entity_call("State.HandleFromRPC", command, {}, eid=one.eid)
+
+    def twist(self, angle, steps):
+        """It turns by this angle while it falls."""
+        if self.session.monsters.get(self.enemy.eid, 0) <= 0 or not steps:
+            return
+        self.enemy.yaw += angle / steps
+        self.session.enemies.face(self.enemy)
+        asyncio.get_running_loop().call_later(0.1, self.twist, angle - angle / steps, steps - 1)
 
     def open(self):
         """The core is open, some time after the leg has gone."""
@@ -103,7 +118,7 @@ class Walker:
         """It stands up. Without any legs the core stays open."""
         if self.session.monsters.get(self.enemy.eid, 0) <= 0:
             return
-        self.session.entity_call("State.HandleFromRPC", UP, {}, eid=self.enemy.eid)
+        self.state(UP)
         if self.legs and CORE in self.spots:
             self.show(CORE, SHUT)
         self.enemy.shoots = time.monotonic() + WAKES
@@ -117,7 +132,7 @@ class Walker:
     def dies(self):
         """It must not be in the state Stun any more: that would keep it standing there."""
         if time.monotonic() < self.until:
-            self.session.entity_call("State.HandleFromRPC", UP, {}, eid=self.enemy.eid)
+            self.state(UP)
 
     def busy(self, now):
         """It is down, and neither turns nor shoots. Asked between its attacks."""

@@ -572,6 +572,8 @@ class Prologue:
 
     def show_tip(self, tip, place):
         """AddSceneTips: whose, place, bone, kind, text, whether to remove it, second place, offset, shape, shader."""
+        if tip == LEGS and any(e.walker and e.walker.falls for e in self.enemies.alive()):
+            return  # he knows already, and it would hide the core
         place = list(place)
         self.entity_call("Guide.AddSceneTips", "", place, "", TIP_POS, tip, False, place, [0.0, 0.0, 0.0], "", "", eid=self.avatar_id)
 

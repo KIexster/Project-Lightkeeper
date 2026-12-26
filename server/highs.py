@@ -49,12 +49,18 @@ class Highs:
         ways = combat.table("GameplayRewardData").get(str(gameplay), {}).get("Normal", {})
         if "first_replace" in ways and not self.session.avatar.get("finished", {}).get(str(gameplay)):
             return ways["first_replace"], False
-        if 0 < ways.get("weekly", {}).get("count", 0) <= self.left(control(gameplay)):
-            return ways["weekly"], True
         wish = self.session.avatar.get("wishes", {}).get(playlist(gameplay), "choose1")
-        if 0 < ways.get("week_" + wish, {}).get("count", 0) <= self.left(control(gameplay)):
-            return ways["week_" + wish], True
+        better = self.better(gameplay, ways, wish)
+        if better:
+            return better, True
         return ways.get(wish) or ways.get("default", {}), False
+
+    def better(self, gameplay, ways, wish):
+        """The shared limited reward, independent of first clears and ordinary rewards."""
+        left = self.left(control(gameplay))
+        for key in ("weekly", "week_" + wish):
+            if 0 < ways.get(key, {}).get("count", 0) <= left:
+                return ways[key]
 
     def wish(self, gameplay, wish):
         """What he wants from Morgran's Prey: choose1 to choose3. Without a wish the client does not let him in. gameplay: a playlist."""
@@ -64,10 +70,11 @@ class Highs:
             gate.DB.save()
             self.session.set_attr(self.session.avatar_id, ["Gameplay_mutatorWish", int(gameplay)], wish)
 
-    def take(self, gameplay):
+    def take(self, gameplay, count=None):
         """He has got a better one."""
         number = control(gameplay)
-        count = self.way(gameplay)[0]["count"]
+        if count is None:
+            count = self.way(gameplay)[0]["count"]
         when = PERIODS[combat.table("GameRewardControlData")[str(number)]["period"]]()
         highs = self.session.avatar.setdefault("highs", {})
         had, before = highs.get(str(number), (0, 0))

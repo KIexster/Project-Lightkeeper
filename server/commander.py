@@ -102,11 +102,15 @@ class Commander:
         for team in [state["teams"].pop(number) for number in sorted(back, reverse=True)]:
             final = operation(team["gameplay"])["finalGameplayID"]
             ways = combat.table("GameplayRewardData").get(str(final), {}).get("Normal", {})
-            way = ways.get("default") or ways.get(self.session.avatar.get("wishes", {}).get(highs.playlist(final), "choose1")) or {}
+            wish = self.session.avatar.get("wishes", {}).get(highs.playlist(final), "choose1")
+            better = self.session.highs.better(final, ways, wish)
+            way = better or ways.get("default") or ways.get(wish) or {}
             # what an activity costs is worth the same, no matter how strong they are
             energy = rewards.ENERGY + str(rewards.cost(final))
             more = rewards.roll(energy, self.session.rewards.rank)
             self.session.rewards.give(way.get("rewardID"), times=team["share"], **{energy: more})
+            if better:
+                self.session.highs.take(final, better["count"])
         self.tell(gone=back)
 
     def end(self, number):

@@ -228,7 +228,7 @@ where its words fit.
 
 A panel (`GuideScreenHalfUI`, `Guide.ScreenHalfGuideFromServer`) is a small window at the side, and a tip (`GuideTipMessage`,
 `Guide.AddSceneTips`) a box at a place in the world. Neither stops the game, and both go away by themselves. In the recording there is one
-more hint after the talk under the tree (233, "related terms"). It points at a button that our client does not show, so it is left out.
+more hint after the talk under the tree (233, "related terms").
 
 That talk begins where the way of Zev ends (`SpaceRadar` "机灵雷达 - 阳台对话"), when both are there. The other area of that name, 12.7 m before, is
 too early: the recording has the player on the paving in front of the drop by then.

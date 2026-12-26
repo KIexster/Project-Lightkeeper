@@ -12,6 +12,7 @@ import time
 import combat
 import enemies
 import prologue
+import rewards
 
 # What the soldiers call when it goes down (DialogData, prologue.VOICE): the first time, and later
 FIRST, AGAIN = ("84", "85"), (("88_1", "88"), ("88_1", "86"))
@@ -20,7 +21,9 @@ PREFAB, GUN = "M1_Fallen_Walker_Multi_Parent_Base", "M1_Fallen_Walker_Multi_Chil
 LEG, CORE = "FallenWalkerLeg", "FallenWalkerNeck"  # MonsterWeakSpotData: the group of the legs; the core
 SHUT, OPEN, BROKEN = 0, 1, 2  # UConst.MonsterWeakSpotState
 LEG_HEALTH = 0.08  # of the health of the Walker
-DOWN, UP, DOWN_TIME = 209, 210, 9.0  # StateCmdType: into and out of the state Stun, in which it stands still; for how many seconds
+DOWN, UP, DOWN_TIME = 209, 210, 11.0  # StateCmdType: into and out of the state Stun, in which it stands still; for how many seconds
+OPENS, PULSE, WAKES = 2.3, "MS_Walker_Default_07", 2.5  # seconds until its core is open; the blow with which it comes back, and when
+BRICKS = [(-549.3, 103.0, 726.4), (-557.2, 102.5, 732.7), (-543.6, 102.7, 747.1), (-537.1, 102.7, 739.6)]  # where ammunition falls from it: the posts around it
 BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
 SETTLES = 3.0  # seconds from there until its first attack; ours
 BAR, NO_BAR = 2, 3  # UConst.MonsterHpUIEnum: its health at the top of the screen, or nowhere
@@ -66,19 +69,19 @@ class Walker:
         return amount
 
     def breaks(self, leg):
-        """A leg is gone: the Walker goes down. The player finds bullets for the core."""
+        """A leg is gone: the Walker goes down. There are bullets around it then."""
         del self.legs[leg]
         self.show(leg, BROKEN)
-        for kind in (1, 3):
-            self.session.more_ammo(kind)
+        self.session.more_ammo(1)
+        for place in BRICKS:
+            self.session.rewards.lay(rewards.HEAVY_AMMO, place)
         now = time.monotonic()
         if now < self.until:
             return
         self.until = now + DOWN_TIME
         self.session.combat.interrupt(self.enemy)
         self.session.entity_call("State.HandleFromRPC", DOWN, {}, eid=self.enemy.eid)
-        if CORE in self.spots and self.spots[CORE] != OPEN:
-            self.show(CORE, OPEN)
+        asyncio.get_running_loop().call_later(OPENS, self.open)
         if not self.falls:
             self.session.show_fight(AIM)
             x, y, z = self.enemy.pos
@@ -91,6 +94,11 @@ class Walker:
         self.falls += 1
         asyncio.get_running_loop().call_later(DOWN_TIME, self.rise)
 
+    def open(self):
+        """The core is open, some time after the leg has gone."""
+        if self.session.monsters.get(self.enemy.eid, 0) > 0 and CORE in self.spots and self.spots[CORE] != OPEN:
+            self.show(CORE, OPEN)
+
     def rise(self):
         """It stands up. Without any legs the core stays open."""
         if self.session.monsters.get(self.enemy.eid, 0) <= 0:
@@ -98,7 +106,13 @@ class Walker:
         self.session.entity_call("State.HandleFromRPC", UP, {}, eid=self.enemy.eid)
         if self.legs and CORE in self.spots:
             self.show(CORE, SHUT)
-        self.enemy.shoots = time.monotonic() + 2.0
+        self.enemy.shoots = time.monotonic() + WAKES
+        asyncio.get_running_loop().call_later(WAKES, self.pulse)
+
+    def pulse(self):
+        """The first thing it does again is a blast of electricity."""
+        if self.session.monsters.get(self.enemy.eid, 0) > 0 and not self.busy(time.monotonic()) and PULSE in self.enemy.blows:
+            self.session.combat.strike(self.enemy, PULSE, time.monotonic())
 
     def dies(self):
         """It must not be in the state Stun any more: that would keep it standing there."""

@@ -121,7 +121,7 @@ class Abilities:
     def first(self, role, weapon):
         """The skills for the login."""
         self.own = of(role)
-        self.known = prologue.skills([*shots(weapon), *self.own], buttons=self.own)
+        self.known = self.session.talents.quicken(prologue.skills([*shots(weapon), *self.own], buttons=self.own))
         return self.known
 
     def become(self, role, weapon):
@@ -130,7 +130,7 @@ class Abilities:
 
     def hold(self, weapon):
         """The player has this weapon in his hands: its skills and those of the character are the ones he has now."""
-        new = prologue.skills([*shots(weapon), *self.own], buttons=self.own)
+        new = self.session.talents.quicken(prologue.skills([*shots(weapon), *self.own], buttons=self.own))
         maps = [(name, new.get(name, {}), self.known.get(name, {})) for name in ("SkillLite_skillData", "Slot_slotData")]
         for name, now, before in maps:
             for key in before:
@@ -138,7 +138,7 @@ class Abilities:
                     self.set(name, key, value=None)
         for name, now, before in maps:
             for key in now:
-                if key not in before or now[key]["skillID"] != before[key]["skillID"]:
+                if key not in before or any(now[key].get(part) != before[key].get(part) for part in ("skillID", "rateData")):
                     self.set(name, key, value=now[key])
         self.known = new
 
@@ -185,7 +185,7 @@ class Abilities:
             self.charge(info(AGAIN[spell]), info(AGAIN[spell])["maxEnergy"])
         if spell in BURNS:
             cost, seconds = map(self.number, BURNS[spell])
-            self.burn(enemy, cost * stronger, seconds, self.skills.get(effect))
+            self.burn(enemy, cost * stronger, self.session.talents.burning(spell, seconds), self.skills.get(effect))
         return 0.0
 
     def burn(self, enemy, cost, seconds, skill):
@@ -224,6 +224,7 @@ class Abilities:
         if not self.form:  # the attacks in a Super are not another one
             self.session.nine.gifts.cast(self.place(skill))
             self.session.enchant.cast(self.place(skill))
+            self.session.feats.cast(self.place(skill))
         if conf.get("useEnergy"):
             self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:

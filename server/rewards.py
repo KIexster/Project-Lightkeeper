@@ -752,6 +752,14 @@ class Rewards:
                     self.give(name)
         self.leave_ammo(rank, position)
 
+    def owner_drop(self, name, position):
+        """Mutated Shield owner loot. Follow the same two table forms as combat scene drops."""
+        picks = [row for row in entry("RewardDrop", name).values() if row.get("itemID") and row.get("weight", 1) > 0]
+        if picks:
+            self.lay(weighted(picks)["itemID"], position)
+        elif entry("RewardDetail", name):
+            self.give(name)
+
     def leave_ammo(self, rank, position):
         for ammo in entry("RewardDrop", AMMO_DROPS[rank]).values():
             if random.random() < ammo.get("weight", 1.0):

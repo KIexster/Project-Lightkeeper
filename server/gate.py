@@ -80,6 +80,7 @@ import shields
 import sparrow
 import strikes
 import synthesis
+import talents
 import trove
 import weaponry
 
@@ -352,7 +353,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.sparrow = sparrow.Sparrow(self)
         self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
-        self.artifacts, self.feats = artifacts.Artifacts(self), feats.Feats(self)
+        self.artifacts, self.feats, self.talents = artifacts.Artifacts(self), feats.Feats(self), talents.Talents(self)
         self.weaponry = weaponry.Weaponry(self)
         self.conditions = conditions.Conditions(self)
         self.prologue_init()

@@ -1,6 +1,6 @@
 # Upgrades: how a character gets stronger
 
-`server/relics.py`, `server/artifacts.py`, `server/feats.py`, `server/weaponry.py`, `server/conditions.py`. Client 1.4.64158322: Relic Abilities, the Talent Tree, Ascend,
+`server/relics.py`, `server/artifacts.py`, `server/feats.py`, `server/talents.py`, `server/weaponry.py`, `server/conditions.py`. Client 1.4.64158322: Relic Abilities, the Talent Tree, Ascend,
 artifacts, weapons with their mods, the Power, and the conditions that the client waits for.
 
 ## The pages
@@ -81,8 +81,20 @@ and **the formulas are ours**:
 Nothing changes at team level 1, where both are 0. At level 60 abilities do 3.17 times as much, and 0.76 of a hit gets through. It fits the enemies: at level 60
 they have 8.5 times the health of level 1, a weapon of that gear level does 3.9 times the damage, and an ability with the level that is allowed then 7.8 times.
 
-**Not there yet:** what the server would have to do for the traits, Weapon Mastery, the talents and Ascend in a fight. They can be unlocked, count for the
-Power and for the Handbook, and the client knows about them.
+**What talents do in a fight** (`server/talents.py`). `SkillLiteParamData` has their numbers: `308_t3_03` belongs to the third talent of Wolf, and its note
+says that his strike hurts more by that share. The notes call an ability as `SkillInfo` does. The server has those where that is all:
+
+| | |
+|---|---|
+| one ability hurts more | the Super: Ikora the Hidden 5, Siorra 5, Umeko 4, Efrideet 3; another one: Ikora 6, Ikora the Hidden 4, Kabr 5, Xuan Wei 5, Maru 5, Finnala 2, Kabr (211) 4, Wolf 3, Umeko 3 |
+| one ability is ready sooner | Kabr 4, Jolder 4, Xuan Wei 3, Kabr (211) 3 and 5, Siorra 3, Wolf 4: `rateData` of its slot, for which the client only takes our word |
+| what burns, burns longer | Wolf 3: 12 seconds instead of 8 |
+
+Ours: that it multiplies what the ability does otherwise. A new recharge time comes with the next weapon that he takes into his hands. Tested with simulated
+fights, not in the game yet.
+
+**Not there yet:** the other talents, and what else these do; the traits, Weapon Mastery and Ascend. They can be unlocked, count for the Power and for the
+Handbook, and the client knows about them.
 
 ## Artifacts
 

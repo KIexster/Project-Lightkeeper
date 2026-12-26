@@ -157,7 +157,7 @@ class Sparrow:
 
 class Handlers:
     """The client's calls about the Sparrow, for GateSession."""
-    def choose_sparrow(self, eid, item, role, everybody=False, *rest):
+    def cs_Vehicle__PutOnRoleVehicle(self, eid, item, role, everybody=False, *rest):
         self.sparrow.choose(int(item), role, bool(everybody))
         self.race.chosen()
 
@@ -184,6 +184,3 @@ class Handlers:
 
     def cs_SyncByClient(self, eid, *rest):
         """How it leans and steers, for the other players."""
-
-
-setattr(Handlers, "cs_#1567368857", Handlers.choose_sparrow)  # we have no name for it: method id 1567368857

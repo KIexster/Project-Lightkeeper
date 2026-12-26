@@ -37,6 +37,6 @@ Sharing the allowance with played activities and checking it at collection are a
 
 ## Not there yet
 
-- What he has wished for (strikes, Gauntlet: Blitz; Morgran's Prey has it).
+- Verify how strikes and Gauntlet: Blitz send wishes. Fixed and rotating playlists now accept the existing Morgran's Prey choices when their reward rows exist. An explicit choice takes precedence over the ordinary default.
 - The Season Rank, which makes the operations shorter.
 - `ExchangeDeployKey`, which the client has but does not use on this page.

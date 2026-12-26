@@ -20,7 +20,7 @@ class Collection(unittest.TestCase):
         highs.PERIODS[2] = lambda: self.week
         self.ways = dict(default=dict(rewardID="plain"), weekly=dict(count=2, rewardID="bonus"),
                          first_replace=dict(rewardID="first"))
-        tables = {
+        self.tables = tables = {
             "DeployActionData": {"1": dict(finalGameplayID=2)},
             "ActivityRuleData": {"2": dict(gameplayType=3)},
             "ActivityTierData": {"3": dict(highRewardId=4)},
@@ -58,6 +58,18 @@ class Collection(unittest.TestCase):
         self.week += 1
         self.collect()
         self.assertEqual([r for r, _, _ in self.saved], ["bonus", "plain", "bonus", "plain"])
+
+    def test_rotating_playlist(self):
+        self.tables["ActivityRuleData"]["1"] = dict(gamePlayListRotate=[2])
+        self.ways["choose2"] = dict(rewardID="selected")
+        self.session.rewards.rank = 1
+        self.collect()
+        self.session.highs.wish(1, "choose2")
+        self.assertEqual(highs.playlist(2), "1")
+        self.session.highs.wish(1, "first_replace")
+        self.session.highs.wish(1, "choose3")
+        self.collect()
+        self.assertEqual(self.saved, [("plain", 0, 0), ("selected", 0, 0)])
 
     def test_shared_wish(self):
         self.ways["week_choose2"] = self.ways.pop("weekly")

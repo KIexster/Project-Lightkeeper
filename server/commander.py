@@ -20,7 +20,7 @@ def operation(gameplay):
 def done(session, gameplay):
     """Whether he has cleared the activity himself, one of a group is enough (GameplayUtil.IsGampelayHadFinished)."""
     rules = combat.table("ActivityRuleData").get(str(gameplay), {})
-    some = rules.get("gamePlayList") or rules.get("gamePlayListRotate") or [gameplay]
+    some = highs.members(rules) or [gameplay]
     return any(session.avatar.get("finished", {}).get(str(one)) for one in some)
 
 
@@ -103,9 +103,10 @@ class Commander:
             team = state["teams"][number]
             final = operation(team["gameplay"])["finalGameplayID"]
             ways = combat.table("GameplayRewardData").get(str(final), {}).get("Normal", {})
-            wish = self.session.avatar.get("wishes", {}).get(highs.playlist(final), "choose1")
-            better = self.session.highs.better(final, ways, wish)
-            way = better or ways.get("default") or ways.get(wish) or {}
+            wishes = self.session.avatar.get("wishes", {})
+            wish = wishes.get(str(team["gameplay"])) or wishes.get(highs.playlist(final))
+            better = self.session.highs.better(final, ways, wish or "choose1")
+            way = better or ways.get(wish) or ways.get("default") or ways.get("choose1") or {}
             # what an activity costs is worth the same, no matter how strong they are
             energy = rewards.ENERGY + str(rewards.cost(final))
             more = rewards.roll(energy, self.session.rewards.rank)

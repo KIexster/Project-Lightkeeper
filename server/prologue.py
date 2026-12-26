@@ -125,7 +125,7 @@ RIFLE_THERE, LAUNCHER_THERE, RELIC_THERE = "DEF5228urEaBWYnQijYMYa", "XrJFFqSJsT
 JUMPS = [("VryJKdrSQQb6yHFuzvDuom", "7yzBtFVT6ufZM32cMsiJgf", "Jvt3x2HAY5SGYjojYRELJE"),
          ("Vvcusvi6jmENPkcea3THrD", "WDCvvw3KbAmA2fw7yMnkE5", "oyQ4HdycgsZVh4iqexuHSX"),
          ("8HqrU3rFbo2f8kr2yq3qQ4", "2QTRygVRVstXvmGhBmDg4i", "qqBNfvbsnUKuvLmubWxQzZ")]
-WORDS = {60010: 1, 60003: 0, 60001: 0, 60032: 2}  # the library, Ghosts, Lightbearers, Haven
+WORDS = {60030: 1, 60003: 0, 60004: 0, 60032: 2}  # the Old City Library, Ghosts, Lightbearers, Haven
 DEAD = "Qaoe3ARyrjSUwdX4FJK8xB"  # the Lightbearer whose sword it was
 TAKE, TAKE_RELIC = 138, 139  # InteractData: to get a weapon, or the sword, in this mission
 TAKES, DRAWS, FORGETS = 1.2, 0.1, 60.0  # seconds until it is in his hands, until the film of the sword begins, and until he has it if he stands there and does not press the button

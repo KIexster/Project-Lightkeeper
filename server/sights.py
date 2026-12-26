@@ -20,7 +20,7 @@ SCENES = {  # TimelineMovieData: a film that repeats its beginning until the pla
     "cj_m1_xiaolu002": ((-467.5, 121.1, 258.4), 6.0)}
 FLOWN = 12.0  # seconds until the birds are gone; ours
 NOTICE, THUMB, HEART = 1, 2, 3  # what Zev shows: ChatImagesData
-GHOST_BUBBLE = 1  # bubbleType: the frame of a Ghost, not that of a player
+QUICK_MESSAGE = 50  # PingData
 WORDS = "Task_etsKeyWords"  # what the button with the words of the mission shows: NarrativeKeywordData, and 1 for where he is, 2 for where he goes
 
 
@@ -83,11 +83,12 @@ class Sights:
         self.session.set_attr(self.session.avatar_id, ["Movie_sceneMontageMap", film], None)
         return True
 
-    def sign(self, image, seconds=2):
-        """Zev shows what he thinks."""
+    def sign(self, image, seconds=None):
+        """Zev shows what he thinks. It is the picture that a player of the team can send (PingData, type quickMsg); the client says how long."""
         zev = self.session.zev.eid
         if zev in self.session.guids:
-            self.session.entity_call("NameBar.AddImgBubble", image, seconds, {"bubbleType": GHOST_BUBBLE}, eid=zev)
+            self.session.entity_call("Ping.EnsureAddPingData", zev.decode(), {QUICK_MESSAGE: [{
+                "spaceNo": self.session.spaceno, "targetId": zev.decode(), "bubbleId": image}]}, True, eid=self.session.avatar_id)
 
     def signs(self, signs):
         """signs: (after how many seconds, image, for how many seconds)."""

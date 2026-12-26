@@ -640,6 +640,7 @@ class Perks:
             self.load(slot, 1.0)
         if self.stowed.pop(uid, None) is not None:
             self.drawn, self.eager = now, 0.0
+            self.same, self.precise = [None, 0], []  # hits in a row are those of one weapon
 
     def hurt(self, share):
         """An enemy has hurt him. share: of all that he has."""

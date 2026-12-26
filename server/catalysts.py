@@ -80,7 +80,8 @@ class Catalysts:
 
     def perks(self, weapon):
         """Those of the nodes that he has. What they do is here (STRONGER) or in perks.py."""
-        return [catalyst(weapon)[f"perks{number}"][place - 1] for number, place in self.unlocked(weapon)]
+        known = catalyst(weapon)  # of another version of the game it can have fewer than he has unlocked
+        return [perk for number, last in self.state.get(weapon, {}).items() for perk in (known.get(f"perks{number}") or [])[:last]]
 
     def extra(self, weapon, *facts):
         """How much more a hit hurts. facts: PRECISE and so on, what is so for this hit."""

@@ -346,7 +346,7 @@ check('unlocked: one button sent', len(sent), 1)
 s.abilities.hold(gun)
 check('and only once', len(sent), 1)
 # Wolf's fire, through Abilities.hit
-for un, want in (((), val('308_a2_04')), ((3,), val('308_t3_01'))):
+for un, want in (((), val("308_a2_04")), ((3,), val("308_a2_04")), ((5,), val("308_t3_01"))):
     s = hero('h308', *un)
     arm(s)
     s.abilities.spells[7], s.abilities.skills[7] = (1143, 1792)

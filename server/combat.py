@@ -391,7 +391,7 @@ class Combat:
         away = math.dist(self.session.position, enemy.pos)
         less = self.bonuses[artifacts.FAR] if away > FAR else self.bonuses[artifacts.CLOSE] if away < NEAR else 0.0
         return ((1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
-                * self.session.emanare.guard(enemy, away) * self.session.feats.guard)
+                * self.session.emanare.guard(enemy, away) * self.session.feats.guard * self.session.traits.guard)
 
     def recover(self, role):
         """Every character has his own pace."""
@@ -561,7 +561,7 @@ class Combat:
         self.session.set_props(self.session.avatar_id, life)
 
     def heal(self, amount):
-        amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing
+        amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing + self.session.traits.healing
         if amount and not self.dead and time.monotonic() > self.session.prey.sick and self.life["hp"] < self.full["hp"]:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
@@ -596,6 +596,7 @@ class Combat:
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
         elif enemy:
             self.session.feats.hurt()
+            self.session.traits.hurt()
 
     def strength(self, mine, explosion, prefab_id, hit, share=1.0, closed=()):
         """What a hit of the player's weapon costs an enemy, and whether it was a precise one. mine: the weapon's record; share: of a
@@ -628,6 +629,7 @@ class Combat:
             return
         self.session.emanare.tick(now)
         self.session.feats.tick(now)
+        self.session.traits.tick(now)
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
                 for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
@@ -648,6 +650,7 @@ class Combat:
         self.dead, self.killer, self.back = True, killer, back
         self.session.perks.died()
         self.session.feats.died()
+        self.session.traits.reset()
         self.bullets.clear()
         self.session.abilities.leave()
         self.session.strikes.drop()

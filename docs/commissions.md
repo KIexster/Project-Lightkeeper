@@ -22,7 +22,9 @@ Read from the scripts of the client (`DailyTaskComponent`, `InteractPlayerCompon
 | `DailyTask.SetSpecifyDest(destination)` | the same from the map |
 
 A commission can come again, so it is not one of the finished quests (`Task_finishedTaskRecord`). One that he gives up for others leaves the screen with
-`Task.TaskFailure(quest)`. `DailyTaskComplete` (`destID`, `roleID`, `isSpecial`) tells the quests of the season and the Battle Pass.
+`Task.TaskFailure(quest)`. The reward comes before the quest goes: if it fails, or its table is missing, the quest stays at its last step and is tried again at the next arrival.
+
+`DailyTaskComplete` (`destID`, `roleID`, `isSpecial`) tells the quests of the season and the Battle Pass.
 
 ## What is ours
 

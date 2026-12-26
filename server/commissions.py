@@ -4,6 +4,7 @@ A character there gives them out, once a day: two basic ones of a group (BasicDa
 special one (DailyTaskLibData.taskType). Each is a quest like any other (quests.py), but it can come again, and has a reward of its own.
 Saved in avatar["commissions"]: {"day", "done": how many today, "group", "special", "quests": those that he still has}."""
 import random
+import traceback
 
 import combat
 import gate
@@ -36,6 +37,7 @@ class Commissions:
     """Those of a session's player."""
     def __init__(self, session):
         self.session = session
+        self.shown = {}  # what the client has got
 
     def state(self):
         state = self.session.avatar.setdefault("commissions", {"day": 0, "done": 0, "group": 0, "special": 0, "quests": []})
@@ -65,6 +67,8 @@ class Commissions:
 
     def tell(self):
         """The count goes first: the client looks at it when the group changes (OnBasicTaskGroupChange)."""
+        if not table("BasicDailyTaskData"):
+            return
         for name, value in self.values().items():
             if self.shown.get(name) != value:
                 self.shown[name] = value
@@ -72,8 +76,7 @@ class Commissions:
 
     def arrive(self):
         """It may be another day."""
-        if table("BasicDailyTaskData"):
-            self.tell()
+        self.tell()
 
     # ---- taking them ----
     def holds(self, quest):
@@ -104,13 +107,26 @@ class Commissions:
         self.session.quests.track(tasks[0])
 
     # ---- finishing them ----
-    def finished(self, quest):
-        """One is done (Quests.complete). The better reward: there are as many of those as commissions."""
-        state, row = self.state(), table("DailyTaskLibData").get(str(quest), {})
+    def pay(self, quest):
+        """One is done: its reward, before the quest is gone and that is saved (Quests.complete). The better one: there are as many of
+        those as commissions. False: it could not be given, and he keeps the quest."""
+        reward = table("DailyTaskLibData").get(str(quest), {}).get("highRewardID")
+        if reward not in table("RewardDetail"):
+            self.session.log(f"commissions: no reward for {quest} in the tables (tools/gamedata.py), it stays open")
+            return False
+        try:
+            self.session.rewards.give(reward)
+        except Exception:
+            self.session.log(f"commissions: the reward of {quest} failed, it stays open\n{traceback.format_exc()}")
+            return False
+        state = self.state()
         state["quests"].remove(quest)
         state["done"] += 1
-        if row:
-            self.session.rewards.give(row["highRewardID"])
+        return True
+
+    def finished(self, quest):
+        """It is paid and gone: on with the next one."""
+        state, row = self.state(), table("DailyTaskLibData")[str(quest)]
         self.session.season.happened("DailyTaskComplete", destID=row.get("destID"), roleID=self.session.characters.role,
                                      isSpecial=int(row.get("taskType") == SPECIAL))
         if state["quests"]:

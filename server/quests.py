@@ -167,7 +167,7 @@ def flip(switches, param, end=False):
 
 def clean(switches, quest):
     """The quest is over: some of the switches that it has set go with it."""
-    for node in script(quest)["NodeData"].values():
+    for node in script(quest).get("NodeData", {}).values():
         for each in node["Param"].get("bbList") or []:
             if each.get("deleteOnTaskFinish"):
                 switches.pop(each["key"], None)
@@ -564,6 +564,8 @@ class Quests:
 
     def complete(self, quest):
         session, again = self.session, self.session.commissions.holds(quest)  # a daily commission can come again
+        if again and not session.commissions.pay(quest):  # it stays at its last step, and start() tries again at the next arrival
+            return
         clean(self.switches(), quest)
         del self.active()[str(quest)]
         if session.avatar.get("topTask") == quest:

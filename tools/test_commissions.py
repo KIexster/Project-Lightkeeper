@@ -149,6 +149,53 @@ for quest in sorted({q for row in GROUPS.values() for q in row["tasks"]} | {*com
         stuck.append((quest, who.quests.node(quest)["Type"]))
 same("each can be played to the end", stuck, [])
 
+# ---- what goes wrong costs nobody a commission ----
+def saved(who):
+    return json.loads(json.dumps(who.avatar))
+
+
+def fail(*names, **more):
+    raise ValueError("no reward")
+
+
+saves, gate.DB.save = [], lambda *args: saves.append(saved(who))
+who = player(place=100201)
+who.cs_DailyTask__ReceiveTask(b"", 1002)
+quest = who.avatar["topTask"]
+who.rewards.give = fail
+same("a reward that fails: the quest stays", (play(who, quest), dots(who)[0], quest in who.avatar["commissions"]["quests"]), (False, 3, True))
+who = player(saves[-1], 100201)
+same("also after the next login", (str(quest) in who.quests.active(), who.commissions.holds(quest)), (True, True))
+saves.clear()
+who.quests.arrive()
+same("which gives it", (who.given[0], str(quest) in who.quests.active(), dots(who)[0]), (LIB[str(quest)]["highRewardID"], False, 2))
+same("nothing is saved in between", [each for each in saves if str(quest) not in each["quests"] and each["commissions"]["done"] != 1], [])
+who.quests.arrive()
+same("and only once", who.given.count(LIB[str(quest)]["highRewardID"]), 1)
+
+usual = combat.table
+for lost, paid in (("BasicDailyTaskData", True), ("DailyTaskLibData", False)):
+    waiting.clear()
+    who = player(place=100201)
+    who.cs_DailyTask__ReceiveTask(b"", 1002)
+    old, quest = saved(who), who.avatar["topTask"]
+    combat.table = lambda name: {} if name == lost else usual(name)
+    who = player(old, 100201)
+    same(f"without {lost}", (play(who, quest), bool(who.given), who.commissions.holds(quest)), (paid, paid, not paid))
+    combat.table = usual
+    who = player(saved(who), 100201)
+    who.quests.arrive()
+    same(f"{lost} is back", str(quest) in who.quests.active(), False)
+
+who = player(place=100201)
+who.cs_DailyTask__ReceiveTask(b"", 1002)
+old = who.avatar["commissions"]["quests"][:]
+real = quests.script
+quests.script = lambda quest: {} if quest in old else real(quest)
+who.cs_DailyTask__ReceiveTask(b"", 1002)
+same("others for some without a script", [quest for quest in old if str(quest) in who.quests.active()], [])
+quests.script = real
+
 # ---- who gives them out (DestData.dailytaskNpcID: jm04 and rr03) ----
 for place in (100202, 100301):
     who, offers = player(place=place), []

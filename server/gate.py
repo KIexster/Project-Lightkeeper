@@ -57,6 +57,7 @@ import haven
 import highs
 import legacy
 import leviathan
+import mail
 import missions
 import nine
 import mpack
@@ -293,7 +294,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers):
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
+                  mail.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -327,6 +329,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
+        self.mail = mail.Mail(self)
         self.season = season.Season(self)
         self.battlepass = battlepass.BattlePass(self)
         self.cordon = cordon.Cordon(self)

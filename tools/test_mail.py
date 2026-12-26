@@ -57,13 +57,17 @@ found = ask(323, ALL)
 same("all letters", sorted(one["mailId"] for one in found["data"]), ["3", "a", "b"])
 letter = next(one for one in found["data"] if one["mailId"] == "a")
 same("what is in it", (letter["title"], letter["content"], letter["type"], letter["states"], json.loads(letter["extra"])), ("A", "one", 0, [], {}))
-same("not over, by the rule of the client", (letter["send_at"] + letter["valid_time"]) / 1000 > me.avatar["mail"]["a"]["sent"], True)
+same("not over, by the rule of the client", (letter["send_at"] + letter["valid_time"]) / 1000 > me.avatar["mail"]["a"]["sent"] / 1000, True)
 same("a number of them", (len(ask(323, {**ALL, "limit": 2})["data"]), ask(323, {**ALL, "limit": 2})["has_more"]), (2, True))
 same("how many", ask(999, {"excludeStates": ["deleted"]}), {"total": 3, "has_more": False})
 same("certain ones", [*ask(999, {"mailIds": ["b", "zzz"]})["mails"]], ["b"])
 now = letter["send_at"]
 same("before they came", ask(323, {**ALL, "before_time": now - 1000})["data"], [])
 same("the same in seconds", len(ask(323, {**ALL, "before_time": now // 1000 + 1})["data"]), 3)
+
+first = ask(323, {**ALL, "limit": 2})
+rest = ask(323, {**ALL, "limit": 2, "before_time": first["data"][-1]["send_at"]})
+same("page by page, though they came together", ([one["mailId"] for one in first["data"] + rest["data"]], rest["has_more"]), (["3", "b", "a"], False))
 
 # ---- reading, taking, deleting ----
 same("read", ask(999, {"mails": [{"mailId": "a", "uniqueId": "a", "states": ["read"], "del_states": []}]})["mails"][0]["mail"]["mailId"], "a")
@@ -74,6 +78,13 @@ same("the client cannot say that it is taken", me.avatar["mail"]["a"]["states"],
 me.cs_Mail__GetSingleMailReward(b"", "b")
 me.cs_Mail__GetSingleMailReward(b"", "zzz")
 same("nothing in it", (given, sent), ([], []))
+good, me.rewards.give = me.rewards.give, lambda *rewards, **more: 1 / 0
+try:
+    me.cs_Mail__GetSingleMailReward(b"", "a")
+except ZeroDivisionError:
+    pass
+same("not emptied when giving it fails", (me.avatar["mail"]["a"]["states"], sent), (["read"], []))
+me.rewards.give = good
 me.cs_Mail__GetSingleMailReward(b"", "a")
 same("taken", (given, sent), ([((), {"Mail": {(ITEM, None): 5}})], [("Mail.GetMailRewardResult", ["a"])]))
 ask(999, {"mails": [{"mailId": "a", "states": [], "del_states": ["rewarded", "read"]}]})

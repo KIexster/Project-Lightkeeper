@@ -2,7 +2,8 @@
 
     [{"id": "hello", "title": "Hello", "text": "Welcome back", "items": {"2500023": 100}}]
 
-Everybody gets every letter once. What each one has done with it is saved in avatar["mail"]: {id: {"sent": when, "states": [...]}}.
+Everybody gets every letter once. What each one has done with it is saved in avatar["mail"]: {id: {"sent": when, "states": [...]}}, in
+milliseconds, and no two at the same time: the client asks for the next ones by the time of the last.
 The client asks for its mail through the second service (social.py, part igc), and for what is in a letter from the game server."""
 import json
 import os
@@ -48,9 +49,11 @@ class Mail:
         self.session = session
 
     def state(self):
-        state, now = self.session.avatar.setdefault("mail", {}), int(time.time())
+        state = self.session.avatar.setdefault("mail", {})
         for letter in letters():
-            state.setdefault(letter, {"sent": now, "states": []})
+            if letter not in state:
+                last = max((one["sent"] for one in state.values()), default=0)
+                state[letter] = {"sent": max(int(time.time() * 1000), last + 1), "states": []}
         return state
 
     def row(self, name):
@@ -58,18 +61,19 @@ class Mail:
         letter, one = letters()[name], self.state()[name]
         sender = str(letter.get("from", ""))
         return {"mailId": name, "uniqueId": name, "from": sender, "from_str": sender, "type": 0, "title": str(letter.get("title", "")),
-                "content": str(letter.get("text", "")), "extra": "{}", "states": list(one["states"]), "send_at": one["sent"] * 1000,
-                "view_send_at": one["sent"] * 1000, "create_at": one["sent"] * 1000, "valid_time": FOREVER * 1000,
-                "expire_at": (one["sent"] + FOREVER) * 1000}
+                "content": str(letter.get("text", "")), "extra": "{}", "states": list(one["states"]), "send_at": one["sent"],
+                "view_send_at": one["sent"], "create_at": one["sent"], "valid_time": FOREVER * 1000,
+                "expire_at": one["sent"] + FOREVER * 1000}
 
     def listed(self, wish):
         """The letters that a question is about, the newest first."""
         known, state = letters(), self.state()
         with_, without = {*(wish.get("includeStates") or ())}, {*(wish.get("excludeStates") or ())}
-        begin, end = wish.get("beg_ts") or 0, wish.get("end_ts") or wish.get("before_time") or 0
-        begin, end = (moment * 1000 if moment < SECONDS else moment for moment in (begin, end))
+        begin, end, before = (wish.get(name) or 0 for name in ("beg_ts", "end_ts", "before_time"))
+        begin, end, before = (moment * 1000 if moment < SECONDS else moment for moment in (begin, end, before))
         found = [name for name, one in state.items() if name in known and not deleted(one) and not without & {*one["states"]}
-                 and (not with_ or with_ & {*one["states"]}) and begin <= one["sent"] * 1000 and (not end or one["sent"] * 1000 <= end)]
+                 and (not with_ or with_ & {*one["states"]}) and begin <= one["sent"] and (not end or one["sent"] <= end)
+                 and (not before or one["sent"] < before)]
         return sorted(found, key=lambda name: -state[name]["sent"])
 
     def answer(self, wish):
@@ -98,18 +102,19 @@ class Mail:
         return True
 
     def take(self, *names):
-        """What is in these letters. The client marks them as read itself (NewMailManager._OnReceiveMail)."""
+        """What is in these letters; they count as emptied once he has it. The client marks them as read itself (NewMailManager._OnReceiveMail)."""
         state, known, taken, found = self.state(), letters(), [], {}
         for name in dict.fromkeys(names):
             if name in known and TAKEN not in state[name]["states"] and not deleted(state[name]) and things(known[name]):
-                state[name]["states"].append(TAKEN)
                 taken.append(name)
                 for item, number in things(known[name]).items():
                     found[item, None] = found.get((item, None), 0) + number
         if taken:
+            self.session.rewards.give(Mail=found)
+            for name in taken:
+                state[name]["states"].append(TAKEN)
             gate.DB.save()
             self.session.log(f"mail: {taken} taken")
-            self.session.rewards.give(Mail=found)
             self.session.entity_call("Mail.GetMailRewardResult", taken, eid=self.session.avatar_id)
 
 

@@ -97,7 +97,9 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
 - Chaos: that the chest is in the last hall before the boss, and one more behind him; which rooms and which daily perks are drawn. The portal to
   the boss is there with a chance of 50 percent, 25 more each time that it was not and 50 less when it was (`DC_CHAOS_BOSS_*` in the
   client's constants; how they were used is a guess). The trader, the pact and the perk upgrades in the Chaotic Space are not there.
-- Three perks are offered, as the weights of the pool say, and none that cannot get any better. REFRESH is not there: we do not know how often.
+- Three perks are offered, as the weights of the pool say, and none that cannot get any better. REFRESH (`DungeonCrawl.RollPerk`)
+  draws from the same pool, preferring new choices. It keeps the original timer and updates `curPerkRollCnt`.
+  One refresh per window is our assumption. An unchanged offer consumes nothing.
 - Of a wave with more than 14 enemies the others come when the first ones are dead. The waves in the room of a boss are his help.
 - When the time is up he dies, and the countdowns begin again when he is back; the room stays as it is.
 - RESET STAGE in the window of the door does nothing. The event and the shop are not there.

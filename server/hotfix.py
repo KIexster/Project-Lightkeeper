@@ -71,12 +71,40 @@ def call(method, *arguments):
     return [("LOAD_METHOD", method), *arguments, ("PRECALL", len(arguments)), ("CALL", len(arguments))]
 
 
-def replace(table, module, owner, name, new):
-    """The function `name` of a module of the draws' screen, or of its class `owner`, becomes `new`; the old one is its last argument."""
-    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", (module,)), ("IMPORT_NAME", "NewGUI.GUIView.GachaUI"),
+def replace(table, module, owner, name, new, package="NewGUI.GUIView.GachaUI"):
+    """The function `name` of a module (of the draws' screen), or of its class `owner`, becomes `new`; the old one is its last argument."""
+    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", (module,)), ("IMPORT_NAME", package),
                     ("IMPORT_FROM", module), *([("LOAD_ATTR", owner)] if owner else []), ("STORE_NAME", "owner"), ("POP_TOP", 0),
                     ("LOAD_NAME", "owner"), ("LOAD_ATTR", name), ("BUILD_TUPLE", 1), ("LOAD_CONST", new), ("MAKE_FUNCTION", 1),
                     ("LOAD_NAME", "owner"), ("STORE_ATTR", name), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
+def opnames():
+    """The user's table of the instructions, or None."""
+    try:
+        with open(OPMAP, encoding="utf-8") as f:
+            return json.load(f)
+    except OSError:
+        return None
+
+
+def prices(leaves):
+    """Goods that the client would sell for money cost Lumia Leaves: {its number for them: how many}.
+
+    UIRechargeUtils.GetRechargeData, what there is to know about them:
+        def goods(key, old):
+            return GOODS.get(key) or old(key)
+
+    The client writes "currency_name currency" on the button. It only sells what has a productID, which nobody but the server gets to see."""
+    table = opnames()
+    if not table or not leaves:
+        return []
+    known = {key: {"productID": "lightkeeper." + key, "currency": str(number), "currency_name": "Lumia Leaf", "kind": "Normal"}
+             for key, number in leaves.items()}
+    goods = function(table, "goods", ("key", "old"), ("RESUME", 0), ("LOAD_CONST", known), *call("get", ("LOAD_FAST", "key")),
+                     ("JUMP_IF_TRUE_OR_POP", "end"), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "key"), ("PRECALL", 1), ("CALL", 1),
+                     "end", ("RETURN_VALUE", 0))
+    return [replace(table, "UIRechargeUtils", None, "GetRechargeData", goods, package="Core.UI")]
 
 
 def long_term(pool):
@@ -101,10 +129,8 @@ def long_term(pool):
             old(self, pool)
             if pool == POOL:
                 self["PanelMove.TxtDepict"].setStringByKey(LONG_TIME_OPEN)"""
-    try:
-        with open(OPMAP, encoding="utf-8") as f:
-            table = json.load(f)
-    except OSError:
+    table = opnames()
+    if not table:
         return []
     otherwise, end = ("POP_JUMP_FORWARD_IF_FALSE", "end"), ["end", ("LOAD_CONST", None), ("RETURN_VALUE", 0)]
     this_pool = [("LOAD_CONST", pool), ("COMPARE_OP", "=="), otherwise]

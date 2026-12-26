@@ -165,13 +165,20 @@ recordings: the second one is shown first under *Traits & Perks*, and counts for
 
 **What perks do in a fight** (`server/perks.py`). `PerkItemData` has a text (`perkDesc`; `perkBaseDesc` in Chinese for those whose English text we did not
 find) and its numbers (`descParam`, `num_0` and so on) for each perk. "101et1" is the enhanced form of "101": a weapon has it when `perkLevel` says so for that
-place of `perkList`. The server reads the numbers from there, and does itself what the text says for about 90 perks: those that change the damage, the magazine
+place of `perkList`. The server reads the numbers from there, and does itself what the text says for about 110 perks: those that change the damage, the magazine
 or the reserve. It knows of every shot, hit, kill, reload and change of weapon, and when the player is hurt.
 
 Ours: everything that makes a hit stronger is added up. How long "temporarily" is (5 seconds), what "rapid" is (1.5 seconds), when a fight is over (6 seconds
 after the last hit), and the other numbers that no text says: they are together at the top of the file. A shot that has hit nobody by the next one has missed.
 
-**Not there yet:** perks for handling, stability and reload speed, those that need allies, and those of exotic weapons. What the client shows while a perk is
+22 of these have only a Chinese text, so the code has their numbers and no names: 173, 195, 286, 287, 291, 295, 309, 311, 329, 331, 368, 373, 389, 393, 613, 628,
+629, ot108, and e158, e181, e211 and e212 of exotic weapons. What they need besides: heavy blows with a sword, whether these were charged (`Abilities.swing`),
+and when a shield breaks (`Shields.catch`). Ours: that 173 waits ten seconds after it has ended ("interval: 10 seconds"); that who has not moved for half a second
+stands still (613); that each enemy hit by a light blow counts for 286 and 629; and that "150 % precise damage" is half as much more (311). Of 173 to ot108 the
+server only does the damage and the bullets: not the faster blows (331, e212), the energy of the sword (629) or the larger explosion and faster shots (373).
+Tested with simulated fights, not in the game yet.
+
+**Not there yet:** perks for handling, stability and reload speed, those that need allies, and most of those of exotic weapons. What the client shows while a perk is
 active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
 

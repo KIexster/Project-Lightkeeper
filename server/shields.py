@@ -184,6 +184,7 @@ class Shields:
             shield.now -= caught
             self.session.set_props(eid, {"shield": shield.now})
             if shield.now <= 0:
+                self.session.perks.cracked(eid, how)
                 self.session.entity_call("Behavior.RpcNotifyShieldExplode", element == shield.element, 1.0, self.session.avatar_id.decode(), eid=eid)
                 if element == shield.element:
                     shown[KEY_BURST] = BURST * shield.full
@@ -221,6 +222,8 @@ class Shields:
         self.session.set_props(eid, {"shield": shield.now})
         if shield.now <= 0:
             self.burst(eid, shield)
+            if shield.kind == PIERCING:
+                self.session.perks.cracked(eid, how)
         return 0.0, {KEY_ON_SHIELD: True, KEY_CAUGHT: amount}
 
     def burst(self, eid, shield):

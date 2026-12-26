@@ -39,8 +39,8 @@ bundle with one (item 5180024). The server had both already.
 ## Owner loot
 
 On a shield owner's death, the server checks `mutatedShieldParams[0].dropID` independently of Light Card progress.
-It assumes the same format as combat scene loot. A named `RewardDrop` pool yields one weighted pickup at the enemy's
-position. A `RewardDetail` name goes through the regular reward system. Unknown IDs and unsupported shapes add nothing.
+It assumes the same format as combat scene loot. A named `RewardDrop` pool yields one weighted selection.
+Items with pickup handlers appear at the enemy's position. Ordinary items go directly to inventory. Both use `item_count`. A `RewardDetail` name goes through the regular reward system. Unknown IDs and unsupported shapes add nothing.
 This is additional to ordinary enemy drops. The field location, format and frequency still need in-game verification.
 
 ## Not there yet

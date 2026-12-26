@@ -75,7 +75,7 @@ Card; the intro five times a month, as the client says.
 
 ## Not there yet
 
-- Triumphs and Seals (0 on the page), commendations, gold medals, matches of the Crucible.
+- Commendations, gold medals, matches of the Crucible.
 - Rankings (`xyq-rank`), mail (`igc`, `cmd` 323 asks for the list), friends (`saf`), the timeline (Updates), the Mentor Handbook.
 - Rank titles (the second tab of the titles), and what `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test

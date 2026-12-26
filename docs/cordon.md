@@ -46,6 +46,9 @@ A tie keeps the earlier clear. Records follow the existing two-week cycle reset.
 next clear because past scores cannot be inferred from grades. These are server records only. The ranking request
 and display still need verification.
 
+The normal `tools/gamedata.py` collection requests `RankData`, `RankTypeData` and `RankTitleData` for checking
+ranking categories and titles against the installed version. Saving a score works even when these tables are absent.
+
 ## What is ours, and not there yet
 
 - How the score grows: with each enemy, all worth the same. The penalty is taken each second.

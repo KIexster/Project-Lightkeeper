@@ -39,6 +39,7 @@ class Walker:
         self.session, self.enemy, spots = session, enemy, combat.weak_spots(PREFAB)
         self.spots = {name: spot["initialState"] for name, spot in spots.items()}  # name -> its state
         self.legs = {name: LEG_HEALTH * health for name, spot in spots.items() if spot.get("group") == LEG}  # those that are left
+        self.nudge = 0.001  # radians: see twist
         self.until, self.falls = 0.0, 0  # it is down until then; how often it has been
 
     def show_bar(self, mode):
@@ -102,12 +103,16 @@ class Walker:
             self.session.entity_call("State.HandleFromRPC", command, {}, eid=one.eid)
 
     def twist(self, angle, steps):
-        """It turns by this angle while it falls."""
-        if self.session.monsters.get(self.enemy.eid, 0) <= 0 or not steps:
+        """It turns by this angle while it falls. Said again until it stands up: the client forgets it while it breaks off a blow."""
+        if self.session.monsters.get(self.enemy.eid, 0) <= 0 or time.monotonic() > self.until - 1:
             return
-        self.enemy.yaw += angle / steps
-        self.session.entity_call("ServerDirctionModify", self.enemy.yaw, eid=self.enemy.eid)  # in the state Stun it does not hear yawAngle
-        asyncio.get_running_loop().call_later(0.1, self.twist, angle - angle / steps, steps - 1)
+        if steps:
+            self.enemy.yaw += angle / steps
+            angle, steps = angle - angle / steps, steps - 1
+        # In the state Stun it does not hear yawAngle. The other value: the client passes over one that it has already
+        self.nudge = -self.nudge
+        self.session.entity_call("ServerDirctionModify", self.enemy.yaw + self.nudge, eid=self.enemy.eid)
+        asyncio.get_running_loop().call_later(0.1 if steps else 0.3, self.twist, angle, steps)
 
     def open(self):
         """The core is open, some time after the leg has gone."""

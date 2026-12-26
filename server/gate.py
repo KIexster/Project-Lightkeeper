@@ -20,6 +20,7 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
 """
 import asyncio
 import base64
+import contextlib
 import hashlib
 import importlib
 import os
@@ -79,6 +80,7 @@ import shields
 import sparrow
 import strikes
 import synthesis
+import triumphs
 import trove
 import weaponry
 
@@ -293,7 +295,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers):
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
+                  triumphs.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -328,6 +331,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
         self.season = season.Season(self)
+        self.triumphs = triumphs.Triumphs(self)
         self.battlepass = battlepass.BattlePass(self)
         self.cordon = cordon.Cordon(self)
         self.commander = commander.Commander(self)
@@ -667,7 +671,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                              **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
-                              **self.playercard.props(),
+                              **self.playercard.props(), **self.triumphs.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
@@ -858,6 +862,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.conditions.arrive()
         self.rewards.arrive()
         self.playercard.arrive()
+        self.triumphs.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
@@ -1594,8 +1599,26 @@ class GateDb:
         self.data = {"avatars": {}}
         if os.path.exists(path):
             self.data = json.load(open(path, encoding="utf-8"))
+        self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
+
+    @contextlib.contextmanager
+    def whole(self):
+        """What happens in here is saved at once, at the end: a reward and that he has had it. The server may stop at any moment, and
+        what is saved in between would give the reward again."""
+        self.held += 1
+        try:
+            yield
+        finally:
+            self.held -= 1
+            if self.wanted and not self.held:
+                self.save()
 
     def save(self):
+        self.wanted = bool(self.held)
+        if not self.held:
+            self.write()
+
+    def write(self):
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=1)

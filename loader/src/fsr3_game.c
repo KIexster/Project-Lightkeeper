@@ -220,6 +220,7 @@ bool fsr3_game_draw(const recording *t) {
     far_plane = length3(middle);
     if (!(k[4] == (float)w && k[5] == (float)h && fabsf(k[36]) <= 1 && fabsf(k[37]) <= 1 && far_plane > 1 && far_plane < 1e6f && length3(k + 28) > 0)) return refuse("the constants are not as expected");
     if (g_now.f && (g_now.w != w || g_now.h != h || g_now.ow != ow || g_now.oh != oh || g_now.format != tv.format)) {
+        if (g_old.f && g_frame + (uint32_t)g_refused > g_old_until) drop(&g_old);  // refused frames count too: without ours none would end the wait
         if (g_old.f) return refuse("the size changes again");
         g_old = g_now; g_old_until = g_frame + KEEP;
         memset(&g_now, 0, sizeof g_now);

@@ -36,7 +36,14 @@ bundle with one (item 5180024). The server had both already.
   With the harder kinds one card is enough.
 - How far the ability reaches (8 metres), and that `msOverload01` makes the hits half as strong again. The table says 5, which would be death.
 
+## Owner loot
+
+On a shield owner's death, the server checks `mutatedShieldParams[0].dropID` independently of Light Card progress.
+It assumes the same format as combat scene loot. A named `RewardDrop` pool yields one weighted selection.
+Items with pickup handlers appear at the enemy's position. Ordinary items go directly to inventory. Both use `item_count`. A `RewardDetail` name goes through the regular reward system. Unknown IDs and unsupported shapes add nothing.
+This is additional to ordinary enemy drops. The field location, format and frequency still need in-game verification.
+
 ## Not there yet
 
-- `msCage01`, the leaderboard and the points, the things that the owner of a shield drops (`dropID`), a counter for the task, and a second shield (`perkPool`, `shieldPool`).
+- `msCage01`, the leaderboard and the points, a counter for the task, and a second shield (`perkPool`, `shieldPool`).
 - What the client shows when one chooses a card has not been tried: only the calls are answered.

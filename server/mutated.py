@@ -112,6 +112,11 @@ class Mutated:
 
     def killed(self, enemy, how):
         """An enemy is dead: maybe that was the task. how: see Session.damage."""
+        # A broken shield stays in on until despawn. Leave it there for aura cleanup.
+        if enemy.eid in self.on:
+            drop = self.here.get("dropID")
+            if isinstance(drop, (str, int)) and drop:
+                self.session.rewards.owner_drop(drop, enemy.pos)
         if self.ready or not self.item or not self.here:
             return
         wants = combat.table("TargetListenData").get(str(card(self.item).get("targetID")), {}).get("condition", {})

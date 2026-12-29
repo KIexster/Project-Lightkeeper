@@ -21,6 +21,7 @@ import gate
 import hotfix
 import relics
 import rewards
+import store
 
 STANDARD, LIMITED, ORNAMENTS, EVENT = range(4)  # GachaPoolTypeCls: always open; one character for some weeks (also EVENT)
 MYTHIC, LEGENDARY, COSMETIC, OTHER = range(4)  # GachaRewardData.tier
@@ -28,6 +29,7 @@ DECK, WEEK = 10, 7 * 86400
 CHANCES = {LEGENDARY: 11.288, COSMETIC: 32.861, OTHER: 55.851}  # percent: "Weighted Probability (guarantee included)"
 CARDS, MYTHICS, FOR_CARD, FOR_MYTHIC, PACKS, _, PARTS = range(1, 8)  # UConst.GachaResultType
 FORTUNA_CRYSTAL, FORTUNA_DUST, BRIGHT_DUST, LEAF = 2500018, 2500028, 2500015, 2200001
+CHARMS = 100  # so many he has at least while everything is free (store.py)
 LEAVES = 180  # the price of a charm, if one has none (GachaUtil.GACHA_ITEM_EXCHANGE_DICT)
 CHEAPER, DISCOUNT = 5, 0.8  # a new player gets ten draws for the price of eight, so many times (The Rising Lights)
 CHOICE = 180  # after so many draws from The Rising Lights the player can choose a mythic character
@@ -182,11 +184,11 @@ class Draws:
             found = next((item for item, data in gate.game_table("RoleFragmentData").items() if data.get("roleId") == role), None)
         return int(found or thing.get("itemID", 0))
 
-    def draw(self, pool, multi, leaves=0):
-        """The player draws one card or ten. leaves: Lumia Leaves for the charms that he does not have."""
+    def draw(self, pool, multi, leaves=0, silver=0):
+        """The player draws one card or ten. leaves and silver: for the charms that he does not have."""
         session, data, times = self.session, pools().get(pool), DECK if multi else 1
         deck = data and self.deck(pool)  # there have to be cards before he pays
-        if not deck or choices(pool) and not self.chosen(pool) or not self.pay(data, times, leaves):
+        if not deck or choices(pool) and not self.chosen(pool) or not self.pay(data, times, leaves, silver):
             session.log(f"cannot draw {times} x from pool {pool}")
             return
         drawn, parts, result, found = [], [], collections.defaultdict(dict), collections.Counter()
@@ -232,6 +234,7 @@ class Draws:
         session.entity_call("Gacha.MultiGachaResult" if multi else "Gacha.SingleGachaResult", pool,
                             {CARDS: drawn if multi else drawn[0], **fields}, eid=session.avatar_id)
         session.quests.event("Gachaed")
+        session.store.fill()
         session.season.happened("Gachaed", len(drawn))
 
     def treat(self):
@@ -240,15 +243,24 @@ class Draws:
         if data and owned.get(str(data["currency"]), 0) + owned.get(str(data.get("exchangeCurrency", 0)), 0) < data["currencyNum"]:
             self.session.rewards.give(Quest={(data["currency"], None): data["currencyNum"]})
 
-    def pay(self, data, times, leaves):
+    def fill(self):
+        """Enough charms of every kind (Store.fill)."""
+        owned = self.session.avatar.get("items", {})
+        lack = {(charm, None): CHARMS - owned.get(str(charm), 0) for charm in {data["currency"] for data in pools().values()}
+                if owned.get(str(charm), 0) < CHARMS and rewards.fits(charm)}
+        if lack:
+            self.session.rewards.give(show=False, Gacha=lack)
+
+    def pay(self, data, times, leaves, silver=0):
         items, owned, price = self.session.rewards, self.session.avatar.get("items", {}), data["currencyNum"] * times
         cheaper = data["type"] == STANDARD and times == DECK and self.state.get("cheaper", CHEAPER)
         if cheaper:
             price = round(price * DISCOUNT)
-        price -= leaves // LEAVES
+        price -= (leaves + silver) // LEAVES
         charm, other = data["currency"], data.get("exchangeCurrency", 0)  # those of an event, and the ones that are as good
         first = min(price, owned.get(str(charm), 0))
-        if price < 0 or leaves % LEAVES or price - first > owned.get(str(other), 0) or not items.pay(LEAF, leaves):
+        if (price < 0 or (leaves + silver) % LEAVES or price - first > owned.get(str(other), 0) or owned.get(str(LEAF), 0) < leaves
+                or not items.pay(store.SILVER, silver) or not items.pay(LEAF, leaves)):
             return False
         if cheaper:
             self.state["cheaper"] = cheaper - 1

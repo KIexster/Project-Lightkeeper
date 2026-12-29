@@ -124,6 +124,13 @@ class Weaponry:
         if self.mine(uid):
             self.change(uid, isFocus=bool(on))
 
+    def dye(self, uid, look):
+        """An ornament for this weapon, by its item (Weapon Ornaments in the store); 0: as it was. The other colours are not known here yet."""
+        weapon, dress = self.mine(uid), combat.table("DressData").get(str(look), {})
+        if weapon and (not look or str(look) in self.session.avatar.get("wardrobe", {})
+                       and dress.get("weaponItemID") == rewards.item_of("weapons", weapon)):
+            self.change(uid, dyeColor=look)
+
     def free(self, uid):
         """Whether it may be used up: nobody wears it, and it is not locked."""
         return not any(uid in equips.values() for equips in self.session.characters.equips.values()) and not self.session.weapons[uid]["isFocus"]
@@ -288,6 +295,9 @@ class Weaponry:
 
 class Handlers:
     """The client's calls on the weapon's page, for GateSession."""
+    def cs_WeaponDye__Dye(self, eid, uid, look, *rest):
+        self.weaponry.dye(uid, look)
+
     def cs_WeaponEnhance__EnhanceWeapon(self, eid, uid, materials, star, *rest):
         self.weaponry.enhance(uid, star)
 

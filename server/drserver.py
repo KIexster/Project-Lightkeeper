@@ -22,6 +22,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
 import gate  # noqa: E402
 import keys  # noqa: E402
+import mods  # noqa: E402
 import newcomers  # noqa: E402
 import osiris  # noqa: E402
 import social  # noqa: E402
@@ -305,7 +306,8 @@ async def handle(reader, writer):
         rd = stream if scheme == "https" else reader
         req, headers, body = await read_http(rd, first)
         # drloader's own request (loader/src/own_body.c), again and again: which character the player is
-        quiet = host == "drloader.local" and req.startswith("GET /player-role")
+        menu = host == "drloader.local" and req.startswith("GET /mods")  # the mod menu (loader/src/menu.c), several times a second
+        quiet = menu or host == "drloader.local" and req.startswith("GET /player-role")
         if not quiet:
             log(f"[{host}:{port}] {scheme.upper()} {req}")
         for k, v in ({} if quiet else headers).items():
@@ -313,7 +315,8 @@ async def handle(reader, writer):
         if body:
             log(f"    body ({len(body)} bytes): {body[:2000]!r}")
         method, path = (req.split(" ") + ["", ""])[:2]
-        r = (200, "text/plain", (await osiris.who_plays(path.rpartition("was=")[2])).encode()) if quiet else route(host, method, path, headers, body)
+        r = mods.web(path) if menu else (200, "text/plain", (await osiris.who_plays(path.rpartition("was=")[2])).encode()) if quiet else route(
+            host, method, path, headers, body)
         if r is None:
             r = (404, "text/plain", b"not implemented by the drloader server emulator\n")
             log(f"    -> 404 (unknown endpoint)")

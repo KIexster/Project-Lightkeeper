@@ -898,7 +898,8 @@ class Prologue:
         if "scene" in step and self.staged != self.step and math.dist(self.position, step["scene"][0]) < 4:
             self.staged = self.step
             self.play_movie(step["scene"][1])
-        if self.position[1] < self.floor and self.back and not self.combat.dead and time.monotonic() > self.fell + 2:
+        if (self.position[1] < self.floor and self.back and not self.combat.dead and time.monotonic() > self.fell + 2
+                and not self.mods.roams(self.position[1], self.floor)):
             self.log("prologue: fell, back to the last checkpoint")
             self.teleport(*self.comeback())
         elif self.hole and not self.combat.dead:

@@ -601,7 +601,7 @@ class Combat:
     def wound(self, enemy, damage, skill):
         """What a hit costs the player. The shield catches it first. enemy: None if it is the ground that hurts him."""
         now = time.monotonic()
-        if self.dead or now < max(self.hurt, self.session.reads):
+        if self.dead or now < max(self.hurt, self.session.reads) or self.session.mods.on("god"):
             return
         harder = 1.0
         if enemy:
@@ -681,7 +681,7 @@ class Combat:
 
     def fall(self, position, yaw):
         """The player has fallen into an abyss, or drowned. He comes back there. During a film the ground can be gone: that does not count."""
-        if not self.dead and self.session.arrived and not self.session.watching:
+        if not self.dead and self.session.arrived and not self.session.watching and not self.session.mods.catches(position, yaw):
             self.show(hp=0.0, shield=0.0)
             self.die(None, (position, yaw))
 

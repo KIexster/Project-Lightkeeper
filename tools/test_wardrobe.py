@@ -91,7 +91,7 @@ for args in ((HIM, None), ("nobody", {"ghost": 0}), (HIM, {})):
     same("always an answer", me.sent, [("Dress.OnEquipMultPartsSuccess", args[0])])
 
 # ---- outfits ----
-me.cs_DressSuit__SaveSuit(b"", HIM, 2)
+me.cs_DressSuit__ChangeSuit(b"", HIM, 2)
 same("kept", (role_of(me)["dressSuit2"]["roleDress"], role_of(me)["dressSuit2"]["vehicle"], role_of(me)["dressSuitIndex"]), (CLOTHES, SPARROW, 2))
 me.cs_Dress__ChangeMultiPartsDress(b"", HIM, {"roleDress": 0, "ghost": 0, "vehicle": 0, "reliquary": 0, "teleportEffect": 0})
 same("all off", (role_of(me)["dresses"]["roleDress"], role_of(me)["dressSuitIndex"]), (0, -1))
@@ -106,14 +106,19 @@ for number in (1, 9, None):
     same("an empty one: nothing changes, but an answer", (role_of(me)["dressSuitIndex"], me.sent), (2, [("Dress.OnSwitchSchemeSuccess", HIM, number)]))
 
 # ---- one thing at a time ----
-for slot, names in wardrobe.GUESSED.items():
+for slot, (on, off) in wardrobe.CALLS.items():
     item = next(n for n in OWNED if rewards.items()[n][0] == wardrobe.CLASSES[slot])
-    for name in names:
+    for args in ((item, HIM), (HIM, item)):
         me.wardrobe.wear(HIM, {slot: 0})
         me.sent.clear()
-        getattr(me, "cs_" + name.replace(".", "__"))(b"", item, HIM)
-        same(name, (role_of(me)["dresses"][slot], me.sent), (item, [(wardrobe.ANSWERS[slot], item, HIM)]))
-me.cs_Ghost__PutOnRoleGhost(b"", GHOST, HIM, True)
+        getattr(me, "cs_" + on.replace(".", "__"))(b"", *args)
+        same(on, (role_of(me)["dresses"][slot], me.sent), (item, [(wardrobe.ANSWERS[slot], item, HIM)]))
+    if off:
+        me.sent.clear()
+        getattr(me, "cs_" + off.replace(".", "__"))(b"", HIM)
+        same(off, (role_of(me)["dresses"][slot], me.sent), (0, [(wardrobe.ANSWERS[slot], 0, HIM)]))
+        me.wardrobe.wear(HIM, {slot: item})
+me.cs_Ghost__SetRoleGhost(b"", GHOST, HIM, True)
 same("for everybody", {data["dresses"].get("ghost") for data in me.seen["Role_roleData"].values()}, {GHOST})
 me.cs_Vehicle__PutOnRoleVehicle(b"", SPARROW, HIM, False)
 same("the Sparrow", me.sent[-1], ("Vehicle.OnRoleVehicleChanged", SPARROW, HIM))
@@ -129,7 +134,7 @@ me.cs_Emote__ApplyEmoteToAllRole(b"", HIM)
 same("for everybody", all(data["roleEmoteSlots"] == {3: dance} for data in me.seen["Role_roleData"].values()), True)
 same("one answer", me.sent[-1], ("Emote.OnApplyEmoteToAllRoleResult", HIM))
 for kind in wardrobe.EMOTES:
-    same(f"the client has the answers for {kind}", all(hasattr(me, f"cs_Emote__{name}") for name in (f"Change{kind}Slot", f"Apply{kind}ToAllRole")), True)
+    same(f"the client has the answers for {kind}", all(hasattr(me, "cs_" + name.replace(".", "__")) for name in (wardrobe.EMOTE_CALLS[kind], f"Emote.Apply{kind}ToAllRole")), True)
 
 # a layout, not a mixture: B has 2, A has 3
 other = next(role for role in characters.everybody() if role != HIM)
@@ -184,6 +189,6 @@ again.wardrobe.arrive()
 same("and what he has looked at, once", again.sent, dots)
 
 # ---- the real way in ----
-same("the names of the calls are known", all(gate.RPC_NAMES.get(gate.rpc_index(name)) == name for names in wardrobe.GUESSED.values() for name in names), True)
+same("the names of the calls are known", all(gate.RPC_NAMES.get(gate.rpc_index(name)) == name for names in wardrobe.CALLS.values() for name in names if name), True)
 same("that of the Sparrow", (gate.rpc_index("Vehicle.PutOnRoleVehicle"), rpcguess.number("Vehicle.PutOnRoleVehicle")), (1567368857,) * 2)
 done()

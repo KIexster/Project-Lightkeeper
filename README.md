@@ -42,6 +42,8 @@ Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/netwo
 | `launcher/` | `lightkeeper.exe` (Rust): options and saves in a window, then the server and the game together (`docs/launcher.md`) |
 | `server/drserver.py` | Local server emulator (HTTP/HTTPS with its own CA, patch files, login, gate logging) |
 | `tools/` | Copying your game out of MuMu Player (`mumudump.py`), listing the packs it lacks (`packs.py`), making the files that the emulator needs from it (`gamedata.py`); analysis scripts: disassembly helpers, dex strings, read-only memory search, Python code object dump, ETW/pktmon packet extraction, KCP session decoder |
+| `android/` | An Android app that runs the game and the server on the phone itself (`docs/setup_android.md`; how it is built: `android/README.md`) |
+| `setup/`, `*.bat` | Copying the game out of MuMu Player with one click (`docs/setup_windows.md`), and the folder for the phone |
 | `docs/` | Project notes |
 | `toolchain/env.ps1` | Puts the local toolchain on `PATH` |
 

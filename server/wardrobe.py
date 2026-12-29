@@ -19,12 +19,11 @@ PLACES = range(1, 21)  # more than any page has; the numbers are constants of th
 ANSWERS = {VEHICLE: "Vehicle.OnRoleVehicleChanged", GHOST: "Ghost.OnRoleGhostChanged",
            DRESS: "Dress.OnChangeRoleDressResult", RELIC: "Dress.OnReliquarySkinChange",
            TELEPORT: "Dress.OnRoleTeleportEffectChanged", HELMET: "Dress.OnChangeHelmetResult"}
-# The calls for one thing at a time are not in the scripts that we could read. These names are worked out: from that of the Sparrow
-# (Vehicle.PutOnRoleVehicle, which fits the number that the client sent) and from the answers. A wrong one is never called
-GUESSED = {GHOST: ["Ghost.PutOnRoleGhost"], DRESS: ["Dress.PutOnRoleDress", "Dress.ChangeRoleDress"],
-           RELIC: ["Dress.PutOnReliquarySkin", "Dress.PutOnRoleReliquarySkin", "Dress.ChangeReliquarySkin"],
-           TELEPORT: ["Dress.PutOnRoleTeleportEffect", "Dress.PutOnTeleportEffect", "Dress.ChangeRoleTeleportEffect"],
-           HELMET: ["Dress.PutOnHelmet", "Dress.PutOnRoleHelmet", "Dress.ChangeHelmet"]}
+# The calls for one thing at a time (CharacterExteriorMainNewUI): it on, and off again. The screen is locked until the answer comes
+CALLS = {GHOST: ("Ghost.SetRoleGhost", None), DRESS: ("Dress.PutOnRoleDress", "Dress.PutOffRoleDress"), RELIC: ("Reliquary.ChangeSkin", None),
+         TELEPORT: ("Dress.BindTeleportEffect", "Dress.UnbindTeleportEffect"), HELMET: ("Dress.PutOnHelmet", "Dress.PutOffHelmet")}
+EMOTE_CALLS = {"Emote": "Emote.ChangeEmoteSlot", "SettleEmote": "Emote.ChangeSettleEmoteSlot",  # CharacterExteriorEmoteUI
+               "BadgeEmote": "Emote.ChangeBadgeSlotEmote", "BubbleEmote": "Emote.ChangeBubbleSlotEmote"}
 
 
 def plain(role):
@@ -218,22 +217,21 @@ class Handlers:
     def cs_Dress__ChangeDressSuitRedDotState(self, eid, suit, *rest):
         self.wardrobe.seen("seenSuits", suit if str(suit).isdigit() else None)
 
-    # ---- worked out, see GUESSED ----
-    def cs_DressSuit__SaveSuit(self, eid, *args):
-        role, numbers = told(args)
-        if role and numbers:
-            self.wardrobe.keep(role, numbers[0])
+    def cs_DressSuit__ChangeSuit(self, eid, role, number, *rest):
+        """What he wears becomes one of his outfits."""
+        self.wardrobe.keep(role, number)
 
 
-def guess(name, act):
+def answer(name, act):
     setattr(Handlers, "cs_" + name.replace(".", "__"), act)
 
 
 def one_thing(slot):
+    """The character and the thing come in one order or the other; to take it off, only the character."""
     def call(self, eid, *args):
         role, numbers = told(args)
-        if role and numbers:
-            self.wardrobe.put_on(slot, numbers[0], role, any(one is True for one in args))
+        if role:
+            self.wardrobe.put_on(slot, numbers[0] if numbers else 0, role, any(one is True for one in args))
     return call
 
 
@@ -251,9 +249,9 @@ def all_emotes(kind):
     return call
 
 
-for _slot, _names in GUESSED.items():
-    for _name in _names:
-        guess(_name, one_thing(_slot))
+for _slot, _names in CALLS.items():
+    for _name in filter(None, _names):
+        answer(_name, one_thing(_slot))
 for _kind in EMOTES:
-    guess(f"Emote.Change{_kind}Slot", one_emote(_kind))
-    guess(f"Emote.Apply{_kind}ToAllRole", all_emotes(_kind))
+    answer(EMOTE_CALLS[_kind], one_emote(_kind))
+    answer(f"Emote.Apply{_kind}ToAllRole", all_emotes(_kind))

@@ -18,20 +18,20 @@ Read from the scripts of the client (`DressComponent`, `EmoteComponent`, `Exteri
 | `Vehicle.PutOnRoleVehicle(item, role, everybody)` | `Vehicle.OnRoleVehicleChanged(item, role)` (`docs/sparrow.md`) |
 | `Dress.ChangeDressRedDotState(item)`, `Dress.ChangeDressSuitRedDotState(suit)`: he has looked at it | the sets of bits `dressItemRedDotState` (by `bitSetIndex`) and `dressSuitRedDotState` |
 
-## Calls whose names are worked out
+## One thing at a time
 
-The scripts for changing one thing at a time, for saving an outfit and for choosing an emote were not in memory when they were read. The client sends a
-call as a number, a hash of its name, so a name can be checked once the client has sent it. That is how we know `Vehicle.PutOnRoleVehicle`: it was
-recorded as 1567368857. The answers are in the scripts (`Ghost.OnRoleGhostChanged`, `Emote.OnChangeEmoteSlotResult(role, place, emote)`, …), and from
-them come the names in `GUESSED` and `Emote.Change…Slot`, `Emote.Apply…ToAllRole`, `DressSuit.SaveSuit`. **None of these has been seen yet.**
+From `CharacterExteriorMainNewUI` and `CharacterExteriorEmoteUI`. The screen is locked until the answer comes, so there is always one.
 
-If something does not change in the game, the log of the server has a line such as `<- ….#123456789('h308', 3, 6400018)`. Then
-
-```powershell
-python -I tools\rpcguess.py runtime\server.log
-```
-
-looks for names that fit such numbers. One in 300 fits by accident, so it has to make sense as well.
+| Call | Answer |
+|---|---|
+| `Dress.PutOnRoleDress(item, role)`, `Dress.PutOffRoleDress(role)` | `Dress.OnChangeRoleDressResult(item, role)` |
+| `Ghost.SetRoleGhost(item, role, everybody)` | `Ghost.OnRoleGhostChanged(item, role)` |
+| `Reliquary.ChangeSkin(role, item)` | `Dress.OnReliquarySkinChange(item, role)` |
+| `Dress.BindTeleportEffect(role, item, everybody)`, `Dress.UnbindTeleportEffect(role, everybody)` | `Dress.OnRoleTeleportEffectChanged(item, role)` |
+| `Dress.PutOnHelmet(item, role, everybody)`, `Dress.PutOffHelmet(role, everybody)` | `Dress.OnChangeHelmetResult(item, role)` |
+| `DressSuit.ChangeSuit(role, number, …)`: he saves what he wears | `Dress.OnSaveSchemeSuccess(role, number)` |
+| `Emote.ChangeEmoteSlot`, `ChangeSettleEmoteSlot`, `ChangeBadgeSlotEmote`, `ChangeBubbleSlotEmote` `(role, place, emote)` | `Emote.OnChange…SlotResult(role, place, emote)` |
+| `Emote.Apply…ToAllRole(role)` | `Emote.OnApply…ToAllRoleResult(role)` |
 
 ## What is ours
 

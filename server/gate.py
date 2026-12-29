@@ -72,6 +72,7 @@ import legacy
 import leviathan
 import mail
 import missions
+import mods
 import nine
 import osiris
 import mpack
@@ -96,6 +97,7 @@ import shops
 import social
 import shields
 import sparrow
+import store
 import strikes
 import synthesis
 import talents
@@ -310,7 +312,7 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
-class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
+class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, store.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
@@ -356,6 +358,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.season = season.Season(self)
         self.triumphs = triumphs.Triumphs(self)
         self.battlepass = battlepass.BattlePass(self)
+        self.store = store.Store(self)
         self.cordon = cordon.Cordon(self)
         self.commander = commander.Commander(self)
         self.highs = highs.Highs(self)
@@ -388,6 +391,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.traits = traits.Traits(self)
         self.weaponry = weaponry.Weaponry(self)
         self.conditions = conditions.Conditions(self)
+        self.mods = mods.Mods(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -708,7 +712,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                              **self.artifacts.login(), **self.wardrobe.props(props), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
                              **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
-                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
+                props.update({**self.battlepass.props(), **self.store.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
                               **self.playercard.props(), **self.mentor.props(), **self.commissions.props(), **self.triumphs.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
@@ -807,8 +811,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.scripts, shut = dungeon["startEvent"], leviathan.shut(self.dungeon)
         for name, table in PLACE_MAPS.items():
             entities = game_table(table) if table else {}
-            self.set_map(self.avatar_id, name, {s: [key for key in entities[s] if key not in shut] if table else 1
-                                                for s in self.scripts if not table or s in entities})
+            found = {s: [key for key in entities[s] if key not in shut] if table else 1 for s in self.scripts if not table or s in entities}
+            self.set_map(self.avatar_id, name, self.mods.areas(found) if name == mods.TURN_BACK else found)
 
     def show_people(self):
         """The characters of a place belong to its level scripts (SpaceData, serverSpaceEvents) and are
@@ -917,6 +921,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.conditions.arrive()
         self.rewards.arrive()
         self.wardrobe.arrive()
+        self.store.arrive()
         self.playercard.arrive()
         self.commissions.arrive()
         self.triumphs.arrive()
@@ -971,11 +976,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_ClientOfflineLogic__OnLeaveVolumeAfterTime(self, eid, script, key, *rest):
         """The player has been in deep water, in an abyss or out of bounds for too long: this is a death."""
-        self.combat.fall(*self.way_back(script, key))
+        if not self.mods.on("noturn"):
+            self.combat.fall(*self.way_back(script, key))
 
     def cs_ClientOfflineLogic__OnLeaveVolumeAfterTimeTeleport(self, eid, script, key, *rest):
         """The same, but an area of this kind only brings the player back."""
-        self.teleport(*self.way_back(script, key))
+        if not self.mods.on("noturn"):
+            self.teleport(*self.way_back(script, key))
 
     def cs_AvatarLogin__OnM1VideoEnd(self, eid, *rest):
         """The narrated intro of the first mission is over."""
@@ -1105,8 +1112,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.draws.draw(pool, multi)
 
     def cs_Gacha__ConvertAndGacha(self, eid, silver, leaves, product, pool, multi, *rest):
-        """The player has not enough charms and takes Lumia Leaves for the rest. (Nobody has silver here.)"""
-        self.draws.draw(pool, multi, leaves)
+        """The player has not enough charms and takes Lumia Leaves for the rest, or silver."""
+        self.draws.draw(pool, multi, leaves, silver)
 
     def cs_Gacha__SetOptionalRole(self, eid, pool, role, *rest):
         self.draws.select(pool, role)
@@ -1892,6 +1899,8 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
+                    s.mods.tick()
+                    s.store.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.fishing.tick(time.monotonic())

@@ -5,11 +5,24 @@ fn main() {
     println!("cargo:rerun-if-changed=app.manifest");
     println!("cargo:rerun-if-changed=assets/icon.ico");
     let folder = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+    if std::env::var("CARGO_CFG_TARGET_ENV").unwrap() == "gnu" {
+        return gnu(&folder.replace('\\', "/"));
+    }
     println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
     println!("cargo:rustc-link-arg-bins=/MANIFESTINPUT:{}", Path::new(&folder).join("app.manifest").display());
     let resources = Path::new(&std::env::var("OUT_DIR").unwrap()).join("icon.res");
     std::fs::write(&resources, icon(&std::fs::read("assets/icon.ico").unwrap())).unwrap();
     println!("cargo:rustc-link-arg-bins={}", resources.display());
+}
+
+/// For the GNU linker, on Linux or with MinGW: windres makes an object file of both.
+fn gnu(folder: &str) {
+    let out = std::env::var("OUT_DIR").unwrap();
+    let (text, object) = (format!("{out}/app.rc"), format!("{out}/app.o"));
+    std::fs::write(&text, format!("1 24 \"{folder}/app.manifest\"\n1 ICON \"{folder}/assets/icon.ico\"\n")).unwrap();
+    let windres = std::process::Command::new("x86_64-w64-mingw32-windres").args([&text, "-O", "coff", "-o", &object]).status();
+    assert!(windres.expect("windres is missing (mingw-w64)").success());
+    println!("cargo:rustc-link-arg-bins={object}");
 }
 
 /// The .ico as a .res file, which the linker takes: so no resource compiler is needed. Each picture is a resource of its own,

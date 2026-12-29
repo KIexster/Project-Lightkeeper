@@ -1,6 +1,7 @@
 // The game window: a Win32 HWND owned by its own thread (message pump). It backs the ANativeWindow
 // the engine receives, and the Vulkan bridge turns it into a VkSurfaceKHR.
 #include "common.h"
+#include "menu.h"
 #include <windows.h>
 #include <windowsx.h>
 #include <stdio.h>
@@ -164,8 +165,8 @@ static bool mouse_message(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res) 
         if (g_locked == !!wp || (wp && !g_raw_mouse)) return true;
         g_locked = !!wp;
         LOGI("window: cursor %s", g_locked ? "captured by the game" : "released");
-        clip_cursor(h, g_locked && GetForegroundWindow() == h);
-        SetCursor(g_locked ? NULL : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW));
+        clip_cursor(h, g_locked && !menu_is_open() && GetForegroundWindow() == h);
+        SetCursor(g_locked && !menu_is_open() ? NULL : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW));
         return true;
     case WM_SETCURSOR:
         if (!g_locked || LOWORD(lp) != HTCLIENT || GetForegroundWindow() != h) return false;
@@ -173,10 +174,10 @@ static bool mouse_message(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res) 
         *res = TRUE;
         return true;
     case WM_SETFOCUS:
-        if (g_locked) clip_cursor(h, true);
+        if (g_locked && !menu_is_open()) clip_cursor(h, true);
         return false;
     case WM_WINDOWPOSCHANGED:  // moved, resized or fullscreen: the rectangle to stay in is another one
-        if (g_locked && GetForegroundWindow() == h) clip_cursor(h, true);
+        if (g_locked && !menu_is_open() && GetForegroundWindow() == h) clip_cursor(h, true);
         return false;
     case WM_KILLFOCUS: clip_cursor(h, false); if (g_mouse_held) ReleaseCapture(); return false;
     }
@@ -189,6 +190,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     static bool game_down[256], game_scan[512];
     static uint32_t high;
     LRESULT res;
+    if (msg == WM_WINDOWPOSCHANGED) menu_follow();
+    if (menu_message(h, msg, wp, lp, &res)) return res;
     if (g_window_mouse && mouse_message(h, msg, wp, lp, &res)) return res;
     switch (msg) {
     case WM_KILLFOCUS:
@@ -308,6 +311,13 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, msg, wp, lp);
 }
 
+// The menu takes the keys and the mouse from the game, as if its window had lost the focus, and gives them back
+void menu_game_input(bool on) {
+    if (!on) wndproc(g_hwnd, WM_KILLFOCUS, 0, 0);
+    if (g_locked && GetForegroundWindow() == g_hwnd) clip_cursor(g_hwnd, on);
+    SetCursor(g_locked && on ? NULL : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW));
+}
+
 typedef struct { int w, h; bool fullscreen; } win_args;
 
 static DWORD WINAPI window_thread(void *p) {
@@ -316,6 +326,9 @@ static DWORD WINAPI window_thread(void *p) {
     wc.style = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = wndproc;
     wc.hInstance = GetModuleHandleW(NULL);
+    // launcher/assets/icon.ico, if the build has put it in (cross/build.sh); without it Windows shows its own
+    wc.hIcon = LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
+    wc.hIconSm = LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
     wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
     wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszClassName = L"DrLoaderWindow";
@@ -342,6 +355,7 @@ static DWORD WINAPI window_thread(void *p) {
         g_raw_mouse = RegisterRawInputDevices(&mouse, 1, sizeof mouse);
         if (!g_raw_mouse) LOGW("window: no raw mouse input (%lu), the cursor stays free", GetLastError());
     }
+    if (g_hwnd) menu_start(g_hwnd);
     SetEvent(g_ready);
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {

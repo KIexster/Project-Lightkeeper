@@ -7,6 +7,7 @@ import datetime
 
 import gate
 import rewards
+import store
 
 # UConst.VendorRefreshTypeCls (VendorItem.refreshType): the property that counts what the player buys in a day, a week and so
 # on. purchaseLimit is the most that is allowed, -1 as much as one likes
@@ -43,7 +44,8 @@ class Shops:
             goods.get(item["shop"], []).append(int(key))
         changing = {key: goods[key] for key, shop in shops.items() if "scheduleID" in shop}
         session.set_props(session.avatar_id, {"ShopVendor_openShopData": dict.fromkeys(shops, 1), "ShopVendor_shopRefreshData": changing})
-        session.entity_call("ShopVendor.ReceiveGoodsInfo", {g: {} for key in goods for g in goods[key]}, eid=session.avatar_id)
+        price = {"currencyNum": 0} if store.free() else {}  # what is in here takes the place of what the client's table says
+        session.entity_call("ShopVendor.ReceiveGoodsInfo", {g: dict(price) for key in goods for g in goods[key]}, eid=session.avatar_id)
 
     def bought(self):
         """What counts towards a limit today: {property: {goods: how often the player has bought them}}."""
@@ -61,10 +63,12 @@ class Shops:
     def buy(self, shop, goods, times):
         """The player buys something, one or more times. The answer closes the dialog."""
         session, data = self.session, rewards.entry("VendorItem", goods)
+        if store.free():
+            times = min(times, store.most(data.get("itemId")))  # without a price the client offers 99999
         name, most = RECORDS.get(data.get("refreshType")), data.get("purchaseLimit", 0)
         total = self.bought().get(name, {}).get(goods, 0) + times
         fine = (data.get("shop") == shop and times > 0 and (most == -1 or total <= most) and rewards.fits(data["itemId"])
-                and session.rewards.pay(data["currency"], data["currencyNum"] * times))
+                and (store.free() or session.rewards.pay(data["currency"], data["currencyNum"] * times)))
         if fine and name:
             session.avatar.setdefault("bought", {})[str(goods)] = [total, period(data["refreshType"])]
             session.set_attr(session.avatar_id, ["ShopVendor_" + name, goods], total)

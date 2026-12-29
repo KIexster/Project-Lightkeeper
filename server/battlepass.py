@@ -16,6 +16,7 @@ import gate
 import handbook
 import hotfix
 import season
+import store
 
 ACT, WEEKLY = 0, 1  # BattlePassTools.TaskType: Challenge ("Act Quests"), Weekly
 XP = 100  # for a level (BattlePassConstantData.Levelupexp)
@@ -226,7 +227,7 @@ class BattlePass:
     def buy(self, key):
         """He buys it with Lumia Leaves. The levels that he has reached already give their premium reward as well; that is ours."""
         state, kind = self.state(), goods()[key]
-        price, wrong = PRICES.get(kind), None
+        price, wrong = 0 if store.free() else PRICES.get(kind), None
         if state["adv"] != (ADV if kind == UPGRADE else NORMAL):
             wrong = BUY_LIMIT
         elif price is None:
@@ -298,8 +299,10 @@ class Handlers:
     def cs_Seasonpass__SetShopUnlockState(self, eid, kind, *rest):
         self.battlepass.screen(kind)
 
-    def cs_Recharge__CheckRechargeValid(self, eid, key, *rest):
+    def cs_Recharge__CheckRechargeValid(self, eid, key, product="", belongs=0, *rest):
         """The client asks this before it opens the payment (RechargeComponent._SendPaymentRequest), and goes on only after RechargeValidBack.
-        That never comes here: nothing is sold for money."""
+        That never comes here: nothing is sold for money. belongs: the goods of the store that it is for."""
         if str(key) in goods():
             self.battlepass.buy(str(key))
+        else:
+            self.store.charge(str(key), belongs)

@@ -43,6 +43,8 @@ rewrite), and `server/drserver.py` emulates the online services locally.
 | `loader/run.ps1` | Builds (if needed) and runs the loader against `dump/` with `runtime/` as the writable layer |
 | `launcher/` | `lightkeeper.exe`, Rust without dependencies: a window with the options and the saves, then the emulator and the loader together (docs/launcher.md) |
 | `server/` | Local emulator. `drserver.py`: TLS with its own CA, HTTP routes (`route()`), patch files from the dump, login server. `gate.py`: the game server (UDP/KCP, handshake, RPC, session key) |
+| `android/` | The Android app: `app/native` is the counterpart of `loader/src` for a real Android, `app/server` has Python and `phone.py`, `app/java` the screens and the mod menu (android/README.md). It uses `server/` as it is, so a change there has to work with both |
+| `setup/` | The steps behind the two `.bat` files (docs/setup_windows.md, docs/setup_android.md) |
 | `tools/` | Python analysis scripts (disassembly, xrefs, dex strings, read-only memory search, Python code-object dump and disassembler with the rebuilt opcode table, the game's data tables, native Python method tables, embedded protobuf descriptors, ETW/pktmon packet extraction, KCP session decoder) |
 | `docs/` | Project notes. Update them with every finding |
 

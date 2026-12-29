@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="lightkeeper.android" android:versionCode="1" android:versionName="0.1.0 test" android:installLocation="internalOnly">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <application android:label="Lightkeeper" android:icon="@mipmap/icon" android:allowBackup="false" android:largeHeap="true" android:isGame="true" android:extractNativeLibs="true"
+        android:hardwareAccelerated="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <meta-data android:name="android.max_aspect" android:value="4.0" />
+        <activity android:name=".Start" android:exported="true" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|layoutDirection|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".Game" android:exported="false" android:process=":game" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|layoutDirection|fontScale">
+            <meta-data android:name="android.app.lib_name" android:value="lightkeeper" />
+        </activity>
+        <service android:name=".Server" android:exported="false" android:process=":server" />
+        <provider android:name=".Logs" android:authorities="lightkeeper.android.logs" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

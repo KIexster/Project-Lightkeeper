@@ -15,6 +15,7 @@
 !/tools/
 !/docs/
 !/toolchain/
+!/android/
 !/setup/
 !/*.bat
 /toolchain/*
@@ -35,3 +36,6 @@ __pycache__/
 *.obb
 *.dex
 *.log
+# the key that signs the Android app: whoever has it can sign updates
+*.keystore
+*.jks

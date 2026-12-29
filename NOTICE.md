@@ -48,6 +48,11 @@ This permission is only about the code of this project. It gives no right to cop
 - **Jost**: the word "PROJECT" in `loader/assets/title_logo.png` is set in this font, <https://github.com/indestructible-type/Jost>.
   Copyright 2020 The Jost Project Authors. SIL Open Font License 1.1; the font itself is not in this repository.
 
+- **In the Android app:** Python 3.14 (Python Software Foundation License), OpenSSL 3.5 (Apache License 2.0) and zstd 1.5 (BSD) in `liblkserver.so` and
+  `python.zip`, built from their unchanged sources by `android/python`; `android/app/native/bcdec.h` by Sergii "iOrange" Kudlai (MIT or public domain, see the
+  end of that file). Their full texts are in `android/app/licences` and in the app. `android/toolchain/jni.h` is from the Android Open Source Project
+  (Apache License 2.0).
+
 ## What this license does not cover
 
 - **The game.** Destiny Rising, its files, characters, story, names and trademarks belong to their respective owners.

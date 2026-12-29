@@ -26,6 +26,9 @@ import prologue
 
 STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
+KEY_START_POS, KEY_FROM_ENTITY = 33, 157  # the same: where a hit comes from, and from whom
+CHEST = 1.2  # metres above the ground: where a hit is shown
+PELLETS = "pellets"  # in a hit of a shotgun: how many of a shot it stands for (prologue.pellets)
 
 # How hard a place is (CombatSceneData), by the first four digits of its number: Jiangshi, the Red Sea. A mission has
 # its own in DungeonData
@@ -185,6 +188,7 @@ class Gun:
         self.burst = conf.get("emitNum", [1, 3])  # shots one after the other
         self.warnings = conf.get("warnFireRound", [0, 0])  # bursts that miss on purpose, at the start of a fight
         self.first, self.pause = conf.get("firstEmitInterval", [0.0, 0.0]), conf.get("GlobalCd", 1.5)
+        self.aims = frame.get("duration", 0.0) if self.snipes else 0.0  # seconds: so long a sniper aims before he shoots
         self.interval = [seconds + wait for wait in conf.get("emitInterval", [0.0, 0.0])]
         self.reach = table("WeaponData").get((prefab.get("weaponIDList") or [None])[0], {}).get("absoluteDistance", [0.0, 50.0])[1]
         self.damage = bullet_damage(frame) * strength(prefab, scene, level)
@@ -335,6 +339,7 @@ class Combat:
         self.session = session
         self.numbers, self.bullets = itertools.count(1), {}  # number -> who has shot it
         self.enemies = []  # those that have seen the player
+        self.aims = {}  # snipers that aim: eid -> (when they shoot, the call)
         self.life, self.full, self.recovery = {}, {}, {}  # hp and shield: now, at most, back in a second
         self.mending = False  # whether his health is coming back
         self.defence, self.skill, self.bonuses, self.more = 0, 0, collections.Counter(), 0.0  # see grow
@@ -366,6 +371,7 @@ class Combat:
     def arrive(self):
         """In a new place nothing hurts for a moment, either."""
         self.bullets.clear()
+        self.aims.clear()
         self.session.abilities.leave()
         self.watch([])
         self.depth = table("SpaceData").get(str(self.session.spaceno), {}).get("fallDeadHeight", -math.inf)
@@ -450,11 +456,22 @@ class Combat:
         number = next(self.numbers)
         self.session.entity_call("State.HandleFromRPC", STATE_SHOOT, {
             "skillID": gun.skill, "rseed": random.randrange(1 << 30), "targetID": target}, eid=who.eid)
+        call = {"frameID": gun.frame, "skillID": gun.skill, "harmID": str(number)}
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
-            "frameID": gun.frame, "skillID": gun.skill, "harmID": str(number), "cidList": [{KEY_ID: number}],
-            "maxCount": who.shots, "curCount": who.shot, "isWarnFire": warns,
+            **call, "cidList": [{KEY_ID: number}], "maxCount": who.shots, "curCount": who.shot, "isWarnFire": warns,
             **({"entityIDList": [target]} if gun.snipes else {"entitiesInfo": {target: {"visible": True}}})}, eid=who.eid)
+        if gun.aims:
+            self.aims[who.eid] = time.monotonic() + gun.aims, call
         return number
+
+    def pull_triggers(self, now):
+        """A sniper shoots when the server says that he has aimed long enough (NonPlayerSnipe.SyncEnd). Without that the bullet leaves only when his
+        whole skill is over, long after the light of his scope and the sound of the shot."""
+        for eid in [eid for eid, (when, _) in self.aims.items() if when <= now]:
+            _, call = self.aims.pop(eid)
+            enemy = self.session.enemies.find(eid)
+            if eid in self.session.guids and self.session.monsters.get(eid, 1) > 0 and not (enemy and enemy.dazed):
+                self.session.entity_call("Skill.RpcSkillTimelineAction", {**call, "isEnd": True}, eid=eid)
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
@@ -594,24 +611,27 @@ class Combat:
         return max(0.0, amount - room)
 
     def hit(self, number, whom=None):
-        """A bullet of an enemy has hit the player. whom: or his Sparrow."""
+        """A bullet of an enemy has hit the player. whom: or his Sparrow, or a barrier (scenery.Shelter)."""
         if bullet := self.bullets.pop(number, None):
             (whom or self).wound(*bullet)
+
+    def harder(self, enemy):
+        """How much harder this enemy hits than its numbers say."""
+        return (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
+                * self.session.leviathan.harder * self.session.mutated.rage(enemy))
 
     def wound(self, enemy, damage, skill):
         """What a hit costs the player. The shield catches it first. enemy: None if it is the ground that hurts him."""
         now = time.monotonic()
         if self.dead or now < max(self.hurt, self.session.reads) or self.session.mods.on("god"):
             return
-        harder = 1.0
-        if enemy:
-            harder = (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
-                      * self.session.leviathan.harder * self.session.mutated.rage(enemy))
+        harder = self.harder(enemy) if enemy else 1.0
         self.hurt, damage = self.hurt if enemy and self.mending and self.session.feats.steady() else now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
         if enemy:
             damage *= self.session.feats.braced(element(skill), math.dist(self.session.position, enemy.pos))
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
-        self.session.feats.covered = self.session.overshield.now > 0
+            damage = self.session.traits.absorb(damage)
+        self.session.feats.covered, whole = self.session.overshield.now > 0, damage
         damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
@@ -626,13 +646,24 @@ class Combat:
         rest = max(0.0, self.life["hp"] - left * HEALTH_RATE)
         if not rest and (risen := self.session.abilities.osiris.rise()):
             rest, self.hurt = risen[0] * self.full["hp"], now + risen[1]
+        cost = caught + left * HEALTH_RATE
+        if enemy and whole and rest:  # first this: the client compares it with what he has left
+            self.feel(enemy, cost or 1.0)
         self.show(shield=self.life["shield"] - caught, hp=rest)
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
         elif enemy:
             self.session.feats.hurt(math.dist(self.session.position, enemy.pos))
-            self.session.traits.hurt()
+            self.session.traits.hurt(enemy.eid, cost / max(1.0, self.full["shield"] + self.full["hp"]))
+
+    def feel(self, enemy, cost):
+        """The client shows that he was hit, and from where: the arc around the crosshair, the shake and the sound (EntityBehavior.OnHitServer).
+        It asks nobody else for that: without this call only the bars go down."""
+        x, y, z = self.session.position
+        self.session.entity_call("Behavior.OnHitServer", {
+            KEY_FROM_ENTITY: enemy.eid.decode(), KEY_HIT_POS: [x, y + CHEST, z], KEY_START_POS: [enemy.pos[0], enemy.pos[1] + CHEST, enemy.pos[2]],
+            "maxHitDamage": float(cost)}, eid=self.session.avatar_id)
 
     def strength(self, mine, explosion, prefab_id, hit, share=1.0, closed=()):
         """What a hit of the player's weapon costs an enemy, and whether it was a precise one. mine: the weapon's record; share: of a
@@ -650,7 +681,7 @@ class Combat:
                     + self.session.fittings.extra(mine.get("uid"), explosion, gun.get("elementType"))))
         if explosion:
             return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
-        amount = bullet.get("maxHitDamageMonster", 25.0) * grown
+        amount = bullet.get("maxHitDamageMonster", 25.0) * grown * hit.get(PELLETS, 1)
         near, far = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0)
         if near < far and away > near:  # CombatUtils._CalcWeaponHitDistanceRatio
             least = bullet.get("minDamageRatio", 1.0)
@@ -658,7 +689,8 @@ class Combat:
         return amount * (bullet.get("hitRatio", 1.0) if weak else 1.0), weak
 
     def tick(self, now):
-        """Ten times a second: health and shield come back."""
+        """Ten times a second: snipers shoot, health and shield come back."""
+        self.pull_triggers(now)
         if self.dead or not self.life or not self.session.arrived:
             return
         if self.session.position[1] < self.depth and not self.session.watching:

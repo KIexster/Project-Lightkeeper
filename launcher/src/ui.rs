@@ -5,7 +5,7 @@ use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
 use crate::game::{Game, Problem, Task};
 use crate::mods::{self, Model, Mods};
-use crate::prepare::{Preparer, Progress, Work};
+use crate::prepare::{Kind, Preparer, Progress, Work};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
 use crate::settings::{has_quality, Settings, FSR3_LIMIT, LANGUAGES, QUALITIES, UPSCALERS};
 use std::io;
@@ -97,6 +97,8 @@ pub struct Checks {
     pub draw_size: bool,
     /// The loader has `--frame-generation`
     pub frame_generation: bool,
+    /// The loader has `--no-vsync`
+    pub no_vsync: bool,
     /// The loader can draw the body of a mod
     pub bodies: bool,
     /// Of the monitor, in Hz; 0 if not known
@@ -333,17 +335,41 @@ impl<'a> Ui<'a> {
         }
     }
 
-    fn work_ended(&mut self, result: Result<(), String>) {
+    fn work_ended(&mut self, progress: Progress) {
         self.work = None; // which closes its game
         self.look_at_data();
-        if let Err(e) = result {
-            let text = self.tr(
-                "The data of the game could not be prepared. Nothing of yours was changed, and you can try again. Details, also in \
-                 runtime\\prepare.log:",
-                "No se han podido preparar los datos del juego. No se ha cambiado nada tuyo y puedes volver a intentarlo. Detalles, \
-                 también en runtime\\prepare.log:",
-            );
-            self.dialog = Some(Dialog::Note(format!("{text} {e}")));
+        let text = match progress.end {
+            Some(Err(e)) => format!(
+                "{} {} {} {e}",
+                self.tr("The preparation stopped at this step:", "La preparación se detuvo en este paso:"),
+                self.step_name(progress.step),
+                self.tr(
+                    "The data that you had was not changed. Try again: what was finished is not done again. Details, also in \
+                     runtime\\prepare.log:",
+                    "Los datos que tenías no han cambiado. Vuelve a intentarlo: lo que ya se terminó no se repite. Detalles, también en \
+                     runtime\\prepare.log:",
+                ),
+            ),
+            _ if progress.kind == Kind::Reused => self
+                .tr(
+                    "Everything is there already, whole and from this version of the game. The game did not have to start.",
+                    "Ya está todo: completo y de esta versión del juego. No ha hecho falta iniciar el juego.",
+                )
+                .into(),
+            _ => return,
+        };
+        self.dialog = Some(Dialog::Note(text));
+    }
+
+    fn step_name(&self, step: usize) -> &'static str {
+        match step {
+            0 => self.tr("Looking at what is there already.", "Mirando lo que ya está hecho."),
+            1 => self.tr("Starting the game.", "Iniciando el juego."),
+            2 => self.tr("Reading people, shops and weapons.", "Leyendo personajes, tiendas y armas."),
+            3 => self.tr("Starting the game once more.", "Iniciando el juego otra vez."),
+            4 => self.tr("Loading places and enemies.", "Cargando lugares y enemigos."),
+            5 => self.tr("Reading places and enemies.", "Leyendo lugares y enemigos."),
+            _ => self.tr("Checking.", "Comprobando."),
         }
     }
 
@@ -473,8 +499,8 @@ impl<'a> Ui<'a> {
             let result = self.mod_task.take().unwrap().join().unwrap_or_else(stopped);
             self.mod_added(result);
         }
-        if let Some(end) = self.work.as_ref().and_then(|w| w.progress().end) {
-            self.work_ended(end);
+        if let Some(progress) = self.work.as_ref().map(Work::progress).filter(|p| p.end.is_some()) {
+            self.work_ended(progress);
         }
         self.buttons.clear();
         self.covered = false;
@@ -840,16 +866,14 @@ impl<'a> Ui<'a> {
     }
 
     fn preparing(&mut self, c: &mut Canvas, bar: Rect, progress: &Progress) {
-        let heading = format!("{} {} %", self.tr("Preparing the game", "Preparando el juego"), progress.percent());
-        c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, &heading);
-        let step = match progress.step {
-            1 => self.tr("Starting the game.", "Iniciando el juego."),
-            2 => self.tr("Reading people, shops and weapons.", "Leyendo personajes, tiendas y armas."),
-            3 => self.tr("Starting the game once more.", "Iniciando el juego otra vez."),
-            4 => self.tr("Loading places and enemies.", "Cargando lugares y enemigos."),
-            5 => self.tr("Reading places and enemies.", "Leyendo lugares y enemigos."),
-            _ => self.tr("Checking.", "Comprobando."),
+        let what = match progress.kind {
+            Kind::Resumed => self.tr("Going on with the preparation", "Continuando la preparación"),
+            Kind::Repaired => self.tr("Preparing what is missing", "Preparando lo que falta"),
+            _ => self.tr("Preparing the game", "Preparando el juego"),
         };
+        let heading = format!("{what} {} %", progress.percent());
+        c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, &heading);
+        let step = self.step_name(progress.step);
         let hint = self.tr(
             "It works out of sight, so you can use the computer meanwhile.",
             "Trabaja sin mostrarse: puedes usar el PC mientras tanto.",
@@ -1135,6 +1159,7 @@ impl<'a> Ui<'a> {
         if self.switch(c, "fullscreen:", right, top + 6.0, full, true) {
             self.settings.fullscreen = !full;
         }
+        self.vsync(c, &mut y);
 
         let chosen = self.upscaler();
         let detail = match chosen {
@@ -1164,6 +1189,34 @@ impl<'a> Ui<'a> {
         }
         self.frame_generation(c, &mut y, chosen.is_some_and(|u| u.0 == "fsr3"));
         self.end(c, y);
+    }
+
+    fn vsync(&mut self, c: &mut Canvas, y: &mut f32) {
+        let there = self.checks.no_vsync;
+        let fsr3 = self.upscaler().is_some_and(|u| u.0 == "fsr3");
+        let needed = self.settings.frame_generation && self.checks.frame_generation && fsr3;
+        let on = self.settings.vsync || needed || !there;
+        let detail = if !there {
+            self.tr("The loader that was built cannot turn it off yet.", "El loader compilado aún no puede desactivarla.")
+        } else if needed {
+            self.tr("Frame generation needs it.", "La generación de fotogramas la necesita.")
+        } else if on {
+            self.tr(
+                "No torn pictures. The frame rate is at most that of the monitor.",
+                "Sin cortes en la imagen. Los FPS no pasan de los hercios del monitor.",
+            )
+        } else {
+            self.tr(
+                "The controls respond sooner, but the picture can look torn.",
+                "Los controles responden antes, pero la imagen puede verse cortada.",
+            )
+        };
+        let heading = self.tr("VSync", "VSync (sincronización vertical)");
+        let can = there && !needed;
+        let top = self.row(c, y, true, false, heading, detail, 80.0);
+        if self.switch(c, "vsync:", LIST.right() - 12.0, top + 6.0, on, can) {
+            self.settings.vsync = !on;
+        }
     }
 
     /// `fsr3`: FSR 3.1 is the upscaler. The rates are those of `loader/src/frame_gen_policy.h`.
@@ -1427,12 +1480,12 @@ impl<'a> Ui<'a> {
         }
         if can_prepare {
             let detail = self.tr(
-                "What the server takes from the game. Do it again after an update of the game.",
-                "Lo que el servidor saca del juego. Repítelo cuando el juego se actualice.",
+                "What the server takes from the game. Press it after an update of the game: what is still good stays.",
+                "Lo que el servidor saca del juego. Púlsalo cuando el juego se actualice: lo que aún sirve se conserva.",
             );
             let heading = self.tr("People, enemies and shops", "Personajes, enemigos y tiendas");
             let top = self.row(c, &mut y, self.prepared, false, heading, detail, 180.0);
-            let label = if self.prepared { self.tr("AGAIN", "REPETIR") } else { self.tr("PREPARE", "PREPARAR") };
+            let label = if self.prepared { self.tr("CHECK", "REVISAR") } else { self.tr("PREPARE", "PREPARAR") };
             if self.corner_button(c, "prepare again", right, top, label, self.work.is_none()).0 {
                 self.prepare();
                 self.page = Page::Play;
@@ -1625,6 +1678,7 @@ mod tests {
                 upscalers: ["sgsr-quality", "fsr1-quality"].map(String::from).to_vec(),
                 draw_size: false,
                 frame_generation: false,
+                no_vsync: true,
                 bodies: true,
                 refresh: 120,
                 preparer: None,
@@ -1867,6 +1921,32 @@ mod tests {
     }
 
     #[test]
+    fn vsync_is_a_switch_without_frame_generation() {
+        let (_, saves) = folder("vsync");
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.checks.upscalers = crate::settings::upscale_modes();
+        p.ui.checks.frame_generation = true;
+        p.click("page Graphics");
+        p.picture("vsync.bmp");
+        p.click("vsync:");
+        assert!(!p.ui.settings.vsync);
+        p.picture("vsync-off.bmp");
+        // Frame generation turns it on, but the choice stays
+        p.ui.settings.upscale = "fsr3-quality".into();
+        p.ui.settings.frame_generation = true;
+        p.draw(&[]);
+        assert!(!p.can("vsync:") && !p.ui.settings.vsync);
+        p.picture("vsync-frames.bmp");
+        p.ui.settings.frame_generation = false;
+        p.draw(&[]);
+        p.click("vsync:");
+        assert!(p.ui.settings.vsync);
+        p.ui.checks.no_vsync = false; // an older loader
+        p.draw(&[]);
+        assert!(!p.can("vsync:"));
+    }
+
+    #[test]
     fn frame_generation_is_a_switch_with_fsr_3() {
         let (_, saves) = folder("frames");
         let mut p = Player::new(&saves, &|| false);
@@ -2014,7 +2094,7 @@ mod tests {
             }
             panic!("it goes on");
         };
-        with(&mut p, "echo step 4 6 load& ping -n 30 127.0.0.1");
+        with(&mut p, "echo resumed& echo step 4 6 load& ping -n 30 127.0.0.1");
         p.picture("prepare.bmp");
         assert!(!p.can("play") && p.click("play empty").play);
         busy.set(true); // a game is open
@@ -2029,10 +2109,11 @@ mod tests {
         p.click("stop preparing");
         assert!(p.ui.work.is_none() && p.can("prepare"));
 
-        with(&mut p, "echo failed no Haven");
+        with(&mut p, "echo step 4 6 load& echo failed no Haven");
         p.click("prepare");
         heard(&mut p, &|p| p.ui.work.is_none());
-        assert!(p.ui.dialog.is_some());
+        let Some(Dialog::Note(text)) = &p.ui.dialog else { panic!() };
+        assert!(text.contains(p.ui.step_name(4)) && text.ends_with("no Haven"));
         p.picture("not prepared.bmp");
         p.click("no");
 
@@ -2052,6 +2133,13 @@ mod tests {
         p.picture("again.bmp");
         p.click("prepare again");
         assert_eq!(p.ui.page, Page::Play);
+        heard(&mut p, &|p| p.ui.work.is_none());
+
+        with(&mut p, "echo reused");
+        p.ui.prepare();
+        heard(&mut p, &|p| p.ui.work.is_none());
+        assert!(p.ui.dialog.is_some() && p.ui.prepared);
+        p.picture("reused.bmp");
     }
 
     #[test]
@@ -2072,6 +2160,7 @@ mod tests {
             upscalers: vec![],
             draw_size: false,
             frame_generation: false,
+            no_vsync: false,
             bodies: false,
             refresh: 0,
             preparer: None,

@@ -22,6 +22,7 @@ import re
 import struct
 import time
 
+import bootcamp
 import bulwark
 import combat
 import exploration
@@ -40,6 +41,7 @@ import walker
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 IDLE, ALIVE, BORN_DONE, ENTER_SPACE, MOVE_NORMAL = 5, 49, 52, 146, 180  # StateCmdType
+FADES_IN, FADING, SEEN = 6, 1.5, 80.0  # BORN_GRADIENT; seconds (measured: the outline shows for about that long); metres, ours
 BORN_TYPE, BORN_TO, BORN_EDGE, BORN_FROM, BORN_END = 17, 18, 19, 20, 21  # UConst.BornInfo: how an enemy arrives
 FACE_DIRECTION, FACE_ENTITY, FACE_WAY = 0, 1, 5  # UConst.FaceTypeEnum
 WALK, RUN = "MoveF", "RunF"  # UConst.PostureType
@@ -54,6 +56,7 @@ ARMED = [*{f"Common_{race}_{kind}_Normal" for race in SOLDIERS for kind in [*SOL
          "Destination_Cabal_Centurion_BFG_MiniBoss_RS", "Destination_JSC_Fallen_Captain_Rifle_Boss",
          "Common_Fallen_Shank_Pistol_Normal", "M1_Fallen_Walker_Multi_Parent_Base", "Common_NPC_Guerrilla_RedSea"]  # DRGATE_LEVELS: all that shoot or strike
 
+APART = 20.0  # metres between two places of a fight, ours
 NEAR, FAR = 100.0, 130.0  # metres from the player where a group appears and disappears
 TURN = math.radians(20)  # the most that the legs turn in one step
 STEP = 0.1  # seconds between two positions (UConst.NONPLAYER_SYN_INTERVAL)
@@ -67,10 +70,13 @@ RETURN, UNSEEN = 180.0, 60.0  # seconds until a group that was killed is back, a
 STEPS, REST, HASTE = (2.0, 6.0), (1.5, 5.0), (0.3, 1.0)  # metres, and seconds until the next ones, of a soldier and of a blade
 SOLDIER, SNIPER = (10.0, 25.0), (15.0, 60.0)  # metres from the player, at least and at most
 CLOSE = 2.0  # metres: nobody walks closer to the player
+CALL = 25.0  # metres: so far away the others of a fight hear who has seen the player (ours)
 LEASH = 40.0  # metres: so far an enemy goes from its post
 LOST = 1.5  # seconds without seeing the player until it goes to where he was
 LAG = 0.5  # seconds: so old can be what the client says about what an enemy sees
 SHIP = 13.0  # metres a second: a Tomb Ship (BaseModel)
+SHIP_LOADS = 1.0  # seconds until the client has it; ours, as in chase.py
+STEADY = 3  # CurveMotionMode.UNIFORM_MOTION
 CROWD = 6  # DRGATE_LEVELS: so many show their blows at the same time
 CONVERSATIONS = "DialogData"  # and this is not a level script
 
@@ -141,6 +147,7 @@ class Group:
     def __init__(self, prefabs, point, yaw):
         self.prefabs, self.points, self.yaw, self.patrol = prefabs, [point], yaw, False
         self.members, self.alert, self.changed = [], False, 0.0  # changed: when it last saw what alert says
+        self.pack, self.called = (), 0.0  # the other groups of its fight; when one of those near it has seen the player last
         self.once = False  # it does not come back (the enemies of a mission)
         self.name, self.props = None, {}  # in the level script of a strike; more properties of its enemies
         self.spot = None  # where the player was when one of them saw him last
@@ -163,7 +170,7 @@ def level_groups(spaceno):
                 turn, entity = turn + entity["Edit"]["localDirection"][1], entities.get(entity["Edit"].get("parent"))
             return math.radians(turn)
 
-        bosses, patrols, others, first = [], [], [], {}
+        bosses, patrols, others, kept, first = [], [], [], [], {}
         for e in entities.values():
             name, pos = e["Edit"].get("editName", ""), e.get("Property", {}).get("position")
             if e["Type"] == "Monster":
@@ -174,7 +181,8 @@ def level_groups(spaceno):
                 if "巡逻" in name:  # patrol
                     patrols.append(group)
                     continue
-                # a fight can have several waves (their names end with wave-number); here only the first one
+                # a fight can have several waves (their names end with wave-number); here only the first one, and what stands somewhere else:
+                # in the Red Sea these numbers are places, up to 110 m from each other
                 wave = re.search(r"(\d+)-\d", name)
                 area, wave = (name[:wave.start()], int(wave[1])) if wave else (name, 0)
                 first[area] = min(wave, first.get(area, wave))
@@ -182,7 +190,12 @@ def level_groups(spaceno):
         for group in bosses + patrols:  # a patrol walks between the points of its boss and soldiers
             group.patrol = True
             group.points += [g.points[0] for g in bosses + patrols if 0 < math.dist(g.points[0], group.points[0]) < 50]
-        groups += bosses + patrols + [group for area, wave, group in others if wave == first[area]]
+        groups += bosses + patrols
+        for area, wave, group in sorted(others, key=lambda one: one[:2]):
+            here = [other for name, other in kept if name == area]
+            if wave == first[area] or min(math.dist(group.points[0], other.points[0]) for other in here) > APART:
+                kept.append((area, group))
+        groups += [group for _, group in kept]
     return groups
 
 
@@ -190,7 +203,7 @@ class Enemies:
     """The enemies that a session's player can meet."""
     def __init__(self, session):
         self.session, self.groups = session, []
-        self.flights = {}  # ships that only fly by: entity id -> (from where, to where, since when)
+        self.flights = {}  # ships that only fly by: entity id -> (their way, until they have it; when they set off, when they are gone)
         self.ground, self.trail = ground.Ground(), collections.deque(maxlen=int(LAG / STEP))  # where the player was a moment ago
         self.safe = None  # where no enemy saw the player the last time
         self.asked = set()  # DRGATE_LEVELS: what the client was asked for; empty when it has everything
@@ -215,7 +228,7 @@ class Enemies:
                 *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
                   if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts(), *prey.scripts(),
                 *legacy.scripts(), *bulwark.scripts(), *leviathan.scripts(), *trove.scripts(), *exploration.scripts(),
-                *training.scripts(), *self.session.quests.needs()]),
+                *training.scripts(), *bootcamp.scripts(), *self.session.quests.needs()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
             self.asked = {name for name in self.scripts if isinstance(name, str)}
 
@@ -256,6 +269,14 @@ class Enemies:
         """The enemy with this entity id, or None. The turrets of a tank are here, too."""
         return next((e for group in self.groups for one in group.members for e in (one, *one.parts) if e.eid == eid), None)
 
+    def appears(self, prefab_id, position):
+        """How an enemy comes that has no door and no edge, if the player can see it: its outline shows, and then the rest (BORN_GRADIENT). Without
+        that it is there from one picture to the next. Bosses have an entrance of their own."""
+        at = self.session.position
+        if at is None or math.dist(at, position) > SEEN or walker.built_like(prefab_id) or missions.is_boss([prefab_id]):
+            return None
+        return {BORN_TYPE: FADES_IN, BORN_FROM: list(position)}, FADING
+
     def add(self, prefab_id, position, yaw=0.0, *hp, door=None, arrival=None, **props):
         """An enemy of a mission. It comes only once, and from its door if it has one, or as `arrival` says (BornInfo, seconds). The client
         lets it walk and jump from where it is created, not from BORN_FROM. props: more of its properties."""
@@ -266,6 +287,20 @@ class Enemies:
         group.members[0].arrival = arrival
         self.groups.append(group)
         return group.members[0].eid
+
+    def together(self, eids, spots=()):
+        """The enemies of a fight of a mission: who sees the player calls the others near him, and they know the ground between them and
+        between these spots. Without that, whoever does not see the player himself stands still, because there he has not walked yet."""
+        pack = [group for group in self.groups if any(e.eid in eids for e in group.members)]
+        for group in pack:
+            group.pack = pack
+        for a, b in ground.lanes([*(group.points[0] for group in pack), *spots]):
+            self.ground.learn(a, b, 1)
+
+    def call(self, group, player, now):
+        for other in group.pack:
+            if other is not group and math.dist(other.points[0], group.points[0]) < CALL:
+                other.spot, other.called = player, now
 
     def come(self, name, prefabs, point, yaw, arrival, props):
         """A group of a strike. It comes only once. arrival: how it gets to its point (BornInfo), and in how many seconds."""
@@ -299,6 +334,8 @@ class Enemies:
                 x, z = x + 2 * math.sin(math.tau * i / n), z + 2 * math.cos(math.tau * i / n)
             for turn in range(0, 360, 45):  # there is room around it
                 self.ground.learn([x, y, z], [x + 3 * math.sin(math.radians(turn)), y, z + 3 * math.cos(math.radians(turn))], 1)
+            if arrival and arrival[0][BORN_TYPE] == FADES_IN:
+                arrival = {**arrival[0], BORN_FROM: [x, y, z]}, arrival[1]
             enemy = self.enemy(prefab_id, arrival[0][BORN_FROM] if arrival else [x, y, z], group.yaw,
                                combat.health(prefab_id, self.session.combat.scene, self.session.combat.level),
                                CAMPS.get(prefab["Property"].get("race"), 3), **group.props)
@@ -383,18 +420,27 @@ class Enemies:
         enemy.sees = flags
 
     def fly(self, ship, start, end):
-        """A ship sets off."""
-        self.flights[ship] = start, end, time.monotonic()
+        """A ship that is flying (below) sets off as soon as the client has it."""
+        since = time.monotonic() + SHIP_LOADS
+        self.flights[ship] = [list(start), list(end)], since, since + math.dist(start, end) / SHIP
+
+    def flying(self):
+        """What a ship needs so that the client flies it (NonPlayerCurveMotionComponent): it puts a MonsterShip into its place in every
+        picture. With our positions it stood still for up to 0.4 s and then jumped."""
+        me = self.session.avatar_id.decode()
+        return {"Hosting_hostingAvtID": me, "Hosting_candidate": [me], "Hosting_hostingData": {
+            "defaultSpeed": SHIP, "minSpeed": SHIP, "maxSpeed": SHIP, "isPause": 0, "pathID": "", "route": [], "storylineName": "",
+            "isServerCtrlDir": 0, "enablePitch": 0, "mode": STEADY}}
 
     def flown(self, now):
-        """Where the ships are (PositionInfo). At the end of its way each one leaves."""
-        for ship, (start, end, since) in list(self.flights.items()):
-            share = SHIP * (now - since) / math.dist(start, end)
-            if share >= 1 or ship not in self.session.guids:
+        """The ships get their way, not before the client has them: then it only asks where they are. At its end each one leaves."""
+        for ship, (way, since, until) in list(self.flights.items()):
+            if now >= until or ship not in self.session.guids:
                 del self.flights[ship]
                 self.session.remove_entity(ship)
-            else:
-                yield position_info(self.session.guids[ship], [a + (b - a) * share for a, b in zip(start, end)], direction(start, end), SHIP)
+            elif way and now >= since:
+                self.flights[ship] = None, since, until
+                self.session.set_attr(ship, ["Hosting_hostingData", "route"], way)
 
     def walk(self, enemy, way, posture=None):
         """An enemy sets off along these points. posture: of a fight."""
@@ -449,7 +495,7 @@ class Enemies:
         for e in self.shown:
             self.session.combat.go_on(e, now)
         self.learn(player, now)
-        moved += self.flown(now)
+        self.flown(now)
         moved += self.session.zev.tick(player, STEP)
         moved += self.session.militia.tick(now)
         for work in list(self.session.quests.work.values()):
@@ -479,10 +525,13 @@ class Enemies:
             hidden = hidden and not seen and away > UNSEEN / 2
             if seen:
                 group.spot = player
-            if bool(seen) == group.alert:
+            if seen and group.alert:
+                self.call(group, player, now)
+            awake = bool(seen) or now - group.called < FORGET and not self.session.combat.dead
+            if awake == group.alert:
                 group.changed = now
-            elif now - group.changed > min(seen, default=FORGET):
-                self.notice(group, bool(seen))
+            elif now - group.changed > min(seen, default=REST[0] if awake else FORGET):
+                self.notice(group, awake)
                 changed = True
             for e in alive:
                 if e.arrival and now > e.arrives - LANDS:  # the client takes this place as soon as it has arrived

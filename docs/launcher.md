@@ -34,8 +34,12 @@ The server reads them from the player's copy. While they are missing, the button
 starts the game by itself, without a window or sound (`--hidden`, `window.md`), enters Haven with a save of its own (`runtime\prepare\save.json`), has `tools\gamedata.py` read them, and does
 it a second time with `DRGATE_LEVELS=1` for the places and the enemies. It takes about twenty minutes, the window shows how far it is, and
 **Cancel** or closing the launcher ends its game and its server too. **Not now** plays without them: then Haven is empty and there is
-no first mission. After an update of the game, **Settings** does it again. If it fails, look at `runtime\prepare.log` (the server), `runtime\prepare` (what was read) and `runtime\drloader.log`.
-If it was stopped in the second time, the next try goes on there. `tools\prepare.py --show` shows the window of the game, to see where it stops.
+no first mission.
+
+After an update of the game, press **Check** in **Settings**. It compares the files with the copy of the game: if they are whole and of this version, it says so and the game
+does not start; if some are missing, only what brings them is done; if the version is another one, all is made again. The new files take the
+place of the old ones only when they are whole. If it is stopped or fails, the launcher says at which step, the old ones stay in use, and the next try goes on with what was finished. [prepare.md](prepare.md) has
+the details, and which logs to look at.
 
 To check exploration without starting the game, run `python -I tools/exploration_status.py` from the project root.
 The same report appears in `runtime/prepare/gamedata3.txt` after the second pass. It counts each referenced script
@@ -57,6 +61,8 @@ which they never do in a fight. That is only in this run.
   monitor. The game can draw more, or less, than the screen has: then the launcher passes `--draw-size` (see
   `window.md`), also for a window that would not fit. With a loader without that option only the sizes that fit can be
   chosen, and full screen has that of the monitor. Alt+Enter changes between both in the game, and keeps `--draw-size`.
+- **Graphics, VSync:** on by default. Off passes `--no-vsync` (see `window.md`). Frame generation needs it, so with that the switch is grey and on, and
+  the choice is kept for later. A loader without the option makes it grey too.
 - **Graphics, upscaler:** none, FSR 3.1, FSR 1, SGSR or DLSS (`drloader --upscale MODE`). See below.
 - **Graphics, frame generation:** off by default, and marked as experimental (`drloader --frame-generation`, see
   `frame_generation.md`). Only with FSR 3.1: with another upscaler it is grey, and the choice is kept but not passed on.

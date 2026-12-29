@@ -196,6 +196,144 @@ def long_term(pool):
             replace(table, "GachaRuleUI", "GachaRuleUI", "SwitchPool", history)]
 
 
+def fishing_last():
+    """At a pond the client offers to fish twice a second, over whatever else is there to be used or picked up (PlayerFishComponent.
+    OnCanFishChanged sets customEntityInteracting). It has a second kind of offer that gives way to the others, and this makes it one:
+
+        def offer(self, before, pond, old):
+            who, timer = self.entity.InteractAvatar, self.entity.Timer
+            if pond and who.sendProxyDataLen and timer.HasTimer("CheckCanFish"):
+                return  # something else is offered; the timer asks again
+            who.customEntityInteractingLowPriority = False
+            old(self, before, pond)
+            if who.customEntityInteracting and timer.HasTimer("CheckCanFish"):
+                who.customEntityInteracting = False
+                who.customEntityInteractingLowPriority = True"""
+    table = opnames()
+    if not table:
+        return []
+    done = [("LOAD_CONST", None), ("RETURN_VALUE", 0)]
+    who, low = ("LOAD_FAST", "who"), "customEntityInteractingLowPriority"
+    waits = [("LOAD_FAST", "self"), ("LOAD_ATTR", "entity"), ("LOAD_ATTR", "Timer"), *call("HasTimer", ("LOAD_CONST", "CheckCanFish"))]
+
+    def unless(label):
+        return "POP_JUMP_FORWARD_IF_FALSE", label
+    offer = function(
+        table, "offer", ("self", "before", "pond", "old"), ("RESUME", 0),
+        ("LOAD_FAST", "self"), ("LOAD_ATTR", "entity"), ("LOAD_ATTR", "InteractAvatar"), ("STORE_FAST", "who"),
+        ("LOAD_FAST", "pond"), unless("ask"), who, ("LOAD_ATTR", "sendProxyDataLen"), unless("ask"), *waits, unless("ask"), *done,
+        "ask", ("LOAD_CONST", False), who, ("STORE_ATTR", low),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "before"), ("LOAD_FAST", "pond"),
+        ("PRECALL", 3), ("CALL", 3), ("POP_TOP", 0),
+        who, ("LOAD_ATTR", "customEntityInteracting"), unless("end"), *waits, unless("end"),
+        ("LOAD_CONST", False), who, ("STORE_ATTR", "customEntityInteracting"), ("LOAD_CONST", True), who, ("STORE_ATTR", low),
+        "end", *done, values=("who",))
+    return [replace(table, "PlayerFishComponent", "PlayerFishComponent", "OnCanFishChanged", offer, "Component.PlayerAvatarComponent")]
+
+
+def mouse_in_films():
+    """In a film the client does nothing with the buttons of the mouse, only with the keyboard (MouseBase.DoKeyCodeFunc asks whether the
+    camera may turn). So whoever has Interact on a mouse button cannot draw the sword of the prologue, which waits for it:
+
+        def press(self, event, key, old):
+            result = old(self, event, key)
+            for functions in self._inputfuncs.get(event, {}).get(key, {}).values():
+                for do in functions:
+                    if do.__name__ == "Interact" and not Game.Player.Movie.CanRotateCamInPCorGamepad():
+                        do()
+            return result
+
+    Game is not among the globals of ours, but among those of the old one."""
+    table = opnames()
+    if not table:
+        return []
+    press = function(
+        table, "press", ("self", "event", "key", "old"), ("RESUME", 0),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "event"), ("LOAD_FAST", "key"), ("PRECALL", 3), ("CALL", 3),
+        ("STORE_FAST", "result"),
+        ("LOAD_FAST", "self"), ("LOAD_ATTR", "_inputfuncs"), *call("get", ("LOAD_FAST", "event"), ("LOAD_CONST", {})),
+        *call("get", ("LOAD_FAST", "key"), ("LOAD_CONST", {})), *call("values"), ("GET_ITER", 0),
+        "lists", ("FOR_ITER", "end"), ("GET_ITER", 0),
+        "one", ("FOR_ITER", "lists again"), ("STORE_FAST", "do"),
+        ("LOAD_FAST", "do"), ("LOAD_ATTR", "__name__"), ("LOAD_CONST", "Interact"), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "next"),
+        ("LOAD_FAST", "old"), ("LOAD_ATTR", "__globals__"), ("LOAD_CONST", "Game"), ("BINARY_SUBSCR", 0),
+        ("LOAD_ATTR", "Player"), ("LOAD_ATTR", "Movie"), *call("CanRotateCamInPCorGamepad"),
+        ("POP_JUMP_FORWARD_IF_TRUE", "next"),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "do"), ("PRECALL", 0), ("CALL", 0), ("POP_TOP", 0),
+        "next", ("JUMP_BACKWARD", "one"),
+        "lists again", ("JUMP_BACKWARD", "lists"),
+        "end", ("LOAD_FAST", "result"), ("RETURN_VALUE", 0), values=("result", "do"))
+    return [replace(table, "MouseController", "MouseBase", "DoKeyCodeFunc", press, "Core.Input")]
+
+
+def peaceful_places():
+    """Where nobody fights, as in Haven, there is a button to throw what the player carries, and it is only seen then. The fire key of the PC
+    controls presses it all the same, and he shoots a blue ray with his bare hands. CombatInNoCombatUI.CmdShot, what the button does:
+
+        def shot(self, old):
+            if self["PanelShoot"].isVisible():
+                old(self)"""
+    table = opnames()
+    if not table:
+        return []
+    shot = function(
+        table, "shot", ("self", "old"), ("RESUME", 0), ("LOAD_FAST", "self"), ("LOAD_CONST", "PanelShoot"), ("BINARY_SUBSCR", 0),
+        *call("isVisible"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("PRECALL", 1), ("CALL", 1), ("POP_TOP", 0),
+        "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+    return [replace(table, "CombatInNoCombatUI", "CombatInNoCombatUI", "CmdShot", shot, "NewGUI.GUIView.MainUI")]
+
+
+AIM = 7  # UConst.UIEnum.AIM
+
+
+def no_aim_in_supers():
+    """While a Super lasts there is no button to aim: its data says so (disableActionList, by the numbers of the buttons). The aim key of the PC
+    controls does not look there, and the weapon of the Super is gone from the hands while it is held. PlayerWeaponComponent.CmdOpenScope,
+    what the key does:
+
+        def aim(self, isAuto, old):
+            if AIM not in self.entity.SuperAbility.GetTransformData().get("disableActionList", ()):
+                return old(self, isAuto)"""
+    table = opnames()
+    if not table:
+        return []
+    aim = function(
+        table, "aim", ("self", "isAuto", "old"), ("RESUME", 0), ("LOAD_CONST", AIM),
+        ("LOAD_FAST", "self"), ("LOAD_ATTR", "entity"), ("LOAD_ATTR", "SuperAbility"), *call("GetTransformData"),
+        *call("get", ("LOAD_CONST", "disableActionList"), ("LOAD_CONST", ())), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "may"),
+        ("LOAD_CONST", None), ("RETURN_VALUE", 0),
+        "may", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "isAuto"), ("PRECALL", 2), ("CALL", 2), ("RETURN_VALUE", 0))
+    return [replace(table, "PlayerWeaponComponent", "PlayerWeaponComponent", "CmdOpenScope", aim, "Component.PlayerAvatarComponent", more=(False,))]
+
+
+LUMIA_ROW, LEAF = 1000, 2200001  # the number of the row, after all others
+
+
+def lumia(leaves):
+    """Lumia Leaves on top of what some rewards hold (rewards.leaves), wherever the client shows what is in them. leaves: {reward: how many}.
+    RewardManager.GetRewardConfigList, the rows of a reward for a reward level:
+
+        def rows(self, reward, level, with_keys, old):
+            found = old(self, reward, level, with_keys)
+            if with_keys and reward in LEAVES:  # only for the previews
+                found.append(LEAVES[reward])
+            return found"""
+    table = opnames()
+    if not table or not leaves:
+        return []
+    added = {reward: (LUMIA_ROW, {"dropID": str(LEAF), "dropWeight": float(number), "noCostCull": False, "number": reward, "source": reward})
+             for reward, number in leaves.items()}
+    more = function(
+        table, "rows", ("self", "reward", "level", "with_keys", "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"),
+        ("LOAD_FAST", "self"), ("LOAD_FAST", "reward"), ("LOAD_FAST", "level"), ("LOAD_FAST", "with_keys"), ("PRECALL", 4), ("CALL", 4),
+        ("STORE_FAST", "found"), ("LOAD_FAST", "with_keys"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("LOAD_FAST", "reward"), ("LOAD_CONST", added), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("LOAD_FAST", "found"), *call("append", ("LOAD_CONST", added), ("LOAD_FAST", "reward"), ("BINARY_SUBSCR", 0), count=1), ("POP_TOP", 0),
+        "end", ("LOAD_FAST", "found"), ("RETURN_VALUE", 0), values=("found",))
+    return [replace(table, "RewardManager", "RewardManager", "GetRewardConfigList", more, "NewGUI.GUIManager", more=(False,))]
+
+
 MARKER = "/sdcard/lightkeeper-preview-role"
 
 

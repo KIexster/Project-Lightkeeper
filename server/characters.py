@@ -124,12 +124,25 @@ class Characters:
         session.sparrow.show()
         session.wardrobe.show()
         session.set_props(me, self.looks())
+        # The portrait on the main screen is that of the player's place in his fireteam (TeamBtnInCombatMainUIProxy)
+        session.set_attr(me, ["Team_teamData", "teamMemberDict", me.decode(), "roleID"], role)
         session.entity_call("Reliquary.ReliquarySwitchFinish", int(role[1:]), eid=me)
         session.set_props(me, {"Role_preSwitchRoleID": ""})
         if session.ammo:  # not in Haven
             session.ammo.clear()
             session.arm()
             session.draw(next(iter(session.equipped)))
+
+    def lend(self, role):
+        """A mission is played as this character (quests.lead), or everybody may go on as who he likes (None): then he is again who he was
+        before the mission. That is saved, for a player who leaves the game in it."""
+        avatar = self.session.avatar
+        if role is None:
+            if before := avatar.pop("lent", None):
+                self.take(before)
+        elif role in self.equips and role != self.role:
+            avatar.setdefault("lent", self.role)
+            self.take(role)
 
     def equip(self, role, slot, uid):
         """A weapon for one of them. If another one carries it, he gets the old one for it."""

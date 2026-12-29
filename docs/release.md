@@ -54,3 +54,15 @@ It was taken back after some minutes, before anybody had downloaded it. All of t
 - `runtime\opmap.json`, without which there are no mods, needed Python 3.11 and `pyelftools`. Now the reference of CPython 3.11 is in
   `tools/cpython311.json.gz`, and `gamedata.py` makes that file too.
 - It needed an installed Python 3.14.
+
+## Built on Linux
+
+`loader/cross/build.sh` builds the loader with zig's clang for Windows (`pip install ziglang`), from the list of sources in `loader/CMakeLists.txt`, and `launcher/build.rs` knows the GNU
+linker (`mingw-w64`). The Python in the zip can be the one of [python-build-standalone](https://github.com/astral-sh/python-build-standalone), `install_only_stripped` for
+`x86_64-pc-windows-msvc`.
+
+```bash
+VK_HEADERS=.../Vulkan-Headers/include loader/cross/build.sh out/drloader.exe
+RUSTFLAGS="-C target-feature=+crt-static --remap-path-prefix=$HOME=~" cargo build --release --locked --target x86_64-pc-windows-gnu --manifest-path launcher/Cargo.toml
+python3 -I tools/release.py out --loader out/drloader.exe --launcher launcher/target/x86_64-pc-windows-gnu/release/lightkeeper.exe --python out/python
+```

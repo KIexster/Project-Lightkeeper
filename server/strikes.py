@@ -857,6 +857,11 @@ class Strikes:
         """The strikes of all who are in it, the host's first."""
         return [one.strikes for one in self.session.crew.members()]
 
+    @property
+    def guests(self):
+        """Those of the guests. Not the team without its first one: without the player of the host (Crew.empty) that is a guest, too."""
+        return [one.strikes for one in self.session.crew.guests]
+
     def card(self, gameplay):
         """What the loading screen shows of a player."""
         avatar = self.session.avatar
@@ -936,7 +941,7 @@ class Strikes:
                 one.session.crew.later(one.session.season.events.joined, self.gameplay)
         self.started = now
         self.since = time.monotonic()
-        for guest in self.team[1:]:
+        for guest in self.guests:
             guest.join(self)
         film = combat.table("DungeonData").get(str(self.session.dungeon), {}).get("startMovieData", {})
         shown = rules(self.gameplay).get("difficulty") in film.get("difficulty", [])
@@ -959,7 +964,7 @@ class Strikes:
     def begin(self):
         """The strike begins. After OnTeleportOut the client shows the player only when he comes a second time."""
         self.events = [event for event in self.events if event[1] != "begin"]  # it waits for a film that never ends (FILM), and is not needed any more
-        if not self.session.crew.ready() or any(one.film for one in self.team[1:]) and time.monotonic() < self.since + FILM:
+        if not self.session.crew.ready() or any(one.film for one in self.guests) and time.monotonic() < self.since + FILM:
             return self.later(0.5, "begin")
         self.film = None
         self.session.mutated.begin()

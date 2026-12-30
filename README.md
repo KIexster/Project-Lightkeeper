@@ -30,7 +30,42 @@ engine, `drloader` is a native Windows program that:
 | M2 Engine init: fake JNI, APK assets, overlay file system, Python scripts run | done |
 | M3 Image: Vulkan on a Win32 window | done |
 | M4 Input (mouse as touch, keyboard) and audio (OpenSL ES) | done |
-| M5 Server emulator: launcher, patch check, SDK login, login server, game server | **in progress**: you can log in, play the quests (`docs/quests.md`) and the missions of the story (`docs/prologue.md`, `docs/unsheathed.md`; the later ones are worked out from their level scripts, `docs/missions.md`), walk through Haven, talk to its people, play football (`docs/football.md`), sit down, play the arcade machines and pet the cat (`docs/haven.md`), fish at the ponds (`docs/fishing.md`), race with a Sparrow against five bots (`docs/races.md`), and travel to other places with chests, enemies and loot, on foot or with a Sparrow (`docs/sparrow.md`), as any of 22 characters with most of their abilities, with weapons and artifacts, all of which you can upgrade (`docs/upgrades.md`). The shops, the draws and the bounties (`docs/bounties.md`) work, and so do the season with its quests (`docs/season.md`), the profile with its emblems and titles (`docs/social.md`), the rankings (`docs/rankings.md`), the board Emanare (`docs/emanare.md`) and Relic Enchantment (`docs/enchant.md`), the strikes, the operations, the raids and the Legendary Campaign (`docs/strikes.md`; the shields of the enemies: `docs/shields.md`), Operation Cordon (`docs/cordon.md`), Iron Commander (`docs/commander.md`), Morgran's Prey (`docs/prey.md`), Legacy (`docs/legacy.md`), Bulwark Ops for one player (`docs/bulwark.md`), Showdown on the Leviathan (`docs/leviathan.md`), Shifting Gates without other players (`docs/shifting_gates.md`), Mutated Shield (`docs/mutated.md`), card duels against the characters (`docs/duels.md`), the Training Ground (`docs/training.md`) and the Realm of the Nine (`docs/nine.md`), most of them worked out from their level scripts. Next: what the bosses do, other players |
+| M5 Server emulator: launcher, patch check, SDK login, login server, game server | **in progress**: most of the game can be played alone, see below. Next: what the bosses do, other players |
+
+### What you can play
+
+- **Story:** the quests (`docs/quests.md`) and the missions of the story (`docs/prologue.md`, `docs/unsheathed.md`; many of the later ones are worked
+  out from their level scripts, `docs/missions.md`)
+- **Haven and the open world:** talk to people, football (`docs/football.md`), arcade machines, benches and the cat (`docs/haven.md`), fishing
+  (`docs/fishing.md`), bounties (`docs/bounties.md`), and other places with chests, enemies and loot, on foot or with a Sparrow (`docs/sparrow.md`)
+- **Characters:** 22 of them with most of their abilities, and weapons and artifacts that you can upgrade (`docs/upgrades.md`), the board Emanare
+  (`docs/emanare.md`), Relic Enchantment (`docs/enchant.md`), the shops and the draws
+- **Fights:** strikes, operations, raids and the Legendary Campaign (`docs/strikes.md`; the shields of the enemies: `docs/shields.md`), Showdown on the
+  Leviathan (`docs/leviathan.md`), Morgran's Prey (`docs/prey.md`), Legacy (`docs/legacy.md`), the Realm of the Nine (`docs/nine.md`), Operation Cordon
+  (`docs/cordon.md`), Mutated Shield (`docs/mutated.md`), Shifting Gates without other players (`docs/shifting_gates.md`), Bulwark Ops for one player
+  (`docs/bulwark.md`) and the Training Ground (`docs/training.md`)
+- **Other games:** Sparrow races against five bots (`docs/races.md`), card duels against the characters (`docs/duels.md`), Iron Commander
+  (`docs/commander.md`)
+- **Progress:** the season with its quests (`docs/season.md`), the profile with its emblems and titles (`docs/social.md`), the rankings
+  (`docs/rankings.md`)
+
+### How close is it to the live game?
+
+The goal is to keep the game as it was. It is not there yet:
+
+- **Close to live:** what is in the game's own files (places, people, texts, items, most numbers), and what somebody has recorded or filmed, such as the
+  strike The Pit.
+- **Guessed:** what only the live server knew. Above all which enemies come when in many missions and raids, and which attacks bosses use.
+- **Changed on purpose:** some things are easier, because you play alone what was made for a team. A few are open that you could not get otherwise, such as
+  all characters. What cost money costs Lumia Leaves, a currency of the game.
+- **Missing:** fireteams, matches against other players, clans, and special rules of some activities and bosses.
+
+The full list, with the reasons, is in [issue #347](https://github.com/KIexster/Project-Lightkeeper/issues/347). If something feels different from live and
+is not in it, please write it there.
+
+**Do you still play the live game?** The servers close on February 21, 2027. After that nobody can look up any more how it was, so videos and recordings
+help most now: [issue #187](https://github.com/KIexster/Project-Lightkeeper/issues/187) says of what, and how to share them. Keep recordings private, they
+hold account ids and the names of other players.
 
 Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/network.md`](docs/network.md).
 

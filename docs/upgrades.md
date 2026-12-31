@@ -204,14 +204,14 @@ characters has used all abilities on the practice range of the game without an e
 | Ning Fei | the clone stays longer and is faster | the clone gives energy to Lightning Strike | more behind the barrier | the clone appears where the strike lands | hits hurt less | a stronger staff, abilities ready in the Super |
 
 **Levels.** A number of `SkillLiteParamData` has a list with one entry for each level of its ability; `Kit.n` reads the one that he has. 17 numbers of 11 characters had always been
-read as those of level 1. Energy that a talent gives back while the ability still runs was lost when it ended (`Skills.refund`); now it stays.
+read as those of level 1. Energy that a talent gives back while the ability still runs was lost when it ended (`Abilities.refund`); now it stays.
 
 **Without effect here, and why:** what makes Illusions and clones hold out longer or draw fire (enemies do not attack them); taunting for others (enemies only look for players); that somebody
 cannot be silenced (nobody does that here); Cassian's faster throw near a flame (the client's own); icons for Cassian's states (the client has none).
 
 Ours: Siorra and Wolf finish off whoever has 5 % of the health or less, but no boss; Finnala's trait 2 holds an enemy for a second (the 9 of the text would hold him for good); Maru's
 Engulf takes all its energy in the 8 seconds that the game gives it; Tariq knocks out for a second whom both blows of the scimitars hit; Jolder gets 4 Rage for a hit; and a Super that takes less
-energy lasts longer instead, as its energy runs with the time here. `tools/test_points.py` measures each of the 308 talents, traits and steps of Weapon Mastery that the client does not do itself.
+energy lasts longer instead, as its energy runs with the time here. `tools/test_points.py` measures points of the texts that are easy to miss, and `tools/test_together.py` that each of these talents does as much beside the others as alone.
 
 **What one sees of them** (`server/scenery.py`). The client draws nothing that somebody puts up until the server creates it. There are four ways:
 

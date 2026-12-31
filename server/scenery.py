@@ -14,9 +14,6 @@ import time
 import gate
 
 LOCAL = "Summon_summoneds"
-# Barriers whose owner the client has to know. It looks for him in the Summon component, so in Summon_ownerID and not in ownerID. The dome of Jolder's Super
-# (SkillShield1) says at its end that the Super (229) is over, but only to its owner: without him the client never lets her use it again.
-OWNED = {1}
 CLONE = 10141  # SkillLite/BuffInfo: the body of a Clone of Ning Fei
 PIECE, OVERLAP = 2.0, 0.6  # OURS: seconds of an effect that lasts, and how long it is there together with the next piece
 # Barriers whose owner the client has to know. It looks for him in the Summon component, so in Summon_ownerID and not in ownerID. The dome of Jolder's Super

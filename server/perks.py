@@ -12,6 +12,7 @@ import re
 import time
 import types
 
+import blades
 import combat
 import finder
 import upgrades
@@ -25,7 +26,6 @@ ALL, PRECISE, DIRECT, BLAST = "all", "precise", "direct", "blast"
 # is "a large amount"; hits until Target Lock is at its most; seconds without a shot until Eager Aspirant is; how far a ricochet flies; chances of
 # Bullseye Rebate; seconds without a step until he stands still; how many enemies near him surround him; and from its text, how many seconds
 # ctaw05s03_02 lasts
-SWORD = 12  # gunType
 SHORT, RAPID, FIGHT, LARGE, LOCK, EAGER, RICOCHET, REBATE = 5.0, 1.5, 6.0, (0.3, 3.0), 10, 10.0, 12.0, (0.05, 0.25)
 STANDS, CROWD, SPOTTED = 0.5, 3, 6.0
 # For perks with allies: how near they have to be where the text only says "nearby" (266, 402 and 404 name 15 metres); how long a teammate's fall
@@ -805,7 +805,7 @@ class Perks:
                 self.load(slot, p["num_1"])
             if (p := known.get("ot106")) and len(self.shield) > 1 and now - self.shield[0] < 10.0:  # Disturbance
                 self.shield = self.shield[:1] + self.shield[2:] if len(self.shield) > 1 else []
-                if combat.table("WeaponData").get(session.weapons[uid]["weaponID"], {}).get("gunType") == SWORD:  # its energy instead
+                if blades.sword(session.weapons[uid]["weaponID"]):  # its energy instead
                     session.mythics.energy(p.get("num_1", 0.2))
                 else:
                     self.load(slot, p["num_0"])

@@ -376,7 +376,7 @@ class Arms:
             others.hurt(monster, self.base(uid) * p["firstRatio"] * stronger)
             self.chain(monster, place, self.base(uid) * p["ratio"] * stronger)
             magazine.load(slot, 1, free=True)
-        # Lumina's neighbour: fire of the shotgun
+        # e184: the fire of the shotgun
         if p := n("e184"):
             if first:
                 level = self.grow(uid, ("ember", monster), 5, 4.0)  # OURS: five of them, four seconds
@@ -386,7 +386,7 @@ class Arms:
                     self.grown.pop((uid, ("ember", monster)), None)
                     r = n("ctaw08s03_02", {})
                     others.blast(place, q["boomrange"] * (1 + r.get("boomRatio", 0.0)), self.base(uid) * q["ratio"] * (1 + r.get("damageRatio", 0.0)))
-        # Judgment: lightning when it is at its most
+        # e216: lightning when the stacks of aw08s05 are at their most
         if (p := n("e216")) and weak and first:
             full = self.session.exotics.stacks(monster) >= known.get("aw08s05", {"num_1": 5})["num_1"]
             if full and not self.lasts(uid, "judged", monster):
@@ -397,7 +397,7 @@ class Arms:
                 others.hurt(monster, self.base(uid) * p["ratio"] * q["ratio"])
         if "ctaw09s02_02" in known and weak:
             self.until[uid, "spear"] = now + SPEAR
-        # Izanagi's Burden's pupil: more edge is for kills. Thunderlord and the like: enough hits
+        # e204: lightning after so many hits
         if "e204" in known and first:
             self.count[uid, "thunder"] += 1
             if self.count[uid, "thunder"] >= n("ctaw16s06_01", {}).get("num", BOLTS):
@@ -415,14 +415,14 @@ class Arms:
             if (q := n("ctaw11s01_01")) and weak and load["renewed"] < q["availableTimes"]:
                 load["renewed"] += 1
                 load["next links"] = 1
-        # Ace of Spades has none of these; the storm of e203
+        # e203: a storm after enough precise hits
         if (p := n("e203")) and weak and first and len(magazine.precise) >= p["maxhit"] and not self.lasts(uid, "storm"):
             self.until[uid, "storm"] = now + NETWORK
             stronger = 1 + n("ctaw10s04_02", {}).get("ratio", 0.0)
             others.blast(place, p["bighitrange"], self.base(uid) * p["bighit"] * stronger)
             for i, other in enumerate(itertools.islice(itertools.cycle(others.near(place, p["bighitrange"]) or [monster]), 4)):  # OURS: four small ones
                 self.later(0.3 * (i + 1), lambda other=other: others.hurt(other, self.base(uid) * p["smallhit"] * stronger))
-        # the drill
+        # aw14s01: the drill
         if (p := n("aw14s01")) and not blast and first:
             share = self.plating() * n("aw14s01_talent", {}).get("num_0", 0.0)
             self.burn(monster, "drill", self.base(uid, True) * p["ratio"] * (1 + share), p["intervalTime"], p["intervalTime"] * p["count"])
@@ -454,8 +454,7 @@ class Arms:
         p, rank = known["aw03s01"], SEVERE.get(tier, 2.5) if "e220" in known else 1.0
         amount = self.base(uid) * p["dmgRatio"] * known.get("ctaw03s01_02", {}).get("num_0", 0.0)
         self.later(0.5, lambda: (self.session.nine.gifts.blast(place, 3.0, (self.base(uid) * p["dmgRatio"] + amount) * rank),
-                                                    self.burn(monster, "polaris", self.base(uid) * known.get("ctaw03s01_01", {}).get(
-                                                        "dotRatio", p["dotRatio"]) * rank, 0.5, 5.0)))
+                                 self.burn(monster, "polaris", self.base(uid) * known.get("ctaw03s01_01", p)["dotRatio"] * rank, 0.5, 5.0)))
 
     def poison(self, uid, known, monster):
         p = known["aw11s02"]
@@ -551,7 +550,7 @@ class Arms:
     def reloaded(self, slot, uid, known, load, empty):
         """empty: which share of the magazine was used. Returns what the next one begins with."""
         kept, others = {}, self.session.nine.gifts
-        if p := known.get("e217"):  # Sunshot's cousin: everything that burns goes off
+        if p := known.get("e217"):  # everything that burns goes off
             burning = [one for one, fire in self.session.exotics.fires.items() if fire[0] > time.monotonic()]
             left = 1 - empty
             grown = p["cof2"] if left <= p["pct2"] else p["cof1"] if left <= p["pct1"] else 0.0

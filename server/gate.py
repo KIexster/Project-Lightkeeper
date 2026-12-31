@@ -40,7 +40,6 @@ import abilities
 import archetypes
 import archive
 import arms
-import mythics
 import artifacts
 import battlepass
 import blades
@@ -68,7 +67,6 @@ import emanare
 import enchant
 import enemies
 import exotics
-import upgrades
 import exploration
 import feats
 import fishing
@@ -95,6 +93,7 @@ import osiris
 import mpack
 import others
 import mutated
+import mythics
 import overshield
 import perks
 import platforms
@@ -126,6 +125,7 @@ import banner
 import goals
 import triumphs
 import trove
+import upgrades
 import wardrobe
 import weaponry
 import wish

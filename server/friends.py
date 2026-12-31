@@ -13,6 +13,7 @@ import secrets
 import time
 
 import gate
+import saving
 
 SEND, INVITATIONS, ACCEPT, REJECT, STATUS, LIST, DELETE, BLOCK, UNBLOCK, NOTE, NEW_GROUP, GROUPS, SET_GROUP, BLOCKED, DROP_GROUP, RENAME, CONFIG = (
     27, 29, 31, 33, 41, 43, 47, 49, 51, 55, 57, 59, 61, 71, 85, 91, 227)
@@ -36,7 +37,9 @@ def path():
     return os.path.join(folder, "social", name)
 
 
-class Store:
+class Store(saving.Saving):
+    calm = property(lambda self: gate.DB.calm)  # as the characters
+
     def __init__(self):
         self.path, self.data = None, {}
 
@@ -56,34 +59,51 @@ class Store:
             self.path, self.data = where, found
         return self.data.setdefault(name, {})
 
-    def save(self):
+    def replace(self):
         """OSError if it cannot be written."""
         self.get("friends")
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
-            json.dump(self.data, f, indent=1)
+            f.write(gate.saved(self.data))
         for left in reversed(range(20)):
             try:
-                return os.replace(self.path + ".tmp", self.path)
-            except PermissionError:  # as in GateDb.write
+                os.replace(self.path + ".tmp", self.path)
+                return True
+            except PermissionError:  # as in GateDb.replace
                 if not left:
                     raise
                 time.sleep(0.02)
 
     @contextlib.contextmanager
-    def change(self, *names):
-        """What happens to these tables in here is saved at the end, or has not happened: nobody may be told of something that is gone after
-        a restart. So whatever is pushed comes after it."""
-        before = {name: copy.deepcopy(self.get(name)) for name in names}
+    def change(self, *names, only=None):
+        """What happens to these tables in here (only: to this row of the table) is saved at the end, or has not happened: nobody may be told of something
+        that is gone after a restart. So whatever is pushed comes after it. An open server saves a moment later (saving.py), with the characters."""
+        before = {name: copy.deepcopy(self.get(name) if only is None else self.get(name).get(only)) for name in names}
         try:
             yield
             self.save()
         except BaseException:
-            self.data.update(before)
+            for name, old in before.items():
+                if only is None:
+                    self.data[name] = old
+                elif old is None:
+                    self.data[name].pop(only, None)
+                else:
+                    self.data[name][only] = old
+            raise
+
+    def put(self, row, key, value):
+        """The same for one value. Nothing is copied: this comes with every message and with every one that is read."""
+        old, row[key] = row.get(key), value
+        try:
+            self.save()
+        except BaseException:
+            row[key] = old
             raise
 
 
 STORE = Store()
+saving.MORE.append(STORE)
 
 
 def number(value, default=0):

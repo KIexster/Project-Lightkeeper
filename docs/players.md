@@ -107,5 +107,5 @@ those that the reporter could read. `ReportClan` and `ReportClanBuilding` do not
 ## Copies
 
 With `--open`, `server/keep.py` makes a copy of the save each hour if something has changed, into the launcher's list of backups, as `TIME (hourly).json`, with the key of the
-server beside it as `.key`. The last 24 stay, and the last one of each of the seven days before that. Those that the player has made stay always. Restoring one in the launcher
-brings its key back too (the certificate is made again from it), so the guests' computers still know the server. **A copy is as secret as the key.**
+server beside it as `.key` and the friends, groups and whispers as `.social` (`runtime/social/`, a file of its own). The last 24 stay, and the last one of each of the seven days before that. Those that the player has made stay always. Restoring one in the launcher
+brings its key back too (the certificate is made again from it), so the guests' computers still know the server, and the friends of then. A backup from before December 31, 2026 has no `.social`: then the friends of now stay. **A copy is as secret as the key.**

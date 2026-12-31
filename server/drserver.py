@@ -271,7 +271,8 @@ def route(host, method, path, headers, body):
             if door.DOOR:
                 door.DOOR.close()
             gate.DB.calm = False
-            gate.DB.attempt()
+            for one in gate.saves():
+                one.attempt()
             return 200, "application/json", b'{"done": true}'
         done = players.command(wish, players.HOST)
         if door.DOOR and done.get("invite"):

@@ -50,17 +50,15 @@ The ticker of the gate runs every 100 ms. A save of 50 ms is not felt; that is a
 | 1,000 artifacts (0.21 MB) | 28 accounts |
 | 4,000 artifacts (0.8 MB) | 7 accounts |
 
-How big a normal account becomes after some weeks nobody knows yet; the largest one that we have seen is 1.9 MB. So not by the number of accounts: the server measures each save anyway (`GateDb.cost`) and should write a line
-into the log when one takes more than 50 ms. **Step 1 is worth it when that line comes regularly, step 2 when the file is above about 100 MB** (ours, a guess: then each save is longer on the disk
+How big a normal account becomes after some weeks nobody knows yet; the largest one that we have seen is 1.9 MB. **Twenty of those are 38 MB, about 330 ms for each save with only 20
+people**, so step 1 may come sooner than the table looks. So not by the number of accounts: the server measures each save (`saving.Saving.cost`) and writes `SLOW SAVE` into
+the log when one takes more than 50 ms, every ten minutes at most. **Step 1 is worth it when that line comes regularly, step 2 when the file is above about 100 MB** (ours, a guess: then each save is longer on the disk
 than the pause should be).
 
-## Sooner than all that: friends and chat
+## Built: friends and chat
 
-`runtime/social/NAME.json` (friends, groups, whispers; `friends.Store`) is a second file, and it has two faults today:
+`runtime/social/NAME.json` (friends, groups, whispers; `friends.Store`) is a second file, and it had two faults:
 
-1. **Each whisper copies all channels in memory and writes the whole file at once**, and with `json.dump`, which takes nine times as long as what `gate.saved` does. It holds up to 200 messages for each pair of
-   players, and `GateDb.calm` does not count there. How long it takes with many channels has not been measured.
-2. **It is in no copy**: neither in the hourly ones nor in the backups of the launcher. Whoever puts an old save back has the characters of then and the friends of now.
-
-For 1: `gate.saved`, and for channels no copy but only the one message taken back if it fails; then the same pause as the characters. For 2: a copy with the ending `.social` beside `.key`.
-Both are small and do not need step 1.
+1. Each whisper copied all channels in memory and wrote the whole file at once, and nothing said how large it may become. Now a message copies nothing, an open server saves this file with
+   the same pause and in the same moment as the characters (`server/saving.py`), a saved channel keeps 200,000 characters at most, and nobody can make more than 20 groups (both ours).
+2. It was in no copy. Now it is beside each one, as `.social` ([players.md](players.md), "Copies").

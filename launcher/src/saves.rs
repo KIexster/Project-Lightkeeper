@@ -2,6 +2,7 @@
 //! runtime\saves\NAME.json. Backups are runtime\saves\backups\NAME\TIME.json, with MAIN as the name of the main one.
 //! Nothing here removes a save: one that is deleted or replaced goes to the backups.
 //! If others play on this server, a backup has its key next to it, TIME.key (server/keep.py): without that one, the accounts in the save are worth nothing.
+//! The friends, groups and whispers are a file of their own, TIME.social.
 use crate::json::Json;
 use crate::win;
 use std::fs::{self, OpenOptions};
@@ -158,7 +159,7 @@ impl Saves {
 
     pub fn back_up(&self, name: &str) -> io::Result<()> {
         let to = self.backup_path(name)?;
-        self.keep_key(&to)?;
+        self.keep_key(name, &to)?;
         let part = to.with_extension("tmp"); // half a copy is not a backup
         fs::copy(self.path(name), &part)?;
         fs::rename(part, to)
@@ -167,16 +168,29 @@ impl Saves {
     /// The save goes to the backups.
     pub fn delete(&self, name: &str) -> io::Result<()> {
         let to = self.backup_path(name)?;
-        self.keep_key(&to)?;
-        fs::rename(self.path(name), to)
+        self.keep_key(name, &to)?;
+        fs::rename(self.path(name), to)?;
+        match fs::remove_file(self.social(name)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()), // a new save with this name does not get these friends
+        }
+    }
+
+    /// Friends, groups and whispers of a save (server/friends.py)
+    fn social(&self, name: &str) -> PathBuf {
+        let path = self.path(name);
+        path.with_file_name("social").join(path.file_name().unwrap())
     }
 
     fn door(&self, file: &str) -> PathBuf {
         self.runtime.join("server_pki").join(file)
     }
 
-    /// The key of this server goes next to a backup of its save.
-    fn keep_key(&self, backup: &Path) -> io::Result<()> {
+    /// The friends and the key of this server go next to a backup of its save.
+    fn keep_key(&self, name: &str, backup: &Path) -> io::Result<()> {
+        if self.social(name).exists() {
+            fs::copy(self.social(name), backup.with_extension("social"))?;
+        }
         if self.door("door.key").exists() {
             fs::copy(self.door("door.key"), backup.with_extension("key"))?;
         }
@@ -198,6 +212,18 @@ impl Saves {
         fs::rename(part, self.door("door.key"))
     }
 
+    /// The friends of this backup. An older one has none with it: then those of now stay.
+    fn bring_social(&self, name: &str, backup: &Path) -> io::Result<()> {
+        let (from, to) = (backup.with_extension("social"), self.social(name));
+        if !from.exists() {
+            return Ok(());
+        }
+        fs::create_dir_all(to.parent().unwrap())?;
+        let part = to.with_extension("restore.tmp");
+        fs::copy(&from, &part)?;
+        fs::rename(part, to)
+    }
+
     /// The save that is there now goes to the backups. The backup stays.
     pub fn restore(&self, backup: &Backup) -> io::Result<()> {
         if read(&backup.path) == State::Unreadable {
@@ -208,14 +234,15 @@ impl Saves {
         fs::copy(&backup.path, &part)?;
         if path.exists() {
             let old = self.backup_path(&backup.save)?;
-            self.keep_key(&old)?;
+            self.keep_key(&backup.save, &old)?;
             fs::rename(&path, &old)?;
-            return fs::rename(&part, &path).and_then(|_| self.bring_key(&backup.path)).inspect_err(|_| {
+            return fs::rename(&part, &path).and_then(|_| self.bring_key(&backup.path)).and_then(|_| self.bring_social(&backup.save, &backup.path)).inspect_err(|_| {
                 let _ = fs::rename(&old, &path);
             });
         }
         fs::rename(part, path)?;
-        self.bring_key(&backup.path)
+        self.bring_key(&backup.path)?;
+        self.bring_social(&backup.save, &backup.path)
     }
 }
 
@@ -303,6 +330,34 @@ mod tests {
         s.restore(new).unwrap();
         assert_eq!(fs::read_to_string(s.door("door.key")).unwrap(), "second");
         fs::remove_file(list.iter().rfind(|b| b.state == character("old")).unwrap().path.with_extension("key")).unwrap();
+    }
+
+    #[test]
+    fn a_backup_brings_the_friends_back() {
+        for name in ["", "second"] {
+            let s = folder(&format!("friends{name}"));
+            s.create("other").unwrap();
+            let now = || fs::read_to_string(s.social(name)).unwrap();
+            write(&s, name, "older"); // one from before friends were in the backups
+            s.back_up(name).unwrap();
+            fs::create_dir_all(s.social(name).parent().unwrap()).unwrap();
+            fs::write(s.social(name), "then").unwrap();
+            write(&s, name, "A");
+            s.back_up(name).unwrap();
+            fs::write(s.social(name), "now").unwrap();
+            write(&s, name, "B");
+            let find = |c: &str| s.backups().into_iter().find(|b| b.state == character(c)).unwrap();
+            s.restore(&find("older")).unwrap();
+            assert_eq!(now(), "now");
+            s.restore(&find("A")).unwrap();
+            assert_eq!(now(), "then");
+            s.restore(&find("B")).unwrap(); // and the way back
+            assert_eq!(now(), "now");
+            s.delete(name).unwrap();
+            assert!(!s.social(name).exists());
+            s.restore(&find("A")).unwrap();
+            assert_eq!(now(), "then");
+        }
     }
 
     #[test]

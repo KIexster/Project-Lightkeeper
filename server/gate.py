@@ -110,6 +110,7 @@ import reputation
 import research
 import resonance
 import rewards
+import saving
 import season
 import shops
 import social
@@ -2007,7 +2008,7 @@ def saved(data):
     return json.dumps(data, indent=1, skipkeys=True, default=lost)  # the same as json.dump, in a ninth of the time: that one goes piece by piece
 
 
-class GateDb:
+class GateDb(saving.Saving):
     """The emulator's saved state (characters), a JSON file in runtime/."""
     def __init__(self, path):
         self.path = path
@@ -2015,9 +2016,6 @@ class GateDb:
         if os.path.exists(path):
             self.data = json.load(open(path, encoding="utf-8"))
         self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
-        self.due = None  # when what may wait is saved
-        self.told = 0  # when the next line about a failed save may come
-        self.calm, self.cost = False, 0  # with players from outside every save waits a little (soon); seconds that the last one took
 
     @contextlib.contextmanager
     def whole(self):
@@ -2034,34 +2032,7 @@ class GateDb:
     def save(self):
         self.wanted = bool(self.held)
         if not self.held:
-            self.soon() if self.calm else self.write()
-
-    def soon(self):
-        """For what is no loss if the server stops now, and comes by the hundred: one save a second later for all of it. The client says of
-        every new artifact that he has seen it; with a save for each (70 ms with 4,204 artifacts) its pings waited behind them for
-        half a minute, and it said "Network unstable" (error 11250)."""
-        self.due = self.due or time.monotonic() + max(1, 10 * self.cost)
-
-    def write(self):
-        """All players are in one file, and while it is written nobody gets an answer: 1 ms for one of them, 145 ms for twenty with 4,000 artifacts each,
-        549 ms for 300 accounts with 1,000. So an open server takes at most a tenth of its time for it (soon). It is always all of one moment: if the
-        server is killed, everybody is back at the same second, and nobody has half a reward."""
-        start = time.monotonic()
-        self.due = start + 5  # again, if it does not work now: the disk is full, or something holds the file
-        try:
-            if self.replace():
-                self.due = None
-        finally:
-            self.cost = time.monotonic() - start
-
-    def attempt(self):
-        """For the ticker, without which the server stands still for everybody, and for the end of the server: an error only goes into the log."""
-        try:
-            self.write()
-        except Exception as e:
-            if time.monotonic() >= self.told:
-                self.told = time.monotonic() + 60
-                LOGF(f"NOTHING WAS SAVED, the server tries it again every 5 s: {type(e).__name__}: {e}")
+            super().save()
 
     def replace(self):
         """Whatever goes wrong, the save before this one stays as it is."""
@@ -2074,7 +2045,7 @@ class GateDb:
                 return True
             except PermissionError:  # Windows: another program reads the file at this moment (OneDrive, a virus scanner)
                 time.sleep(0.02)
-        LOGF(f"{self.path} is in use, nothing was saved. The next time everything is")
+        self.warn(f"{self.path} is in use")
         return False
 
     def avatars(self):
@@ -2114,6 +2085,11 @@ class GateDb:
 
 DB = GateDb(os.environ.get("DRGATE_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                                                      "runtime", "gate_db.json")))
+
+
+def saves():
+    """All files with things of all players."""
+    return [DB, *saving.MORE]
 
 
 def object_id():
@@ -2285,8 +2261,10 @@ class GateUdp(asyncio.DatagramProtocol):
             t = time.monotonic()
             if getattr(self, "heart", None):
                 self.heart.beat = t
-            if DB.due and t > DB.due:
-                DB.attempt()
+            if any(one.due and t > one.due for one in saves()):  # all together, so that they are of the same moment
+                for one in saves():
+                    if one.due:
+                        one.attempt()
             for key, s in list(self.sessions.items()):
                 try:
                     if s.crew.door:

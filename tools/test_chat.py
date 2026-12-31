@@ -1,6 +1,7 @@
 """The chat (server/chat.py) without the game: python -I tools/test_chat.py [folder with the tables]"""
 import asyncio
 import json
+import unittest.mock
 import os
 import sys
 import types
@@ -497,6 +498,32 @@ async def main():
     same("he sees it and the answer", (len(said_to), said_to[0], said_to[1][1].startswith("Nobody has this name.")), (2, ("1", "/kick Dora go away"), True))
     same("nobody else does, and nothing is kept", (await heard(b), len(friends.STORE.get("channels")[whisper]["messages"])), ([], kept))
     same("nor in the log", [line for line in log if "go away" in line], [])
+
+    # nobody can fill the disk, or stop the server with whispers
+    chat.KEPT = 200
+    channel, stamp = friends.STORE.get("channels")[whisper], lambda: os.stat(friends.path()).st_mtime_ns
+    for n in range(20):
+        channel["messages"].append({**channel["messages"][-1], "message": "x" * 15000, "messageId": f"long {n}"})
+    before = channel["messages"][-1]["ts"]
+    same("said", (await say(a, whisper, "the last one"))["done"], True)
+    kept = channel["messages"]
+    same("the newest stay, and not too much of them", (kept[-1]["message"], len(kept)), ("the last one", 14))
+    gate.DB.calm, start = True, stamp()
+    for n in range(5):
+        await say(a, whisper, f"storm {n}")
+    same("an open server saves them together", (stamp() == start, friends.STORE.due is not None, [one["message"] for one in channel["messages"][-2:]]), (True, True, ["storm 3", "storm 4"]))
+    friends.STORE.attempt()
+    same("and then all of them", (friends.STORE.due, "storm 4" in open(friends.path(), encoding="utf-8").read()), (None, True))
+    gate.DB.calm = False
+    with unittest.mock.patch.object(friends.STORE, "replace", side_effect=OSError(28, "full")):
+        await say(a, whisper, "is not kept")
+        same("solo: what cannot be saved has not happened", channel["messages"][-1]["message"], "storm 4")
+        friends.STORE.attempt()  # as the ticker does
+        same("it is tried again", friends.STORE.due is not None, True)
+    friends.STORE.write()
+    made = [await a.ask(IGC, chat.ENSURE, {"targets": ["3"], "p2p": False, "channelName": f"g{n}"}) for n in range(chat.GROUPS + 1)]
+    mine = [one for one in friends.STORE.get("channels").values() if one["type"] == chat.GROUP and "1" in (one.get("by"), one["owner"])]
+    same("not more groups than that", (made[-1], len(mine)), (friends.FULL, chat.GROUPS))
 
     same("mail is still mail", (await a.ask(IGC, 323, {"before_time": 0, "limit": 50, "excludeStates": ["deleted"]}))["data"], [])
     for who in a, b, c:

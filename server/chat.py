@@ -33,6 +33,7 @@ LETTERS = {WHISPER: "P", GROUP: "U"}  # that an id begins with: ChatComponent go
 NOT_IN = 40032  # no such channel, or not his. The client goes on with the id that it has
 CONTACTS = 50  # whispers on the list of a player, the newest ones. Ours
 KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group, characters of a message with its extra; ours
+MUCH, GROUPS = 200_000, 20  # characters of all messages of a channel that is saved, groups that one player can make; ours
 
 
 WORLD, PLACE, TUTOR = 12, 4, 15  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT, TUTOR_OFFICIAL_CHAT (the Mentor channel)
@@ -317,9 +318,9 @@ class Chat:
         if command == READ and channel["type"] in HALLS:
             return {"channelId": name}
         if command == READ:
-            with friends.STORE.change("channels"):
-                me = table()[name]["members"][self.aid]
-                me["read"] = max(me["read"], min(friends.number(wish.get("ts")), last(channel)))
+            me = channel["members"][self.aid]
+            if (read := min(friends.number(wish.get("ts")), last(channel))) > me["read"]:
+                friends.STORE.put(me, "read", read)
             return {"channelId": name}
         if channel["type"] == GROUP:
             self.manage(command, name, channel, wish)
@@ -333,7 +334,7 @@ class Chat:
             raise friends.Refused(NOT_IN)
         before, everybody, owner, gone = self.summary(name, channel, self.aid), list(channel["members"]), channel["owner"], []
         about = wish.get("channelInfo") if isinstance(wish.get("channelInfo"), dict) else {}
-        with friends.STORE.change("channels"):
+        with friends.STORE.change("channels", only=name):
             if command == LEAVE:
                 gone = [self.aid]
             elif command == KICK:
@@ -390,10 +391,12 @@ class Chat:
             if name in table():
                 return name, table()[name]
         else:
+            if sum(one["type"] == GROUP and self.aid in (one.get("by"), one["owner"]) for one in table().values()) >= GROUPS:
+                raise friends.Refused(friends.FULL)  # nobody may fill the disk with groups, also not by giving them away
             name = LETTERS[GROUP] + secrets.token_hex(12)
         extra = wish.get("extra") if len(json.dumps(wish.get("extra"))) <= LONG else None
         channel = {"type": WHISPER if wish.get("p2p") else GROUP, "name": friends.text(wish.get("channelName")), "owner": self.aid,
-                   "extra": extra or {}, "made": now(), "members": {}, "messages": []}
+                   "extra": extra or {}, "made": now(), "by": self.aid, "members": {}, "messages": []}
         if len(others) >= MANY:
             raise friends.Refused(friends.FULL)
         return name, self.enter(name, channel, [self.aid, *others])
@@ -412,7 +415,7 @@ class Chat:
             raise friends.Refused(friends.FULL)
         before = self.summary(name, channel, None) if channel["members"] else None
         if fresh:
-            with friends.STORE.change("channels"):
+            with friends.STORE.change("channels", only=name):
                 table()[name] = channel
                 for aid in fresh:
                     if aid in channel.get("out", ()):
@@ -462,9 +465,13 @@ class Chat:
         elif channel["type"] == WHISPER and any(friends.has_blocked(aid, self.aid) for aid in everybody):
             everybody = [self.aid]  # it goes nowhere, and he is not told why
         else:
-            with friends.STORE.change("channels"):
-                channel["messages"].append(one)
-                del channel["messages"][:-KEPT]
+            kept, size = [], 0
+            for old in reversed([*channel["messages"], one][-KEPT:]):  # the last ones, and not more text than MUCH
+                size += len(old["message"]) + len(str(old["extra"]))
+                if kept and size > MUCH:
+                    break
+                kept.append(old)
+            friends.STORE.put(channel, "messages", kept[::-1])
         if channel["type"] == WHISPER and len(everybody) == 2:
             for aid, other in (everybody, everybody[::-1]):
                 if (his := self.social.sessions.get(aid)) and his.avatar_id in his.guids:  # first, so that the list knows him when the message comes
@@ -582,7 +589,7 @@ class Handlers:
         channel = table().get(LETTERS[WHISPER] + "_".join(sorted([me, other])))
         if not channel or me not in channel["members"] or other not in contacts(me):
             return
-        with friends.STORE.change("channels"):
+        with friends.STORE.change("channels", only=LETTERS[WHISPER] + "_".join(sorted([me, other]))):
             channel.setdefault("gone", {})[me] = last(channel)
         self.set_attr(eid, ["Friend_recentContacts", other], None)
 

@@ -46,6 +46,18 @@ class Copies(unittest.TestCase):
         self.assertEqual((self.read(made), self.read(made[:-5] + ".key")), ("one", "key"))
         self.assertEqual(os.path.basename(made), "2026-12-01 00.30.00 (hourly).json")
 
+    def test_with_the_friends(self):
+        social = os.path.join(self.runtime, "social", "gate_db.json")
+        self.write(self.save, "one")
+        self.write(social, "friends")
+        made = keep.copy(self.save, self.key, self.place, START)
+        self.assertEqual(self.read(made[:-5] + ".social"), "friends")
+        self.assertIsNone(keep.copy(self.save, self.key, self.place, START + 3600))
+        self.write(social, "more friends")  # only they have changed
+        self.assertTrue(keep.copy(self.save, self.key, self.place, START + 7200))
+        self.hours(24 * 12)
+        self.assertEqual(len([name for name in os.listdir(self.place) if name.endswith(".social")]), len(keep.ours(self.place)))
+
     def test_nothing_new(self):
         self.write(self.save, "one")
         keep.copy(self.save, self.key, self.place, START)

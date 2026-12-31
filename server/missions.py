@@ -159,6 +159,18 @@ def lacks(what, scripts):
     return gone
 
 
+INCOMPLETE = "Files of this mission are missing. Close the game, run Prepare again, and see server.log."  # Ours, for ShowTips
+
+
+def warn(session, what, dungeons, more=()):
+    """The player sees in the game, too, that a mission cannot begin because of its level scripts. Without it he only sees that nothing happens.
+    more: level scripts that it also needs."""
+    gone = [name for dungeon in dungeons or () for name in lacks(f"{what} {dungeon}", (*names(dungeon), *more))]
+    if gone:
+        session.entity_call("ShowTips", INCOMPLETE, {}, eid=session.avatar_id)
+    return gone
+
+
 @functools.lru_cache(None)
 def script(dungeon):
     """All that stands in a mission, from its level scripts: {key: entity}. script: which one it is from."""

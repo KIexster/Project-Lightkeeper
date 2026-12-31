@@ -982,6 +982,12 @@ class Handlers:
         if type(product) is int and type(times) is int and 0 < product < 1 << 63 and 0 < times < 1 << 31 and not self.hunt.sold(product, times):
             self.shops.gift(product, times)
 
+    def cs_ShopCenter__ReceiveJourneyGiftReward(self, eid, step=None, *rest):
+        self.shops.journey.gift(step)
+
+    def cs_Narrative__ReceiveNarrativeLevelReward(self, eid, levels=(), *rest):
+        self.bonuses.mind.claim(levels)
+
     def cs_Space__TakeDownloadReward(self, eid, *rest):
         self.bonuses.download()
 

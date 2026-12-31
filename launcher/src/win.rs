@@ -61,6 +61,7 @@ extern "system" {
         returned: *mut u32,
         overlapped: *mut c_void,
     ) -> i32;
+    fn GlobalAlloc(flags: u32, size: usize) -> Handle;
     fn GlobalLock(memory: Handle) -> *const u16;
     fn GlobalUnlock(memory: Handle) -> i32;
     fn GlobalSize(memory: Handle) -> usize;
@@ -73,6 +74,8 @@ extern "system" {
     fn OpenClipboard(window: Handle) -> i32;
     fn CloseClipboard() -> i32;
     fn GetClipboardData(format: u32) -> Handle;
+    fn EmptyClipboard() -> i32;
+    fn SetClipboardData(format: u32, memory: Handle) -> Handle;
     fn MessageBoxW(window: Handle, text: *const u16, title: *const u16, kind: u32) -> i32;
 }
 
@@ -96,12 +99,33 @@ pub fn clipboard() -> String {
     }
 }
 
+pub fn set_clipboard(text: &str) -> bool {
+    let text = wide(text);
+    // SAFETY: the memory has the size of the text, and belongs to Windows once it has taken it.
+    unsafe {
+        let memory = GlobalAlloc(2, text.len() * 2); // GMEM_MOVEABLE
+        let place = if memory.is_null() { std::ptr::null() } else { GlobalLock(memory) } as *mut u16;
+        if place.is_null() || OpenClipboard(std::ptr::null_mut()) == 0 {
+            return false;
+        }
+        std::ptr::copy_nonoverlapping(text.as_ptr(), place, text.len());
+        GlobalUnlock(memory);
+        EmptyClipboard();
+        let taken = !SetClipboardData(13, memory).is_null();
+        CloseClipboard();
+        taken
+    }
+}
+
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
 /// Windows ends every process in it when the launcher ends, however that happens: no server stays behind.
 pub struct Job(Handle);
+
+// SAFETY: a handle of the kernel, which any thread may use.
+unsafe impl Send for Job {}
 
 impl Job {
     pub fn new() -> io::Result<Job> {

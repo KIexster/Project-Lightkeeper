@@ -2,8 +2,8 @@
 
 #[derive(Debug, PartialEq)]
 pub enum Json {
-    /// Numbers, true, false and null: nobody asks for their value here
-    Plain,
+    /// A number; 1 for true, 0 for false and null
+    Plain(f64),
     Text(String),
     List(Vec<Json>),
     Object(Vec<(String, Json)>),
@@ -90,7 +90,12 @@ impl Parser<'_> {
                 }
                 let word = std::str::from_utf8(&self.s[start..self.at]).ok()?;
                 // Python also writes NaN and Infinity, which f64 knows
-                (matches!(word, "true" | "false" | "null") || word.parse::<f64>().is_ok()).then_some(Json::Plain)
+                let number = match word {
+                    "true" => 1.0,
+                    "false" | "null" => 0.0,
+                    _ => word.parse().ok()?,
+                };
+                Some(Json::Plain(number))
             }
         }
     }

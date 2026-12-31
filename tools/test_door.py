@@ -109,7 +109,7 @@ class Way(unittest.IsolatedAsyncioTestCase):
             one.datagrams.close()
             one.voice_server.close()
         if door.DOOR:
-            await self.door.close()
+            self.door.close()
         await asyncio.sleep(0.05)
         players.admit, players.gone, gate.GateUdp.here, gate.LOGIN_KEY, drserver.AWAY = self.kept
         self.folder.cleanup()
@@ -195,7 +195,7 @@ class Way(unittest.IsolatedAsyncioTestCase):
             await self.join(bad.invite("CODE"))
             self.assertNotEqual(self.there[0]["key"], self.there[1]["key"])
         finally:
-            await bad.close()
+            bad.close()
             door.DOOR = real
 
     async def test_a_new_certificate_changes_nothing(self):

@@ -1,0 +1,298 @@
+//! The player's own server, a part of the page "Online": open and close it, invite friends, and look after who plays there.
+use super::*;
+use crate::host::{players, wish, Player, Question, State as Server};
+use crate::json::Json;
+use crate::online::{read_invite, Watch};
+
+/// How often the list of players is asked for, in seconds
+const EVERY: f32 = 3.0;
+const LONGEST: [usize; 2] = [40, 200];
+
+#[derive(Default)]
+pub struct HostView {
+    pub shown: bool,
+    /// The field that is written in: the name, or the address for friends
+    at: Option<usize>,
+    players: Vec<Player>,
+    reports: Vec<String>,
+    asked: f32,
+    list: Option<Question>,
+    told: Option<Question>,
+    /// What the player wants now: an invite, to put out ...
+    act: Option<Question>,
+    reach: Option<Watch>,
+    said: String,
+}
+
+impl HostView {
+    #[cfg(test)]
+    pub fn said(&self) -> &str {
+        &self.said
+    }
+
+    pub fn leave_fields(&mut self) {
+        self.at = None;
+    }
+}
+
+impl Ui<'_> {
+    pub fn host_state(&self) -> Option<Server> {
+        self.checks.hosting.as_ref()?.now.borrow().as_ref().map(|h| h.state())
+    }
+
+    fn ask_host(&self, wish: String) -> Option<Question> {
+        Some(self.checks.hosting.as_ref()?.now.borrow().as_ref()?.ask(wish))
+    }
+
+    /// Does the address for friends make sense? Empty: only the own network
+    fn place_is_fine(&self) -> bool {
+        let place = self.settings.host_place.trim();
+        place.is_empty() || read_invite(&format!("{place}/A-{}", "A".repeat(26))).is_some()
+    }
+
+    pub fn write_host(&mut self, letter: char) {
+        let Some(n) = self.host.at.filter(|_| self.host_state().is_none()) else { return };
+        let field = if n == 0 { &mut self.settings.host_name } else { &mut self.settings.host_place };
+        let letters = match letter {
+            '\u{8}' => {
+                field.pop();
+                return;
+            }
+            '\u{16}' => crate::win::clipboard().trim().to_string(),
+            l => l.to_string(),
+        };
+        for l in letters.chars().filter(|l| !l.is_control()) {
+            if field.chars().count() < LONGEST[n] {
+                field.push(l);
+            }
+        }
+    }
+
+    fn hear_host(&mut self) {
+        if let Some(answer) = self.host.list.as_ref().and_then(Question::answer) {
+            self.host.list = None;
+            if let Some(answer) = answer {
+                self.host.players = players(&answer);
+            }
+        }
+        if let Some(answer) = self.host.told.as_ref().and_then(Question::answer) {
+            self.host.told = None;
+            if let Some(Json::List(list)) = answer.as_ref().and_then(|a| a.get("reports")) {
+                let text = |j: &Json, key: &str| if let Some(Json::Text(t)) = j.get(key) { t.clone() } else { String::new() };
+                self.host.reports = list.iter().rev().take(20).map(|r| format!("{}  ←  {}: {}", text(r, "who"), text(r, "by"), text(r, "why"))).collect();
+            }
+        }
+        if let Some(answer) = self.host.act.as_ref().and_then(Question::answer) {
+            self.host.act = None;
+            self.host.asked = 0.0;
+            self.host.said = match answer.as_ref().map(|a| (a.get("invite text"), a.get("error"))) {
+                Some((Some(Json::Text(invite)), _)) => {
+                    if crate::win::set_clipboard(invite) {
+                        self.tr(
+                            "The invite is copied. Send it to one friend, and to nobody else.",
+                            "La invitación está copiada. Envíala a una sola persona y a nadie más.",
+                        )
+                        .into()
+                    } else {
+                        invite.clone()
+                    }
+                }
+                Some((_, Some(Json::Text(problem)))) => problem.clone(),
+                Some(_) => self.tr("Done.", "Hecho.").into(),
+                None => self.tr("Your server does not answer.", "Tu servidor no responde.").into(),
+            };
+        }
+        if self.host_state() == Some(Server::Open) && self.time - self.host.asked > EVERY && self.host.list.is_none() {
+            self.host.asked = self.time;
+            self.host.list = self.ask_host("{\"do\": \"list\"}".into());
+            self.host.told = self.ask_host("{\"do\": \"reports\"}".into());
+        }
+    }
+
+    /// The row on the page Online
+    pub fn host_row(&mut self, c: &mut Canvas, y: &mut f32) {
+        let heading = self.tr("Your own server", "Tu propio servidor");
+        let detail = match self.host_state() {
+            None => self.tr("Closed. Open it to let friends play with you.", "Cerrado. Ábrelo para jugar con amigos."),
+            Some(Server::Starting) => self.tr("Starting…", "Arrancando…"),
+            Some(Server::Open) => self.tr("Open. It stays open while this program runs.", "Abierto mientras este programa esté abierto."),
+            Some(Server::Broken) => self.tr("It has stopped several times and is off now.", "Se ha parado varias veces y ahora está apagado."),
+        };
+        let top = self.row(c, y, self.host_state() != Some(Server::Broken), false, heading, detail, 200.0);
+        let can = self.checks.hosting.is_some() && self.has_game();
+        if self.corner_button(c, "host:", LIST.right() - 12.0, top, self.tr("LOOK AFTER IT", "GESTIONAR"), can).0 {
+            self.host = HostView { shown: true, ..HostView::default() };
+            self.scroll = 0.0;
+        }
+    }
+
+    pub fn host_page(&mut self, c: &mut Canvas) {
+        self.hear_host();
+        let state = self.host_state();
+        let mut y = self.begin(c, self.tr("Your server", "Tu servidor"));
+        let right = LIST.right() - 12.0;
+
+        // Open or close
+        let fine = self.place_is_fine();
+        let problem = self.blocked().filter(|_| state.is_none());
+        let (heading, detail) = match state {
+            None if problem.is_some() => (self.tr("Closed", "Cerrado"), problem.unwrap()),
+            None if !self.prepared => {
+                (self.tr("Closed", "Cerrado"), self.tr("Press Play once first: it is not prepared yet.", "Pulsa antes Jugar una vez: aún falta prepararlo."))
+            }
+            None if !fine => (self.tr("Closed", "Cerrado"), self.tr("The address below is not one.", "La dirección de abajo no es válida.")),
+            None => (self.tr("Closed", "Cerrado"), self.tr("Nobody can come in.", "Nadie puede entrar.")),
+            Some(Server::Starting) => (self.tr("Starting…", "Arrancando…"), self.tr("Windows may ask you once whether to allow it.", "Puede que Windows te pida permiso una vez.")),
+            Some(Server::Open) => (
+                self.tr("Open", "Abierto"),
+                self.tr("Friends with an invite can come in. Play goes to this server too.", "Entra quien tenga invitación. Jugar también te lleva aquí."),
+            ),
+            Some(Server::Broken) => (
+                self.tr("It keeps stopping", "Se para una y otra vez"),
+                self.tr("Close it and send us runtime\\server.out.txt.", "Ciérralo y envíanos runtime\\server.out.txt."),
+            ),
+        };
+        let good = state != Some(Server::Broken) && problem.is_none() && fine;
+        let top = self.row(c, &mut y, good, state == Some(Server::Open), heading, detail, 200.0);
+        let (open, close) = if state.is_none() {
+            let can = problem.is_none() && fine && self.prepared;
+            (self.corner_button(c, "host open", right, top, self.tr("OPEN", "ABRIR"), can).0, false)
+        } else {
+            (false, self.corner_button(c, "host close", right, top, self.tr("CLOSE", "CERRAR"), true).0)
+        };
+
+        // What it is called and where it is
+        y += 8.0;
+        let labels = [
+            (self.tr("ITS NAME", "SU NOMBRE"), self.tr("Lightkeeper", "Lightkeeper")),
+            (
+                self.tr("ADDRESS FOR FRIENDS IN OTHER HOMES", "DIRECCIÓN PARA AMIGOS DE FUERA"),
+                self.tr("Empty: only computers in your own network", "Vacía: solo equipos de tu propia red"),
+            ),
+        ];
+        for (n, (label, hint)) in labels.into_iter().enumerate() {
+            self.section(c, &mut y, label);
+            let r = rect(LIST.x, y - 4.0, 560.0, 36.0);
+            let text = if n == 0 { self.settings.host_name.clone() } else { self.settings.host_place.clone() };
+            if self.field(c, &format!("host field:{n}"), r, &text, hint, self.host.at == Some(n), state.is_none()) {
+                self.host.at = Some(n);
+            }
+            if n == 1 && !text.is_empty() && state == Some(Server::Open) {
+                if self.corner_button(c, "host reach", right, y - 2.0, self.tr("CAN FRIENDS REACH ME?", "¿PUEDEN LLEGAR?"), true).0 {
+                    let watch = Watch::default();
+                    watch.look(vec![self.reach_address()]);
+                    self.host.reach = Some(watch);
+                }
+            }
+            y += 46.0;
+        }
+        if let Some(there) = self.host.reach.as_ref().and_then(|w| w.there(&self.reach_address())) {
+            self.host.reach = None;
+            self.host.said = if there {
+                self.tr("Yes, your server answers at this address.", "Sí, tu servidor responde en esa dirección.").into()
+            } else {
+                self.tr(
+                    "No answer from there. Some routers never answer to their own home: ask a friend whether your server shows as online.",
+                    "Nadie responde allí. Algunos routers no responden a su propia casa: pregunta a un amigo si ve tu servidor en línea.",
+                )
+                .into()
+            };
+        }
+        for line in wrap(c, &self.host.said.clone(), 800.0) {
+            c.text(Font::Body, 15.0, LIST.x, y - 4.0, TEXT, &line);
+            y += 23.0;
+        }
+        let mut ask = None;
+        if state == Some(Server::Open) {
+            let heading = self.tr("Invite a friend", "Invita a alguien");
+            let detail = self.tr("Each invite lets one person make an account.", "Con cada invitación, una persona puede crear una cuenta.");
+            let top = self.row(c, &mut y, true, false, heading, detail, 200.0);
+            if self.corner_button(c, "host invite", right, top, self.tr("COPY AN INVITE", "COPIAR INVITACIÓN"), true).0 {
+                ask = Some("{\"do\": \"invite\"}".to_string());
+            }
+            y += 8.0;
+            self.section(c, &mut y, self.tr("PLAYERS", "JUGADORES"));
+            if self.host.players.is_empty() {
+                c.text(Font::Body, 15.0, LIST.x, y - 4.0, MUTED, self.tr("Nobody has an account yet.", "Nadie tiene cuenta todavía."));
+                y += 26.0;
+            }
+            for p in self.host.players.clone() {
+                ask = self.player_row(c, &mut y, &p).or(ask);
+            }
+            if !self.host.reports.is_empty() {
+                y += 8.0;
+                self.section(c, &mut y, self.tr("REPORTS", "DENUNCIAS"));
+                for report in self.host.reports.clone() {
+                    c.text_in(Font::Body, 15.0, rect(LIST.x, y - 4.0, LIST.w - 20.0, 24.0), MUTED, &report);
+                    y += 26.0;
+                }
+            }
+        }
+        y += 8.0;
+        let back = self.corner_button(c, "host back", LIST.x + 90.0, y, self.tr("BACK", "VOLVER"), true).0;
+        self.end(c, y + 40.0);
+
+        if let Some(wish) = ask.filter(|_| self.host.act.is_none()) {
+            self.host.said.clear();
+            self.host.act = self.ask_host(wish);
+        }
+        let hosting = self.checks.hosting.clone();
+        if let Some(hosting) = hosting.filter(|_| open || close) {
+            self.host = HostView { shown: true, ..HostView::default() };
+            if close {
+                hosting.close();
+            } else if !(self.in_use)() {
+                // He plays there himself
+                self.settings.server.clear();
+                if let Err(e) = hosting.open(&self.settings) {
+                    self.host.said = e;
+                }
+            } else {
+                self.closed_game();
+            }
+        }
+        self.host.shown &= !back;
+    }
+
+    fn reach_address(&self) -> String {
+        read_invite(&format!("{}/A-{}", self.settings.host_place.trim(), "A".repeat(26))).map(|i| i.0).unwrap_or_default()
+    }
+
+    /// What the host wants to do with him
+    fn player_row(&mut self, c: &mut Canvas, y: &mut f32, p: &Player) -> Option<String> {
+        let role = match p.role.as_str() {
+            "admin" => self.tr("admin", "administra"),
+            "moderator" => self.tr("moderator", "modera"),
+            _ => self.tr("player", "juega"),
+        };
+        let mut detail = format!("{role}  ·  {}", if p.online { self.tr("online", "en línea") } else { self.tr("offline", "desconectado") });
+        for (is, text) in [(p.banned, self.tr("banned", "expulsado")), (p.muted, self.tr("muted", "silenciado"))] {
+            if is {
+                detail += &format!("  ·  {text}");
+            }
+        }
+        let top = self.row(c, y, p.online, false, &p.name, &detail, 560.0);
+        let next = match p.role.as_str() {
+            "player" => ("moderator", self.tr("MAKE MODERATOR", "QUE MODERE")),
+            "moderator" => ("admin", self.tr("MAKE ADMIN", "QUE ADMINISTRE")),
+            _ => ("player", self.tr("TAKE THE ROLE", "QUITAR EL ROL")),
+        };
+        let ban = if p.banned { ("unban", self.tr("UNBAN", "READMITIR")) } else { ("ban", self.tr("BAN", "EXPULSAR")) };
+        let mute = if p.muted { ("unmute", self.tr("UNMUTE", "DAR VOZ")) } else { ("mute", self.tr("MUTE", "SILENCIAR")) };
+        let buttons = [
+            (ban.0, ban.1, wish(ban.0, &p.id, &[]), true),
+            ("kick", self.tr("PUT OUT", "ECHAR"), wish("kick", &p.id, &[]), p.online),
+            (mute.0, mute.1, wish(mute.0, &p.id, &[]), true),
+            ("role", next.1, wish("role", &p.id, &[("role", next.0)]), true),
+        ];
+        let (mut x, mut ask) = (LIST.right() - 12.0, None);
+        for (id, label, wish, can) in buttons {
+            let (pressed, left) = self.corner_button(c, &format!("{id}:{}", p.id), x, top, label, can);
+            if pressed {
+                ask = Some(wish);
+            }
+            x = left - 8.0;
+        }
+        ask
+    }
+}

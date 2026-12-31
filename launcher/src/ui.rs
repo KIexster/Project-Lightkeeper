@@ -4,15 +4,21 @@
 use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
 use crate::game::{Game, Problem, Task};
+use crate::host::Hosting;
 use crate::mods::{self, Model, Mods};
 use crate::online::{Servers, Watch, Way};
 use crate::prepare::{Kind, Preparer, Progress, Work};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
 use crate::settings::{has_quality, Settings, FSR3_LIMIT, LANGUAGES, QUALITIES, UPSCALERS};
+use host_page::HostView;
 use online_page::Form;
 use std::io;
 use std::path::PathBuf;
 
+use std::rc::Rc;
+
+#[path = "host_page.rs"]
+mod host_page;
 #[path = "online_page.rs"]
 mod online_page;
 
@@ -112,6 +118,8 @@ pub struct Checks {
     pub preparer: Option<Preparer>,
     /// Goes to the servers of others; None without Python
     pub way: Option<Way>,
+    /// The own server, open for others; None without Python
+    pub hosting: Option<Rc<Hosting>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -125,6 +133,8 @@ pub enum Page {
 }
 
 enum Dialog {
+    /// The window closes, and with it the own server
+    CloseServer,
     RemoveMod,
     Delete(String),
     Restore(usize),
@@ -173,6 +183,9 @@ pub struct Ui<'a> {
     typing: bool,
     /// Signing up or logging in, on the page Online
     form: Option<Form>,
+    host: HostView,
+    /// He has said that the own server may end
+    leaving: bool,
     servers: Servers,
     watch: Watch,
     /// When it last looked whether they answer
@@ -233,6 +246,8 @@ impl<'a> Ui<'a> {
             name: String::new(),
             typing: false,
             form: None,
+            host: HostView::default(),
+            leaving: false,
             servers: Servers::load(saves.folder()),
             watch: Watch::default(),
             looked: None,
@@ -539,6 +554,7 @@ impl<'a> Ui<'a> {
         match self.page {
             Page::Play if home => self.play_page(c, &mut actions),
             Page::Play => self.setup_page(c, &mut actions),
+            Page::Online if self.host.shown => self.host_page(c),
             Page::Online => self.online_page(c),
             Page::Saves => self.saves_page(c),
             Page::Graphics => self.graphics_page(c),
@@ -563,6 +579,11 @@ impl<'a> Ui<'a> {
             }
             self.skip_opening = self.down || self.enter;
         }
+        if actions.close && self.host_state().is_some() {
+            actions.close = false;
+            self.dialog = Some(Dialog::CloseServer);
+        }
+        actions.close |= self.leaving;
         if self.up {
             self.held = None;
         }
@@ -579,6 +600,7 @@ impl<'a> Ui<'a> {
                 self.down = true;
                 self.focus = None;
                 self.typing = false; // the field takes it again if the click was there
+                self.host.leave_fields();
                 if let Some(form) = &mut self.form {
                     form.leave_fields();
                 }
@@ -590,6 +612,9 @@ impl<'a> Ui<'a> {
                 if let Some(form) = self.form.as_mut().filter(|_| self.page == Page::Online && self.dialog.is_none()) {
                     return form.write(l);
                 }
+                if self.host.shown && self.page == Page::Online && self.dialog.is_none() {
+                    return self.write_host(l);
+                }
                 let writes = self.typing && self.dialog.is_none();
                 if writes && l == '\u{8}' {
                     self.name.pop();
@@ -599,6 +624,7 @@ impl<'a> Ui<'a> {
             }
             Event::Key(9, shift) => {
                 self.typing = false;
+                self.host.leave_fields();
                 if let Some(form) = &mut self.form {
                     form.leave_fields();
                 }
@@ -788,6 +814,18 @@ impl<'a> Ui<'a> {
         }
     }
 
+    fn where_he_plays(&self) -> String {
+        if let Some(server) = self.chosen_server() {
+            return server.name.clone();
+        }
+        // An open server goes on with the save that it began with
+        let open = self.checks.hosting.as_ref().and_then(|h| h.now.borrow().as_ref().map(|h| h.save.clone()));
+        match open {
+            Some(save) => format!("{}, {}", self.tr("your open server", "tu servidor abierto"), self.save_name(&save)),
+            None => self.save_name(&self.settings.save),
+        }
+    }
+
     fn play_page(&mut self, c: &mut Canvas, actions: &mut Actions) {
         let left = 62.0;
         let line = self.tr("DESTINY RISING  ·  ON YOUR PC", "DESTINY RISING  ·  EN TU PC");
@@ -832,7 +870,7 @@ impl<'a> Ui<'a> {
         let s = &self.settings;
         let how = format!(
             "{}  ·  {}{}  ·  {}",
-            self.chosen_server().map_or_else(|| self.save_name(&s.save), |server| server.name.clone()),
+            self.where_he_plays(),
             if s.fullscreen {
                 let size = s.full_size.filter(|size| self.checks.draw_size && *size != self.monitor);
                 let size = size.map(|size| format!(", {}", size_name(size))).unwrap_or_default();
@@ -1575,6 +1613,16 @@ impl<'a> Ui<'a> {
                 .to_string(),
                 self.tr("REMOVE", "QUITAR"),
             ),
+            Dialog::CloseServer => (
+                self.tr("Close your server?", "¿Cerrar tu servidor?"),
+                String::new(),
+                self.tr(
+                    "It ends with this window, for everybody who plays on it. To keep it open, minimise the window.",
+                    "Termina con esta ventana, para quien esté jugando en él. Para dejarlo abierto, minimiza la ventana.",
+                )
+                .to_string(),
+                self.tr("CLOSE IT", "CERRARLO"),
+            ),
             Dialog::Note(text) => (self.tr("Note", "Aviso"), String::new(), text.clone(), ""),
         };
         let lines = wrap(c, &text, 480.0);
@@ -1607,6 +1655,8 @@ impl<'a> Ui<'a> {
         }
         if !yes {
             self.dialog = Some(dialog);
+        } else if matches!(dialog, Dialog::CloseServer) {
+            self.leaving = true;
         } else if self.closed_game() {
             match dialog {
                 Dialog::Delete(name) => self.report(self.saves.delete(&name)),
@@ -1617,7 +1667,7 @@ impl<'a> Ui<'a> {
                     self.settings.osiris &= self.model != Model::None;
                     self.report(result)
                 }
-                Dialog::Note(_) => true,
+                Dialog::Note(_) | Dialog::CloseServer => true,
             };
         }
     }
@@ -1720,6 +1770,7 @@ mod tests {
                 bodies: true,
                 refresh: 120,
                 way: None,
+                hosting: None,
                 preparer: None,
             };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
@@ -2203,6 +2254,7 @@ mod tests {
             bodies: false,
             refresh: 0,
             way: None,
+                hosting: None,
                 preparer: None,
         };
         p.picture("missing.bmp");
@@ -2329,6 +2381,91 @@ mod tests {
         assert!(p.ui.settings.server.is_empty());
         p.click(&format!("forget:{PRINT}"));
         assert!(p.ui.servers.list.is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+
+    /// In place of the server: it writes down what it is asked
+    fn pretend_server(dir: &std::path::Path, asked: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> Rc<Hosting> {
+        use std::io::{Read, Write};
+        fs::write(dir.join("host.key"), "k").unwrap();
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for s in server.incoming() {
+                let (mut s, mut all, mut part) = (s.unwrap(), String::new(), [0; 1024]);
+                while !all.ends_with('}') {
+                    let n = s.read(&mut part).unwrap();
+                    all += &String::from_utf8_lossy(&part[..n]);
+                }
+                let wish = all.split("\r\n\r\n").last().unwrap().to_string();
+                let answer = match () {
+                    _ if wish.contains("\"list\"") => {
+                        r#"{"players": [{"id": "a1", "name": "Nova", "role": "player", "online": true, "banned": 0, "muted": 0},
+                            {"id": "b2", "name": "Traveler", "role": "moderator", "online": false, "banned": -1, "muted": 0}]}"#
+                    }
+                    _ if wish.contains("reports") => r#"{"reports": [{"who": "Wolf", "by": "Nova", "why": "rude in the chat"}]}"#,
+                    _ if wish.contains("kick") => r#"{"error": "Only somebody above may do that."}"#,
+                    _ => r#"{"done": true}"#,
+                };
+                asked.lock().unwrap().push(wish);
+                write!(s, "HTTP/1.1 200 OK\r\n\r\n{answer}").unwrap();
+            }
+        });
+        let dir = dir.to_path_buf();
+        Rc::new(Hosting::new(move |settings| {
+            let make = || {
+                let mut c = std::process::Command::new("ping");
+                c.args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null());
+                Ok(c)
+            };
+            crate::host::Host::start(Box::new(make), port, &dir, &settings.save).map_err(|e| e.to_string())
+        }))
+    }
+
+    #[test]
+    fn the_host_opens_looks_after_it_and_closes() {
+        let (dir, saves) = folder("host");
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let hosting = pretend_server(&dir, asked.clone());
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.settings.language = "en".into();
+        p.ui.checks.hosting = Some(hosting.clone());
+        let wait = |p: &mut Player, what: &str, done: &dyn Fn(&Player) -> bool| {
+            for _ in 0..500 {
+                p.draw(&[]);
+                if done(p) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            panic!("{what}");
+        };
+        p.click("page Online");
+        p.click("host:");
+        p.click("host field:1");
+        p.write("no address/");
+        assert!(!p.can("host open"));
+        p.write(&"\u{8}".repeat(11));
+        p.write("home.example");
+        p.picture("host-closed.bmp");
+        p.click("host open");
+        wait(&mut p, "it opens", &|p| p.can("ban:a1"));
+        p.picture("host-open.bmp");
+        assert!(!p.can("host field:1"), "the address is fixed while it is open");
+        p.click("kick:a1");
+        wait(&mut p, "the answer", &|p| p.ui.host.said().contains("Only somebody above"));
+        p.click("unban:b2");
+        wait(&mut p, "the answer", &|p| p.ui.host.said() == "Done.");
+        assert!(asked.lock().unwrap().iter().any(|w| w == r#"{"do": "unban", "who": "b2"}"#));
+        // Closing the window asks first
+        assert!(!p.click("close").close);
+        p.picture("host-leave.bmp");
+        p.click("no");
+        p.click("host close");
+        assert!(hosting.now.borrow().is_none());
+        assert_eq!(asked.lock().unwrap().last().unwrap(), r#"{"do": "close"}"#);
+        assert!(p.click("close").close);
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -131,6 +131,7 @@ OFFLINE = bytes(int(one) for one in gate.OFFLINE.split("."))
 class Door:
     def __init__(self, folder, log, name="Lightkeeper"):
         self.name = name  # as the guests see it in their list
+        self.public = None  # (address, port) where guests find us, if that is not where we listen
         self.log, self.guests = log, {}  # number of the session: the guest
         self.waiting, self.came = 0, collections.defaultdict(collections.deque)
         key, crt = os.path.join(folder, "door.key"), os.path.join(folder, "door.crt")
@@ -169,11 +170,12 @@ class Door:
         self.task = loop.create_task(self.look_after())
         self.log(f"door: open for guests at {self.address}:{self.port}")
 
-    def invite(self, code, address=None, port=None):
-        """The text that the host gives to a friend. address: where he finds us, if that is not the one we listen at"""
-        return tunnel.invite(address or self.address, port or self.port, code, self.print)
+    def invite(self, code):
+        """The text that the host gives to a friend"""
+        address, port = self.public or (self.address, self.port)
+        return tunnel.invite(address, port, code, self.print)
 
-    async def close(self):
+    def close(self):
         global DOOR
         for guest in list(self.guests.values()):
             self.leave(guest, "The host has closed the server.")

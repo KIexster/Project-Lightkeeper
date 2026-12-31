@@ -129,6 +129,9 @@ impl Ui<'_> {
         let can = self.checks.way.is_some();
         let (log_in, x) = self.corner_button(c, "log in:", right, top, self.tr("LOG IN", "ENTRAR"), can);
         let (sign_up, _) = self.corner_button(c, "sign up:", x - 10.0, top, self.tr("SIGN UP", "CREAR CUENTA"), can);
+        y += 10.0;
+        self.section(c, &mut y, self.tr("WITH FRIENDS", "CON AMIGOS"));
+        self.host_row(c, &mut y);
         self.end(c, y);
 
         if let Some(server) = again.filter(|_| can) {
@@ -142,6 +145,32 @@ impl Ui<'_> {
             let result = self.servers.forget(&print);
             self.report(result);
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    /// A field for a text. True: he wants to write in it
+    pub fn field(&mut self, c: &mut Canvas, id: &str, r: Rect, text: &str, hint: &str, writes: bool, can: bool) -> bool {
+        let (pressed, hot) = self.press(id, r, can);
+        let chosen = pressed || (self.down && hot) || self.focus.as_deref() == Some(id);
+        let writes = (writes || chosen) && can;
+        c.round(r, 6.0, if hot || writes { HOVER } else { CONTROL });
+        if writes {
+            c.frame(r, 6.0, BLUE);
+        }
+        if text.is_empty() {
+            c.text(Font::Body, 15.0, r.x + 12.0, r.y + 7.0, alpha(MUTED, 0.8), hint);
+        }
+        // The end of a long text stays in sight
+        let mut shown = text;
+        while c.width(Font::Body, 15.0, shown) > r.w - 26.0 {
+            shown = &shown[shown.chars().next().map_or(0, char::len_utf8)..];
+        }
+        c.text(Font::Body, 15.0, r.x + 12.0, r.y + 7.0, if can { TEXT } else { MUTED }, shown);
+        if writes && self.time.fract() < 0.55 {
+            let x = r.x + 13.0 + c.width(Font::Body, 15.0, shown);
+            c.fill(rect(x, r.y + 9.0, 1.2, 18.0), TEXT);
+        }
+        chosen
     }
 
     fn form_page(&mut self, c: &mut Canvas, mut form: Form) {
@@ -159,33 +188,10 @@ impl Ui<'_> {
             }
             self.section(c, &mut y, label);
             let field = rect(LIST.x, y - 4.0, 560.0, 36.0);
-            let id = format!("field:{n}");
-            let (pressed, hot) = self.press(&id, field, !waiting);
-            if pressed || (self.down && hot) || self.focus.as_deref() == Some(id.as_str()) {
+            let hidden = "•".repeat(form.fields[2].chars().count());
+            let text = if n == 2 { &hidden } else { &form.fields[n] };
+            if self.field(c, &format!("field:{n}"), field, text, hint, form.at == Some(n), !waiting) {
                 form.at = Some(n);
-            }
-            let writes = form.at == Some(n) && !waiting;
-            c.round(field, 6.0, if hot || writes { HOVER } else { CONTROL });
-            if writes {
-                c.frame(field, 6.0, BLUE);
-            }
-            let hidden;
-            let mut shown = if n == 2 {
-                hidden = "•".repeat(form.fields[2].chars().count());
-                hidden.as_str()
-            } else {
-                form.fields[n].as_str()
-            };
-            if shown.is_empty() {
-                c.text(Font::Body, 15.0, field.x + 12.0, field.y + 7.0, alpha(MUTED, 0.8), hint);
-            }
-            while c.width(Font::Body, 15.0, shown) > field.w - 26.0 {
-                shown = &shown[shown.chars().next().map_or(0, char::len_utf8)..];
-            }
-            c.text(Font::Body, 15.0, field.x + 12.0, field.y + 7.0, TEXT, shown);
-            if writes && self.time.fract() < 0.55 {
-                let x = field.x + 13.0 + c.width(Font::Body, 15.0, shown);
-                c.fill(rect(x, field.y + 9.0, 1.2, 18.0), TEXT);
             }
             y += 48.0;
         }

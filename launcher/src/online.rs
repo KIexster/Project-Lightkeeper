@@ -43,7 +43,8 @@ pub fn read_invite(text: &str) -> Option<(String, String)> {
     let (code, print) = rest.split_once('-')?;
     let ported = address.rsplit_once(':').is_some_and(|(_, port)| port.parse::<u16>().is_ok_and(|p| p != 0));
     let address = if ported { address.to_string() } else { format!("{address}:{DOOR}") };
-    let fine = print.len() == 26 && print.bytes().all(|b| b.is_ascii_alphanumeric()) && !code.is_empty() && address.len() < 300;
+    let known = address.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b)) && !address.starts_with(':');
+    let fine = known && print.len() == 26 && print.bytes().all(|b| b.is_ascii_alphanumeric()) && !code.is_empty() && address.len() < 300;
     fine.then(|| (address.to_lowercase(), print.to_uppercase()))
 }
 
@@ -94,7 +95,7 @@ impl Servers {
 }
 
 /// A text as JSON
-fn quoted(text: &str) -> String {
+pub fn quoted(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
         match c {
@@ -134,7 +135,7 @@ pub fn hear(line: &str) -> Option<Answer> {
         return Some(Answer::No { why: text(&json, "why"), text: text(&json, "error") });
     }
     json.get("ready")?;
-    let welcome = json.get("welcome").unwrap_or(&Json::Plain);
+    let welcome = json.get("welcome").unwrap_or(&Json::Plain(0.0));
     let news = match welcome.get("news") {
         Some(Json::List(list)) => list.iter().filter_map(|j| if let Json::Text(t) = j { Some(t.clone()) } else { None }).collect(),
         _ => Vec::new(),
@@ -248,7 +249,7 @@ mod tests {
         let print = PRINT.to_string();
         assert_eq!(read_invite(&format!(" Friend.example:47123/AB12-{PRINT}\n")), Some(("friend.example:47123".into(), print.clone())));
         assert_eq!(read_invite(&format!("10.0.0.7/AB12-{PRINT}")), Some(("10.0.0.7:47100".into(), print)));
-        for wrong in ["", "10.0.0.7:47100", "10.0.0.7/AB-CD", "hello"] {
+        for wrong in ["", "http://10.0.0.7/AB12-ABCDEFGHIJKLMNOPQRSTUVWXYZ", ":1/AB12-ABCDEFGHIJKLMNOPQRSTUVWXYZ", "10.0.0.7:47100", "10.0.0.7/AB-CD", "hello"] {
             assert_eq!(read_invite(wrong), None);
         }
     }

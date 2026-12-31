@@ -49,6 +49,11 @@ def invite(address, port, code, print_):
     return f"{'[%s]' % address if ':' in address else address}:{port}/{code}-{short(print_)}"
 
 
+def place(text):
+    """(address, port) of ADDRESS[:PORT], as in an invite"""
+    return read_invite(f"{text}/A-{'A' * 26}")[:2]
+
+
 def read_invite(text):
     """(address, port, code, fingerprint)"""
     found = re.fullmatch(r"(?:\[([0-9A-Fa-f:.]+)\]|([A-Za-z0-9.-]+))(?::(\d{1,5}))?/([A-Za-z0-9]{1,64})-([A-Za-z2-7]{26})", "".join(text.split()))

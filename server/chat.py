@@ -205,6 +205,9 @@ class Chat:
         """A voice room as the client wants it with a change (ChannelSummary); who has left the fireteam or the match is no longer in it."""
         for gone in [aid for aid in inside if aid not in self.social.sessions or name[1:] not in rooms(self.social.sessions[aid])]:
             del inside[gone]
+        return self.picture(name, inside)
+
+    def picture(self, name, inside):
         return {"channelId": name, "type": SYSTEM, "members": {aid: {"joinTs": one["joinTs"]} for aid, one in inside.items()}, "audioMembers": {aid: dict(one) for aid, one in inside.items()}}
 
     def voice_news(self, kind, name, before):
@@ -225,6 +228,15 @@ class Chat:
             inside[self.aid]["state"] = state
             self.voice_news(NEW_MIC, name, before)
         return self.voice_row(name, channel)
+
+    def hung_up(self):
+        """His connection is gone: nobody sees his microphone as open any more. He stays in the room: when he is back, his client says 243 again by itself."""
+        for text, channel in list(halls.items()):
+            inside = channel.get("inside", {})
+            if inside.get(self.aid, {}).get("state") == MIC_OPEN:
+                before = self.picture(voice(text), inside)
+                inside[self.aid]["state"] = MIC_SHUT
+                self.voice_news(NEW_MIC, voice(text), before)
 
     def together(self, name, one, other):
         """Both are (still) in that channel, and neither has blocked the other."""

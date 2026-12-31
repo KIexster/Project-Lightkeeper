@@ -108,7 +108,7 @@ December 31, 2026, all on one PC (guest at 127.0.0.1, host at 127.0.0.2), with r
 | voice, two guests in one fireteam | 313 of 313 packets; with the same delay and loss 324 of 324; muted and out of the fireteam: silence |
 | a full server, 400 ms and 1 % loss | the second guest waits in the line and comes in by himself when the first one leaves |
 | the launcher, a newcomer with an empty folder | Prepare (80 s), invite, name and password, Play: the intro with his own character on the server of the host |
-| the server killed while both play | it is back after 3 s, the connection of the guest after 4 s; the game asks, RETRY once, and both are in again. At most the last second is lost: all that counts is saved at once, a reward together with that he has had it (`GateDb.whole`); only what is no loss waits a second (`GateDb.soon`). After a power cut the newest save may be damaged (it is not forced onto the disk); then there are the hourly copies |
+| the server killed while both play | it is back after 3 s, the connection of the guest after 4 s; the game asks, RETRY once, and both are in again. The last second is lost, or ten times as long as one save takes ([load.md](load.md)): for everybody alike, and never half a reward (`GateDb.whole`, `GateDb.soon`). After a power cut the newest save may be damaged (it is not forced onto the disk); then there are the hourly copies |
 | put out and banned while he plays | the game ends and the launcher says why; let in again without a new login |
 | a new moderator | MODERATE is there after he has played once; the page works on the server of somebody else |
 

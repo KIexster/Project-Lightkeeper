@@ -2045,9 +2045,11 @@ class GateDb:
         """All players are in one file, and while it is written nobody gets an answer: 1 ms for one of them, 145 ms for twenty with 4,000 artifacts each,
         549 ms for 300 accounts with 1,000. So an open server takes at most a tenth of its time for it (soon). It is always all of one moment: if the
         server is killed, everybody is back at the same second, and nobody has half a reward."""
-        self.due, start = None, time.monotonic()
+        start = time.monotonic()
+        self.due = start + 5  # again, if it does not work now: the disk is full, or something holds the file
         try:
-            self.replace()
+            if self.replace():
+                self.due = None
         finally:
             self.cost = time.monotonic() - start
 
@@ -2057,10 +2059,12 @@ class GateDb:
             f.write(saved(self.data))
         for _ in range(20):
             try:
-                return os.replace(tmp, self.path)
+                os.replace(tmp, self.path)
+                return True
             except PermissionError:  # Windows: another program reads the file at this moment (OneDrive, a virus scanner)
                 time.sleep(0.02)
         LOGF(f"{self.path} is in use, nothing was saved. The next time everything is")
+        return False
 
     def avatars(self):
         for a in self.data["avatars"].values():
@@ -2271,7 +2275,10 @@ class GateUdp(asyncio.DatagramProtocol):
             if getattr(self, "heart", None):
                 self.heart.beat = t
             if DB.due and t > DB.due:
-                DB.write()
+                try:
+                    DB.write()
+                except Exception as e:  # without the ticker the server stands still for everybody
+                    LOGF(f"NOTHING WAS SAVED, again in 5 s: {type(e).__name__}: {e}")
             for key, s in list(self.sessions.items()):
                 try:
                     if s.crew.door:

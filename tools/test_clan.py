@@ -614,6 +614,18 @@ class Saves(unittest.TestCase):
             with open(db.path, encoding="utf-8") as f:
                 self.assertEqual(json.load(f)["x"], 1)
 
+    def test_a_save_that_fails_comes_again(self):
+        db = gate.GateDb(os.devnull + "/none")
+        with patch.object(os, "replace", side_effect=PermissionError), patch("builtins.open"), patch.object(gate.time, "sleep"):
+            db.save()
+            self.assertIsNotNone(db.due)
+        with patch("builtins.open", side_effect=OSError(28, "full")), self.assertRaises(OSError):
+            db.write()
+        self.assertIsNotNone(db.due)
+        with patch.object(os, "replace"), patch("builtins.open"):
+            db.write()
+        self.assertIsNone(db.due)
+
     def test_soon(self):
         """What may wait is saved together, and is not lost when something else is saved before."""
         db = gate.GateDb(os.devnull + "/none")

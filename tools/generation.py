@@ -14,16 +14,18 @@ import zipfile
 
 import gamedata
 import rpcnames
+import tables
 
 FORMAT = 1  # of RECORD
 # Raise it when older files cannot be used any more, because the tools now write them in another way. Not for a table that is new in gamedata.py:
 # that one is missed by its name, and only what brings it is done again
 OUTPUT = 1
-PARTS = 'tables', 'levels', 'rpc_names.json', 'opmap.json'
+LIBRARY = gamedata.LIBRARY
+PARTS = 'tables', 'levels', 'rpc_names.json', 'opmap.json', LIBRARY
 RECORD = 'prepared.json'
 NAMES = 'rpc_names.json'
 JOURNAL = 'activate.json'  # in runtime/prepare: there while the parts are moved
-TOOLS = 'prepare.py', 'generation.py', 'gamedata.py', 'pydump.py', 'steady.py', 'tables.py', 'livetable.py', 'rpcnames.py', 'opmap.py', 'cpython311.json.gz'
+TOOLS = 'prepare.py', 'generation.py', 'gamedata.py', 'pydump.py', 'steady.py', 'tables.py', 'livetable.py', 'pages.py', 'rpcnames.py', 'opmap.py', 'cpython311.json.gz'
 PACKAGE = 'com.netease.g108na'
 FIRST, SECOND = 1, 3  # the two times that the game runs, by the number of their first step
 CORE = 'tables/SpaceData.json', 'tables/BasePrefab/NpcPrefab.json', 'tables/BasePrefab/MonsterPrefab.json', 'rpc_names.json', 'opmap.json'
@@ -103,6 +105,8 @@ def measure(folder): return {path: mark(os.path.join(folder, path)) for path in 
 
 
 def is_json(path):
+    """Whether it can be read to its end."""
+    if path.endswith('.zip'): return bool(tables.read_library(path))
     try:
         with open(path, encoding='utf-8') as f: return json.load(f) is not None
     except (OSError, ValueError, RecursionError): return False
@@ -180,8 +184,36 @@ def missing(runtime, made):
     # before `unchanged`, a changed table could also end tables.py, and those after it were absent: they are looked for once more
     absent = [path for path in made.get('absent', ()) if made.get('unchanged') or time_of(path) != FIRST]
     known = {*made['files'], *absent}
-    return sorted({*lost(runtime, made['files']), *(path for path in wanted() if path not in known),
+    lost_ones = lost(runtime, made['files'])
+    if LIBRARY in lost_ones:  # the server does not read it: the next time that the game runs brings it again
+        lost_ones.remove(LIBRARY)
+        del made['files'][LIBRARY]
+    return sorted({*lost_ones, *(path for path in wanted() if path not in known),
                    *(path for path in CHANGED if path in made['files'] and not is_whole(os.path.join(runtime, path)))})
+
+
+def from_library(folder, paths, had):
+    """Writes the tables that these tools want and that are in the library, so that the game need not start for them. Returns what only the game can
+    bring. What was not in the client is not in the library either: the record says `absent`, unless it was there before (had)."""
+    blobs, left = tables.read_library(os.path.join(folder, LIBRARY)), []
+    if not blobs: return list(paths)
+    for path in paths:
+        name = path.removeprefix('tables/').removesuffix('.json')
+        if not path.startswith('tables/') or time_of(path) != FIRST or name in gamedata.LIVE: left.append(path)
+        elif name in blobs and (table := tables.decode(blobs[name])) is not None: tables.save(table, os.path.join(folder, 'tables'), name)
+        elif name in blobs or path in had: left.append(path)
+    return left
+
+
+def elsewhere(root, dump, work):
+    """The folders where a generation of the same game can be: the one before this one, and those of the other checkouts that use this copy of the
+    game (the one that it lies in, and the one that this worktree belongs to). They are only read."""
+    found = [os.path.join(work, 'previous'), os.path.join(os.path.dirname(os.path.realpath(dump)), 'runtime')]
+    with contextlib.suppress(OSError, ValueError, IndexError):  # in a worktree, .git is a file: "gitdir: CHECKOUT/.git/worktrees/NAME"
+        with open(os.path.join(root, '.git'), encoding='utf-8') as f: there = os.path.join(root, f.read().split('gitdir:')[1].strip())
+        found.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(there))), 'runtime'))
+    own = os.path.normcase(os.path.realpath(os.path.join(root, 'runtime')))
+    return [folder for folder in dict.fromkeys(map(os.path.normpath, found)) if os.path.normcase(os.path.realpath(folder)) != own]
 
 
 def refresh(runtime, dump):

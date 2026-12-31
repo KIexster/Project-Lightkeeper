@@ -1,8 +1,10 @@
 """Prepare without the game: python -I tools/test_prepare.py. A made-up copy of the game, and a client that only writes the files."""
+import contextlib
 import json
 import os
 import shutil
 import socket
+import struct
 import sys
 import tempfile
 import zipfile
@@ -13,6 +15,7 @@ import gamedata  # noqa: E402
 import generation  # noqa: E402
 import prepare  # noqa: E402
 import rpcnames  # noqa: E402
+import tables  # noqa: E402
 from generation import FIRST, SECOND  # noqa: E402
 from steady import steady  # noqa: E402
 
@@ -40,7 +43,7 @@ def make_dump(version):
     with zipfile.ZipFile(os.path.join(DUMP, 'apk', 'base.apk'), 'w') as z: z.writestr('AndroidManifest.xml', f'1.{version}.61482375'.encode('utf-16-le'))
 
 
-def client(first, args):
+def client(first, args, lacks=()):
     """What the game brings in each of the two times. Its version is in the files."""
     plays.append(first)
     assert os.path.exists(os.path.join(prepare.NEXT, 'server', 'drserver.py'))
@@ -74,7 +77,7 @@ def run(version=1, play=client, fresh=False):
 
 def stopped(at, how):
     """A client that goes on until the middle of a time."""
-    def play(first, args):
+    def play(first, args, lacks=()):
         client(first, args)
         if first == at:
             put(os.path.join(prepare.MAKING, 'tables', 'SpaceData.json'), '{"half')  # a file that was being written
@@ -118,6 +121,59 @@ try:
     gamedata.TABLES['something new'] = 'BrandNewData'
     check('the tools want a table that they did not know', run() == ('done', 'repaired', [1]) and 'tables/BrandNewData.json' in in_use())
     del gamedata.TABLES['something new']
+
+    # all tables of the game are kept in one file: what the tools want later comes from there
+    library = os.path.join(RUNTIME, gamedata.LIBRARY)
+    def bindict(number):
+        """{number: {}} as the game writes it: a dict whose keys are integers and whose values are at an offset."""
+        return struct.pack('<II', 0, 0) + struct.pack('<I', 6) + b'\x06\x00' + b'\x36\x01\x0b\x01' + struct.pack('<II', 0, 18) + bytes([number, 21]) + b'\x00' + b'\x06\x00'
+    check('a made-up table can be read', tables.decode(bindict(7)) == {7: {}})
+    check('a library of three tables, one of them not whole', tables.write_library(library, {'Later': bindict(7), 'Ets2Data/Deep': bindict(8), 'Bad': b'x' * 20}) == 2)
+    tables.write_library(library, {'Later': b'x' * 20, 'More': bindict(9)})
+    check('a changed table does not take the place of a good one', tables.read_library(library).keys() == {'Later', 'More', 'Ets2Data/Deep'} and tables.read_library(library)['Later'] == bindict(7))
+    generation.refresh(RUNTIME, DUMP)
+    gamedata.TABLES['something new'] = 'Later Ets2Data/Deep NotInTheGame'
+    check('new tables come from the library: the game does not start', run() == ('done', 'repaired', []) and json.loads(get(os.path.join(RUNTIME, 'tables', 'Later.json'))) == {'7': {}}
+          and os.path.exists(os.path.join(RUNTIME, 'tables', 'Ets2Data', 'Deep.json')))
+    check('what the game does not have is absent, and nobody looks again', 'tables/NotInTheGame.json' in generation.current(RUNTIME)['absent'] and run() == ('reused', '', []))
+    gamedata.LIVE['OnlyLive'] = 'Data.OnlyLive'
+    gamedata.TABLES['something new'] += ' OnlyLive'
+    check('one that only the running game has still needs it', run() == ('done', 'repaired', [1]) and os.path.exists(library))
+    del gamedata.LIVE['OnlyLive'], gamedata.TABLES['something new']
+    put(library, 'half')
+    check('a damaged library alone does not start the game', run() == ('reused', '', []))
+    os.remove(os.path.join(RUNTIME, 'tables', 'SpaceData.json'))
+    check('a table that was there and is not in the library needs the game', run() == ('done', 'repaired', [1]))
+    check('and the library comes back from the generation before', tables.read_library(library).keys() == {'Later', 'More', 'Ets2Data/Deep'})
+    for name in ('Later', 'Ets2Data/Deep', 'OnlyLive', 'NotInTheGame'):
+        with contextlib.suppress(FileNotFoundError): os.remove(os.path.join(RUNTIME, 'tables', name + '.json'))
+    for folder in (RUNTIME, os.path.join(WORK, 'previous')):  # the client here does not make one
+        with contextlib.suppress(FileNotFoundError): os.remove(os.path.join(folder, gamedata.LIBRARY))
+    generation.refresh(RUNTIME, DUMP)
+
+    # another checkout with the same copy of the game
+    ours, theirs = prepare.RUNTIME, os.path.join(ROOT, 'other', 'runtime')
+    before = in_use()
+    put(os.path.join(ROOT, 'other', '.git'), f'gitdir: {ROOT}/.git/worktrees/other')
+    check('a worktree finds the checkout that it belongs to', os.path.normpath(ours) in generation.elsewhere(os.path.join(ROOT, 'other'), os.path.join(ROOT, 'x', 'dump'), WORK))
+    shutil.copytree(os.path.join(ROOT, 'server'), os.path.join(ROOT, 'other', 'server'))
+
+    def there(root):
+        prepare.ROOT, prepare.RUNTIME, prepare.WORK = root, os.path.join(root, 'runtime'), os.path.join(root, 'runtime', 'prepare')
+        prepare.NEXT = os.path.join(prepare.WORK, 'next')
+        prepare.MAKING, prepare.GOOD = os.path.join(prepare.NEXT, 'runtime'), os.path.join(prepare.NEXT, 'good')
+    there(os.path.join(ROOT, 'other'))
+    try:
+        check('its files are taken over: the game does not start', run() == ('done', 'repaired', []) and {path: get(os.path.join(theirs, path)) for path in generation.files(theirs)} == before)
+        check('and the first one is as it was', in_use() == before and run() == ('reused', '', []))
+        shutil.rmtree(theirs)
+        check('--fresh takes nothing over', run(fresh=True) == ('done', '', [1, 3]))
+        shutil.rmtree(theirs)
+        os.remove(os.path.join(ours, 'levels', 'JSS2.json'))
+        check('what the other one lacks is made', run() == ('done', 'repaired', [3]) and not os.path.exists(os.path.join(ours, 'levels', 'JSS2.json')))
+        shutil.copyfile(os.path.join(theirs, 'levels', 'JSS2.json'), os.path.join(ours, 'levels', 'JSS2.json'))
+    finally: there(ROOT)
+    check('nothing has changed here', in_use() == before and run() == ('reused', '', []))
 
     # until 2026-12-30 the server changed a row of a table in the client before it was read (hotfix.rows)
     rules, record = os.path.join(RUNTIME, 'tables', 'ActivityRuleData.json'), os.path.join(RUNTIME, generation.RECORD)
@@ -177,7 +233,7 @@ try:
     check('the one before is still there', {path: get(os.path.join(previous, path)) for path in generation.files(previous)} == before)
 
     # one time that brings too little
-    def poor(first, args):
+    def poor(first, args, lacks=()):
         client(first, args)
         if first == SECOND: shutil.rmtree(os.path.join(prepare.MAKING, 'levels'))
     make_dump(3)

@@ -1,10 +1,12 @@
 """Which level scripts the quests name (server/quests.py), for DRGATE_LEVELS: python -I tools/test_quest_levels.py [TABLES]"""
 import os
 import sys
+import tempfile
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import combat  # noqa: E402
 import enemies  # noqa: E402
+import gate  # noqa: E402
 import quests  # noqa: E402
 
 
@@ -37,4 +39,28 @@ for _ in range(9):
         crew.load_level(0.0)
 check("each level script once, those that come later at the end", asked == ["Known", "Late"], True)
 check("it says when the scripts of the quests are there, and when all is", [line.split(": ")[1][:21] for line in said] == ["the client has the sc", "the client has loaded"], True)
+
+# tools/prepare.py only wants what is missing (DRGATE_MISSING)
+with tempfile.TemporaryDirectory() as folder:
+    levels, there = os.path.join(folder, "levels"), (enemies.LEVELS, gate.TABLES, combat.table, combat.named)
+    os.makedirs(os.path.join(folder, "SunshineData", "MonsterSkillData")), os.makedirs(levels)
+    for path in ("levels/Known", "levels/" + enemies.ANCHOR, "taskData_10001", "SunshineData/MonsterSkillData/Slash"):
+        open(os.path.join(folder, path + ".json"), "w").close()
+    enemies.LEVELS, gate.TABLES, combat.table = levels, folder, lambda name: {"Dreg": {}, "Captain": {}}
+    combat.named = lambda name: (("Slash",), ()) if name == "Dreg" else (("Slash",), ("Shot",))
+    enemies.MISSING = "scripts"
+    left = [name for name in ("Known", "Late", enemies.ANCHOR, enemies.CONVERSATIONS, [10001], [10001, 10002], "Dreg", "Captain") if not crew.has(name)]
+    check("what is there is not loaded again", left == ["Late", enemies.ANCHOR, enemies.CONVERSATIONS, [10001, 10002], "Captain"], True)
+    enemies.MISSING = "skills"
+    check("a skill is gone: all enemies are shown", not crew.has("Dreg") and crew.has("Known"), True)
+    said.clear(), asked.clear()
+    crew.scripts, crew.asked = [], {"Known"}
+    session.quests.needs = lambda again=False: ["Known", "Late", "Later"]
+    open(os.path.join(levels, "Late.json"), "w").close()
+    for _ in range(9):
+        if crew.asked:
+            crew.load_level(0.0)
+    check("nor what the scripts of the quests name later", asked == ["Later"], True)
+    enemies.MISSING = None
+    enemies.LEVELS, gate.TABLES, combat.table, combat.named = there
 simfight.done()

@@ -21,7 +21,7 @@ class ZoneTest(unittest.TestCase):
             "p3": {"Type": zones.POINT, "Edit": {"editName": "Point 3"}},
         }
         with patch.object(zones.missions, "script", return_value=script):
-            self.assertEqual(set(zones.points(1)), {"p3", "p20"})
+            self.assertEqual(zones.points(1), ["p3", "p20"])
 
     def test_elite_name_pattern(self):
         self.assertIsNotNone(zones.ELITES.search("Fallen_Vandal_Elite"))

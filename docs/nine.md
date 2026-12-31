@@ -55,7 +55,7 @@ an `OccupyPointPVE`, or several.
 
 - One place (`levelType` 44): 1.5 or 1.7 percent in a second while he stands in it. At 50 percent it stops (`statusCode` 2, the message `dc01016`)
   until the elites who come then are dead (`dc01015`).
-- Three places (`levelType` 4): 4 percent in a second, one after the other (`dc01004`).
+- Three places (`levelType` 4): 4 percent in a second, one after the other (`dc01004`). The number in each point’s edit name determines the capture order. Unnumbered points come first.
 - The enemies come with the percents. The names of their groups begin with the number of the phase or the place.
 
 The client counts on by itself from `CProgress_point`, `_rate` and `_refreshTime`. It shows its bar only if the player has been added to

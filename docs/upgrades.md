@@ -466,10 +466,40 @@ what more range means for the damage from afar; and `weaponStateIncDamage`.
 
 What they do is from the texts, the numbers are `descParam`. The guide of Theria Games (theriagames.com/destiny-rising/guides/weapon-perks-and-traits) has the same for
 169, 215, 291, 323 and 633. Ours: "near" is 15 metres where no number is named (266, 402 and 404 name that one); a fall helps for ten seconds (632);
-each ally gives back a tenth of his health (192); full is what the activity allows (`maxTeamAvatarNum`), three in the open world, and never one alone; and that a downed one counts as a place taken.
+full is what the activity allows (`maxTeamAvatarNum`), three in the open world, and never one alone; and that a downed one counts as a place taken.
 Not there: 266, which has no numbers, and the "resonance" forms of these, which are other effects.
 
-**Not there yet:** perks for hip fire and aiming (the server does not know when he aims), and what exotic weapons do besides (see below).
+**Aiming.** The client says it by `State.Handle`: 41 when he looks through the sights, 42 when he stops (run of 2026-12-31, the button pressed twice).
+40 with `isAuto` is only the weapon that goes up by itself for a shot from the hip in third person; without `isAuto` we take it for aiming (not seen).
+It also sends `Plog.SyncClientWeaponState` with `fps`/`tps` and `hip`/`ots`/`ads`, which fits.
+
+| Perk | What it does while he aims |
+|---|---|
+| 118 Moving Target | walks faster |
+| 120 | range; what bows, rocket and grenade launchers shoot is faster |
+| 126 Box Breathing | after two seconds without a shot: range, and more precise damage for the next one |
+| 361 | precision, stability, rate of fire |
+| `ctaw20s01_01`, `aw20s01_talent` | rate of fire; precise damage |
+| `e209` | only from the hip: a body shot at a weak enemy hits harder |
+| `aw08s04`, `ctaw08s04`, `ctaw08s04_02`, `aw08s04_talent` | hits from the hip: more damage and a faster reload; aimed precise hits: more precise damage and precision |
+
+118 and 126 are the same in the guide of Theria Games (link above); for the others: searched, found nothing. How often `aw08s04` grows (four hits), how much `e209` gives (50 %) and the target lock of 118 are from `PerkProData`.
+Not there: the zoom of 120, what goes through an enemy (`ctaw20s01`, `aw20s01_talent`), and `e108`/`ctaw01s02_02`: it hits
+60 % harder but shoots slower, and without the slower rate (we do not know the normal one) it would be too strong.
+
+**The numbers of the real server** (found 2026-12-31). `PerkItemData.perkProperty` names rows of `PerkProData`, and their `perkProParams` are what it calculates with, by name:
+192 has `baseRatio` and `levelRatio` 0.025, so a kill gives 2.5 % of his health and as much again for each ally. (That "level" is the number of allies is our reading.)
+`perks.numbers` has them besides those of the text. `perkProParamsPvP` are the ones against other players. Look there before guessing a number.
+
+**Against other players** (`perks.against`, `Pvp.hit`). `perkProParamsPvP` has other numbers for that: nearly every bonus to damage is about 30 % of what it is against enemies
+(Yin & Yang 3.6 % and not 12 %), how long something lasts or how often it counts is the same. That is what "Damage to Lightbearers is greatly reduced" in the
+descriptions means (quoted in the guide of Theria Games, link above). Perks without a second set of numbers work as always. A defeated player is a kill for them, also for
+those of a teammate near, and a hit of a player counts as one for what helps the one who was hit.
+The text of some perks has another number than the server calculates with (all steps together, or the hit itself with it): `SUMS` and `TIMES` say how to get from one to the
+other. Not there: that a defeated player counts for several kills (All Comers Welcome and others; no number found), fire that goes on burning on a player (`aw07s02`), what a
+perk does to somebody who stands near the one who was hit, and the more stacks that 217 has against players (8, not 6).
+
+**Not there yet:** what exotic weapons do besides (see below).
 What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
 

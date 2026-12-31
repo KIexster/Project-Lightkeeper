@@ -126,7 +126,7 @@ It is Control on the maps 400120 and 400220, which have the zones, places and bo
   match and takes him back afterwards. Nobody can switch.
 - **Weapons at the beginning.** `PvpCloneOccupyDataEntity` waits for `Gameplay.pvpWeaponChoseEndTime` and opens the page of the weapons until then
   (`JumpToPanelTools.OpenPvpCloneChangeWeaponUI`, `CharacterUIManager.Open`), once in a match. The server sets it for everybody when the film is over and the screen is
-  no longer black, 15 seconds ahead (ours); then the match begins. After a death "Switch Weapon" opens the same page.
+  no longer black, 15 seconds ahead (ours); then the match begins. Who joins meanwhile has the page for the rest of the time. After a death "Switch Weapon" opens the same page.
 - **Momentum.** Zones and kills fill it. Then there is an overshield, and the abilities come back faster. The client has a bar for it (`PVPStrengthUI`), which shows
   two buffs of the player: 2600 with 0 to 100 stacks, and 2766 with the time that is left. The numbers of the two are globals of that module, read from the running game with `tools/livetable.py`.
 

@@ -13,7 +13,7 @@ If a server has it and a game cannot load the engine, the game gets a stand-in t
 |---|---|
 | Speaker button (key `open_voice`) | whom he hears: off, fireteam, side |
 | Microphone button (key `open_mic`) | who hears him. Off at each start. Needs the speaker on: "please open listen first" is the client's own rule |
-| Settings, sound | how loud the others are (`AUDIO_VOICE_VOLUME`), how loud he is (`AUDIO_MIC_VOLUME`), the game quieter while his microphone is on (`OPEN_MIC_REDUCE_VOICE`) |
+| Settings, Audio & Graphics, Audio | "Voice Chat Volume" (the others, `AUDIO_VOICE_VOLUME`), "Mic Volume" (he, `AUDIO_MIC_VOLUME`), "Lower Volume on Mic Activation" (the game, `OPEN_MIC_REDUCE_VOICE`) |
 | Press on a portrait | mute one player |
 
 The buttons are there as soon as he is in a room with somebody. The client has **no list of microphones**, on no platform: a phone uses the one that the system has chosen, a headset

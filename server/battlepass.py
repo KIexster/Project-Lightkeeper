@@ -366,6 +366,8 @@ class Handlers:
         self.battlepass.shown()
 
     def cs_Seasonpass__SetShopUnlockState(self, eid, kind, *rest):
+        if type(kind) is not int or not 0 <= kind < 10:
+            return
         self.battlepass.screen(kind)
 
     def cs_Recharge__CheckRechargeValid(self, eid, key, *rest):

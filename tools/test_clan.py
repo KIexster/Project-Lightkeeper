@@ -2,6 +2,7 @@
 python -I tools/test_clan.py"""
 import collections
 import contextlib
+import copy
 import os
 import sys
 import time
@@ -89,7 +90,7 @@ class Clans(unittest.TestCase):
                                     calls=[], log=lambda *a: None, relics=types.SimpleNamespace(team_level=10), rewards=Purse(avatar))
         who.shops = shops.Shops(who)
         who.entity_call = lambda name, *args, eid=None: who.calls.append((name, *args))
-        who.set_props = lambda eid, props: who.known.setdefault(eid, {}).update(props)
+        who.set_props = lambda eid, props: who.known.setdefault(eid, {}).update(copy.deepcopy(props))
         who.list_append = lambda eid, name, value: None
 
         def set_attr(eid, path, value, oper=0):
@@ -101,7 +102,7 @@ class Clans(unittest.TestCase):
             else:
                 at[path[-1]] = value
         who.set_attr = set_attr
-        who.area_create = lambda cls, props, eid, player=True: who.known.__setitem__(eid, dict(props))
+        who.area_create = lambda cls, props, eid, player=True: who.known.__setitem__(eid, copy.deepcopy(props))
         who.handbook = types.SimpleNamespace(told={}, check=lambda: None)
         who.clan, who.hunt, who.wish, who.den = clan.Clan(who), hunt.Hunt(who), wish.Wish(who), den.Den(who)
         who.spaceno, who.dungeon, who.arrived, who.position, who.there = 100101, None, True, (0.0, 0.0, 0.0), {}

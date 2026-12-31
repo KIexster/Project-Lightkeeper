@@ -74,6 +74,8 @@ def changes(old, new, path=()):
     for key, value in new.items():
         if key not in old:
             yield (*path, key), value
+        elif value is old[key]:  # den.props gives the same again
+            continue
         elif isinstance(value, dict) and isinstance(old[key], dict):
             yield from changes(old[key], value, (*path, key))
         elif value != old[key]:

@@ -5,6 +5,8 @@ A copy is just a number, from 1. It is there as long as somebody is in it: who i
 plays alone, or offline, is always in number 1. A mission or a strike is not a place in this sense: each has its own already (chat.place).
 
 DRGATE_PLACE_SIZE: how many fit into a copy, instead of what the table says. For tests: 1 gives everybody his own Haven."""
+import functools
+import math
 import os
 
 import gate
@@ -34,6 +36,26 @@ def players(session, spaceno):
                 and str(one.avatar.get("roleid")) != me):  # his own old connection
             found.setdefault(number(one), []).append(one)
     return found
+
+
+@functools.lru_cache(None)
+def arrivals():
+    """The positions that everybody gets who comes into a place: those of the places, those after a mission, and ours in Haven."""
+    places = [spot for row in gate.game_table("SpaceData").values() for spot in row.get("location") or ()]
+    after = [row["exitPosition"][1] for row in gate.game_table("DungeonData").values() if row.get("exitPosition")]
+    return {tuple(spot[:3]) for spot in [gate.SPAWN, *places, *after]}
+
+
+def apart(session, spaceno, position, yaw):
+    """Where he arrives, in Haven or the Den for instance, so that he does not stand inside somebody: in the middle, or beside it, at most 3 metres away. In SpaceData
+    the place where one arrives (location) has a fifth number, 3: most likely that is how far around it people came. The rest is ours."""
+    import crew  # it needs gate first
+    there = [one.position for one in players(session, spaceno).get(number(session), ()) if one.position]
+    for beside in range(5):
+        spot = crew.beside(tuple(position), yaw, beside)
+        if all(math.dist(spot, other) > crew.APART / 2 for other in there):
+            return spot
+    return position
 
 
 def choose(session, spaceno, wanted=None):

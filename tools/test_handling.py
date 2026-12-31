@@ -126,9 +126,10 @@ for perk, (_, turns) in handling.TURNS.items():
                 check(f"{name}: {number}", number in perks.numbers(name), True)
 for name in items:
     if name.endswith("et1") and name[:-3] in {*handling.TURNS, *perks.GROWS, "132", "163", "609"}:
-        check(f"{name} has all", not perks.numbers(name[:-3]).keys() - perks.numbers(name).keys(), True)
+        check(f"{name} has all", not {one for one in perks.numbers(name[:-3]) if one.startswith("num_")} - perks.numbers(name).keys(), True)
 attributes = {"reloadTime", "aimTime", "switchInTime", "switchOutTime", "addonReloadTime", "addonOperationalCoe", "stabilityCoe", "advPrecision",
-              "addonHitRange", "advWarheadSpeed", "incFireSpeed", "incFlexibleSpeed"}  # var in the client's AttributeData
+              "addonHitRange", "advWarheadSpeed", "incFireSpeed", "incFlexibleSpeed",
+              "advAdsorb", "advAdsorbNormal"}  # var in the client's AttributeData
 check("known attributes", {what for _, turns in handling.TURNS.values() for what, _, _ in turns} == attributes, True)
 # ---- how fast he goes: the client does not read incBaseSpeed, whoever it comes from ----
 paced = handling.Handling.paced({"incBaseSpeed@add@Kit@entity": 0.1, "incBaseSpeed@add@Artifact@entity": 0.05, "x@add@y@kinetic": 1.0})
@@ -140,7 +141,8 @@ check("pace: none", handling.Handling.paced({}) == {}, True)
 s = armed("118", "120", "126", "361")
 check("not aiming: nothing", len(s.client), 0)
 s.perks.aim(perks.SIGHTS)
-check("118: he walks faster while he aims", value(s, "incFlexibleSpeed", slot="entity"), 0.1)
+check("118 faster and 361 slower while he aims", value(s, "incFlexibleSpeed", slot="entity"), -0.4)
+check("118: target lock", value(s, "advAdsorb"), 10)
 check("120: range", value(s, "addonHitRange"), 20)
 check("120: only what flies has a speed", value(s, "advWarheadSpeed"), 0)
 check("361: rate", value(s, "incFireSpeed"), 0.15)
@@ -148,6 +150,7 @@ check("361: steady and precise", (value(s, "stabilityCoe"), value(s, "advPrecisi
 check("only the weapon in his hands", value(s, "addonHitRange", slot="energy"), 0)
 clock[0] += 2.1
 check("126: more range after two seconds", value(s, "addonHitRange"), 50)
+check("126: and more precision", value(s, "advPrecision"), 60)
 s.perks.fire("kinetic")
 check("126: gone with the shot", value(s, "addonHitRange"), 20)
 s.perks.aim(perks.LOWERS)

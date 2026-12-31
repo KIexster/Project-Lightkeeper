@@ -26,8 +26,8 @@ ALL, PRECISE, DIRECT, BLAST = "all", "precise", "direct", "blast"
 SHORT, RAPID, FIGHT, LARGE, LOCK, EAGER, RICOCHET, REBATE = 5.0, 1.5, 6.0, (0.3, 3.0), 10, 10.0, 12.0, (0.05, 0.25)
 STANDS, CROWD, SPOTTED = 0.5, 3, 6.0
 # For perks with allies: how near they have to be where the text only says "nearby" (266, 402 and 404 name 15 metres); how long a teammate's fall
-# helps (632); how much of his health a kill gives back for each ally (192); and how many are a full fireteam where no activity says it
-NEARBY, MOURNS, SOOTHES, TRIO = 15.0, 10.0, 0.1, 3
+# helps (632); and how many are a full fireteam where no activity says it
+NEARBY, MOURNS, TRIO = 15.0, 10.0, 3
 RAISES, SIGHTS, LOWERS = 40, 41, 42  # commands of cs_State__Handle: the weapon up in third person, looking through the sights, and down again
 SHARED = "215", "291", "640"  # the kills of nearby teammates count for these as well: Flash Mob, Solidarity, United Front
 WITH_ALLIES = "169", "192", "402", "404", "632", "633"  # their "resonance" forms are another effect, and not there
@@ -85,10 +85,17 @@ def read(texts):
     return {name: float(match[1]) / (100 if match[2] else 1) for name, text in texts.items() if (match := re.fullmatch(r"([\d.]+)(%?)", str(text)))}
 
 
+def params(perk):
+    """What the real server calculates with, by name: {"levelRatio": 0.025}. Without the table there are none."""
+    row = combat.table("PerkItemData").get(perk, {})
+    return next((found for name in row.get("perkProperty") or () if (found := combat.table("PerkProData").get(name, {}).get("perkProParams"))), {})
+
+
 def numbers(perk):
-    """Those of its text."""
-    return {RENAMED.get(perk, {}).get(name, name): value
-            for name, value in read(combat.table("PerkItemData").get(perk, {}).get("descParam") or {}).items()}
+    """Those of its text, and the others."""
+    return {**{name: value for name, value in params(perk).items() if isinstance(value, (int, float))},
+            **{RENAMED.get(perk, {}).get(name, name): value
+               for name, value in read(combat.table("PerkItemData").get(perk, {}).get("descParam") or {}).items()}}
 
 
 def names(weapon):
@@ -430,7 +437,7 @@ class Perks:
         # Voodoo Doll, and one that makes a body shot the more like a precise one the emptier the magazine is
         like = 1.0 if (p := n("616")) and health < p["num_0"] else 1.0 - min(1.0, left / size) if "628" in known else 0.0
         if "e209" in known and not load["scoped"] and health < (known["e209"]["num_0"] if tier <= 2 else known["e209"]["num_1"]):
-            like = 1.0
+            more += known["e209"].get("extraRatio", 0.0) * (not weak and not blast)
         if like and not weak and not blast:
             more += like * (1.0 + more) * (combat.weapon(session.weapons[uid]["weaponID"])[1].get("hitRatio", 1.0) - 1.0)
         return max(0.0, 1.0 + more)
@@ -630,7 +637,7 @@ class Perks:
             load["kills"] += 1
             load["shot kills"] += 1
             if (p := known.get("192")) and (allies := self.company(p["num_0"], anyone=True)):
-                session.combat.heal(SOOTHES * len(allies) * session.combat.full["hp"])
+                session.combat.heal((p.get("baseRatio", 0.0) + p.get("levelRatio", 0.0) * len(allies)) * session.combat.full["hp"])
             load["top kills"] += self.left(uid) >= size / 2
             load["precise kills"] += weak
             self.kills[uid] = [when for when in self.kills[uid] if now - when < 8.0] + [now]

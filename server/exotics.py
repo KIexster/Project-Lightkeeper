@@ -14,7 +14,7 @@ BURST = 3  # Crimson: shots of one burst
 ENDS, ENDS_LAST = 3, 8.0  # from the text of aw08s02_talent: precise last shots in a row, and seconds
 TICK, BURNS = 0.25, 5.0  # from the text of aw07s02: seconds
 HARVEST = 3  # OURS: with so many kills e219 is at its most
-PAID, SETTLED, STEPS = "aw08s04 hip", "aw08s04 aim", 5  # aw08s04, "Paid in Full" and "One by One" (our names). OURS: so many hits until it is at its most
+PAID, SETTLED, STEPS = "aw08s04 hip", "aw08s04 aim", 4  # aw08s04, "Paid in Full" and "One by One" (our names): so many hits until it is at its most (stack)
 MULTI = 2, 3.0  # OURS: kills in so many seconds are a multikill (e180)
 
 

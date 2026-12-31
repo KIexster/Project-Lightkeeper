@@ -44,10 +44,10 @@ TURNS = {
     "185": (OWN, [(AIM_TIME, "num_1", 1)]),  # Dharana: until the first shot
     "613": (OWN, [(PRECISE, "num_0", 1)]),
     "404": (ALWAYS, [(RATE, "num_0", 1)]),  # with a teammate near it is num_1, see wanted
-    "118": (AIMS, [(PACES[1], "num_0", 1)]),  # Moving Target
+    "118": (AIMS, [(PACES[1], "num_0", 1), ("advAdsorb", "advAdsorb", 1), ("advAdsorbNormal", "advAdsorbNormal", 1)]),  # Moving Target
     "120": (AIMS, [(RANGE, "num_0", 1), (WARHEAD, "num_2", 1)]),
-    "126": (OWN, [(RANGE, "num_1", 1)]),  # Box Breathing
-    "361": (AIMS, [(PRECISE, "num_0", 1), (STEADY, "num_0", 1), (RATE, "num_1", 1)]),
+    "126": (OWN, [(RANGE, "num_1", 1), (PRECISE, "advPrecision", 1)]),  # Box Breathing
+    "361": (AIMS, [(PRECISE, "num_0", 1), (STEADY, "num_0", 1), (RATE, "num_1", 1), (PACES[1], "speedRatio", 1)]),
     "ctaw20s01_01": (AIMS, [(RATE, "num_0", 1)]),
     "373": (OWN, [(RATE, "num_3", 1), (RELOAD_TIME, "num_3", -1)]),
     "619": (OWN, [(RATE, "num_0", 1), (RANGE, "num_1", 1), (RELOAD, "num_3", 1)]),

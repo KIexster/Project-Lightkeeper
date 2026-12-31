@@ -650,7 +650,7 @@ for e in ('', 'et1'):
         s = together('aw01a10', '192', *mates, enhanced=en)
         s.combat.full['hp'], s.combat.heal = 1000.0, healed.append
         kill(s)
-    check('192 for each within its metres' + T, healed == [100.0, 200.0 if en else 100.0], True)
+    check('192 for each within its metres' + T, [round(one) for one in healed] == [50, 75 if en else 50], True)
 for perk in ('215', '291', '640'):
     p, s = num(perk), together('aw01a10', perk)
     s.arrived = True
@@ -708,7 +708,7 @@ s = fight('aw08s04')
 p = num('aw08s04')
 got = [shot(s) for _ in range(7)]
 check('08s04 the first', got[0], 1)
-check('08s04 grows', got[1], 1 + p['num_1'] / 5)
+check('08s04 grows', got[1], 1 + p['num_1'] / 4)
 check('08s04 most', got[6], 1 + p['num_1'])
 aims(s)
 clock[0] += 5
@@ -733,10 +733,9 @@ s = cat('aw08s04', 'ctaw08s04_02')
 s.perks.reloaded('kinetic')
 check('ctaw08s04_02 stays', shot(s), 1 + p['num_1'])
 p, s = num('e209'), fight('aw08s06', 'e209')
-like = combat.weapon('aw08s06')[1].get('hitRatio', 1.0)
 check('e209 healthy', shot(s), 1)
 s.monsters[M] = s.full[M] * (p['num_0'] - 0.05)
-check('e209 weak: like a precise hit', shot(s), like)
+check('e209 weak', shot(s), 1 + p['extraRatio'])
 aims(s)
 check('e209 only from the hip', shot(s), 1)
 done()

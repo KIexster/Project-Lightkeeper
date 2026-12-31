@@ -10,6 +10,7 @@ import math
 import time
 import types
 
+import chat
 import combat
 import prologue
 
@@ -51,6 +52,7 @@ class Pvp:
         self.stays = False  # who falls cannot come back by himself (elimination.py)
         self.arsenal = None  # temporary equipment, returned before leaving the space
         self.camp = None  # his side in a match, or None: he fights no players
+        self.room = ""  # the chat of his side, as the client knows it
         self.killed = None  # what a match wants to hear: killed(victim, killer, weapon, weak, skill)
         self.birth = None  # and where it has him come back: birth(victim)
         self.hurts = None  # what a match counts for the assists: hurts(victim, who has hit him)
@@ -89,6 +91,9 @@ class Pvp:
         me = self.session
         me.combat.life = {}  # full again: he has other numbers now
         me.set_props(me.avatar_id, {"camp": camp, **me.combat.grow()})
+        if chat.camp(me) != self.room:  # the client asks for what is there, and shows the tab of his side
+            self.room = chat.camp(me)
+            me.set_props(me.avatar_id, {"Chat_pvpCampChannelId": self.room})
 
     def rival(self, eid):
         """The session of the player with this entity id, if the two fight each other."""

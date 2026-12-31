@@ -80,7 +80,7 @@ Card; the intro five times a month, as the client says.
 
 ## Mail
 
-`server/mail.py`, tested by `tools/test_mail.py`; **not tried in the game yet**. The list, reading and taking are as in a recording of
+`server/mail.py`, tested by `tools/test_mail.py`; tried in the game (2026-12-31). The list, reading and taking are as in a recording of
 the live game (2026-12-27, client 1.3.61482375). The letters come from a file that you write yourself, `runtime/mail.json`:
 
 ```json
@@ -99,6 +99,9 @@ Each request reads the file once. Edits take effect on the next request, even in
   milliseconds. The client hides it when `send_at + valid_time` is over.
 - In the loot recording a single reward result carries a list of ten string mail IDs. The test
   in `tools/test_mail.py` uses synthetic letters and repeats the claim to check that it pays once.
+- The client asks for its letters once, when it comes in. A new one has to be announced: a push to `igc` with `cmd` 336 (`CmdOnRecvMailV4` + 1) and the letter.
+- The server writes letters itself with `mail.send`: they are in the save of the player (`letters`), and carry `mailTemplateID` and in `escapeDict` the words
+  for the places in the text (`{name}`; the number of a text is enough).
 - What is in it is asked for on the game server: `Mail.GetSingleMailReward`, `Mail.GetAllMailReward` → `Mail.GetMailRewardResult` with the letters,
   and then `Item.OnReceiveItems` with the source `Mail`. After that the client marks the letter as read once more, and the answer has `rewarded` too.
 - **What is in a letter** is in `extra`: `itemDict` (number of the item as text → how many), and `equipList`, `artifactFragmentList` and `moduleList` for

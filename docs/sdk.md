@@ -25,6 +25,7 @@ Evidence levels used below:
 | Word filter | `sdk.c`, everything passes | Works (Code) |
 | IP lookup (`who.nie`, `whoami-ipv4`) | 404 | The client carries on (Code) |
 | Optional resource packs | request left open | Cannot be downloaded offline (Code) |
+| Discord buttons | `discord.c` opens our Discord in the browser | Works (Code) |
 | Announcements | `didFailLoading` | No content, see `docs/webview.md` (Code) |
 
 ## Start-up
@@ -122,3 +123,20 @@ route for them and answers 404.
 If a later client version does ask the local server for one of them, `runtime/server.log` shows the
 request followed by `-> 404 (unknown endpoint)`. Add the route then, with the fields that the client
 reads.
+
+## The Discord buttons
+
+The title screen and the settings have a button with the Discord logo. On a phone it links a Discord account to the
+player's one, through NetEase's server. Here it opens the project's Discord, `https://discord.gg/Xt4vbE3Q7k`, in the
+player's browser. That address is written in `loader/src/discord.c` and is the only one the loader ever opens; no other
+link of the game or of a server gets there. With `--hidden` it is only logged.
+
+- Both buttons call `AccountManager.ClickDiscordBtn`. It asks `IsChildNeedProtection`, which asks the SDK for
+  `MINOR_STATUS`; then `NeedGuideDiscordPkgUpgrade`, which wants a package of 2025-12-12 or later (`pkgversion`). Ours is from
+  2025-08-20, so the game said "You must update to the latest version to use this feature", and nothing else happened.
+- Another package version would open the button, but also all of NetEase's Discord functions (friends, chat, servers).
+- `MINOR_STATUS` is also asked by "Tap Anywhere to Start" and by the chat, so the question alone is not enough. `discord.c`
+  looks at which function of the scripts is running, and lets that call of `ClickDiscordBtn` go on at its last line
+  (`return None`), so no message appears. Before that it checks both functions' names and that their last instructions
+  match. If something does not fit, it answers `105` (a child's account), and the game itself ends the button, with a
+  message about parents.

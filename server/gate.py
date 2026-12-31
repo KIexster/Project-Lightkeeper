@@ -8,8 +8,9 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
    C ff00 -> S ff00 id(4) cookie(20) -> C 0001 id -> S 0002 id cookie2(20) -> C 0003 cookie2' -> S 0004.
 2. KCP segments: conv(4) cmd(1) frg(1) wnd(2) ts(4) sn(4) una(4) len(4) data, several per datagram.
    cmd 0x51 push, 0x56 ack, 0x55 ack list (cumulative una is what we use). The client may wrap
-   segments in XOR-FEC groups (cmd 0x85/0x87): conv(4) cmd(1) group(2) idx(2) piece; the data pieces
-   concatenated are ordinary segments.
+   a large segment in pieces: conv(4), 0x8000 + its length (2, high byte first), group(2), number of the
+   piece (2; only the low six bits), piece. All pieces are equally long, and the last one is a spare one: the others XORed
+   (docs/network.md).
 3. RPC frames on the KCP message stream: u32 length (of what follows) + u16 method index + protobuf
    (client_gate.proto, package mobile.server). IGateService methods are client -> server,
    IGateClient methods are server -> client.
@@ -353,7 +354,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.frags = b""
         self.snd_nxt = 0
         self.snd_buf = {}         # sn -> [segment bytes, last sent ms, times]
-        self.fec = {}             # (cmd, group) -> {idx: piece}
+        self.fec = {}             # (group, length, that of a piece) -> {number: piece}
         self.inbuf = b""          # RPC stream from the client (decrypted)
         self.rx = self.tx = None  # RC4 states once the session key is set
         self.zc = self.zd = None
@@ -456,7 +457,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 # server's own step-0000 datagram; whether the client needs the echo is unconfirmed.
                 self.send_raw(bytes([b[0] | 0x04]) + b[1:])
             return
-        if len(b) >= 9 and b[4] in (0x85, 0x87):
+        if len(b) > 10 and b[4] & 0x80:
             return self.fec_piece(b)
         if len(b) >= 20 and b[4] == 0x13:
             # FEC frame seen on some ports: conv(4) 13 kind(1) u16 group, u16 index, u16 header
@@ -485,16 +486,20 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.log("handshake complete")
 
     def fec_piece(self, b):
-        key = (b[4], b[5:7])
-        idx = struct.unpack_from("<H", b, 7)[0] & 0x3F
-        group = self.fec.setdefault(key, {})
-        group[idx] = b[9:]
-        joined = b""
-        i = 0
-        while i in group:
-            joined += group[i]
-            i += 1
-            self.segments(joined, quiet=True)  # parity or partial data is rejected by the checks
+        """A piece of a large segment. One that is missing comes from the spare one."""
+        length, (group, idx), piece = struct.unpack_from(">H", b, 4)[0] & 0x7FFF, struct.unpack_from("<HH", b, 6), b[10:]
+        idx, count, key = idx & 0x3F, -(-length // len(piece)), (group, length, len(piece))
+        have = self.fec.setdefault(key, {})
+        have[idx] = piece
+        missing = [i for i in range(count) if i not in have]
+        if len(missing) == 1 and count in have:
+            spare = 0
+            for i, one in have.items():
+                spare ^= int.from_bytes(one, "big") if i <= count else 0
+            have[missing.pop()] = spare.to_bytes(len(piece), "big")
+        if not missing:
+            del self.fec[key]
+            self.segments(b"".join(have[i] for i in range(count))[:length])
         if len(self.fec) > 64:
             self.fec.pop(next(iter(self.fec)))
         self.flush()
@@ -744,7 +749,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
             props.update(self.rewards.props(props), **self.combat.props(), **self.shops.props(), **self.draws.props(), **self.quests.props(),
                          **self.handbook.props(), **self.weaponry.props())
-            eid = there or base64.b64encode(object_id())
+            eid = there or entity(avatar)
             props.update(strikes.team(eid.decode(), avatar, role))
             self.weapons = props["Backpack_weaponData"]
             if not mission:
@@ -1538,6 +1543,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         taken = {str(one.avatar.get("roleid")) for one in self.proto.sessions.values()
                  if one is not self and not one.over and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT}
         return {roleid: one for roleid, one in DB.avatars().items() if roleid not in taken} or DB.avatars()
+
+
+def entity(avatar):
+    """The id of a character's entity, the same one for ever: by it the client keeps who has seen Donovan's film (TroveS2IECPlayed_)."""
+    if "entity" not in avatar:
+        avatar["entity"] = base64.b64encode(object_id()).decode()
+        DB.save()
+    return avatar["entity"].encode()
 
 
 def set_aside(roleid, avatar):

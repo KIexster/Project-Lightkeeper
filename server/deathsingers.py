@@ -24,7 +24,6 @@ BIG = re.compile(r"过滤门大\d$")  # and their doors
 GUARD = "守卫圣杯合唱巫师"  # the Wizard beside the Chalice
 ROOMS = 3  # how many of the seven rooms he has to open
 AT, WIDE = 5.0, 16.0  # metres from a chain to its runes, and to its doors
-EMPTY = "s3127"  # BaseModel: a model that one does not see. The level script names none, but without one the client does not show the rune
 PICK = 84  # InteractData: the button of things that one picks up. The client has no number for the runes
 CUT = 0.25  # of a Wizard's or shielded Knight's health: what a light blow of the sword costs it
 LONGEST = 1800.0  # seconds, then it goes on without the choir: nobody is stuck
@@ -161,7 +160,7 @@ class Crossing(Sword):
         self.lay((x - 1, y, z))
 
     def use(self, eid, who):
-        if self.own:
+        if self.own and self.holder is who:
             return
         if eid == self.sword:
             if self.take(who) and "crossing" in self.session.acts.step:
@@ -185,6 +184,16 @@ class Crossing(Sword):
             self.lay(self.spot)
         elif who in self.cup.lit:
             self.cup.dim(who)
+
+    def turned_back(self, who, back):
+        """Until the sword reaches the checkpoint, check each player entering the far half of the bridge."""
+        if (who.combat.dead or not who.arrived or self.own and self.holder is who
+                or who in self.cup.lit or self.cup.light and self.cup.who is who):
+            return False
+        if math.dist(who.position, self.far) >= math.dist(who.position, back[0]):
+            return False
+        who.combat.fall(*back)
+        return True
 
     def across(self):
         """An attempt after a death starts beside the new checkpoint."""
@@ -248,8 +257,7 @@ class Song(Sword):
         places = random.sample(lock["shots"], min(3, len(lock["shots"])))
         others = random.sample([rune for rune in crota.RUNES if rune != self.index], len(places) - 1)
         for key, rune in zip(places, [self.index, *others]):
-            eid = self.session.acts.set(key, {"charid": EMPTY, "runeIndex": rune, "Status_state": 2, "maxhp": 1.0, "hp": 1.0, "camp": 3,
-                                              "GuideUI_visible": int(rune == self.index)})
+            eid = crota.show_rune(self.session.acts, key, rune, rune == self.index)
             self.shots[eid] = rune
 
     def hide(self):

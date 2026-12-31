@@ -16,6 +16,25 @@ Date: 2026-12-21. Client 1.3.61482375 (`com.netease.g108na`), x86_64 libraries f
 - Encryption: OpenSSL 1.1.1k (libGame) / 1.1.1q (libCommonLib). There is an `EncryptString` type and "encrypted module" in Python. The KCP channel probably negotiates a session key; this needs confirming with a capture.
 - No certificate-pinning strings found (the "pinning" matches were animation names). Not conclusive: it may be implemented without descriptive strings.
 
+## A large segment in pieces
+From a segment of about 730 bytes on, the client mostly sends three datagrams instead of one: two halves, and a spare one, which is the two XORed. So one of them may get lost.
+Between about 1,000 and 1,100 bytes it sent the segment whole. No segment was longer than 1,968 bytes; more text than that goes as several.
+
+| Bytes | What |
+|---|---|
+| 4 | `conv`, as in every segment |
+| 2 | `0x8000` + the length of the whole segment with its head of 24 bytes, **high byte first** |
+| 2 | number of the group, low byte first. Sent again, a segment gets a new one |
+| 2 | number of the piece, low byte first: 0 and 1 the halves, 2 the spare one. Only the low six bits; the two above them are not always the same (0x80, 0x40 or 0), what they mean is not known |
+| the rest | the piece. All are equally long, so the end of the last half can be filled up: the length says where to cut |
+
+A 711-byte message is `82 df 01 00 80 00`, `82 df 01 00 81 00` and `82 df 01 00 82 00`: 0x2df is 735, 711 and the 24 of the head.
+
+Until 2026-12-31 the server took the first byte of the length for a command (0x85, 0x87) and looked for the number one byte too early, so it understood none of them. It did not answer,
+the client sent the segment again and again and then gave up: "Network unstable", error 11250. Seen with messages of our own from 780 characters on; whether players lost connections by it is
+not known. Tried with one game after the change: 40 sizes from 100 to 20,000 characters in each direction (`GateSession.fec_piece`, `tools/test_link.py`). The server itself sends
+ordinary segments with up to 960 bytes of text and no such pieces.
+
 ## Domains found in local data (SDK and services, not the game gate)
 - Login/SDK: `protocol.unisdk.easebar.com`, `sdk-os.mpsdk.easebar.com`, `g108naxx2gb.gmsdk.gameyw.easebar.com`, `unisdk.update.netease.com`
 - Announcements/notices: `g108na-announcement.h5.easebar.com`, `notice.easebar.com`

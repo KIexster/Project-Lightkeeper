@@ -76,6 +76,14 @@ class Players(unittest.TestCase):
 
 class Crew(Players):
     @unittest.skipUnless(FOE, "needs runtime/tables")
+    def test_a_character_keeps_its_id(self):
+        """The client keeps by it what he has seen; a new one after each login, and Donovan's film came again."""
+        avatar, other = {}, {}
+        with patch.object(gate.DB, "save") as save:
+            first = gate.entity(avatar)
+            self.assertEqual((gate.entity(avatar), len(first), save.call_count), (first, 16, 1))
+            self.assertNotEqual(gate.entity(other), first)
+
     def test_enemies_taken_away_while_he_travels(self):
         """Those behind Crota's portal are gone with the last player there, and he is on his way at that moment."""
         a = self.a
@@ -918,6 +926,23 @@ class Gone(Players):
         self.assertEqual(self.gone(500), ["1", "2", "3"])
         self.assertTrue(self.a.crew.empty)
         self.assertEqual((self.b.crew.host, self.b.dungeon, self.b.crew.members(), self.a.crew.standing()), (self.a, PIT, [self.b], [self.b]))
+
+    def test_the_fight_ends_without_the_host(self):
+        """The next step waits for a dead player. An empty host counts as dead for good, so it waits for a guest."""
+        self.arrive()
+        later, steps = [], []
+        self.a.later, self.a.next_step = lambda *args: later.append(args), lambda: steps.append(1)
+        self.a.combat.dead = True
+        self.a.held()
+        self.assertEqual((len(later), steps), (1, []))  # he is only dead, and gets up again
+        self.gone()
+        self.assertTrue(self.a.crew.empty and self.a.combat.dead)
+        self.b.combat.dead = self.c.combat.dead = True
+        self.a.held()
+        self.assertEqual((len(later), steps), (2, []))
+        self.b.combat.dead = False
+        self.a.held()
+        self.assertEqual((len(later), steps), (2, [1]))
 
     def test_the_host_leaves_by_the_door(self):
         """The mission stays in his old session, and he has a new one with the same connection and the same player."""

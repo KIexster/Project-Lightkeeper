@@ -32,7 +32,7 @@ BOTS = ENTITY, elimination.ENTITY, medley.CLONES, medley.TAG, medley.ARSENAL  # 
 ZONE, BIRTH, DEPOT = "OccupyPointPVP", "RebornPoint", "HeavyBulletDepot"
 NEAR = 6.0  # metres to the box of ammunition, with something for the way of the news. Ours
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
-READY = 5.0  # seconds before it begins. Ours
+READY = 5.0  # seconds before it begins, on a map without a film: PVP_READY_EXTRA_TIME, as after a film
 SAFE = 25.0  # metres: nobody comes back with an enemy so near, if there is another place. Ours
 GONE = 10.0  # seconds until a team wins if nobody is left of the other one. Ours
 LEAVE = 30.0  # seconds that the result stays
@@ -45,6 +45,11 @@ def rule(gameplay):
 def dungeon(gameplay):
     """A map of the activity, or None if it is not one of these. Which one a match gets: draw."""
     return next(iter(maps(gameplay)), None)
+
+
+def ready(place):
+    """Seconds before a match begins: as long as the film of its map takes (11 or 14.5), and then the time for the weapons."""
+    return max(READY, medley.film(place)) + medley.choice(place)
 
 
 def maps(gameplay):
@@ -294,9 +299,10 @@ class Match:
                     one.arm()  # he has other ammunition now
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
-        wait = medley.film(self.place) if self.rules else READY
-        self.begins = time.monotonic() + wait
-        self.tell(readyTime=time.time() + wait, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
+        self.choose = medley.choice(self.place)  # seconds for the weapons, after the film
+        self.begins = time.monotonic() + ready(self.place)
+        # With readyTime the client begins its film, and it keeps the screen black for a film and a little more after it, until the match begins
+        self.tell(readyTime=time.time(), camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
 
     def place_for(self, one):
         """The team of somebody who comes later: that of his fireteam, else the one with the fewest players. A bot makes room. None: there is no room."""
@@ -409,6 +415,11 @@ class Match:
         if self.over:
             return
         if self.game is None:
+            if self.choose and now >= self.begins - self.choose:
+                for one in self.everybody():
+                    if one not in self.squad.here:  # his client opens the page of the weapons until then
+                        one.set_props(one.avatar_id, {"Gameplay_pvpWeaponChoseEndTime": time.time() + self.choose})
+                self.choose = 0.0
             if now >= self.begins:
                 self.begin()
             return

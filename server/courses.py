@@ -243,7 +243,7 @@ class Materials:
             if uid not in rewards.ground:
                 del self.drops[uid]
                 self.drops[rewards.lay(missions.BUNDLE, spot)] = spot
-            elif (self.session.position and not self.session.combat.dead
+            elif (self.session.position and not self.session.crew.down
                   and math.dist(self.session.position, spot) <= 2.5):
                 # Allow walking over a marked spot even if the client omits the pickup call.
                 rewards.pick_up(uid)
@@ -463,10 +463,13 @@ class Acts:
             if self.altar.ready:
                 self.altar.turn += 1  # keep the new carrier after a handoff, without charging again
             else:
+                self.altar.hide()
                 self.altar.back()  # stop a late fill if he ran out of time
         elif self.altar:
             if session.strikes.data and before.get("lantern") == self.altar.count and self.altar.ready:
                 self.lamps += 1
+                for reader in self.altar.lit:
+                    reader.triumphs.happened("CustomEnumTrigger", crotaLightLamp=1)
                 session.set_props(session.strikes.data, {"afterActiveAltarNum": self.lamps})
             self.altar.leave()
             self.altar = None
@@ -482,8 +485,12 @@ class Acts:
         self.totems = crota.Totems(self, step["totems"]) if "totems" in step else None
         if "crossing" in step:
             self.duel = deathsingers.Crossing(session, *step["crossing"])
-        if isinstance(self.duel, deathsingers.Crossing) and step.get("back", (None,))[0] == self.duel.far:
-            self.duel.across()
+        if isinstance(self.duel, deathsingers.Crossing):
+            if step.get("back", (None,))[0] == self.duel.far:
+                self.duel.across()
+            if self.duel.cup.light:
+                self.duel.cup.turn += 1
+                self.duel.cup.schedule()
         if self.soul:
             self.soul.leave()
             self.soul = None
@@ -663,7 +670,7 @@ class Acts:
         if self.gun:
             if not self.busy(who):
                 self.gun.use(eid, who)
-        if self.altar and not self.altar.ready and "altar" in self.step:
+        if self.altar and not self.altar.ready and not self.altar.shots and not self.altar.guardian and "altar" in self.step:
             self.altar.use(eid, who)
         if self.duel:
             self.duel.use(eid, who)
@@ -1059,6 +1066,8 @@ class Acts:
 
     def hit(self, thing, damage, who=None):
         """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
+        if self.altar and self.altar.shot(thing, who or self.session):
+            return True
         if self.mines and self.mines.explode(thing) or isinstance(self.duel, deathsingers.Song) and self.duel.shot(thing):
             return True
         if thing not in self.things:
@@ -1168,6 +1177,10 @@ class Acts:
         if self.arena:
             self.arena.gone(monster)
         enemy = self.session.enemies.find(monster)
+        if self.altar and monster == self.altar.guardian and "altar" in self.step:
+            self.altar.guardian = None
+            if not self.altar.shots:
+                self.session.later(1.5, self.session.step, self.altar.complete)
         if self.duel and enemy:
             self.duel.gone(enemy)
         for arm in ARMS:

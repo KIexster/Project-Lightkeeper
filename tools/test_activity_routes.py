@@ -17,6 +17,7 @@ import breakin
 import matches
 import menace
 import missions
+import lasting
 import nine
 import duels
 import fishing
@@ -1460,6 +1461,21 @@ class Routes(unittest.TestCase):
                 session.position = step["at"]
                 altar = session.acts.altar
                 self.charge(session, altar)
+                guardian = altar.guardian
+                if step["runes"]:
+                    self.assertTrue(guardian)
+                    health = session.monsters[guardian]
+                    session.damage(guardian, {}, 1e9)
+                    self.assertEqual(session.monsters[guardian], health)
+                for eid, (_, right) in list(altar.shots.items()):
+                    if right:
+                        self.assertTrue(session.acts.hit(eid, None, session))
+                if guardian:
+                    self.assertFalse(altar.ready)
+                    self.assertFalse(session.enemies.find(guardian).immune)
+                    session.damage(guardian, {}, 1e9)
+                    self.assertEqual(session.later.call_args.args[-1], altar.complete)
+                    session.later.call_args.args[-1]()
                 self.assertTrue(altar.ready)
             elif "totems" in step:
                 pair = session.acts.totems
@@ -1686,6 +1702,10 @@ class Routes(unittest.TestCase):
             self.assertTrue(pvp.hit(eid, {}, False, None))
             self.assertLess(bot.combat.life["shield"], bot.combat.full["shield"])
             self.assertGreater(bot.combat.life["shield"], 0)
+            before = sum(bot.combat.life.values())
+            bot.others.pvp.ails.add(session, lasting.FLAMES)  # what goes on hurting works on them, too
+            bot.others.pvp.ails.tick(lasting.time.monotonic() + 1.05)
+            self.assertAlmostEqual(before - sum(bot.combat.life.values()), 8.0)
             pvp.deal(bot, 10000, False, "", {})
             self.assertTrue(bot.combat.dead)
             self.assertIsNone(pvp.rival(eid))
@@ -1892,6 +1912,8 @@ class Routes(unittest.TestCase):
             simfight.clock[0] += crota.FREE + 1
             duel.wake(duel.clashes)
             self.assertEqual(duel.left, remaining)
+            self.assertEqual(session.triumphs.count(12802), 1)
+            self.assertEqual(session.triumphs.count(12804), int(not remaining))
 
     def test_crota(self):
         self.addCleanup(simfight.clock.__setitem__, 0, simfight.clock[0])
@@ -1907,6 +1929,7 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("oversoul" in step for step in session.story), 1)
                 asyncio.run(self.clear_course(session))
                 self.assertIsNone(session.acts.soul)
+                self.assertEqual(session.triumphs.count(17031), 1)
 
     def choir(self, session):
         import crota
@@ -1944,6 +1967,7 @@ class Routes(unittest.TestCase):
                 run.arrive()
                 self.assertEqual(sum("song" in step for step in session.story), int(number != 1050203))
                 asyncio.run(self.clear_course(session))
+                self.assertEqual(session.triumphs.count(12803), int(number != 1050203))
 
     def test_abyss(self):
         for number in (1050201, 1050101, 1050105):
@@ -1958,6 +1982,7 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("take" in step for step in session.story), 1)
                 asyncio.run(self.clear_course(session))
                 self.assertEqual(session.acts.lamps, 5)
+                self.assertEqual(session.triumphs.count(12801), 1)
                 self.assertIsNone(session.acts.altar)
 
     def test_bridge(self):

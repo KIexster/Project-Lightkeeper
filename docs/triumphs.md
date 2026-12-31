@@ -45,6 +45,26 @@ Count an accepted send once for its author. A whisper echoed only to its author 
 so the progress display cannot reveal a block. Rejected sends and failed channel writes do not count.
 Older messages are not backfilled because history is limited and public channels are temporary.
 
+## Crota's End
+
+The Enlightened reader at a completed altar gets the lantern credit. The player killing a Swordbearer
+or a member of the Deathsinger choir gets the corresponding kill. The second winning sword breaks
+the shield and gives its wielder the shield credit. Locally the finishing kill means the final blow
+on Crota. Reaching half health or defeating the Oversoul does not count.
+
+## Fishing
+
+11306 counts the six different rod types in its subtargets. Worn-out rods keep their credit.
+The first login with an older save includes rods still present. Rods already lost before the
+upgrade cannot be reconstructed. Learning skill 8 gives 11307 even if the player resets later.
+
+## Bulwark Ops
+
+A paid upgrade to tower level four counts for 12905. Complete wave 15 in both the solo and squad
+groups for 13003. Repeats of one group do not replace the other. Practice gives neither credit.
+For 13004 the save needs one Bulwark level and all published tower types. This treats the two
+subtargets as separate requirements. Closed seasonal Seals stay closed.
+
 ## What counts how
 
 | Event | When | Where it comes from |

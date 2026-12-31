@@ -108,7 +108,26 @@ def cards(session, condition):
     return len(session.duels.owned().keys() - {*duels.starting()})
 
 
-READ = {"TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
+def tower_collection(session, condition):
+    if "towerDefenseAllTowerUnlock" not in condition.get("customEnum", {}):
+        return 0
+    import archive
+    groups = archive.published()
+    owned = session.avatar.get("towers", {}).get("stars", {})
+    return int(bool(groups) and all(str(group) in owned for group in groups))
+
+
+def tower_level(session, condition):
+    import archive
+    return int(session.avatar.get("towers", {}).get("xp", 0) >= archive.EACH)
+
+
+READ = {"TowerDefLevelUp": tower_level,
+        "CustomEnumTrigger": tower_collection,
+        "ReceiveNewItem": lambda session, c: int(c.get("itemID") in session.fishing.saved["collectedRods"]),
+        "FishActiveSkill": lambda session, c: int(c.get("skillId") in session.fishing.saved["abilities"]),
+        "RoleDiaryUnlock": handbook.COUNTED["RoleDiaryUnlock"],
+        "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
         "ChapterLevelChange": lambda session, c: session.handbook.level(),
         "BPLevelUp": lambda session, c: session.battlepass.reached(),
         "GotRoleNum": lambda session, c: len(session.relics.levels),
@@ -178,6 +197,7 @@ class Triumphs:
 
     def happened(self, event, number=1, **facts):
         """Something that Triumphs may wait for."""
+        self.session.handbook.diaries.happened(event, number, facts)
         state, new = self.state(), False
         for target in listening().get(event, ()):
             want, key = handbook.wanted(target), str(target)
@@ -204,9 +224,22 @@ class Triumphs:
         facts = {"monsterType": look.get("race"), "monsterRank": look.get("rank"), "hitWeak": int(bool(weak))}
         if enemy:
             facts["monsterId"] = enemy.prefab_id
+            if self.session.dungeon in (200603, 200604, 200607, 200608):
+                import crota
+                import deathsingers
+                if enemy.prefab_id == crota.BEARER:
+                    self.happened("CustomEnumTrigger", crotaKillSwordman=1)
+                elif enemy.prefab_id == deathsingers.SINGER:
+                    self.happened("CustomEnumTrigger", crotaKillWizard=1)
+                elif enemy.prefab_id == crota.BOSS and self.session.dungeon in crota.CROTA:
+                    self.happened("CustomEnumTrigger", crotaFinishingKill=1)
         if self.session.sparrow.runs:
             facts["vehicleHit"] = 1
-        if series := isinstance(how, str) and combat.table("WeaponData").get(how, {}).get("gunFactorySery"):
+        gun = combat.table("WeaponData").get(how, {}) if isinstance(how, str) else {}
+        if gun:
+            facts["weaponType"] = gun.get("gunType")
+            self.session.handbook.diaries.happened("CommonKill", 1, dict(weaponEnergyType=gun.get("energyType")))
+        if series := gun.get("gunFactorySery"):
             kills = self.state().setdefault("kills", {})
             kills[how] = kills.get(how, 0) + 1
             facts.update(gunSery=series, killWeaponID=how, weaponKillMonsterNum=min(kills[how], MANY))

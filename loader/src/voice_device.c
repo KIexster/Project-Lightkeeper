@@ -160,14 +160,14 @@ static bool test_sound(void) { return g_voice_file || g_voice_tone; }
 
 // ---- may the game use the microphone? ----
 // As on Android: the first time that the player turns it on, the game asks him, and after his yes it asks the system (requestPermission). That is
-// kept beside the game's own note that it has asked (UserCustom), because it never asks twice: whoever copies one has the other as well.
-static bool g_asked;
+// kept beside the game's own note that it has asked (UserCustom), because it never asks twice: whoever copies one has the other as well. Without ours
+// the microphone would stay shut for good, so it is written each time that the game asks, whatever the answer is.
 static void asked_path(char *to, size_t size) { snprintf(to, size, "%s\\external\\files\\LocalData\\MicrophoneAllowed", g_opt.data_root); }
 
 static bool was_asked(void) {
     char path[1200];
     asked_path(path, sizeof path);
-    return g_asked || (!test_sound() && GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES);
+    return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
 }
 
 // Windows Settings, Privacy & security, Microphone: for all programs, and for those that are not from the Store.
@@ -287,14 +287,11 @@ static DWORD WINAPI answer(void *arg) {
 H(h_request_permission) {
     const jobj *asked = a[0].l;
     if (!asked || !asked->str || strcmp(asked->str, "RECORD")) NOTHING;
-    if (test_sound()) g_asked = true;
-    else if (!g_silent) {  // also if Windows says no: when the player has allowed it there, the game does not ask again
-        char path[1200];
-        asked_path(path, sizeof path);
-        FILE *f = fopen(path, "w");
-        if (f) fclose(f);
-        g_asked = true;
-    }
+    char path[1200];
+    asked_path(path, sizeof path);
+    FILE *f = fopen(path, "w");  // also if Windows says no: when the player has allowed it there, the game does not ask again
+    if (f) fclose(f);
+    else LOGW("voice: %s cannot be written, the microphone stays shut after the next start", path);
     HANDLE thread = CreateThread(NULL, 4 * 1024 * 1024, answer, jni_new_string("RECORD"), 0, NULL);
     if (thread) CloseHandle(thread);
     NOTHING;

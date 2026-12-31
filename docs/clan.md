@@ -32,8 +32,9 @@ A clan ("Pack") with its page, its home (the Wolf Den), its hangar, the SPI Dril
 | Post Benediction | a member gives a Light Crystal to another | the same, with the limits of `GuildWishCommonData` | |
 | Practice Range | after level 2 of the hangar | the same ([training.md](training.md)) | |
 
-**Not there yet:** wars, talents, asking before one joins, flags, the
-bonfires and the lights to collect in the Wolf Den.
+**Not there yet:** wars, asking before one joins, other flags than the first, the
+bonfires and the lights to collect in the Wolf Den. **Not on live either:** the talents of the Pack (`Clan_Buff`) need level 999, and the fishing in the Wolf Den
+(`ClanHouse_Fishing`) a Hangar of level 999 (`ClanSystemOpenData`), which nobody can have.
 Web: [How to Start and Leave Packs](https://game8.co/games/Destiny-Rising/archives/546671) (founding, access to the Wolf Den, what one keeps),
 [All Destiny Rising Currencies](https://dving.net/guides/destiny-rising/all-currencies-explained) (SPI Coins, the drill, the exchange). For amounts, ranks and
 people: searched, found nothing. They are from the client's tables.
@@ -91,6 +92,29 @@ contribution that he had reached (`mailID`); and for all members a letter at eac
 tables name the letters, and the client has their texts. It writes "claim your rewards" for a new level, too, but the rewards of a level are materials for the
 clan, so they go straight into its store and the letter is empty. The letters are written when he is next in the game and in a clan or looks at the page. A Pack Hunt
 counts for the goal once something is explored or collected, also while he is away, and not when it is called off.
+
+## The banner (server/banner.py)
+
+In 28 places with an activity (strikes, raids, Mutators, dungeons) the level script has one spot for the banner of a Pack (`GuildDungeonFlag`). A member plants it
+there, and everybody who plays has its bonuses. Which ones depends on the level of the Hangar (`ClanNewBuffData`):
+
+| Bonus | from Hangar level | what it does here |
+|---|---|---|
+| Tactical Resupply | 1 | who comes near gets Heavy ammunition and his whole Super, once |
+| Battle Cry | 1, 6 | +2 %, +3 % damage. The text says weapon damage; here it counts for abilities, too |
+| Iron Torrent | 2, 5 | Heavy ammunition drops 1.1 and 1.2 times as often; **ours**, the text has no number |
+| Super Overload | 3, 7 | the Super is back 10 %, 20 % sooner |
+| Radiance | 4, 7 | the text says +50 and +80 Defense. **Ours**: hits hurt 2 % and 3 % less |
+| Burned Bridge | 5 | when a member falls, the others get an Overshield. The text says 1,500; **ours**: a quarter of health and shield for 10 seconds |
+
+- The client asks for it with `ReqInsertFlag(offset, direction)` on the entity, and with `ReqAcquireFlagBuff()` when the player touches the flag. It makes the flag
+  when `insertFlagTime` changes, from what the entity has at that moment, so this comes last; `hasInsertFlag` after it, or it would say that another banner was replaced.
+- `buffs` is `{bonus: {"id": bonus, "level": step}}`, and `acquireAvatarIds` a list. With other forms the client reports a type error and keeps them empty.
+- One banner stands there. Another Pack can replace it after three seconds (`DUNGEON_INSERT_FLAG_PROTECT_TIME`), and only with a higher Hangar.
+- How big it is comes from `ClanFlagSizeData`. State 2, "an ally is already placing a banner", never comes here: planting takes no time.
+- Not there yet: the banner in open places (an emote), buying other banners and poles, and choosing between them.
+
+Web: searched twice (2026-12-31), found nothing about the banner.
 
 ## Passing the walls
 

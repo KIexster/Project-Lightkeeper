@@ -32,6 +32,8 @@ FLOW_ENDS = 150  # seconds: longer than the game server keeps a session that say
 DATAGRAM = 1500  # bytes at most
 BURST, STEADY = 3000, 1500  # datagrams of one guest: at once, and a second
 BEHIND = 4 << 20  # bytes that may wait for somebody who does not read
+LINE = 100       # who can wait for a place
+LOOK = 2         # seconds between two looks whether there is one
 WEB = 64 << 10   # bytes of a web question
 
 DOOR = None      # the one that is open
@@ -133,6 +135,7 @@ class Door:
         self.name = name  # as the guests see it in their list
         self.public = None  # (address, port) where guests find us, if that is not where we listen
         self.log, self.guests = log, {}  # number of the session: the guest
+        self.line, self.numbers, self.next = {}, {}, itertools.count()  # who waits because the server is full: (his number, his connection)
         self.waiting, self.came = 0, collections.defaultdict(collections.deque)
         key, crt = os.path.join(folder, "door.key"), os.path.join(folder, "door.crt")
         if not os.path.exists(key):  # who the host is. It goes with the copies of the save: without it no player is known any more
@@ -179,6 +182,9 @@ class Door:
         global DOOR
         for guest in list(self.guests.values()):
             self.leave(guest, "The host has closed the server.")
+        for _, writer in self.line.values():
+            writer.write(tunnel.pack({"error": "The host has closed the server.", "why": "end"}))
+            writer.close()
         self.task.cancel()
         self.server.close()
         self.datagrams.transport.close()
@@ -193,6 +199,8 @@ class Door:
                     self.leave(guest, "")
                 elif any(one.transport.get_write_buffer_size() > BEHIND for one in guest.writers):
                     self.leave(guest, "The connection is too slow.")
+                else:
+                    players.weigh(guest.who)
             for address, times in list(self.came.items()):
                 if now - times[-1] > 10:
                     del self.came[address]
@@ -238,7 +246,7 @@ class Door:
             finally:
                 self.waiting -= 1
             if "session" not in hello:
-                guest = await self.enter(hello, address, writer)
+                guest = await self.enter(hello, address, reader, writer)
             else:
                 guest = next((one for one in self.guests.values() if secrets.compare_digest(one.token.encode(), str(hello["session"]).encode())), None)
             if not guest or len(guest.writers) >= STREAMS or guest.number not in self.guests:
@@ -257,14 +265,22 @@ class Door:
                     guest.first, guest.away = None, time.monotonic()
             writer.close()
 
-    async def enter(self, hello, address, writer):
+    async def enter(self, hello, address, reader, writer):
+        welcome = {}
         try:
             if hello.get("version") != tunnel.VERSION:
                 raise players.Refused("version", "You and the host have different versions of Lightkeeper.")
             port = hello.get("voice")
             if not isinstance(port, int) or not 0 < port < 65536:
                 raise players.Refused("version", "Your Lightkeeper did not say where its voice chat is.")
-            who = await players.admit({name: hello.get(name) for name in ("version", "key", "invite", "account")}, address)
+            asks = {name: hello.get(name) for name in ("version", "key", "invite", "account")}
+            try:
+                who = await players.admit(asks, address, len(self.line))
+            except players.Refused as refused:
+                if refused.why != "full" or len(self.line) >= LINE:
+                    raise
+                welcome = refused.welcome
+                who = await self.wait({**asks, "invite": None, "account": None}, refused.who, welcome, address, reader, writer)
             if who is None or who is players.HOST:
                 raise players.Refused("login", "The host did not recognise you.")
         except players.Refused as refused:
@@ -276,9 +292,39 @@ class Door:
         self.guests[guest.number] = guest
         self.log(f"door: guest {who.id} is here")
         writer.write(tunnel.pack({"session": guest.token, "number": guest.number.hex(), "key": guest.key.hex(), "login key": gate.LOGIN_KEY.pem.decode(),
-                                  "voice": bool(voice.NODE.address), "welcome": getattr(who, "welcome", {}), "server": self.name}))
+                                  "voice": bool(voice.NODE.address), "welcome": {**welcome, **getattr(who, "welcome", {})}, "server": self.name}))
         await writer.drain()
         return guest
+
+    async def wait(self, asks, who, welcome, address, reader, writer):
+        """The server is full: he waits for a place on this connection and hears how many are before him. Who loses it for a moment keeps his number."""
+        now = time.monotonic()
+        self.numbers = {one: (number, until) for one, (number, until) in self.numbers.items() if until > now}
+        number = self.numbers[who][0] if who in self.numbers else next(self.next)
+        if who in self.line:  # he waits already, at another computer or on a connection that is gone
+            self.line.pop(who)[1].close()
+        self.line[who] = mine = (number, writer)
+        self.log(f"door: {who} waits, {len(self.line)} in the line")
+        try:
+            while True:
+                ahead = sum(one[0] < number for one in self.line.values())
+                writer.write(tunnel.pack({"wait": ahead + 1, "welcome": {**welcome, "server": self.name}}))
+                await writer.drain()
+                async with asyncio.timeout(QUIET):
+                    if (await tunnel.take(reader)).get("bye"):
+                        raise ConnectionError("he does not wait")
+                await asyncio.sleep(LOOK)
+                if self.line.get(who) is not mine:
+                    raise players.Refused("login", "You wait at another computer now.")
+                try:  # also behind others: he may have a role by now, or be banned
+                    return await players.admit(asks, address, sum(one[0] < number for one in self.line.values()))
+                except players.Refused as refused:
+                    if refused.why != "full":
+                        raise
+        finally:
+            if self.line.get(who) is mine:
+                del self.line[who]
+                self.numbers[who] = number, time.monotonic() + BACK
 
     async def serve(self, guest, kind, reader, writer):
         if kind == "first":  # says every few seconds that he is there; also when he is back after a break

@@ -119,7 +119,8 @@ pub fn request(invite: &str, account: Option<(&str, &str, &str)>) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     /// The name of the server, the recovery code of a new account, and what the host wants to tell him
-    In { server: String, recovery: String, news: Vec<String> },
+    /// `wait`: his place in the line if the server is full, else 0
+    In { server: String, recovery: String, news: Vec<String>, wait: u32 },
     /// Why, for this program, and the text for the player
     No { why: String, text: String },
 }
@@ -140,7 +141,20 @@ pub fn hear(line: &str) -> Option<Answer> {
         Some(Json::List(list)) => list.iter().filter_map(|j| if let Json::Text(t) = j { Some(t.clone()) } else { None }).collect(),
         _ => Vec::new(),
     };
-    Some(Answer::In { server: text(welcome, "server"), recovery: text(welcome, "recovery"), news })
+    Some(Answer::In { server: text(welcome, "server"), recovery: text(welcome, "recovery"), news, wait: number(welcome) })
+}
+
+fn number(json: &Json) -> u32 {
+    match json.get("wait") {
+        Some(Json::Plain(n)) => *n as u32,
+        _ => 0,
+    }
+}
+
+/// His place in the line of a full server, if `guest.py` has said nothing else since
+pub fn place_in_line(said: &str) -> Option<u32> {
+    let last = said.lines().rfind(|l| l.starts_with('{') && Json::parse(l).is_some())?;
+    Some(number(&Json::parse(last)?)).filter(|n| *n > 0)
 }
 
 /// Knows how to start `guest.py`
@@ -264,10 +278,22 @@ mod tests {
     #[test]
     fn answers() {
         let yes = hear(r#"{"ready": true, "welcome": {"recovery": "ABC", "news": ["one"], "server": "Home"}}"#);
-        assert_eq!(yes, Some(Answer::In { server: "Home".into(), recovery: "ABC".into(), news: vec!["one".into()] }));
+        assert_eq!(yes, Some(Answer::In { server: "Home".into(), recovery: "ABC".into(), news: vec!["one".into()], wait: 0 }));
+        assert!(matches!(hear(r#"{"ready": true, "welcome": {"wait": 3}}"#), Some(Answer::In { wait: 3, .. })));
         let no = hear(r#"{"error": "Wrong.", "why": "wrong"}"#);
         assert_eq!(no, Some(Answer::No { why: "wrong".into(), text: "Wrong.".into() }));
         assert_eq!(hear("Traceback"), None);
+    }
+
+    #[test]
+    fn the_line_of_a_full_server() {
+        let wait = "{\"wait\": 2, \"welcome\": {}}\n";
+        assert_eq!(place_in_line(wait), Some(2));
+        assert_eq!(place_in_line(&format!("{wait}{}", wait.replace('2', "1"))), Some(1));
+        assert_eq!(place_in_line(&format!("{wait}{{\"wa")), Some(2)); // half a line
+        assert_eq!(place_in_line(&format!("{wait}{{\"ready\": true}}\n")), None);
+        assert_eq!(place_in_line(&format!("{wait}{{\"error\": \"x\"}}\n")), None);
+        assert_eq!(place_in_line(""), None);
     }
 
     #[test]

@@ -22,6 +22,7 @@ import social  # noqa: E402
 import tunnel  # noqa: E402
 
 PATIENCE = 10  # seconds for a connection
+TRIES = 10    # to get back into the line
 SIGN = 5       # seconds between two signs of life
 AGAIN = 2      # seconds until the next try, after a break
 REFUSED = 3    # exit code when the host does not want him, or there is no host; the text is the last line of the output
@@ -65,6 +66,7 @@ class Host:
         """account: {"do": "sign up" or "log in", "name", "password"}, only the first time"""
         self.address, self.port, self.code, self.print = tunnel.read_invite(invite)
         self.account, self.welcome = signs_in(account, self.print) if account else None, {}
+        self.place, self.tries, self.only_enter = 0, 0, False
         self.key, self.log = tunnel.key_for(secret(folder), self.print), log
         self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         self.tls.check_hostname, self.tls.verify_mode = False, ssl.CERT_NONE  # connect() compares the fingerprint instead
@@ -86,8 +88,17 @@ class Host:
     async def enter(self):
         reader, writer = await self.connect({"version": tunnel.VERSION, "key": self.key, "invite": self.code, "account": self.account, "voice": self.voice_port})
         self.account = None  # from now on the key is enough
-        async with asyncio.timeout(PATIENCE):
-            answer = await tunnel.take(reader)
+        while True:
+            async with asyncio.timeout(4 * SIGN):
+                answer = await tunnel.take(reader)
+            if "wait" not in answer:
+                break
+            if self.waits(int(answer["wait"]), answer.get("welcome") or {}):  # the server is full, and lets us in when there is a place
+                writer.write(tunnel.pack({}))
+                await writer.drain()
+            else:
+                self.welcome = {**(answer.get("welcome") or {}), "wait": int(answer["wait"])}
+                return reader, writer
         if "error" in answer:
             writer.close()
             refused = tunnel.Refused(str(answer["error"])[:300])
@@ -103,10 +114,28 @@ class Host:
         self.where = where
         return reader, writer
 
+    def waits(self, place, welcome):
+        """Whether to stay in the line. The launcher shows the last of these lines."""
+        if self.only_enter:
+            return False
+        if place != self.place:
+            self.place, self.tries = place, 0
+            self.log(f"guest: the server is full, number {place} in the line")
+            print(json.dumps({"wait": place, "welcome": welcome}), flush=True)
+        return True
+
     async def start(self, port, voice=True):
         self.voice_server = await asyncio.start_server(lambda r, w: self.stream("voice", r, w), "127.0.0.1", 0)
         self.voice_port = self.voice_server.sockets[0].getsockname()[1]
-        first = await self.enter()
+        while True:
+            try:
+                first = await self.enter()
+                break
+            except (OSError, EOFError, asyncio.TimeoutError):
+                if not self.place or self.tries >= TRIES:
+                    raise
+                self.tries += 1  # a short break while he waits in the line: the host keeps his number for a while
+                await asyncio.sleep(AGAIN)
         loop = asyncio.get_running_loop()
         self.local, _ = await loop.create_datagram_endpoint(lambda: FromGame(self), sock=gate.udp_socket("127.0.0.1", port))
         self.task = loop.create_task(self.stay(*first))
@@ -234,7 +263,7 @@ async def main():
         given = json.loads(sys.stdin.readline()) if a.join == "-" else {"invite": a.join}  # a password must not stand in a command line
         host = Host(given["invite"], os.path.dirname(folder), drserver.log, given.get("account"))
         if a.only_enter:
-            host.voice_port = 1  # nobody will speak
+            host.voice_port, host.only_enter = 1, True  # nobody will speak
             _, writer = await host.enter()
             writer.write(tunnel.pack({"bye": True}))
             await writer.drain()

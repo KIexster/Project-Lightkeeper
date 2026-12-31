@@ -165,6 +165,43 @@ class Accounts(Case):
             self.refused("full", sign_up, "Ben", B)
             self.assertEqual(admit(hello()).id, one.id)  # he has a place already
 
+    def test_full_but_known_from_then_on(self):
+        """So that who waits in the line (door.py) needs only his key, and has his recovery code."""
+        one = sign_up()
+        with mock.patch.object(players, "MOST", 1):
+            with self.assertRaises(players.Refused) as caught:
+                sign_up("Ben", B)
+            self.assertEqual((len(caught.exception.welcome["recovery"]), players.known()[caught.exception.who]["name"]), (16, "Ben"))
+            self.refused("full", admit, hello(B))
+            players.gone(one)
+            self.assertEqual(admit(hello(B), "", 0).id, caught.exception.who)
+
+    def test_not_past_the_line(self):
+        ben = sign_up("Ben", B)
+        players.gone(ben)
+        with mock.patch.object(players, "MOST", 2):
+            self.refused("full", admit, hello(B), "", 2)
+            self.assertEqual(admit(hello(B), "", 1).id, ben.id)
+            players.gone(ben)
+            players.known()[ben.id]["role"] = "moderator"
+            self.assertEqual(admit(hello(B), "", 9).id, ben.id)
+
+    def test_characters_that_are_too_big(self):
+        one = sign_up()
+        gate.DB.data["avatars"].update({"5": {"roleid": "5", "owner": one.id, "x": "y" * 600}, "6": {"roleid": "6", "x": "y" * 9000}})
+        with mock.patch.object(players, "HEAVY", 1000):
+            one.weighed = -players.WEIGHED * 10 ** 9
+            players.weigh(one)
+            self.assertEqual(self.dropped, [])
+            gate.DB.data["avatars"]["7"] = {"roleid": "7", "owner": one.id, "x": "y" * 600}  # together too much
+            players.weigh(one)  # only now and then
+            self.assertEqual(self.dropped, [])
+            one.weighed -= 10 ** 9
+            players.weigh(one)
+            self.assertEqual(self.dropped, [(one, players.TOO_BIG)])
+            self.refused("heavy", admit, hello())
+        self.assertEqual(len(gate.DB.data["avatars"]), 4)  # nothing is taken away
+
 
 class Invites(Case):
     def test_for_one(self):

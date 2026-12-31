@@ -72,3 +72,20 @@ plays yet makes room, so that a player with a bad line always gets back in; a se
 together have 200; above that only who has none gets one. A guest's session that has said nothing for 20 seconds and has no character yet ends (otherwise 120). In the log he has 400
 lines at once, 20 a second after that, and 4000 characters each. The host's own games on 127.0.0.1 have no such limits. Whatever breaks a question at
 the door only ends that one connection.
+
+All players share one save, which is written whole. The characters of one account may have 16 MB in it together (`players.HEAVY`). A character with 4,204 artifacts, all
+weapons, 1,000 mods and one of every item has 1.9 MB (measured by making one). It is looked at each minute; who is above is put out, comes in no more, and is told to talk to the host.
+Nothing of his is taken away.
+
+## The report button of the game
+
+`CommonReportUI` sends `Accuse.AccuseOther(uid, reason, part of it, his own text, channel, its name, the message, name, profile, kind of channel, …)`, and `AccuseComment`,
+`ReportChannelName` and `ReportRecruitName` for other places. The game then says that the report was sent, without an answer. Who, why and the text go to the moderators' reports. The
+message that the game sends along is not used, because a changed game could put words into somebody's mouth: the last ten lines come from the chat that the server has, and only
+those that the reporter could read. `ReportClan` and `ReportClanBuilding` do nothing yet.
+
+## Copies
+
+With `--open`, `server/keep.py` makes a copy of the save each hour if something has changed, into the launcher's list of backups, as `TIME (hourly).json`, with the key of the
+server beside it as `.key`. The last 24 stay, and the last one of each of the seven days before that. Those that the player has made stay always. Restoring one in the launcher
+brings its key back too (the certificate is made again from it), so the guests' computers still know the server. **A copy is as secret as the key.**

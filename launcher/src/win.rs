@@ -49,6 +49,8 @@ extern "system" {
     fn TerminateJobObject(job: Handle, code: u32) -> i32;
     fn CreateMutexW(security: *const c_void, owner: i32, name: *const u16) -> Handle;
     fn GetLastError() -> u32;
+    fn LoadLibraryW(name: *const u16) -> Handle;
+    fn GetProcAddress(library: Handle, name: *const u8) -> Handle;
     fn AttachConsole(process: u32) -> i32;
     fn GetUserDefaultUILanguage() -> u16;
     fn DeviceIoControl(
@@ -76,6 +78,7 @@ extern "system" {
     fn GetClipboardData(format: u32) -> Handle;
     fn EmptyClipboard() -> i32;
     fn SetClipboardData(format: u32, memory: Handle) -> Handle;
+    fn SendMessageW(window: Handle, message: u32, w: usize, l: isize) -> isize;
     fn MessageBoxW(window: Handle, text: *const u16, title: *const u16, kind: u32) -> i32;
 }
 
@@ -172,6 +175,102 @@ pub fn use_parent_console() {
 pub fn error_box(text: &str) {
     // SAFETY: both strings end with a zero and outlive the call. 0x10 is the error icon.
     unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide("Project Lightkeeper").as_ptr(), 0x10) };
+}
+
+/// TASKDIALOGCONFIG
+#[repr(C, packed)]
+struct TaskDialog {
+    size: u32,
+    parent: Handle,
+    instance: Handle,
+    flags: u32,
+    buttons: u32,
+    title: *const u16,
+    icon: *const u16,
+    heading: *const u16,
+    text: *const u16,
+    own_buttons: (u32, Unaligned),
+    default_button: i32,
+    choices: (u32, Unaligned),
+    default_choice: i32,
+    more: [Unaligned; 6],
+    callback: extern "system" fn(Handle, u32, usize, isize, isize) -> i32,
+    data: isize,
+    width: u32,
+}
+
+/// A pointer that is not used here, at any address
+type Unaligned = [u32; 2];
+
+type Text<'a> = &'a mut dyn FnMut() -> Option<String>;
+
+struct Waiting<'a> {
+    text: Text<'a>,
+    shown: String,
+    over: bool,
+}
+
+extern "system" fn look(window: Handle, message: u32, _: usize, _: isize, data: isize) -> i32 {
+    if message == 4 {
+        // SAFETY: the timer, five times a second, in the thread that waits in wait_box and has given this address. The text outlives the call.
+        unsafe {
+            let waiting = &mut *(data as *mut Waiting);
+            match (waiting.text)() {
+                _ if waiting.over => {}
+                Some(text) if text == waiting.shown => {}
+                Some(text) => {
+                    SendMessageW(window, 0x400 + 108, 0, wide(&text).as_ptr() as isize); // TDM_SET_ELEMENT_TEXT
+                    waiting.shown = text;
+                }
+                None => {
+                    waiting.over = true;
+                    SendMessageW(window, 0x400 + 102, 2, 0); // TDM_CLICK_BUTTON: closes it
+                }
+            }
+        }
+    }
+    0
+}
+
+/// A box with a text that changes, until there is none any more (true) or he has pressed Cancel (false)
+pub fn wait_box(heading: &str, text: Text) -> bool {
+    let Some(first) = text() else { return true };
+    let (title, heading, content) = (wide("Project Lightkeeper"), wide(heading), wide(&first));
+    let mut waiting = Waiting { text, shown: first, over: false };
+    // SAFETY: the structure is the one of Windows, and everything in it outlives the call. The function is looked up here and not
+    // linked: only programs with the manifest have it, and the tests have none.
+    unsafe {
+        let call = GetProcAddress(LoadLibraryW(wide("comctl32.dll").as_ptr()), c"TaskDialogIndirect".as_ptr().cast());
+        if call.is_null() {
+            while let Some(_text) = (waiting.text)() {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            return true;
+        }
+        let call: extern "system" fn(*const TaskDialog, *mut i32, *mut i32, *mut i32) -> i32 = std::mem::transmute(call);
+        let config = TaskDialog {
+            size: size_of::<TaskDialog>() as u32,
+            parent: std::ptr::null_mut(),
+            instance: std::ptr::null_mut(),
+            flags: 0x0800, // with a timer
+            buttons: 8,    // Cancel
+            title: title.as_ptr(),
+            icon: 65533 as *const u16, // information
+            heading: heading.as_ptr(),
+            text: content.as_ptr(),
+            own_buttons: (0, [0; 2]),
+            default_button: 0,
+            choices: (0, [0; 2]),
+            default_choice: 0,
+            more: [[0; 2]; 6],
+            callback: look,
+            data: &raw mut waiting as isize,
+            width: 0,
+        };
+        let none = std::ptr::null_mut;
+        call(&config, none(), none(), none());
+    }
+    waiting.over
 }
 
 /// Is Windows in Spanish?

@@ -83,6 +83,18 @@ class Copies(unittest.TestCase):
         self.full(1)
         self.assertEqual([self.arrives("1"), self.arrives("2")], [tuple(gate.SPAWN)] * 2)
 
+    def test_two_after_a_mission(self):
+        space, (x, y, z, yaw) = gate.game_table("DungeonData")["602601"]["exitPosition"]
+        one, two = self.player("1"), self.player("2")
+        for each in one, two:
+            each.enter_space(space, [x, y, z], yaw)
+        self.assertEqual(one.position, (x, y, z))
+        self.assertAlmostEqual(math.dist(one.position, two.position), 1.2)
+
+    def test_elsewhere_he_comes_where_he_wants_to(self):
+        one, two = self.player("1"), self.player("2")  # both to SPOT, a friend for instance
+        self.assertEqual((one.position, two.position), (SPOT, SPOT))
+
     def test_two_in_the_den(self):
         one, two = self.player("1"), self.player("2")
         for each in one, two:

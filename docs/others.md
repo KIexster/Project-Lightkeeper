@@ -63,8 +63,8 @@ is shown: he was in no state at all.
 ## Arriving in Haven and in the Den
 
 Until 2026-12-31 everybody arrived on the same point, and a fireteam that came back from a strike stood inside each other. Now the next one stands beside
-those who are there: 1.2 m, then 2.4 m to each side (`copies.apart`); from the sixth on in the middle again. In `SpaceData` such a place (`location`) has a
-fifth number, 3, most likely the metres around it within which people arrive. How they were spread on live is not known (searched, found nothing): **ours**.
+those who are there: 1.2 m, then 2.4 m to each side (`copies.apart`); from the sixth on in the middle again. The same after a mission (`DungeonData.exitPosition`).
+In `SpaceData` such a place (`location`; Haven has eight of them, we use one point of our own) has a fifth number, 3, most likely the metres around it within which people arrive. How they were spread on live is not known (searched, found nothing): **ours**.
 
 ## The skills of another player
 

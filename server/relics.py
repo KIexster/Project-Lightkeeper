@@ -348,7 +348,7 @@ class Handlers:
         self.relics.halo(role, number)
 
     def cs_RolePrime__UpgradePrime(self, eid, role, common=False, *rest):
-        if type(role) is not str or role not in self.relics.levels or type(common) is not bool:
+        if type(role) is not str or role not in self.relics.levels:
             return
         self.relics.ascend(role, common)
 

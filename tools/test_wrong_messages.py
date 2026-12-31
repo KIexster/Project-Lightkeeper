@@ -107,8 +107,13 @@ class WrongMessages(unittest.TestCase):
         player.cs_PersonalInterface__SetWeaponDisplay(player.avatar_id, ["w1", ""])
         shown = player.playercard.state()["shown"]
         self.assertEqual((shown["roleDisplayList"], shown["weaponDisplayList"]), (["h312", "h303", "", ""], ["w1", ""]))
-        player.cs_PersonalInterface__SetRoleDisplay(player.avatar_id, ["h999"])
-        self.assertEqual(shown["roleDisplayList"], ["h312", "h303", "", ""])
+        player.cs_PersonalInterface__SetRoleDisplay(player.avatar_id, ["h999", "h303"])
+        self.assertEqual(shown["roleDisplayList"], ["", "h303"])
+        player.weapons["w3"] = player.weapons.pop("w1")  # dismantled, and a new one comes
+        player.cs_PersonalInterface__SetWeaponDisplay(player.avatar_id, ["w1", "w3"])
+        self.assertEqual(shown["weaponDisplayList"], ["", "w3"])
+        player.cs_PersonalInterface__SetBadgeDisplay(player.avatar_id, [4, ""])
+        self.assertEqual(shown["badgeDisplayList"], [4, ""])
 
     def test_refining_goes_one_level_up_and_costs(self):
         player = session()

@@ -481,11 +481,11 @@ class Handlers:
         if type(gameplay) is not int or gameplay <= 0:
             return
         if isinstance(wanted, dict):
-            if not all(type(place) is int and place > 0 and type(thing) is int and thing > 0 for place, thing in wanted.items()):
+            if not all(type(place) is int and place > 0 and type(thing) is int and thing >= 0 for place, thing in wanted.items()):
                 return
             found = wanted
         elif isinstance(wanted, (list, tuple)):
-            if not all(type(thing) is int and thing > 0 for thing in wanted):
+            if not all(type(thing) is int and thing >= 0 for thing in wanted):
                 return
             found = dict(enumerate(wanted, 1))
         else:

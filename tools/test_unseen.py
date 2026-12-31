@@ -15,16 +15,16 @@ SHROUD, STRIKE, TOUCH = 950, 951, 979
 ENTER, LEAVE = "State.EnterStateFromRPC", "State.LeaveStateFromRPC"
 
 
-def siorra(*places):
+def siorra(*places, role="h301"):
     """She, with these places of her tree, two enemies that see her, and what the client is told of its states."""
-    s, told = simfight.session("h301"), []
+    s, told = simfight.session(role), []
     s.entity_call = lambda method, *args, **more: told.append((method, args)) if method in (ENTER, LEAVE) else None
     s.create_in_space = lambda *args, **more: os.urandom(8).hex().encode()
     s.combat.props()
-    s.relics.levels = {"h301": {**{place: int(place in relics.AT_FIRST) for place in relics.FIELDS}, **{place: 1 for place in places}}}
+    s.relics.levels = {role: {**{place: int(place in relics.AT_FIRST) for place in relics.FIELDS}, **{place: 1 for place in places}}}
     s.ammo, s.slot, s.arrived, s.landed, s.yaw = {}, "kinetic", True, True, 0.0
     s.guids[s.avatar_id] = 1
-    s.abilities.first("h301", "")
+    s.abilities.first(role, "")
     s.traits.reset()
     s.enemies.together([s.enemies.add(prologue.WRETCH, [x, 0, 12]) for x in (0, 4)])
     for one in s.enemies.groups[0].members:
@@ -82,3 +82,10 @@ s, told = siorra()
 s.buffs.told(buffs.EXIT_STEALTH)
 check("whoever is not invisible does not lose anything", len(told), 0)
 simfight.done()
+
+for role, look in {**buffs.LOOKS, "h310": buffs.LOOK}.items():  # whoever is invisible for another reason, in his own element
+    s, told = siorra(role=role)
+    s.buffs.unsee(2.0)
+    check(f"{role}: the look of his own", told[0][1][1]["stateEffArgs"][4:6] == [look] * 2, True)
+    wait(s, 3)
+    check(f"{role}: it ends", s.buffs.unseen, False)

@@ -12,8 +12,9 @@ ABLAZE = 733  # in the flames of Partridge Sky
 EXIT_STEALTH = 121  # StateCmdType: what the client says when a shot or an ability has ended the invisibility there
 UNSEEN = "Invisible"  # AvatarStateEnum. In this state the client makes the body and the weapons transparent, takes the player off the radar and tells us
 # of every enemy that it cannot see him (NonPlayerPerceptionComponent.IsEntityInSight). A buff does not do that by itself
-# buff: how he looks then. Rows of Material, for the body and for the weapons. OURS: there is none for Siorra, this is that of Umeko's Void
+# How he looks then: rows of Material, for the body and for the weapons. OURS: there is none for Siorra, LOOK is that of Umeko's Void
 LOOK = "sm_310p_yinshen"
+LOOKS = {"h303": "sm303yinshen", "h305": "sm_305a1_stealth"}  # Jaren in Solar and Ning Fei in Arc have their own
 HIDES = {VEILED: LOOK}
 
 
@@ -64,7 +65,7 @@ class Buffs:
         """The player is invisible for so long, without a notice of its own."""
         me = self.session.avatar_id
         if me in self.session.guids:
-            self.vanish(LOOK)
+            self.vanish(LOOKS.get(self.session.characters.role, LOOK))
             self.on[me, UNSEEN] = time.monotonic() + seconds
 
     def hide(self, who, buff):

@@ -234,7 +234,8 @@ Other players in the same place see it all, but who comes later does not see the
 `SkillLite/BuffInfo`. **Invisible** is more than a buff: `State.EnterStateFromRPC("Invisible", ...)` makes the body and the weapons transparent and takes the player off the radar, and the client
 says of every enemy that it cannot see him. It ends that state itself when he shoots or uses an ability, and tells us so (state command 121). The server had only sent the button of
 Siorra's Shroud, so nothing of it was seen, and the enemies went on shooting at her. Now they lose her at once and forget her after half a second. Phantom Touch does not end the
-invisibility, a shot (that misses, too) and Phantom Strike do. Ours: her look, which is that of Umeko's Void (there is none for Siorra), and the half second.
+invisibility, a shot (that misses, too) and Phantom Strike do. Others are invisible for a moment, too (`Buffs.unsee`): Jaren and Ning Fei have a look of their own, in Solar and in Arc (`buffs.LOOKS`).
+Ours: the look of Siorra, which is that of Umeko's Void (there is none for her), and the half second.
 
 **A passive that is charged.** `Kit.empowers` names the abilities that it makes stronger if he uses them now. The client has two buffs for it that only let a button glow: 1724 for the
 second ability and 3506 for the first one (`kits.GLOW`, `LogicEffect.ShowButtonEnhancementEffect`). Some buttons get another picture as well (`Kit.pictures`): Emergency Evasion of Jaren,

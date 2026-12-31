@@ -710,6 +710,19 @@ class Goals(Clans):
         self.assertEqual((first.goals.mine()["exp"], first.goals.state(220109)["all"], first.goals.state(220108)["wait"]), (0, 0, 1))
         self.assertNotIn("before", first.goals.mine())
 
+    def test_two_weeks_away(self):
+        first, _ = self.two()
+        first.goals.did(220109)
+        weeks = [self.week]
+        for _ in range(2):
+            self.week += 1
+            self.day += 7
+            goals.did(first.avatar, 220307)  # a way that ends while he is away
+            weeks.append(self.week)
+        first.goals.tick()
+        self.assertEqual({name for name in first.avatar["letters"] if "stage" not in name and "level" not in name},
+                         {f"pack {weeks[0]} 220109", f"pack {weeks[1]} 220307"})
+
     def test_a_hunt_that_is_called_off(self):
         first, _ = self.two()
         state = first.clan.state()

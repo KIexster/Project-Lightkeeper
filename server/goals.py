@@ -96,7 +96,8 @@ def own(avatar):
     now = hunt.week()
     one = avatar.setdefault("packGoals", {"week": now, "exp": 0, "got": [], "done": {}, "season": []})
     if one["week"] != now:
-        one.update(before={name: one[name] for name in ("week", "exp", "got", "done")}, week=now, exp=0, got=[], done={})
+        one.setdefault("before", []).append({name: one[name] for name in ("week", "exp", "got", "done")})  # more than one if he was away
+        one.update(week=now, exp=0, got=[], done={})
     return one
 
 
@@ -141,25 +142,30 @@ class Goals:
     def left_behind(self):
         """What he had not taken when the week ended comes by mail, and the clan gets its part. The client's tables name the letters. That the contribution
         of goals not taken still opens rewards is ours."""
-        if not (before := self.mine().pop("before", None)):
+        if not (weeks := self.mine().pop("before", None)):
             return
-        clan, exp = self.session.clan.state(), before["exp"]
+        clan = self.session.clan.state()
         with gate.DB.whole():
-            for key, one in before["done"].items():
-                if (row := combat.table("ClanSelfChallengeData").get(key)) and (times := one["wait"]):
-                    exp += row["contiValue"] * times
-                    mail.send(self.session.avatar, f"pack {before['week']} {key}", row.get(LEFT), {item: count * times for item, count in row["selfItems"].items()},
-                              {"name": row.get("title", "")})
-                    if clan:
-                        bag(clan, {item: count * times for item, count in row["items"].items()})
-            for stage, row in combat.table("ClanChallengeExpData").items():
-                if exp >= row["exp"] and int(stage) not in before["got"]:
-                    clans, his = parts(row["items"])
-                    if his:
-                        mail.send(self.session.avatar, f"pack {before['week']} stage {stage}", row.get(STAGE_LEFT), his)
-                    if clan:
-                        bag(clan, clans)
+            for before in weeks:
+                self.send(before, clan)
             gate.DB.save()
+
+    def send(self, before, clan):
+        exp = before["exp"]
+        for key, one in before["done"].items():
+            if (row := combat.table("ClanSelfChallengeData").get(key)) and (times := one["wait"]):
+                exp += row["contiValue"] * times
+                mail.send(self.session.avatar, f"pack {before['week']} {key}", row.get(LEFT), {item: count * times for item, count in row["selfItems"].items()},
+                          {"name": row.get("title", "")})
+                if clan:
+                    bag(clan, {item: count * times for item, count in row["items"].items()})
+        for stage, row in combat.table("ClanChallengeExpData").items():
+            if exp >= row["exp"] and int(stage) not in before["got"]:
+                clans, his = parts(row["items"])
+                if his:
+                    mail.send(self.session.avatar, f"pack {before['week']} stage {stage}", row.get(STAGE_LEFT), his)
+                if clan:
+                    bag(clan, clans)
 
     def props(self):
         """The player's."""

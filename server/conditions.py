@@ -37,6 +37,10 @@ class Conditions:
     def unlocked(self, number):
         return self.waiting is not None and number not in self.waiting
 
+    def met(self, number):
+        """Whether it is met now."""
+        return met(self.session, combat.table("UnlockConditionData").get(str(number), {}))
+
     def arrive(self):
         """The player stands in a new place. After the login the client knows of nothing yet; the first mission has no use for it."""
         if self.waiting is None and not self.session.beginner:
@@ -50,4 +54,5 @@ class Conditions:
             del self.waiting[number]
             self.session.entity_call("ConditionListen.BitsetAutoSyncFunc", "unlockCondData", number, True, eid=self.session.avatar_id)
         if self.waiting is not None:
+            self.session.bonuses.mind.check()
             self.locks.tell()

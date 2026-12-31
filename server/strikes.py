@@ -699,6 +699,8 @@ class Strikes:
             self.state(0, IDLE, **SEARCH)
             if gameplay:
                 self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, NOT_OPEN, {}, eid=self.session.avatar_id)
+                gates = GAMES["trove"]
+                missions.warn(self.session, "activity", rules(gameplay).get("dungeonList"), (gates.ENEMIES,) if rules(gameplay).get("gameplayType") == gates.TYPE else ())
 
     def running(self, found):
         """One of those activities that runs already and lets him in: where one of his fireteam is, else, for somebody alone, a PvP match with bots.

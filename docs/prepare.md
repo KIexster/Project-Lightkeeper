@@ -88,11 +88,11 @@ list is in `runtime/prepare/left.txt`. After a change of version there is no suc
 On 2026-12-31 there was no record, and 54 tables were left behind: 41 that `gamedata.py` does not make (somebody had made them with `tables.py`; the server does not read
 them), two that need the page of Mutated Shield, and 11 skills of enemies that did not load this time.
 
-Who knows that they are of this copy of the game can copy them from `previous` to `runtime/` with everything closed, without replacing what is there, and
-then write the record again, so that they are kept from then on:
+Who knows that they are of this copy of the game can take them over with everything closed. This copies what is missing, joins the names and writes the record again,
+so that they are kept from then on:
 
 ```powershell
-python -I -c "import sys; sys.path.insert(0, 'tools'); import generation; generation.refresh('runtime', 'dump')"
+python -I -c "import sys; sys.path.insert(0, 'tools'); import generation as g; old = 'runtime/prepare/previous'; g.keep(old, 'runtime', {*g.files(old)}); g.refresh('runtime', 'dump')"
 ```
 
 ## How a new one takes the place of the old one
@@ -163,9 +163,13 @@ In the game (1.3.61482375, data 202612222252, 2026-12-29), with an empty `runtim
 one; the next try said `resumed` and did only the second one, 12 minutes; then 1547 files were in use. Once more: `reused` after half a second. With `SpaceData.json` gone and half an `opmap.json`: `repaired`,
 only the first time, 4 minutes. The save beside them was the same, byte for byte.
 
+On 2026-12-31, the same version, in a folder of its own. Without a record: `done` after 22 minutes, `left 54 files and 4468 names`, all the old files in `previous` as they were.
+Then the command above took them over, a wrong name was put in the place of `OnTeleportIn`, and `SpaceData.json` was deleted: `repaired`, only the first time, 5 minutes. No
+file and none of the 230,146 numbers was lost, and `OnTeleportIn` was back.
+
 ## Still open
 
-- The repeated reads, the second dump and the joined names are tested without the game only.
+- The repeated reads and the second dump are tested without the game only: in the runs of 2026-12-31 every read went well.
 - The launcher does not show `left`. Who uses only the launcher finds it in `runtime/prepare/left.txt`.
 - Tested with one real version of the game only. The change of version is tested with made-up copies.
 - Two preparations do not bring exactly the same skills of the enemies: 239 and 240 of them, once. `gamedata.py` has no list of all of them, so one that did not load is not noticed.

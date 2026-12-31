@@ -90,6 +90,7 @@ class Clan:
         self.which = None  # the clan of which it knows this
         self.looked = 0.0
         self.asked = None  # what his client knows about his applications
+        self.calls = {}  # whom he has just invited -> when: the client does not offer them again at once
 
     def roleid(self):
         return str(self.session.avatar.get("roleid"))
@@ -369,6 +370,44 @@ class Clan:
         self.tell_all()
         return True
 
+    def invite(self, whom):
+        """Others are invited. whom: {the id of a character: the number that players see}. The client writes the invitation to each of those that it gets back
+        itself, as a private message with the card of the clan."""
+        clan, me, code, good = self.state(), self.session.avatar_id, applications.NO_RIGHT, {}
+        if not isinstance(whom, dict):
+            return self.refuse("nobody to invite")
+        if self.may(hangar.INVITE):
+            asked = {str(uid): eid for eid, uid in list(whom.items())[:applications.AT_ONCE] if isinstance(eid, str) and type(uid) in (int, str)}
+            code, found = applications.call(clan, asked)
+            good = {asked[roleid]: whom[asked[roleid]] for roleid in found}
+        if good:
+            gate.DB.save()
+            now = time.time()
+            self.calls = {**{eid: since for eid, since in self.calls.items() if now - since < applications.PAUSE}, **dict.fromkeys(good, now)}
+            self.session.set_props(me, {"Guild_lastInviteMemTimes": dict(self.calls)})
+        self.session.log(f"clan: invites {len(good)} of {len(whom)}, code {code}")
+        self.session.entity_call("Guild.RespInviteAvatarJoinGuild", code, good, clan["id"] if clan else "", eid=me)
+        return bool(good)
+
+    def invited(self, which, agree):
+        """He answers an invitation. With one he is in at once, whatever the leaders want of others; without (it has lapsed) it is like asking."""
+        clan = clans().get(which) if isinstance(which, str) else None
+        if not clan or self.roleid() not in applications.called(clan):
+            return self.join(which) if agree else self.refuse("he is not invited")
+        if agree and (self.state() or len(clan["members"]) >= hangar.room(clan)):
+            return self.refuse("he has one" if self.state() else "it is full")
+        clan["called"].pop(self.roleid())
+        if not agree:
+            gate.DB.save()
+            self.session.log(f"clan: does not want to join {clan['name']!r}")
+            return True
+        self.enter(clan, MEMBER)
+        self.session.log(f"clan: invited, joined {clan['name']!r}")
+        self.sync()
+        self.session.entity_call("Guild.OnJoinGuild", clan["id"], False, eid=self.session.avatar_id)
+        self.tell_all()
+        return True
+
     def marked(self, kind, mark=0):
         """He has seen the red dot of his applications, or (mark: a bit) a message about them."""
         if type(mark) is not int or not 0 <= mark < 1 << 16:
@@ -558,6 +597,12 @@ class Handlers:
 
     def cs_Guild__ReplyApplyJoin(self, eid, who="", agree=False, *rest):
         self.clan.reply(who, agree)
+
+    def cs_Guild__ReqInviteAvatarsJoinGuild(self, eid, whom=None, *rest):
+        self.clan.invite(whom)
+
+    def cs_Guild__ReqAgreeInviteJoinGuild(self, eid, which="", agree=False, *rest):
+        self.clan.invited(which, agree)
 
     def cs_Guild__ReqGuildLogReadRodDot(self, eid, kind=0, *rest):
         self.clan.marked(kind)

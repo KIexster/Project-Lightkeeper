@@ -8,7 +8,7 @@ import gate
 FIRST, LAST = 2, 8  # levels of the hangar. A new clan begins with the second, which opens the Practice Range: ours, as here one can be alone in a clan
 LEADER, MEMBER = 1, 99  # GuildPostData
 # UConst.GuildPrivilege
-NAME, NOTICE, SHARE, POST, KICK, APPLY, FUNDS, HANGAR, TRADE, MAKE, PLACE, VISITS = 1, 2, 5, 7, 8, 9, 11, 12, 13, 100, 101, 102
+NAME, NOTICE, SHARE, POST, KICK, APPLY, INVITE, FUNDS, HANGAR, TRADE, MAKE, PLACE, VISITS = 1, 2, 5, 7, 8, 9, 10, 11, 12, 13, 100, 101, 102
 MANY = 100  # pieces of furniture in one order, and units in one exchange. Ours
 
 

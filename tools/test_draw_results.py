@@ -37,6 +37,17 @@ class Results(unittest.TestCase):
         self.assertEqual(deck["cards"], [11, 12])
         self.assertEqual(deck["next"], list(range(13, 21)))
 
+    def test_a_negative_price_is_no_gift(self):
+        """Whoever says that he pays less than nothing must not be paid for it."""
+        self.game.deck = Mock(return_value={"cards": [4] * 10, "drawn": [], "next": []})
+        for leaves in -draws.LEAVES, -1, float(draws.LEAVES), str(draws.LEAVES), None, True:
+            self.game.draw(1, False, leaves)
+        self.game.pay.assert_not_called()
+        self.s.entity_call.assert_not_called()
+        session = Mock(avatar={"items": {"7": 5}})
+        self.assertFalse(draws.rewards.Rewards.pay(Mock(session=session), 7, -180))
+        self.assertEqual(session.avatar["items"], {"7": 5})
+
     def test_single_keeps_map(self):
         self.game.deck = Mock(return_value={"cards": [4] * 10, "drawn": [], "next": []})
         self.game.deal = Mock(return_value=7)

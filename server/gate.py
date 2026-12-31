@@ -1075,7 +1075,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_AvatarLogin__SelectAvatarFeature(self, eid, body_type, voice, pronoun):
         """The arrow of the body type and voice screen (LoginManager.OnCreateBodyDone)."""
-        if type(body_type) is not int or body_type not in (0, 1) or type(voice) is not int or voice not in (0, 1, 2) or type(pronoun) is not int or pronoun not in (0, 1, 2):
+        if not all(type(one) is int and 0 <= one < 10 for one in (body_type, voice, pronoun)):
             return
         chosen = {"bodyType": body_type, "voice": voice, "pronoun": pronoun}
         self.avatar.update(chosen)
@@ -1870,7 +1870,7 @@ RPC_NAMES.update({rpc_index(n[3:].replace("__", ".")): n[3:].replace("__", ".")
 def saved(data):
     """The text of the save. A value that JSON does not know (bytes that a broken message has brought in) must not keep everybody's from being saved."""
     def lost(value):
-        LOGF(f"the save has a value that cannot be saved: {value!r}")
+        LOGF(f"the save has a value that cannot be saved: {value!r:.100}")
     return json.dumps(data, indent=1, skipkeys=True, default=lost)  # the same as json.dump, in a ninth of the time: that one goes piece by piece
 
 

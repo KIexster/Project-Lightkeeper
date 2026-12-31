@@ -315,12 +315,12 @@ class Handlers:
             self.playercard.show("mainWeaponUid", weapon or "")
 
     def cs_PersonalInterface__SetRoleDisplay(self, eid, roles, *rest):
-        if not isinstance(roles, (list, tuple)) or not all(type(role) is str and role in self.characters.equips for role in roles):
+        if not isinstance(roles, (list, tuple)) or not all(type(role) is str and (not role or role in self.characters.equips) for role in roles):
             return
         self.playercard.show("roleDisplayList", roles)
 
     def cs_PersonalInterface__SetWeaponDisplay(self, eid, weapons, *rest):
-        if not isinstance(weapons, (list, tuple)) or not all(type(uid) is str and uid in self.weapons for uid in weapons):
+        if not isinstance(weapons, (list, tuple)) or not all(type(uid) is str and (not uid or uid in self.weapons) for uid in weapons):
             return
         self.playercard.show("weaponDisplayList", weapons)
 

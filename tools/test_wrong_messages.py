@@ -14,12 +14,16 @@ import unittest
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 from simfight import gate, session  # noqa: E402
+import combat  # noqa: E402
 import rewards  # noqa: E402
+import weaponry  # noqa: E402
 
 TEXT, BYTES = "zq-text", b"zq-bytes"
 VALUES = (None, True, -7654321, 987654321012, TEXT, BYTES, 1.5125, ["zq-list"], {"zq-key": 1}, [None])
 MARKS = (-7654321, 987654321012, TEXT, BYTES, 1.5125, "zq-list", "zq-key")
 ANY_TEXT = {"cs_Name__Rename", "cs_PersonalInterface__SetSignature", "cs_Guild__CreatePrepareGuild"}  # what the player writes himself
+ANY_NUMBER = {"cs_Destination__DestFogUnlock", "cs_GameEvent__NotifyGameEvent", "cs_Guide__RecordGuidanceProgress", "cs_Task__SetTopTask"}
+# These keep the number of something that the client has shown. One that does not exist changes nothing for anybody
 GIFTS = {"cs_Space__TakeDownloadReward", "cs_TeamLevel__GiveAllReward"}  # these take no values: a player who is new has them to come
 SECONDS, MEMORY = 20.0, 1 << 30  # for one call; for all of it
 
@@ -87,12 +91,39 @@ class WrongMessages(unittest.TestCase):
                 watch.what = None
                 kept = {key: one for key, one in player.avatar.items() if key != "items"}
                 wrong = [one for one in leaves(kept) if any(type(one) is type(mark) and one == mark for mark in MARKS)]
-                if wrong and not (name in ANY_TEXT and value == TEXT):
+                if wrong and not (name in ANY_TEXT and value == TEXT) and not (name in ANY_NUMBER and value == 987654321012):
                     saved.setdefault(name, []).append(value)
                 if name not in GIFTS and any(count > wallet.get(item, 0) or count < 0 for item, count in player.avatar["items"].items()):
                     paid.setdefault(name, []).append(value)
         self.assertEqual({name: values for name, values in paid.items()}, {}, "gives something")
         self.assertEqual({name: values for name, values in saved.items()}, {}, "gets into the save")
+
+    def test_empty_places_in_a_list_are_no_broken_message(self):
+        """What the real client sends (docs/social.md): four places, and some of them are empty."""
+        player = session()
+        player.characters.equips = {"h312": {}, "h303": {}}
+        player.weapons["w1"] = {}
+        player.cs_PersonalInterface__SetRoleDisplay(player.avatar_id, ["h312", "h303", "", ""])
+        player.cs_PersonalInterface__SetWeaponDisplay(player.avatar_id, ["w1", ""])
+        shown = player.playercard.state()["shown"]
+        self.assertEqual((shown["roleDisplayList"], shown["weaponDisplayList"]), (["h312", "h303", "", ""], ["w1", ""]))
+        player.cs_PersonalInterface__SetRoleDisplay(player.avatar_id, ["h999"])
+        self.assertEqual(shown["roleDisplayList"], ["h312", "h303", "", ""])
+
+    def test_refining_goes_one_level_up_and_costs(self):
+        player = session()
+        mods = combat.table("WeaponModuleData")
+        number = next(int(key) for key in mods if str(weaponry.kind({"id": int(key)}).get("quality")) in combat.table("WeaponModuleRefiningCostData"))
+        player.conditions.unlocked = lambda condition: True
+        player.weaponry.mods["m1"] = {"id": number}
+        paid = []
+        player.rewards.spend = lambda price: paid.append(dict(price)) or True
+        for wrong in (99, 10 ** 12, "2", None):
+            player.weaponry.refine(number, wrong, [])
+        self.assertNotIn(str(number), player.weaponry.levels)
+        player.weaponry.refine(number, 2, [])
+        self.assertEqual((player.weaponry.levels[str(number)], player.weaponry.mods["m1"]["refining"]), (2, 2))
+        self.assertTrue(len(paid) == 1 and paid[0] and min(paid[0].values()) > 0)
 
     def test_one_broken_value_does_not_stop_the_saving(self):
         told, before = [], gate.LOGF

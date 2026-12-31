@@ -1,86 +1,13 @@
 """Energies, stacks and what comes after a hit (server/kits.py), in simulated fights: python -I tools/test_kits.py
 
 Needs your own runtime/tables, see simfight.py."""
-import asyncio
 import math
 import os
 import sys
-import types
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
-import simfight  # noqa: E402
-from simfight import check, clock, combat, done  # noqa: E402
-import abilities  # noqa: E402
-import kits  # noqa: E402
-import relics  # noqa: E402
-import traits  # noqa: E402
-
-M, N, FAR = b"M" * 16, b"N" * 16, b"F" * 16  # 10 metres before him, 2 metres beside that one, and 60 metres away
-PLACES = {M: (0.0, 0.0, 10.0), N: (2.0, 0.0, 10.0), FAR: (0.0, 0.0, 60.0)}
-PREFABS = combat.table("BasePrefab/MonsterPrefab")
-COMMON, ELITE, BOSS = (next(k for k, v in PREFABS.items() if v.get("numericTier", 1) == tier) for tier in (1, 2, 4))
-ARMS = combat.table("WeaponData")
-value = traits.number
-asyncio.get_running_loop = lambda: types.SimpleNamespace(call_later=lambda *args: None, create_task=lambda one: one.close())  # who dies lies there
-
-
-def gun(kind):
-    return next(k for k in ARMS if kits.kind_of(k) == kind and max(combat.weapon(k)[1].get(name, 0) for name in ("maxHitDamageMonster",
-                                                                                                             "maxExplosiveDamageMonster")) > 5)
-
-
-def hero(role, talent=(), trait=(), mastery=0, halo=0, kind=kits.AUTO, prefab=COMMON, life=1e9):
-    s = simfight.session(role)
-    s.artifacts.places = lambda r: {}
-    levels = {**{60 + n: 1 for n in talent}, **{50 + n: 1 for n in trait}, **{41 + n: 1 for n in range(mastery)}, **{one: 1 for one in [*relics.HALO][:halo]}}
-    s.avatar["roles"] = {role: {"primeLevel": 0, "reliquaryData": {"levelData": {str(place): 1 for place in levels}}}}
-    s.relics.levels = {role: {**{place: int(place in relics.AT_FIRST) for place in relics.FIELDS}, **levels}}
-    s.combat.props()
-    s.landed, s.reads, s.yaw = True, 0, 0.0
-    s.combat.depth, s.arrived = -math.inf, True
-    s.weapons = {"W": {"weaponID": gun(kind), "level": 60, "enhanceLevel": 0}}
-    s.ammo, s.slot = {"kinetic": ["W", gun(kind), 10, 500]}, "kinetic"
-    group = types.SimpleNamespace(members=[])
-    for eid, spot in PLACES.items():
-        group.members.append(types.SimpleNamespace(eid=eid, prefab_id=prefab, pos=spot, walker=None, immune=False, bursts=False, parts=[], session=s, led=False,
-                                                   dazed=0.0, way=[], yaw=0.0))
-        s.monsters[eid], s.full[eid], s.places[eid] = life, life, list(spot)
-        s.guids[eid] = len(s.guids) + 1
-    s.enemies.groups = [group]
-    s.enemies.find = lambda eid: next((one for one in group.members if one.eid == eid), None)
-    s.abilities.first(role, gun(kind))
-    s.traits.reset()
-    s.kit = s.traits.kit
-    clock[0] += 100
-    return s
-
-
-def lost(s, monster, do):
-    before = s.monsters[monster]
-    do()
-    return before - s.monsters[monster]
-
-
-def cast(s, skill):
-    s.abilities.cast(skill, 1)
-
-
-def hit(s, skill, spell, monster=M):
-    s.abilities.skills[5], s.abilities.spells[5] = skill, spell
-    s.abilities.hit(5, monster, {combat.KEY_HIT_POS: list(PLACES[monster])})
-
-
-def shoot(s, monster=M, weak=False):
-    s.shoot(monster, {combat.KEY_HIT_POS: list(PLACES[monster])}, weak)
-    clock[0] += 0.11
-
-
-def wait(s, seconds):
-    end = clock[0] + seconds
-    while clock[0] < end - 1e-6:
-        clock[0] += 0.05
-        s.traits.tick(clock[0])
-
+from fighters import (BOSS, COMMON, ELITE, M, N, PLACES, abilities, cast, check, clock, done, gun, hero, hit, kits, lost, seen, shoot, shot_at, told,  # noqa: E402
+                      together, value, wait)
 
 # ---- everybody with everything: no error, and nothing that does not end ----
 WEAPONS = {"h102": (14, 15), "h103": (7, 9), "h104": (3, 10), "h105": (8, 5), "h108": (2, 16), "h109": (11, 20), "h115": (14, 15), "h202": (2, 16),
@@ -90,8 +17,8 @@ SPELLS = {"h102": {42: (924, 928), 41: (48,), 43: (960,)}, "h103": {219: (871, 2
           "h105": {1652: (1028,), 205: ()}, "h108": {2029: (1434,), 2212: (), 2374: (1652,)}, "h109": {2620: (1788,), 2621: (375,), 2622: ()},
           "h115": {1414: (754, 950), 1415: (944,), 1416: (804,)}, "h202": {1774: (), 1779: (1103,), 1788: (1135, 1405)}, "h204": {1811: (1173,), 228: (214,), 229: ()},
           "h205": {2525: (1756,), 2522: (1712,), 2540: (1730,)}, "h206": {1632: (947, 952), 1638: (), 1640: ()}, "h207": {2133: (), 2147: (1572,), 2151: ()},
-          "h210": {1146: (675,), 1147: (665,), 1148: (664,)}, "h211": {1387: (), 227: (748, 905), 1389: (1135, 1090)}, "h301": {979: (596,), 950: (), 951: (), 952: ()},
-          "h303": {1896: (1474, 436), 1895: (1148,), 385: ()}, "h305": {1635: (940,), 1627: (), 1728: (426,)}, "h308": {1792: (1143,), 1743: (1284,), 1781: (1245,)},
+          "h210": {1146: (675,), 1147: (665,), 1148: (664,)}, "h211": {1387: (), 227: (748, 905), 1389: (1135, 896, 1072)}, "h301": {979: (596,), 950: (), 951: (835,), 952: (404,)},
+          "h303": {1896: (1474, 1475), 1895: (1148,), 385: (1121,)}, "h305": {1635: (940,), 1627: (), 1728: (426,)}, "h308": {1792: (1143,), 1743: (1284,), 1781: (1245,)},
           "h309": {1055: (622,), 1060: (), 2805: (125, 1972), 233: ()}, "h310": {737: (), 217: (), 481: (428, 463)}, "h312": {837: (), 855: (478, 476), 857: ()}}
 for role, skills in SPELLS.items():
     check(f"{role}: a kit of its own", type(hero(role).kit) is not kits.Kit, 1)
@@ -144,7 +71,7 @@ s = hero("h102", mastery=1)
 cast(s, 42)
 hit(s, 42, 924)
 check("102: a stack for a blast", s.kit.many("rebirth"), 1)
-near("102: Neutron Rebirth", lost(s, N, lambda: shoot(s)), s.kit.leveled("b1_07") * s.kit.power(N))
+near("102: Neutron Rebirth", lost(s, N, lambda: shoot(s)), s.kit.n("b1_07") * s.kit.power(N))
 check("102: it is used up", s.kit.many("rebirth"), 0)
 check("102: then nothing", lost(s, N, lambda: shoot(s)), 0)
 
@@ -156,7 +83,7 @@ wait(s, 0.1)
 check("103: picked up", s.kit.energy, 1)
 s.position = (0.0, 0.0, 0.0)
 cast(s, 219)
-near("103: and sent out", lost(s, M, lambda: wait(s, 2)), s.kit.leveled("a1_05") * s.kit.power(M, 219))
+near("103: and sent out", lost(s, M, lambda: wait(s, 2)), s.kit.n("a1_05") * s.kit.power(M, 219))
 
 s = hero("h104", kind=kits.SCOUT)
 cast(s, 1814)
@@ -169,28 +96,28 @@ s = hero("h105", mastery=1, kind=kits.HAND_CANNON)
 s.kit.calm = 100.0
 s.traits.reloaded("kinetic")
 shoot(s)
-near("105: a Mini Missile", lost(s, M, lambda: wait(s, 1)), s.kit.leveled("g1_01") * s.kit.power(M))
+near("105: a Mini Missile", lost(s, M, lambda: wait(s, 1)), s.kit.n("g1_01") * s.kit.power(M))
 
 s = hero("h108", mastery=1)
 hit(s, 2029, 1434)
 first = lost(s, M, lambda: shoot(s))
 for _ in range(int(value("108_g1_07")) - 2):
     shoot(s)
-near("108: an Accident", lost(s, M, lambda: shoot(s)) - first, s.kit.leveled("g1_05") * s.kit.power(M))
+near("108: an Accident", lost(s, M, lambda: shoot(s)) - first, s.kit.n("g1_05") * s.kit.power(M))
 
 s = hero("h109", mastery=1)
 hit(s, 2621, 375)
 check("109: Passive Energy", s.kit.points, 1)
 wait(s, 0.1)
 check("109: becomes an Overshield and a Weave", s.kit.many("weave"), 1)
-near("109: Ionic Cascade", lost(s, N, lambda: shoot(s)), s.kit.leveled("g1_02") * s.kit.power(N))
+near("109: Ionic Cascade", lost(s, N, lambda: shoot(s)), s.kit.n("g1_02") * s.kit.power(N))
 
 s = hero("h115", mastery=1, kind=kits.ROCKETS)
 hit(s, 1415, 944)
 before = s.kit.energy
 shoot(s)
 check("115: Annihilating Light", s.kit.energy - before >= value("115_b1_02"), 1)
-near("115: a Volatile Blast", lost(s, N, lambda: s.kit.deal(M, 1e12, 1400)), s.kit.leveled("g1_03") * s.kit.power(N))
+near("115: a Volatile Blast", lost(s, N, lambda: s.kit.deal(M, 1e12, 1400)), s.kit.n("g1_03") * s.kit.power(N))
 
 s = hero("h202", mastery=1)
 check("202: no barrier", lost(s, N, lambda: shoot(s)), 0)
@@ -206,11 +133,11 @@ check("204: Rage is used", s.kit.energy, 0)
 
 s = hero("h205", mastery=1)
 hit(s, 2522, 1712)
-near("205: Aftermath", lost(s, N, lambda: shoot(s)), s.kit.leveled("b1_03") * s.kit.power(N))
+near("205: Aftermath", lost(s, N, lambda: shoot(s)), s.kit.n("b1_03") * s.kit.power(N))
 
 s = hero("h206", mastery=1, kind=kits.GRENADES)
 s.kit.amounts[1643] = 100.0
-near("206: split shells", lost(s, N, lambda: shoot(s)), 3 * s.kit.leveled("g1_01") * s.kit.power(N))
+near("206: split shells", lost(s, N, lambda: shoot(s)), 3 * s.kit.n("g1_01") * s.kit.power(N))
 cast(s, 1638)
 check("206: Engulf takes it all", s.traits.absorb(500.0), 0)
 
@@ -322,44 +249,12 @@ check("312: they take a hit", s.traits.absorb(1.0), 0)
 
 
 # ---- what is seen, what others get of it, how fast he is (server/scenery.py, Traits.favor and hands) ----
-def seen(*args, **kwargs):
-    """Somebody whose client draws what the server says: sent is what it has got."""
-    s = hero(*args, **kwargs)
-    s.guids[s.avatar_id], s.space_id, s.sent = 1, 1, []
-
-    def make(cls, props, spot, old=None):
-        s.made = getattr(s, "made", 0) + 1
-        name = b"E%015d" % s.made
-        s.guids[name] = s.made + 1
-        s.in_space[name] = 1
-        s.sent.append((cls, props))
-        return name
-    s.create_in_space = make
-    s.remove_entity = lambda name: (s.guids.pop(name, None), s.in_space.pop(name, None))
-    s.entity_call = lambda name, *args, **kwargs: s.sent.append((name, args))
-    s.set_props = lambda name, props: s.sent.append((name, props))
-    s.call = lambda *args, **kwargs: None
-    return s
-
-
-def told(s, skill, spot, way=(0.0, 0.0, 1.0)):
-    s.traits.told({64: [1, "", skill], 205: {0: 17, 13: {"pos": list(spot), "direction": list(way)}}})
-
-
-def together(one, other):
-    one.others.seen, other.others.seen = lambda: [other], lambda: [one]
-
-
-def shot_at(s, key, damage=100.0):
-    s.traits.scenery.shot(key, s.enemies.find(M), damage, "MS", s)
-
-
 for talent, more in (((), 0), ((3,), value("202_t3_11"))):
     s = seen("h202", talent)
     cast(s, 1774)
     told(s, 1774, (1.0, 0.0, 5.0))
     wall = s.traits.scenery.all[("wall", 1)]
-    check(f"202: health of the barrier, talent {talent}", wall.life, s.kit.leveled("a1_02") * (1 + more), 1e-3)
+    check(f"202: health of the barrier, talent {talent}", wall.life, s.kit.n("a1_02") * (1 + more), 1e-3)
     check("202: it is where the client says", wall.spot == (1.0, 0.0, 5.0), 1)
     check("202: a row of the client", sum(name == "SummonedShieldEntity" and props["skillShieldID"] == 48 and props["camp"] == 2 for name, props in
                                           (one for one in s.sent if isinstance(one[1], dict))), 1)
@@ -385,7 +280,7 @@ for talent, more in (((), 0), ((5,), value("109_t5_01"))):
     s = seen("h109", talent)
     cast(s, 2620)
     told(s, 2620, (0.0, 0.0, 10.0))
-    check(f"109: health of the cage, talent {talent}", s.traits.scenery.all["cage"].life, s.kit.leveled("a1_04") * (1 + more), 1e-3)
+    check(f"109: health of the cage, talent {talent}", s.traits.scenery.all["cage"].life, s.kit.n("a1_04") * (1 + more), 1e-3)
     shot_at(s, "cage", 1e9)
     check("109: the cage is broken", s.kit.cage is None, 1)
 s = seen("h109", trait=(2,))

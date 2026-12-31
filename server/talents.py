@@ -58,8 +58,8 @@ class Talents:
         return self.session.characters.role
 
     def has(self, role, talent):
-        """Whether he has unlocked it: 1 to 6, or a trait: -1 to -3. From what is saved, because the login asks before relics.py has filled in its levels."""
-        places = [*relics.TALENTS][talent - 1] if talent > 0 else [*relics.TRAITS][-talent - 1]
+        """Whether he has unlocked it: 1 to 6, a trait: -1 to -3, or the halo: 11 to 17. From what is saved, because the login asks before relics.py has filled in its levels."""
+        places = [*relics.HALO][talent - 11] if talent > 10 else [*relics.TALENTS][talent - 1] if talent > 0 else [*relics.TRAITS][-talent - 1]
         return self.session.relics.saved(role).get("reliquaryData", {}).get("levelData", {}).get(str(places), 0) > 0
 
     def stronger(self, place):

@@ -49,6 +49,7 @@ KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a 
 KEY_SKILL = 10  # in a CMD_START
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
+KEY_PHASE, OVER = 57, (5, 6)  # in a CMD_SKILL: how far a skill has got; it has ended, by itself or because its time was up
 KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
 KEY_BURSTS = 48  # in a CMD_HIT (KEY_MULTI_EXPLODE_INFO_DICT): several explosions, see bursts
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
@@ -1514,6 +1515,8 @@ class Prologue:
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_EFFECT:
                 self.publicevents.flies(data.get(KEY_SOURCE), data.get(KEY_ID))
+            if command == CMD_SKILL and data.get(KEY_PHASE) in OVER:
+                self.abilities.ended(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)
@@ -1528,7 +1531,7 @@ class Prologue:
                 self.abilities.osiris.bullet = data.get(KEY_ID)
                 if self.characters.role == cn_tarik.ROLE:
                     self.feats.volley = data.get(KEY_ID, self.shot)
-                self.traits.many = len({hit[KEY_TARGET_ID] for hit in hits_in(data)})
+                self.traits.reaches(data.get(KEY_ID), {hit[KEY_TARGET_ID].encode() for hit in hits_in(data)})
                 self.perks.many = max(self.perks.many, self.traits.many)
                 armed = self.abilities.armed(data.get(KEY_ID))
                 for hit in hits_in(data):

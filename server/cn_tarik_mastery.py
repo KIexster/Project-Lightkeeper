@@ -71,6 +71,7 @@ def on_impact(f, pos, shot, slot, gun_type, *, fired_active=None):
             if expiry > now:
                 marked[target] = (tuple(s.places[target]), expiry)
     trigger = None
+    s.traits.kit.reaches(None, set(targets))
     for target in targets:
         if not _pulse(f, MASTERY[rank - 1], target, raw):
             continue
@@ -143,7 +144,9 @@ def howl(f, pos, expiry, now, *, mastery=False):
     Nested death explosions always take the normal, non-mastery path.
     """
     s, role = f.session, 'h311'
-    for target in _targets(f, pos, _n(f,'311_a1_10')):
+    found = _targets(f, pos, _n(f,'311_a1_10'))
+    s.traits.kit.reaches(None, set(found))
+    for target in found:
         damage = _n(f,'311_a1_09')
         if s.traits.talent(role, 5):
             damage *= 1 + _n(f, '311_t5_02')
@@ -155,7 +158,7 @@ def howl(f, pos, expiry, now, *, mastery=False):
             f.howl_chain[target] = (now, count + 1)
         # The inherited mark has the original expiry, never a new full duration.
         prior_mark = f.death_marks.get(target)
-        f.death_marks[target] = (max(prior_mark[0] if prior_mark else 0., expiry),1)
+        solar.mark(f, target, max(prior_mark[0] if prior_mark else 0., expiry))
         landed = _pulse(f, solar.BLADES, target, damage)
         if mastery:
             if landed:

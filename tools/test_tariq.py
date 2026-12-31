@@ -44,7 +44,7 @@ def session(rank=4, weapon=PISTOL, count=1):
     for i in range(count):
         eid = bytes([65 + i]) * 16
         pos = [10., 0., float(i)]
-        targets[eid] = SimpleNamespace(eid=eid, prefab_id=training.SOFT, pos=pos, walker=None,
+        targets[eid] = SimpleNamespace(eid=eid, prefab_id=training.SOFT, pos=pos, walker=None, led=None, way=None,
                                        immune=False, bursts=False, parts=[], session=s)
         s.monsters[eid] = s.full[eid] = 1e9
         s.places[eid] = pos

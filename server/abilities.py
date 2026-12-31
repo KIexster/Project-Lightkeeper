@@ -25,8 +25,9 @@ import osiris_fight
 import prologue
 import pvp
 import surprises
+import traits
 
-KEY_ID, KEY_CASTER, KEY_PARENT, KEY_SPELL, KEY_OWNER = 1, 2, 3, 11, 50  # USkillLiteContextKey.LogicContextKeyCode
+KEY_ID, KEY_CASTER, KEY_PARENT, KEY_HIT, KEY_PLACE, KEY_SPELL, KEY_OWNER = 1, 2, 3, 4, 7, 11, 50  # USkillLiteContextKey.LogicContextKeyCode
 CMD_END = 15  # as prologue.CMD_EFFECT: an effect is over
 SUPER_ENERGY, SUPER_SHOOT = 10, 60  # UConst.FireTypeEnum.TRANSFORM_POWER and SUPER_POWER_SHOOT: what the buttons of the Super
 # and of the shots are while a Super lasts
@@ -51,7 +52,7 @@ HURTS = {spell: "@" + name for name, spells in {
     "206_a2_02": [947], "206_a2_06": [952], "206_s1_02": [1067, 1107],  # Maru: her cannon
     "207_a2_02": [1572], "207_s1_04": [2173],  # Finnala
     "210_a1_04": [675], "210_s1_01": [664],  # Cassian: his hammer
-    "211_a2_02": [748, 905], "211_s1_02": [1090],  # Kabr (211): the end of his beam
+    "211_a2_02": [748, 905], "211_s1_02": [1072],  # Kabr (211): the end of his beam, and the shot of his Super
     "301_b2_01": [596], "301_b1_03": [835], "301_s1_01": [404], "301_s1_02": [590],  # Siorra
     "303_a1_05": [1475, 1622, 1623, 1624, 1625, 1855], "303_a2_09": [1148], "303_s1_08": [189, 1121],  # Jaren: Blazing Shot, the Duel
     "305_a2_04": [940, 1316], "305_s1_04": [426, 427, 1070, 1104],  # Ning Fei: his staff
@@ -148,6 +149,9 @@ class Abilities:
         self.blows = {}  # enemy -> how many in a row he has got, and when the last one
         self.form, self.until, self.leaving = None, 0.0, False  # the Super he is in, and when it ends
         self.charged = {}  # button -> (its energy, when that was so)
+        self.early = {}  # skill in use -> whether something has given back energy meanwhile
+        self.part = None  # which part of an enemy the last hit has struck
+        self.rates = {}  # button -> how fast its energy comes back when nothing uses it up (drain)
         self.osiris = osiris_fight.Fight(session)
         self.corruption = corruption.Corruption(session)
         self.inborn = inborn.Inborn(session)
@@ -158,6 +162,7 @@ class Abilities:
     def first(self, role, weapon):
         """The skills for the login."""
         self.own = of(role)
+        self.rates = {}
         self.known = self.session.talents.quicken(prologue.skills([*shots(weapon), *self.own], buttons=self.own))
         if role == cn_tarik.ROLE:
             cn_tarik.loadout(self, self.known)
@@ -177,6 +182,7 @@ class Abilities:
             self.corruption.reset()
         self.inborn.reset()
         self.own = of(role)
+        self.rates = {}
         self.charged.clear()
         self.hold(weapon)
 
@@ -222,6 +228,8 @@ class Abilities:
                 self.marked = self.mark()
             for known in self.spells, self.skills:
                 known.pop(number - 1000, None)  # long gone
+            if traits.fine(place := (data.get(KEY_HIT) or {}).get(KEY_PLACE)):
+                self.session.traits.kit.lands(data[KEY_SPELL], tuple(place))
 
     def armed(self, effect):
         """Whether an effect that has hit is the weapon in his hands: a shot, or a blow with a sword. Not an ability."""
@@ -237,6 +245,7 @@ class Abilities:
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an
         effect of an ability, because those have their own numbers."""
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
+        self.part = hit.get(combat.KEY_HIT_PART)
         self.wield(effect)
         if self.skills.get(effect) in osiris_fight.SKILLS:
             self.osiris.hit(effect, enemy, hit)
@@ -331,6 +340,33 @@ class Abilities:
         if share and slot and conf["FireType"] in self.charged:  # without a use it is full
             one = conf.get("useEnergy") or conf["maxEnergy"]
             self.recharge(skill, min(slot["maxEnergy"], self.energy(conf["FireType"]) + share * one))
+            if skill in self.early:
+                self.early[skill] = True
+
+    def hasten(self, share, seconds, *skills):
+        """For so long these have come back so much faster. Not the Super while he is in it."""
+        slots = self.known.get("Slot_slotData", {})
+        for kind in {info(skill).get("FireType") for skill in skills}:
+            if kind in self.charged and kind in slots and not self.form and (energy := self.energy(kind)) < slots[kind]["maxEnergy"]:
+                more = slots[kind]["rateData"]["base"]["rate"] * share * seconds
+                self.charge({"FireType": kind}, min(slots[kind]["maxEnergy"], energy + more))
+
+    def ended(self, effect):
+        """The use of a skill is over. The client takes its energy off once more then, by itself: what was given back before that it has forgotten."""
+        skill = self.skills.get(effect)
+        self.session.traits.kit.let_go(skill)
+        if self.early.pop(skill, False):
+            self.recharge(skill, self.energy(info(skill)["FireType"]))
+
+    def drain(self, skill, seconds):
+        """While it is used the energy of this one runs out, all of it in so many seconds. 0: from now on it comes back again."""
+        kind = info(skill)["FireType"]
+        slot, energy = self.known["Slot_slotData"][kind], max(0.0, self.energy(kind))
+        usual = self.rates.setdefault(kind, slot["rateData"]["base"]["rate"])
+        rate = -slot["maxEnergy"] / seconds if seconds else usual
+        slot["rateData"]["base"]["rate"] = rate
+        self.set("Slot_slotData", kind, "rateData", "base", "rate", value=rate)
+        self.charge(info(skill), energy)
 
     def faster(self, share):
         """All that he has used get so much of their energy back, but not the Super."""
@@ -378,6 +414,11 @@ class Abilities:
         conf = info(skill)
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
+        if self.session.traits.kit.repeated(skill):
+            return
+        if self.form and self.form.get("minUseEnergy") and form(skill) is self.form:  # Cassian's Super ends when he presses it again
+            return self.leave()
+        had = self.energy(conf["FireType"]) if form(skill) and not self.form else 0.0
         self.spend(skill)
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
@@ -386,7 +427,7 @@ class Abilities:
         if mutated.tag(skill):
             self.session.emanare.cast()
         if form(skill) and not self.form:
-            self.enter(form(skill))
+            self.enter(form(skill), had / conf["maxEnergy"] if form(skill).get("minUseEnergy") else 1.0)
 
     def mark(self):
         """Whom Jaren has marked, as far as we can tell: the client shoots at them, but does not say how many they are."""
@@ -428,6 +469,7 @@ class Abilities:
         if conf.get("useEnergy") and skill not in osiris_fight.SKILLS:
             full = self.energy(conf["FireType"]) or float(conf["maxEnergy"])
             self.recharge(skill, max(0.0, full - conf["useEnergy"]))
+            self.early[skill] = False
 
     def swing(self):
         """A heavy blow with a sword. It takes all the energy of the sword (the bar under the crosshair, which is that of the
@@ -479,16 +521,17 @@ class Abilities:
         """How much of a hit gets through to the player."""
         return (SUPER_GUARD if self.form else 1.0) * self.osiris.guard
 
-    def enter(self, new):
-        """The Super begins. A button shows the last skill it was given, so the fire button now has its attack."""
+    def enter(self, new, share=1.0):
+        """The Super begins. A button shows the last skill it was given, so the fire button now has its attack. share: of its energy, for
+        one that can begin before it is full."""
         self.osiris.mode = 0
         self.osiris.begin()
-        self.form, self.until = new, time.monotonic() + new["keepEnergy"]
+        self.form, self.until = new, time.monotonic() + new["keepEnergy"] * share
         if self.session.characters.role == osiris.ROLE:
             self.osiris.arrange()  # before the Super has the buttons: later it would take them back
         full = float(new["maxEnergy"])
         self.set("Slot_slotData", SUPER_ENERGY, value={
-            "fireType": SUPER_ENERGY, "skillID": 0, "curEnergy": full, "maxEnergy": full, "useEnergy": 0.0,
+            "fireType": SUPER_ENERGY, "skillID": 0, "curEnergy": full * share, "maxEnergy": full, "useEnergy": 0.0,
             "rateData": {"base": {"rate": -full / new["keepEnergy"], "endTime": -1.0}}, "refreshTime": time.time(),
             "disable": False, "forbid": False, "stopRecover": False})
         attacks = prologue.skills(new["ReplaceSkills"])
@@ -524,6 +567,9 @@ class Abilities:
         """The Super is over: the client has said so, or did not answer."""
         if self.form:
             old, self.form, self.leaving = self.form, None, False
+            left = max(0.0, self.until - time.monotonic()) / old["keepEnergy"]
+            if left and old.get("minUseEnergy"):  # what is left stays for the next one
+                self.recharge(old["skillID"], left * info(old["skillID"])["maxEnergy"])
             self.osiris.hover(time.monotonic())  # at once: until then he hangs in the air with his gun
             self.blows.clear()
             if old["TransformID"] == DUEL:

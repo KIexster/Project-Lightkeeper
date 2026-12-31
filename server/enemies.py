@@ -841,8 +841,8 @@ class Enemies:
     def advance(self, enemy, alert):
         """One step on its way; returns the PositionInfo."""
         # Estimate Rampage speed from its damage bonus. Keep the base speed for posture checks and healing.
-        speed = enemy.speed * (1.3 if self.session.prey.rampaging(enemy) else 1.0) * self.session.abilities.osiris.pace(enemy.eid)
-        speed *= self.session.cordon.pace(enemy.eid)
+        speed = enemy.speed * (1.3 if self.session.prey.rampaging(enemy) else 1.0)
+        speed *= self.session.abilities.osiris.pace(enemy.eid) * self.session.cordon.pace(enemy.eid) * self.session.traits.kit.drag(enemy.eid)
         left = speed * STEP
         while enemy.way and left > 0:
             to = enemy.way[0]

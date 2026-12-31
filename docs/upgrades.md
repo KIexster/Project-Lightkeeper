@@ -97,7 +97,7 @@ versions and in no text (`204_t4_11`, a shorter recharge time for Jolder).
 |---|---|
 | Ikora, trait 2 | Nova Bomb hurts more for each enemy that it reaches |
 | Tan-2, talent 1 | more damage in Duskstar, hits hurt less in Dawnstar |
-| Attal, trait 1 and talent 6 | Mint heals him during the Super; more damage after Mint Mend in the Super |
+| Attal, trait 1 and talent 6 | Mint heals during the Super; more damage after Mint Mend in the Super, for Attal, too |
 | Estela, talent 1; Siorra, talent 2; Jaren, trait 2 and talent 2 | hits give health: of enemies with Misfortune, of those with Corrupt (and when one of them dies), with abilities, after Emergency Evasion |
 | Maru, trait 3 | who dies in his Super makes it longer |
 | Finnala, trait 1; Ning Fei, trait 1; Efrideet, talent 1 | a kill gives an ability energy back (and Efrideet health) |
@@ -192,6 +192,26 @@ What the client does itself, it reports as hits of its own; what is only in the 
 how near "through the barrier" is, below which health somebody can be finished off) is ours and marked `OURS` in the code. Blind, Knockout and Suppression stop an
 enemy (`Kit.hold`), but no boss. Tested with simulated fights (`tools/test_kits.py`: every ability with every talent, and numbers of each character), and each of the 21
 characters has used all abilities on the practice range of the game without an error of the client.
+
+**The six steps after the sixth talent** (`halo_1` to `_6`: Gwynn, Tan-2, Estela, Jaren and Ning Fei; `Kit.halo`). They did nothing before:
+
+| | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|
+| Gwynn | Void Dance: more for each Spirit | stronger Rending Wound | a cut into a wounded enemy gives a Spirit | Penetrating Shot hurts the wounded more | hits hurt less after Soul Assault | one more cut |
+| Tan-2 | more for both Phosphorus | half a Flare makes the next ability an enhanced one | Super energy | more precise damage, hits hurt less | the favor of the Well stays 3 s after a turn | a shot with Umbral Star explodes |
+| Estela | Ahamkara's Will strengthens the Illusions | Misfortune's Guide twice | more for each Will | and hits hurt less, and she is faster | Super energy for each Sacrifice | Accidents grow with Resonance |
+| Jaren | Welling Light of a hand cannon stays, and does more | three hits give energy back | the same for a shotgun | a stronger Wanted Mark | hits hurt less in Emergency Evasion, and it is longer | more damage and more bullets in the Super |
+| Ning Fei | the clone stays longer and is faster | the clone gives energy to Lightning Strike | more behind the barrier | the clone appears where the strike lands | hits hurt less | a stronger staff, abilities ready in the Super |
+
+**Levels.** A number of `SkillLiteParamData` has a list with one entry for each level of its ability; `Kit.n` reads the one that he has. 17 numbers of 11 characters had always been
+read as those of level 1. Energy that a talent gives back while the ability still runs was lost when it ended (`Skills.refund`); now it stays.
+
+**Without effect here, and why:** what makes Illusions and clones hold out longer or draw fire (enemies do not attack them); taunting for others (enemies only look for players); that somebody
+cannot be silenced (nobody does that here); Cassian's faster throw near a flame (the client's own); icons for Cassian's states (the client has none).
+
+Ours: Siorra and Wolf finish off whoever has 5 % of the health or less, but no boss; Finnala's trait 2 holds an enemy for a second (the 9 of the text would hold him for good); Maru's
+Engulf takes all its energy in the 8 seconds that the game gives it; Tariq knocks out for a second whom both blows of the scimitars hit; Jolder gets 4 Rage for a hit; and a Super that takes less
+energy lasts longer instead, as its energy runs with the time here. `tools/test_points.py` measures each of the 308 talents, traits and steps of Weapon Mastery that the client does not do itself.
 
 **What one sees of them** (`server/scenery.py`). The client draws nothing that somebody puts up until the server creates it. There are four ways:
 

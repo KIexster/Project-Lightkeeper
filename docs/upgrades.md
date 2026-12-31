@@ -450,6 +450,14 @@ only the next shot tells that it was one. Of 173 to ot108 the
 server only does the damage and the bullets: not the faster blows (331, e212), the energy of the sword (629) or the larger explosion and faster shots (373).
 Tested with simulated fights (`tools/test_perks.py`), not in the game yet.
 
+**Swords that do more than strike** (`server/blades.py`, tested by `tools/test_blades.py`). A heavy attack with Partridge Sky (`aw12s02`) throws ten splinters. The client
+reports their bursts together, in key 48 of a hit (`KEY_MULTI_EXPLODE_INFO_DICT`): `[[[where, how many burst there], [[position, part, enemy], ...]], ...]`
+(`prologue.bursts`). `FixPerkData` has no blast damage for a sword; that of a splinter is in `BulletData`: 2104 with all the energy of the sword, 2105 without it.
+A splinter does less to the edge of its blast (`EXPLODE_BEGIN_DECAY_DIS` and so on). With all the energy the ground burns, too: 5 seconds, 3 metres, twice a second.
+The blade glows (`Weapon_swordFull`) while a sword has all its energy, and how fast that comes back follows from the parry's `cd` and from `advChargeEfficiency`.
+The nodes of the catalyst count. Ours: that `burnDamageRatio` is what the flames do in a second, that two bursts within 1.5 metres light one fire, and in which measure
+Charge Efficiency makes the energy come back faster.
+
 **In his hands** (`server/handling.py`, 23 perks). How fast a weapon is reloaded, aimed, drawn and fired, how steady and how precise it is: the
 client does that, and takes changes from the server in `Attribute_attrSyncValueDict`, `{"attribute@how@who@slot": value}`. The attributes are
 the `var` of its `AttributeData`. `reloadTime`, `aimTime`, `switchInTime` and `switchOutTime` are times (`multi`, -0.5 is half of it);

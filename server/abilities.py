@@ -186,6 +186,7 @@ class Abilities:
             self.corruption.loadout(new)
         self.inborn.loadout(new)
         self.session.research.quicken(new)
+        self.hone(new)
         maps = [(name, new.get(name, {}), self.known.get(name, {})) for name in ("SkillLite_skillData", "Slot_slotData")]
         for name, now, before in maps:
             for key in before:
@@ -217,11 +218,21 @@ class Abilities:
             for known in self.spells, self.skills:
                 known.pop(number - 1000, None)  # long gone
 
+    def armed(self, effect):
+        """Whether an effect that has hit is the weapon in his hands: a shot, or a blow with a sword. Not an ability."""
+        return effect not in self.spells or info(self.skills.get(effect)).get("clsName") == "SkillSword"
+
+    def wield(self, effect):
+        """The blow of a sword that has hit: how much of the sword's damage it does. All of it if it is something else."""
+        skill = info(self.skills.get(effect))
+        self.session.perks.heavy = skill.get("clsName") == "SkillSword" and skill["FireType"] == HEAVY
+        return self.blow if self.session.perks.heavy else 1.0
+
     def hit(self, effect, enemy, hit):
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an
         effect of an ability, because those have their own numbers."""
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
-        self.session.perks.heavy = skill.get("clsName") == "SkillSword" and skill["FireType"] == HEAVY
+        self.wield(effect)
         if self.skills.get(effect) in osiris_fight.SKILLS:
             self.osiris.hit(effect, enemy, hit)
             return 0.0
@@ -417,12 +428,46 @@ class Abilities:
         """A heavy blow with a sword. It takes all the energy of the sword (the bar under the crosshair, which is that of the
         parry); if that was full, it hurts much more."""
         parry, now = info(self.known["Slot_slotData"][PARRY]["skillID"]), time.monotonic()
-        full = now - self.swung > number(parry["cd"])
+        full = now - self.swung > self.whets
         arm, _ = combat.weapon(self.session.ammo[self.session.slot][1])
         name = "maxChargedDamageRatio" if full else "maxNonChargedDamageRatio"
         self.swung, self.blow = now, arm.get(name + "PVE" if not self.session.others.pvp.equal else name, 1.0)
         self.session.perks.swing(full)
+        self.hone(self.known)
         self.charge(parry, 0.0)
+
+    @property
+    def sharp(self):
+        """Whether a sword is in his hands and has all its energy."""
+        slot = self.known.get("Slot_slotData", {}).get(PARRY)
+        return bool(slot) and time.monotonic() - self.swung > self.whets
+
+    @property
+    def whets(self):
+        """How many seconds a sword takes to get all its energy back: the cd of its parry. OURS: that Charge Efficiency makes it faster in the
+        measure in which it makes the energy of the parry come back faster (FixPerkData), and that the cd is that of the sword without anything."""
+        slot = self.known.get("Slot_slotData", {}).get(PARRY)
+        if not slot:
+            return math.inf
+        ammo = self.session.ammo.get(self.session.slot) or (None, None)
+        arm, own = combat.weapon(ammo[1])[0], combat.table("WeaponData").get(ammo[1], {}).get("advChargeEfficiency", 0.0)
+        base, each = arm.get("swordDefenseEnergyRecoveryRate", 0.0), arm.get("swordDefenseEnergyRecoveryRateCoe", 0.0)
+        rate = base + each * own
+        more = self.session.fittings.sum(ammo[0], "advChargeEfficiency")
+        return number(info(slot["skillID"])["cd"]) / (1 + each * more / rate if rate else 1.0)
+
+    def hone(self, made):
+        """So fast the bar of a sword fills up for the client. made: the skills that he has or is about to get. Returns them."""
+        slot = made.get("Slot_slotData", {}).get(PARRY)
+        if slot and slot.get("maxEnergy") and "rateData" in slot:
+            before, self.known = self.known, made
+            rate = slot["maxEnergy"] / self.whets
+            self.known = before
+            if abs(rate - slot["rateData"]["base"]["rate"]) > 1e-3:
+                slot["rateData"]["base"]["rate"] = rate
+                if made is before:
+                    self.set("Slot_slotData", PARRY, "rateData", value={"base": {"rate": rate, "endTime": -1.0}})
+        return made
 
     @property
     def guard(self):

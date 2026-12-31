@@ -229,6 +229,8 @@ service, including stale channel ids. The client tab still needs a visual check.
 never the enemies. We name them `A` and the id of the text channel: by the `A` the client knows a voice channel (`get_channel_type`, CHANNEL_AUDIO).
 As soon as one is set, the client asks for it by itself: 237 (`CmdJoinAudioChannel`: `channelId`, `ip`, `extra`) -> `channelInfo` with `audioMembers`. Only who
 has the text channel gets in. On the page of the fireteam the speaker and the microphone then open "Off" and "Fireteam".
+In a match there is a third choice for the whole side (the client writes "Fireteam" there as well, with another icon). Whoever turns the microphone on is first asked by the
+game for the permission to use it. Seen with two games in Haven and in Iron Bar; that question was not confirmed.
 
 What the sound would take (read in the scripts, not tried): after our answer the client gives the room to `RtcMgr.join_rtc_channel_local`, and that to its
 provider. That is `CCMini`, NetEase's own voice engine (`UniSDK/SocialMatrix/InGameChat/rtc/ccmini`; YunXin is the other one it knows). Our loader does not have it, and the calls end

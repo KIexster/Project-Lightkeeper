@@ -71,6 +71,8 @@ class Race(unittest.TestCase):
     def test_nonsense(self):
         self.says(sparrowRacingBoostNum=10 ** 9, sparrowRacingMaxSpeedTime="15", sparrowRacingCup=1, sparrowRacingRank=1)
         self.says(sparrowRacingBoostNum=-1, sparrowRacingMaxSpeedTime=None)
+        for counts in None, 5, ["sparrowRacingBoostNum"]:
+            self.me.cs_TargetListen__TriggerCustomEnumDict(self.me.avatar_id, counts)
         self.assertEqual(self.told, [])
 
     def test_bottles_enemies_and_corners(self):

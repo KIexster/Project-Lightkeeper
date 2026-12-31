@@ -125,7 +125,8 @@ finish (`GamePlaySucceed`), and only if he has reached it:
 | `sparrowRacingFinishTime`, `sparrowRacingRank` | the finish only |
 
 The first three come with `TargetListen.TriggerCustomEnumDict({name: value})`, at most every three seconds (`SparrowRaceAchiManager`, read from the client during a
-race on 2026-12-31). Belts are not in it. At the end the client also reports the places where he got slower than 75 and faster than 100
+race on 2026-12-31). Belts are not in it. The result comes two seconds after
+the end, so whoever is the last at the finish can miss a unit used just before it, in what is asked of a single race; the totals are right. At the end the client also reports the places where he got slower than 75 and faster than 100
 (`SparrowRace.ReportSpeedRecord`); nothing uses that yet.
 
 Nothing counts these yet: the snowballs and places of the snow races (31901 and 31903 to 31906: `sparrowRacingSnowFireNum`, `sparrowRacingSnowFrozenNum`,

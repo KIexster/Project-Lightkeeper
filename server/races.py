@@ -667,7 +667,7 @@ class Handlers:
     def cs_TargetListen__TriggerCustomEnumDict(self, eid, counts=None, *rest):
         """In a race (SparrowRaceAchiManager): how often he has used his nitro, how much is left when he is the first at the finish, and for how many
         seconds he was at full speed."""
-        for name, value in (counts or {}).items():
+        for name, value in counts.items() if isinstance(counts, dict) else ():
             self.race.reported(name, value)
 
     def cs_SparrowRace__UpdateRobotRebornPoint(self, eid, number, *rest):

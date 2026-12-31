@@ -122,7 +122,7 @@ and "Off" shuts both. In a match the client shows no portraits, so no wave eithe
 
 Again on 2026-12-31 with everything in the game: both microphones are shut at the start. The question comes at the first press; ✕ leaves the microphone shut, "Confirm" opens it, and the other
 player hears him and sees the wave. After "Off" and "On", and in the next game, it does not ask again. With "Mic Volume" at 1 the other hears nothing (257 of 30,000), with "Voice Chat Volume" at 0 neither. A game
-with `--no-voice` in the same fireteam has no voice buttons and goes on. A hidden window is refused. The engine keeps a few KB of settings in `files/ccmini`, no sound.
+with `--no-voice` in the same fireteam has no voice buttons and goes on. A hidden window is refused. In `files/ccmini` the engine keeps small databases and texts (400 KB), no sound.
 
 ## Not there yet
 

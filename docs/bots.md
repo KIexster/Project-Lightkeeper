@@ -27,6 +27,7 @@ and one of them left. Not tried with two games.
 | How far he sees and shoots | he sees 80 m all around, and likes to be at most 30 m away, some of them at least 10 m (`RobotPrefab`) | he shoots up to 45 m, from where he stands | **Ours** |
 | How well he hits | not known | 4 of 10 shots, 5 to 9 shots in a burst, 0.8 to 1.8 s in between | **Ours** |
 | Whom enemies go for | not known | the player they see or a bot within 15 m of him: one of the nearest, chosen again every 4 to 8 seconds | **Ours** |
+| Abilities | not known | when he stands: Ikora throws her Twin Satellites (500 each, again after 30 seconds), Wolf his flames (230, then 18 a second for 8 seconds, again after 13); `botthrows.Hunts` | the numbers are those of `SkillLiteParamData` at the first level of the ability, and grow with the weapon of the player whom he follows. That, 5 to 22 metres, and that half of them are well aimed: **ours**. One does not see the enemy burn |
 | How often a bot is hit | not known | 35 of 100 shots at him; grenades, blasts and blows as they would reach a player | he has no client to report a hit. **Ours** |
 | His health | 250 and a shield of 500 for bots in races | the same; comes back as a player's does | not known for strikes |
 | Falling | not known | a player can help him up; if nobody does, he gets up by himself after 20 seconds, next to the player | **Ours** |

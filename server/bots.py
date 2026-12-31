@@ -16,6 +16,7 @@ import random
 import time
 import types
 
+import botthrows
 import combat
 import enemies
 import gate
@@ -198,7 +199,8 @@ class Bot:
             "Equip_weaponUid": {slot: f"{weapon}_{slot}" for slot, weapon in WEAPONS.items()},
             "Dress_dressData": {"vehicle": 0, "teleportEffect": 0, "ghost": 6110002, "helmet": 0, "roleDress": 0, "reliquary": 0},
             "Head_faceID": "fh01", "Head_faceCreateData": FACE,
-            "SkillLite_skillData": {TRIGGER: {"skillID": TRIGGER, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}}})
+            "SkillLite_skillData": {TRIGGER: {"skillID": TRIGGER, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}, **botthrows.skills(role)}})
+        self.characters, self.charged = types.SimpleNamespace(role=role), None  # when he can throw again (botthrows.py)
 
     dungeon, offline, spaceno, space_id = (property(lambda self, name=name: getattr(self.host, name, None)) for name in ("dungeon", "offline", "spaceno", "space_id"))
 
@@ -256,6 +258,7 @@ class Bots:
         self.mind = None  # those of a PvP match, who play for themselves (pvpbots.Squad)
         self.flying = []  # shots at bots: when they arrive, the enemy, the bot, what it costs
         self.moves = Moves()  # kept from one mission to the next
+        self.throws = botthrows.Hunts(self)
 
     def fill(self, count, size=SIZE):
         """So many bots come, but not more than there are empty places."""
@@ -270,10 +273,12 @@ class Bots:
     def leave(self):
         """The mission is over, or the host is on his way to another one."""
         self.mind = None
+        self.throws.later = []
         self.here, self.flying, self.leader, self.last, self.then, self.asked, self.wanted = [], [], None, None, None, False, 0
 
     def pass_on(self, new):
         """Somebody else is the host from now on (Crew.pass_on). new: his Bots."""
+        self.throws.clear()  # what is in the air is gone
         for name in "here", "size", "asked", "wanted", "mind", "moves":
             setattr(new, name, getattr(self, name))
         for bot in new.here:
@@ -428,6 +433,7 @@ class Bots:
                 and not (shinka and shinka.now > 0) and not me.guarded(enemy.eid) and not me.mutated.holds(enemy.eid))
 
     def fight(self, now):
+        self.throws.tick(now)
         for bot in self.here:
             if bot.flies:
                 self.lands(bot)
@@ -437,10 +443,12 @@ class Bots:
             if not enemy:
                 bot.shots = 0
                 continue
-            if not bot.shots:
-                bot.shots = random.randint(*SHOTS)
             if bot.speed < STILL:
                 bot.yaw = math.atan2(enemy.pos[0] - bot.position[0], enemy.pos[2] - bot.position[2])
+                if not bot.shots and self.throws.begins(bot, enemy, now):
+                    continue
+            if not bot.shots:
+                bot.shots = random.randint(*SHOTS)
             bot.shots -= 1
             bot.fired = now
             bot.again = now + (combat.weapon(WEAPONS["kinetic"])[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
@@ -473,15 +481,19 @@ class Bots:
         self.tells(bot, "State.HandleFromRPC", FIRED, {})
         self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 15, {1: shot + 1}]])
 
-    def strength(self, bot, enemy):
-        """What one shot of his costs: as much as with a rifle of the level that the weapon of the player has whom he follows."""
+    def grown(self):
+        """How much harder he hits because of the level of the weapon that the player has whom he follows."""
         one = self.leader or self.session
         uid, *_ = one.ammo.get(one.slot) or (None,)
-        gun, bullet = {**one.weapons.get(uid, {}), "weaponID": WEAPONS["kinetic"]}, combat.weapon(WEAPONS["kinetic"])[1]
+        return combat.better({**one.weapons.get(uid, {}), "weaponID": WEAPONS["kinetic"]})
+
+    def strength(self, bot, enemy):
+        """What one shot of his costs: as much as with a rifle of the level that the weapon of the player has whom he follows."""
+        bullet = combat.weapon(WEAPONS["kinetic"])[1]
         near, far, away = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0), math.dist(bot.position, enemy.pos)
         least = bullet.get("minDamageRatio", 1.0)
         fades = max(least, 1 - (away - near) * (1 - least) / (far - near)) if near < far and away > near else 1.0
-        return bullet.get("maxHitDamageMonster", 25.0) * combat.better(gun) * fades
+        return bullet.get("maxHitDamageMonster", 25.0) * self.grown() * fades
 
     def hit(self, bot, enemy, amount):
         """Of Prologue.damage only what is of the whole mission. What is of the one who shoots, his perks, bounties and ammunition, a bot does not have, and

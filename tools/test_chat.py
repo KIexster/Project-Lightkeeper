@@ -469,6 +469,18 @@ async def main():
     same("one response", prompts[1:], [(("BreakIce.NotifySayHiDone", "Bo", False), b"Ana")])
     same("each gets one more greeting", greetings(), [(2, 2), (2, 2), (0, 0)])
 
+    # the game's own report button: what he has said comes from the server, and not from who reports
+    words = [one["message"] for one in friends.STORE.get("channels")[whisper]["messages"] if one["poster"] == "2"]
+    first.cs_Accuse__AccuseOther(None, 2, 1, 0, "so  rude", whisper, "a name", "words that he never wrote", "Bo", "", 1)
+    first.cs_Accuse__AccuseOther(None, 1, 1)
+    first.cs_Accuse__AccuseOther(None, [2], {}, 0, 7)
+    first.cs_Accuse__ReportRecruitName(None, 99, 0, "", 2)
+    reports = gate.DB.data["reports"]
+    same("two reports", [(one["by"], one["who"], one["why"]) for one in reports],
+         [("Ana", "Bo", "reason 1: so rude"), ("Ana", "Bo", "reason 99: (the text of a fireteam search)")])
+    same("with his own words", (reports[0]["lines"][-1:], "never wrote" in str(reports)), (words[-1:], False))
+    same("nothing of that in the log", [line for line in log if "so rude" in line], [])
+
     same("mail is still mail", (await a.ask(IGC, 323, {"before_time": 0, "limit": 50, "excludeStates": ["deleted"]}))["data"], [])
     for who in a, b, c:
         await who.leave()

@@ -23,6 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
 import door  # noqa: E402
 import gate  # noqa: E402
+import keep  # noqa: E402
 import keys  # noqa: E402
 import newcomers  # noqa: E402
 import osiris  # noqa: E402
@@ -437,6 +438,7 @@ async def main():
         if a.public:
             way.public = tunnel.place(a.public)
         await way.open(address.strip("[]"), int(port or tunnel.PORT))
+        way.copies = loop.create_task(keep.watch(os.path.dirname(folder), os.path.join(folder, "door.key"), log))
     arrivals = loop.create_task(newcomers.bring(log))  # kept, or it could be gone before it has ended
     async with srv:
         await asyncio.gather(srv.serve_forever(), arrivals)

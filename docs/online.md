@@ -44,7 +44,8 @@ An invite contains the host's internet address, and whoever joins sees it. Give 
 ## What must never be given away
 
 In `runtime/`: `door.key` (who the server is), `host.key` and `guest.key` (what programs on this computer show to do what the host, or this guest, may; new at each start), `player.key` (who this computer is on all servers), and the save.
-Never into git, a chat or a bug report. `door.key` and `door.crt` belong into the copies of the save: without them no guest knows the server any more, and every password is void.
+Never into git, a chat or a bug report. `door.key` and `door.crt` belong into the copies of the save: without them no guest knows the server any more, and every password is void. The hourly copies and those of the launcher have
+the key in them (players.md), so they are just as secret.
 
 ## The host's options
 
@@ -77,7 +78,12 @@ First connection:
 | then | the guest says `{}` every few seconds and the host answers `{}`; `{"end": TEXT}` from the host: it is over; `{"bye": true}` from the guest: his place is free at once |
 
 `key`: HMAC-SHA256 of `"lightkeeper player key" + fingerprint` with a random secret of this computer, so no server learns what is valid on another one. `pass`: see players.md.
-`why`: login, wrong, wait, invite, taken, name, banned, full, version.
+`why`: login, wrong, wait, invite, taken, name, banned, full, no more (it takes no new accounts), heavy (his characters are too big, players.md), end, version.
+
+**When the server is full** the host says `{"wait": PLACE, "welcome": {...}}` in place of the answer. The guest answers `{}` to stay in the line, and gets the next one two seconds later,
+until the usual answer comes on the same connection. 1 is the next one to come in. His account is made or known by then, so `welcome` has the recovery code of a new one. `{"bye": true}` or the end
+of the connection: he does not wait; but for 30 seconds his number is kept, for who has lost his line. 100 can wait, moderators and admins come in at once. The launcher shows the place in a small window
+with *Cancel*, and starts the game when it is his turn.
 
 Further connections begin with `{"session": TOKEN, "kind": KIND}`: `social` (the chat's own protocol), `voice` (that of the voice node), `web` (one question and one answer,
 each a `u32` length and JSON), `command` (one wish of a moderator or admin, one answer). When the first connection breaks, the guest has 30 seconds to come back with `kind` "first".

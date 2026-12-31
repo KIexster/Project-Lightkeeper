@@ -73,7 +73,7 @@ class Packets(unittest.TestCase):
 
 class Known:
     def __init__(self, id):
-        self.id, self.name = id, id
+        self.id, self.name, self.weighed = id, id, float("inf")
 
 
 class Way(unittest.IsolatedAsyncioTestCase):
@@ -83,7 +83,7 @@ class Way(unittest.IsolatedAsyncioTestCase):
         self.there, self.gone, self.log = [], [], []
         self.kept = players.admit, players.gone, gate.GateUdp.here, gate.LOGIN_KEY, drserver.AWAY
 
-        async def admit(hello, address):
+        async def admit(hello, address, ahead=0):
             if hello["invite"] != "CODE":
                 raise players.Refused("invite", "no")
             self.there.append(hello)
@@ -366,6 +366,83 @@ class Way(unittest.IsolatedAsyncioTestCase):
             writer.transport.abort()
         await asyncio.sleep(0.3)
         self.assertEqual(self.door.waiting, 0)
+
+    async def line(self):
+        """A server with room for one, and somebody on it. Who is let in: by the key of his computer"""
+        self.inside, self.places = set(), 1
+
+        async def admit(hello, address, ahead=0):
+            who = hello["key"][:6]
+            if who not in self.inside and len(self.inside) + ahead >= self.places:
+                full = players.Refused("full", "full")
+                full.who, full.welcome = who, {"recovery": "R"} if hello["account"] else {}
+                raise full
+            self.inside.add(who)
+            return Known(who)
+        players.admit = admit
+        self.look, door.LOOK = door.LOOK, 0.02
+        self.addCleanup(setattr, door, "LOOK", self.look)
+        self.said = []
+        kept, guest.print = getattr(guest, "print", print), lambda text, flush: self.said.append(json.loads(text).get("wait"))
+        self.addCleanup(setattr, guest, "print", kept)
+        return await self.join(name="first")
+
+    async def until(self, true):
+        async with asyncio.timeout(5):
+            while not true():
+                await asyncio.sleep(0.01)
+
+    async def test_the_line(self):
+        first = await self.line()
+        second = asyncio.create_task(self.join(name="second"))
+        await self.until(lambda: len(self.door.line) == 1)
+        third = asyncio.create_task(self.join(name="third"))
+        await self.until(lambda: self.said == [1, 2])
+        await asyncio.sleep(0.1)
+        self.assertFalse(second.done() or third.done())
+        self.inside.discard(first.key[:6])
+        await asyncio.wait_for(second, 5)
+        await self.until(lambda: self.said == [1, 2, 1])
+        self.assertFalse(third.done())
+        self.places = 2
+        self.assertTrue((await asyncio.wait_for(third, 5)).session)
+        self.assertEqual(self.door.line, {})
+
+    async def test_a_break_in_the_line_keeps_the_place(self):
+        first = await self.line()
+        kept, guest.AGAIN = guest.AGAIN, 0.05
+        self.addCleanup(setattr, guest, "AGAIN", kept)
+        second = asyncio.create_task(self.join(name="second"))
+        await self.until(lambda: len(self.door.line) == 1)
+        third = asyncio.create_task(self.join(name="third"))
+        await self.until(lambda: len(self.door.line) == 2)
+        next(iter(self.door.line.values()))[1].transport.abort()  # that of the second one
+        await self.until(lambda: len(self.door.line) == 1)
+        await self.until(lambda: len(self.door.line) == 2)
+        self.inside.discard(first.key[:6])
+        await asyncio.wait_for(second, 5)
+        self.assertFalse(third.done())
+        third.cancel()
+
+    async def test_only_to_sign_up_nobody_waits(self):
+        await self.line()
+        folder = os.path.join(self.folder.name, "new")
+        os.makedirs(folder)
+        one = guest.Host(self.door.invite("CODE"), folder, self.log.append, {"do": "sign up", "name": "Ann", "password": "a made up one"})
+        one.voice_port, one.only_enter = 1, True
+        _, writer = await asyncio.wait_for(one.enter(), 5)
+        self.assertEqual(one.welcome, {"recovery": "R", "server": "Lightkeeper", "wait": 1})
+        writer.write(tunnel.pack({"bye": True}))
+        await self.until(lambda: not self.door.line)
+        writer.close()
+
+    async def test_the_host_closes_while_one_waits(self):
+        await self.line()
+        second = asyncio.create_task(self.join(name="second"))
+        await self.until(lambda: self.door.line)
+        self.door.close()
+        with self.assertRaisesRegex(tunnel.Refused, "closed"):
+            await asyncio.wait_for(second, 5)
 
     async def test_not_at_every_address(self):
         with self.assertRaises(SystemExit):

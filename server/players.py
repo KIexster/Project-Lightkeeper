@@ -27,6 +27,8 @@ KNOWN = 2000       # accounts: an invite that has got about must not fill the sa
 DEVICES = 8        # computers of one account; with one more, the oldest has to log in again
 CHARACTERS = 4     # of one account
 CALLS, WINDOW = 4000, 10  # what one player may send in so many seconds
+HEAVY = 16 << 20   # bytes in the save for all characters of one account: many times what somebody with everything has (docs/players.md)
+WEIGHED = 60       # seconds between two looks at that
 LONGEST = 1 << 20  # bytes of one message of his, unpacked
 PAUSE = 600        # seconds in which so many tries may go wrong:
 TRIES = {"name": 5, "address": 20}  # for one name from one address, and for all names from it. The account itself is never locked
@@ -34,13 +36,14 @@ ACTS, REPORTS = 1000, 200  # so many are kept
 INVITES, LASTS = 200, 7 * 86400  # open ones, and seconds
 RANKS = {"player": 0, "moderator": 1, "admin": 2}
 ABOVE = 3          # the host
+TOO_BIG = "Your characters have more in them than this server can keep. Please talk to the host."
 here = {}  # {id: Player}: who is connected
 failed = collections.defaultdict(list)  # {(kind, ...): when}
 
 
 class Refused(Exception):
     """The text is for the player. why, for his launcher: "login" (this computer is not known yet), "wrong", "wait", "invite", "taken", "name",
-    "banned", "full" or "version"."""
+    "banned", "full", "no more" or "version"."""
     def __init__(self, why, text):
         super().__init__(text)
         self.why = why
@@ -61,6 +64,7 @@ class Player:
     """One connection of somebody from outside."""
     def __init__(self, who, welcome=None):
         self.id, self.welcome, self.sent, self.since = who, welcome or {}, 0, time.monotonic()
+        self.weighed = self.since
 
     @property
     def name(self):
@@ -162,7 +166,7 @@ def account(wish, given, address):
         if of_name(low):
             raise Refused("taken", "Somebody has this name already.")
         if len(known()) >= KNOWN:
-            raise Refused("full", "This server takes no new players.")
+            raise Refused("no more", "This server takes no new players.")
         who, recovery = secrets.token_hex(8), code()
         salt = secrets.token_hex(16)
         known()[who] = {"name": name, "salt": salt, "pass": hashed(secret, salt), "recovery": hashed(recovery, salt), "keys": [], "first": int(time.time())}
@@ -190,8 +194,9 @@ def account(wish, given, address):
     return who, {"recovery": recovery}
 
 
-async def admit(hello, address=""):
-    """The Player for a new connection, or Refused. Nothing of the hello is written into the log."""
+async def admit(hello, address="", ahead=0):
+    """The Player for a new connection, or Refused. Nothing of the hello is written into the log. ahead: how many wait before him (door.py)
+    "full" comes last and has `who` and `welcome`: he is known now, so that only the key is asked when there is a place."""
     if not isinstance(hello, dict) or hello.get("version") != VERSION:
         raise Refused("version", "This server needs another version of Lightkeeper.")
     key, wish, welcome = hashed(hexed(hello.get("key"))), hello.get("account"), {}
@@ -204,13 +209,19 @@ async def admit(hello, address=""):
     one = known()[who]
     if banned(one):
         raise Refused("banned", sentence("You are banned from this server", one["banned"], one.get("banned why")))
-    if who not in here and len(here) >= MOST and not rank(who):
-        raise Refused("full", "This server is full. Try again later.")
     for other in known().values():  # a computer belongs to who has logged in there last
         if key in other["keys"] and other is not one:
             other["keys"].remove(key)
     if key not in one["keys"]:
         one["keys"] = [*one["keys"], key][-DEVICES:]
+    if heavy(who):
+        raise Refused("heavy", TOO_BIG)
+    if who not in here and len(here) + ahead >= MOST and not rank(who):
+        if wish is not None:  # not each time that somebody in the line is looked at: the whole save is written
+            gate.DB.save()
+        full = Refused("full", "This server is full. Try again later.")
+        full.who, full.welcome = who, welcome
+        raise full
     one["last"] = int(time.time())
     if news := one.pop("news", None):
         welcome = {**welcome, "news": news}
@@ -231,6 +242,23 @@ def gone(player):
             known()[player.id]["last"] = int(time.time())
             gate.DB.soon()
         gate.LOGF(f"players: {player.id} has gone, {len(here)} from outside")
+
+
+def heavy(who):
+    """Whether his characters are too big. All players share one file that is written whole, so he would slow down everybody."""
+    size = sum(len(gate.saved(one)) for one in gate.DB.of(who).values())
+    if size > HEAVY:
+        gate.LOGF(f"players: the characters of {who} are too big: {size} bytes")
+    return size > HEAVY
+
+
+def weigh(player):
+    """Called every second while he is here"""
+    now = time.monotonic()
+    if now - player.weighed > WEIGHED:
+        player.weighed = now
+        if heavy(player.id):
+            put_out(player, TOO_BIG)
 
 
 def put_out(player, text):
@@ -349,6 +377,9 @@ def command(wish, by):
         put_out(here[who], sentence("You are banned from this server", until, why) if do == "ban" else "Your login was reset." if do == "reset"
                 else sentence("You have been asked to leave", 0, why))
     return answer
+
+
+REASONS = {}  # of ReportOptionsData
 
 
 def report(session, aid, why, lines):

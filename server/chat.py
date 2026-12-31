@@ -476,8 +476,36 @@ class Chat:
         return one["messageId"]
 
 
+def said(session, aid):
+    """What this player has read from that one last, as the server has it: a report must not be able to put words into somebody's mouth."""
+    import social
+    his = Chat(social, str(session.avatar["roleid"]))
+    channels = [his.hall(name) for name in rooms(session)] if his.aid in social.sessions else []
+    channels += [one for one in table().values() if his.aid in one["members"]]
+    lines = [one for channel in channels if channel for one in his.seen(channel) if one["poster"] == str(aid)]
+    return [one["message"] for one in sorted(lines, key=lambda one: one["ts"])]
+
+
 class Handlers:
     """For GateSession: the client learns from the game server which channels there are."""
+    def accuse(self, uid, reason, more, what=""):
+        """The game says "report sent" by itself, whatever comes of it."""
+        why = ": ".join(filter(None, (players.REASONS.get(reason, f"reason {reason}") if type(reason) is int else "other", players.text(more), what and f"({what})")))
+        players.report(self, str(uid), why, said(self, uid))
+
+    # CommonReportUI. Of these, only who, why and his own words count; names and messages in there are what his game says, not what the server knows
+    def cs_Accuse__AccuseOther(self, eid, uid=0, reason=0, _part=0, more="", *rest):
+        self.accuse(uid, reason, more)
+
+    def cs_Accuse__AccuseComment(self, eid, uid=0, _kind=0, reason=0, _part=0, more="", *rest):
+        self.accuse(uid, reason, more, "a comment")
+
+    def cs_Accuse__ReportChannelName(self, eid, reason=0, _part=0, more="", uid=0, *rest):
+        self.accuse(uid, reason, more, "the name of a channel")
+
+    def cs_Accuse__ReportRecruitName(self, eid, reason=0, _part=0, more="", uid=0, *rest):
+        self.accuse(uid, reason, more, "the text of a fireteam search")
+
     def nearby_player(self, uid):
         import social
         players = pair(social, str(self.avatar["roleid"]), str(uid))

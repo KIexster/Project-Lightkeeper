@@ -266,7 +266,7 @@ impl Ui<'_> {
                 form.error = if text.is_empty() { nothing.into() } else { text };
                 self.form = Some(form);
             }
-            Answer::In { server, role, recovery, news } => {
+            Answer::In { server, role, recovery, news, wait } => {
                 let Some((address, print)) = read_invite(&form.invite()) else { return };
                 let name = if server.is_empty() { address.clone() } else { server };
                 let account = form.fields[1].trim().to_string();
@@ -283,6 +283,13 @@ impl Ui<'_> {
                         "Apunta esto. Es la única forma de volver a entrar si olvidas la contraseña:",
                     );
                     text = format!("{keep} {recovery}  {text}");
+                }
+                if wait > 0 {
+                    let line = self.tr(
+                        "The server is full right now. Press Play and you wait in the line; you come in by yourself.",
+                        "El servidor está lleno ahora mismo. Pulsa Jugar para esperar en la cola; entrarás automáticamente.",
+                    );
+                    text = format!("{text} {line}");
                 }
                 if text.is_empty() {
                     self.page = Page::Play;

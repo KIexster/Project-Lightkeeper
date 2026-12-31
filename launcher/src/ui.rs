@@ -2465,6 +2465,7 @@ mod tests {
         assert!(!p.can("host field:1"), "the address is fixed while it is open");
         p.click("kick:a1");
         wait(&mut p, "the answer", &|p| p.ui.host.said().contains("Only somebody above"));
+        p.draw(&[Event::Wheel(-10.0)]);
         p.click("unban:b2");
         wait(&mut p, "the answer", &|p| p.ui.host.said() == "Done.");
         assert!(asked.lock().unwrap().iter().any(|w| w == r#"{"do": "unban", "who": "b2"}"#));

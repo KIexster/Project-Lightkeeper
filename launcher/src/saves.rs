@@ -1,6 +1,7 @@
 //! The saves: files that the server writes (DRGATE_DB). The main one is runtime\gate_db.json, the others are
 //! runtime\saves\NAME.json. Backups are runtime\saves\backups\NAME\TIME.json, with MAIN as the name of the main one.
 //! Nothing here removes a save: one that is deleted or replaced goes to the backups.
+//! If others play on this server, a backup has its key next to it, TIME.key (server/keep.py): without that one, the accounts in the save are worth nothing.
 use crate::json::Json;
 use crate::win;
 use std::fs::{self, OpenOptions};
@@ -157,6 +158,7 @@ impl Saves {
 
     pub fn back_up(&self, name: &str) -> io::Result<()> {
         let to = self.backup_path(name)?;
+        self.keep_key(&to)?;
         let part = to.with_extension("tmp"); // half a copy is not a backup
         fs::copy(self.path(name), &part)?;
         fs::rename(part, to)
@@ -164,7 +166,36 @@ impl Saves {
 
     /// The save goes to the backups.
     pub fn delete(&self, name: &str) -> io::Result<()> {
-        fs::rename(self.path(name), self.backup_path(name)?)
+        let to = self.backup_path(name)?;
+        self.keep_key(&to)?;
+        fs::rename(self.path(name), to)
+    }
+
+    fn door(&self, file: &str) -> PathBuf {
+        self.runtime.join("server_pki").join(file)
+    }
+
+    /// The key of this server goes next to a backup of its save.
+    fn keep_key(&self, backup: &Path) -> io::Result<()> {
+        if self.door("door.key").exists() {
+            fs::copy(self.door("door.key"), backup.with_extension("key"))?;
+        }
+        Ok(())
+    }
+
+    /// The server gets the key of this backup, if it has one of its own. The certificate is made anew from it (server/door.py).
+    fn bring_key(&self, backup: &Path) -> io::Result<()> {
+        let key = backup.with_extension("key");
+        if !key.exists() || fs::read(&key)? == fs::read(self.door("door.key")).unwrap_or_default() {
+            return Ok(());
+        }
+        fs::create_dir_all(self.runtime.join("server_pki"))?;
+        let part = self.door("door.key.tmp");
+        fs::copy(&key, &part)?;
+        if self.door("door.crt").exists() {
+            fs::remove_file(self.door("door.crt"))?;
+        }
+        fs::rename(part, self.door("door.key"))
     }
 
     /// The save that is there now goes to the backups. The backup stays.
@@ -177,12 +208,14 @@ impl Saves {
         fs::copy(&backup.path, &part)?;
         if path.exists() {
             let old = self.backup_path(&backup.save)?;
+            self.keep_key(&old)?;
             fs::rename(&path, &old)?;
-            return fs::rename(&part, &path).inspect_err(|_| {
+            return fs::rename(&part, &path).and_then(|_| self.bring_key(&backup.path)).inspect_err(|_| {
                 let _ = fs::rename(&old, &path);
             });
         }
-        fs::rename(part, path)
+        fs::rename(part, path)?;
+        self.bring_key(&backup.path)
     }
 }
 
@@ -246,6 +279,30 @@ mod tests {
         s.restore(&b[1]).unwrap();
         assert_eq!(read(&s.path("")), character("old"));
         assert_eq!(s.backups().iter().filter(|b| b.state == character("new")).count(), 1);
+    }
+
+    #[test]
+    fn a_backup_brings_the_key_of_the_server_back() {
+        let s = folder("key");
+        write(&s, "", "old");
+        fs::create_dir_all(s.runtime.join("server_pki")).unwrap();
+        fs::write(s.door("door.key"), "first").unwrap();
+        fs::write(s.door("door.crt"), "of the first").unwrap();
+        s.back_up("").unwrap();
+        s.restore(&s.backups()[0]).unwrap(); // the same key: nothing to do
+        assert_eq!(fs::read_to_string(s.door("door.crt")).unwrap(), "of the first");
+        write(&s, "", "new");
+        fs::write(s.door("door.key"), "second").unwrap();
+        let list = s.backups();
+        let first = list.iter().rfind(|b| b.state == character("old")).unwrap();
+        s.restore(first).unwrap();
+        assert_eq!(fs::read_to_string(s.door("door.key")).unwrap(), "first");
+        assert!(!s.door("door.crt").exists()); // the server makes one for this key
+        let list = s.backups();
+        let new = list.iter().find(|b| b.state == character("new")).unwrap(); // and the way back
+        s.restore(new).unwrap();
+        assert_eq!(fs::read_to_string(s.door("door.key")).unwrap(), "second");
+        fs::remove_file(list.iter().rfind(|b| b.state == character("old")).unwrap().path.with_extension("key")).unwrap();
     }
 
     #[test]

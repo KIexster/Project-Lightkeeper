@@ -201,8 +201,14 @@ fn choose_port(wanted: Option<u16>) -> Result<u16, String> {
 }
 
 /// The server opens its UDP port last, when its keys are ready.
-fn wait_for_server(mut server: Option<&mut Child>, port: u16, limit: Duration) -> Result<(), String> {
-    let start = Instant::now();
+/// False if the player no longer wants to wait in the line of a full server. place: where he is in it, if he is
+fn wait_for_server(
+    mut server: Option<&mut Child>,
+    port: u16,
+    limit: Duration,
+    place: &dyn Fn() -> Option<u32>,
+) -> Result<bool, String> {
+    let mut start = Instant::now();
     while start.elapsed() < limit {
         if let Some(status) = ended(&mut server).map_err(|e| e.to_string())? {
             return Err(format!(
@@ -211,7 +217,21 @@ fn wait_for_server(mut server: Option<&mut Child>, port: u16, limit: Duration) -
             ));
         }
         if UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).is_err() && TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok() {
-            return Ok(());
+            return Ok(true);
+        }
+        if place().is_some() {
+            let stay = win::wait_box(tr("The server is full", "El servidor está lleno"), &mut || {
+                let place = place().filter(|_| matches!(ended(&mut server), Ok(None)))?;
+                Some(format!(
+                    "{} {place}\n{}",
+                    tr("Your place in the line:", "Tu puesto en la cola:"),
+                    tr("The game starts by itself when it is your turn.", "El juego se inicia solo cuando te toque.")
+                ))
+            });
+            if !stay {
+                return Ok(false);
+            }
+            start = Instant::now();
         }
         sleep(Duration::from_millis(100));
     }
@@ -462,7 +482,7 @@ fn run_game(
     let job = win::Job::new().map_err(|e| format!("No job object: {e}"))?;
     if let Some(open) = open.filter(|_| settings.server.is_empty()) {
         log.line(&format!("server: the open one, port {}", open.port()));
-        return play(paths, open.port(), &game, &job, None, log);
+        return play(paths, open.port(), &game, &job, None, None, log);
     }
     // A DRGATE_DB of the environment is for who starts the game without the window
     let save = env::var_os("DRGATE_DB").filter(|_| options.play).map_or_else(|| saves.path(&settings.save), PathBuf::from);
@@ -502,14 +522,20 @@ fn run_game(
     }
     log.line(&format!("server: process {}, port {port}{}", server.id(), if host.is_some() { ", of somebody else" } else { "" }));
 
-    let result = play(paths, port, &game, &job, Some(&mut server), log);
+    let result = play(paths, port, &game, &job, Some(&mut server), host.map(|_| output.as_path()), log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.
     let _ = server.kill();
     let _ = server.wait();
     log.line("server: stopped");
+    let said = if host.is_some() { fs::read_to_string(&output).unwrap_or_default() } else { String::new() };
+    if let (Some(host), Some(role)) = (host, online::role_in(&said)) {
+        // He may have got a role since the last time, or lost it
+        if role != host.role {
+            let _ = online::Servers::load(&paths.runtime).add(online::Server { role, ..host.clone() });
+        }
+    }
     result.map_err(|e| {
         // What the other server has said, in place of "it has stopped"
-        let said = fs::read_to_string(&output).unwrap_or_default();
         let said = said.lines().filter_map(online::hear).last().filter(|_| host.is_some());
         if let Some(online::Answer::No { why, text }) = said {
             let hint = tr("Choose Online and then LOG IN.", "Elige En línea y después ENTRAR.");
@@ -519,8 +545,21 @@ fn run_game(
     })
 }
 
-fn play(paths: &Paths, port: u16, options: &[String], job: &win::Job, mut server: Option<&mut Child>, log: &mut Log) -> Result<(), String> {
-    wait_for_server(server.as_deref_mut(), port, SERVER_START)?;
+/// said: what `guest.py` writes, on the server of somebody else
+fn play(
+    paths: &Paths,
+    port: u16,
+    options: &[String],
+    job: &win::Job,
+    mut server: Option<&mut Child>,
+    said: Option<&Path>,
+    log: &mut Log,
+) -> Result<(), String> {
+    let place = || said.and_then(|file| online::place_in_line(&fs::read_to_string(file).ok()?));
+    if !wait_for_server(server.as_deref_mut(), port, SERVER_START, &place)? {
+        log.line("he does not wait in the line");
+        return Ok(());
+    }
     let mut game = game_command(paths, port, options)
         .spawn()
         .map_err(|e| format!("{} {e}", tr("The game could not be started:", "No se ha podido iniciar el juego:")))?;

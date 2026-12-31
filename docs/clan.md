@@ -81,7 +81,21 @@ Space 1015. Each clan has its own copy (`copies.py`, the number of the clan). Th
 
 - The leader's list is read when it opens; one who asks while it is open is only shown by the red number. The client is like that.
 
-Web: searched twice (2026-12-31), found nothing about it. All of this is from the client, and was tried with two games. Not there yet: inviting somebody (`Guild.ReqInviteAvatarsJoinGuild`).
+Web: searched twice (2026-12-31), found nothing about it. All of this is from the client, and was tried with two games.
+
+### Inviting somebody
+
+- Whoever has the right 10 (`INVITE_MEMBER`) picks players on the page INVITE: friends, those nearby and those of the last teams. "Recommended" stays empty here.
+  The client sends `Guild.ReqInviteAvatarsJoinGuild({id of the character: number that players see})`.
+- The answer is `Guild.RespInviteAvatarJoinGuild(code, {id: number}, clan)`, with the ones who are invited. Codes (`GuildInviteResult`): 1 sent, 2 the clan is full, 3 just invited,
+  4 no right. To each of them **the client of the inviter writes itself**: a private message with the card of the clan. So the list of conversations has to have
+  strangers, too ([social.md](social.md)).
+- JOIN on the card is `Guild.ReqAgreeInviteJoinGuild(clan, True)`. He is in at once, even if others have to ask. LATER sends nothing, so the card still works afterwards.
+- An invitation holds for a day (`INVITE_TIMEOUT`); after that the card is like asking. The same player can be invited again after a minute (`INVITE_CD`);
+  `Guild_lastInviteMemTimes`, `{id: when}`, tells the client. Who is in a clan already is left out. At most 50 at a time (ours).
+
+Web: searched twice (2026-12-31), found nothing about it. Tried with two games. Not there: inviting to a clan that is still being founded
+(`Guild.ReqInviteAvatarsJoinGuildPrepare`), because here one founds a clan alone.
 
 ## Challenges and the level (server/goals.py)
 

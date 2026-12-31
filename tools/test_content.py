@@ -1,4 +1,4 @@
-"""The files that the server gives out over HTTP (drserver.cdn_file): only those of its two folders. python -I tools/test_content.py"""
+"""What others can choose: the files that the server gives out over HTTP (drserver.cdn_file), only those of its two folders, and names. python -I tools/test_content.py"""
 import os
 import sys
 import tempfile
@@ -44,6 +44,12 @@ class Content(unittest.TestCase):
                            ("host.com", "/" + secret), ("host.com", "//" + secret), ("", "/../private/secret.txt")):
             with self.subTest(host=host, path=path):
                 self.assertIsNone(self.found(host, path))
+
+    def test_a_name_is_one_line(self):
+        """It is written into the log, where another line would look like one of the server's."""
+        for name, wanted in (("A\ncrew: forged", "A crew: forged"), ("  Zoë\t\x1b[2J  Müller\u2028", "Zoë [2J Müller"), ("狼" * 90, "狼" * 40), ("Fena", "Fena"),
+                             ("\n", ""), (7, "7")):
+            self.assertEqual(drserver.gate.plain(name), wanted)
 
 
 if __name__ == "__main__":

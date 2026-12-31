@@ -10,6 +10,7 @@ combat = types.ModuleType("combat")
 combat.table = lambda name: {}
 gate = types.ModuleType("gate")
 gate.SEASON = 1
+gate.plain = lambda name: name.strip()
 gate.DB = types.SimpleNamespace(save=lambda: None)
 rankings = types.ModuleType("rankings")
 rankings.props = lambda session: {"curRankTitle": {"titleID": 0}}
@@ -79,16 +80,9 @@ class PlayerCardTest(unittest.TestCase):
     def test_rename_starts_with_free_change(self):
         self.session.rewards = types.SimpleNamespace(pay=lambda *args: True, tell=lambda: None)
         self.session.avatar["pub_info"] = {}
-        self.card.rename("New Name")
+        self.card.rename("New Name ")
         self.assertEqual(self.session.avatar["name"], "New Name")
         self.assertEqual(self.card.state()["renamed"], 1)
-
-    def test_a_name_is_one_line(self):
-        """It is written into the log, where another line would look like one of the server's."""
-        self.session.rewards = types.SimpleNamespace(pay=lambda *args: True, tell=lambda: None)
-        for name, wanted in (("A\ncrew: forged", "A crew: forged"), ("  Zoë\t\x1b[2J  Müller\u2028", "Zoë [2J Müller"), ("狼" * 90, "狼" * 40), ("Fena", "Fena"), ("\n", "Fena")):
-            self.card.rename(name)
-            self.assertEqual(self.session.avatar["name"], wanted)
 
 
 if __name__ == "__main__":

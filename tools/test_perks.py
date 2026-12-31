@@ -26,8 +26,8 @@ def fight(weapon, *names, enhanced=False, ammo=None):
     clock[0] += 1000
     s = simfight.session()
     s.combat.props()
-    s.weapons = {'U': {'weaponID': weapon, 'perkList': list(names), 'perkLevel': [int(enhanced)] * len(names), 'level': 1},
-        'V': {'weaponID': 'aw03a04', 'perkList': [], 'level': 1}}
+    s.weapons = {'U': {'weaponID': weapon, 'perkList': list(names), 'perkLevel': [int(enhanced)] * len(names), 'level': 1, 'enhanceLevel': 0},
+        'V': {'weaponID': 'aw03a04', 'perkList': [], 'level': 1, 'enhanceLevel': 0}}
     size, res = combat.magazine(weapon)
     s.slot = 'kinetic'
     s.ammo = {'kinetic': ['U', weapon, ammo or size, res or 100], 'energy': ['V', 'aw03a04', 1, 500]}

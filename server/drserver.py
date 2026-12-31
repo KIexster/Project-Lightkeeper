@@ -414,6 +414,7 @@ async def main():
     ap.add_argument("--voice", action=argparse.BooleanOptionalAction, default=True, help="voice chat (docs/voice.md); --no-voice: without")
     ap.add_argument("--open", metavar="ADDRESS[:PORT]", help="let players on other computers in, at this address of ours (docs/online.md)")
     ap.add_argument("--name", default="Lightkeeper", help="how guests see this server in their list")
+    ap.add_argument("--most", type=int, choices=range(1, 101), default=players.MOST, metavar="N", help="players from outside at the same time (1 to 100)")
     ap.add_argument("--public", metavar="ADDRESS[:PORT]", help="where players find --open from outside, for the invites: the address of the router, or a name")
     a = ap.parse_args()
     global CONTENT_DIR, DUMP_PATCH_DIR
@@ -430,6 +431,7 @@ async def main():
         await voice.NODE.start(0)
         log(f"voice: the node is at {voice.NODE.address}")
     if a.open:
+        players.MOST = a.most
         address, _, port = a.open.rpartition(":") if a.open.count(":") == 1 or "]:" in a.open else (a.open, "", "")
         way = door.Door(folder, log, a.name)
         if a.public:

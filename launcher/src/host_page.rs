@@ -3,6 +3,7 @@ use super::*;
 use crate::host::{players, wish, Player, Question, State as Server};
 use crate::json::Json;
 use crate::online::{read_invite, Watch};
+use crate::settings::HOST_MOST;
 
 /// How often the list of players is asked for, in seconds
 const EVERY: f32 = 3.0;
@@ -186,6 +187,12 @@ impl Ui<'_> {
             }
             y += 46.0;
         }
+        self.section(c, &mut y, self.tr("PLAYERS AT MOST", "JUGADORES COMO MÁXIMO"));
+        let most = self.settings.host_most;
+        let step = self.chooser(c, "host most", LIST.x + 230.0, y - 4.0, &most.to_string(), state.is_none());
+        let at = HOST_MOST.iter().position(|n| *n == most).unwrap_or(2) as i32 + step;
+        self.settings.host_most = HOST_MOST[at.clamp(0, HOST_MOST.len() as i32 - 1) as usize];
+        y += 46.0;
         if let Some(there) = self.host.reach.as_ref().and_then(|w| w.there(&self.reach_address())) {
             self.host.reach = None;
             self.host.said = if there {

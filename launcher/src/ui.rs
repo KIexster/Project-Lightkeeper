@@ -2448,6 +2448,8 @@ mod tests {
         assert!(!p.can("host open"));
         p.write(&"\u{8}".repeat(11));
         p.write("home.example");
+        p.click("host most:1");
+        assert_eq!(p.ui.settings.host_most, 30);
         p.picture("host-closed.bmp");
         p.click("host open");
         wait(&mut p, "it opens", &|p| p.can("ban:a1"));

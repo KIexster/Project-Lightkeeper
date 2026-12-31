@@ -405,7 +405,7 @@ fn open_server(paths: &Paths, python: &Path, save: &Path, port: Option<u16>, set
         let address = online::own_address().ok_or(io::ErrorKind::NetworkUnreachable)?;
         let out = File::create(paths.runtime.join("server.out.txt"))?;
         let mut command = own_server(&paths, &python, &save, port, &settings);
-        command.args(["--open", &address]).creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL);
+        command.args(["--open", &address, "--most", &settings.host_most.to_string()]).creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL);
         for (option, value) in [("--name", &settings.host_name), ("--public", &settings.host_place)] {
             if !value.trim().is_empty() {
                 command.arg(format!("{option}={}", value.trim()));

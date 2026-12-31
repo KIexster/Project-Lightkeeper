@@ -19,7 +19,7 @@ import rewards
 EXP = 2300001  # UConst.VirtualItemID.GUILD_EXP
 VISIT, SHOP, LOGIN, RANGE, PLAY, TOGETHER, HUNT = 220101, 220104, 220108, 220103, 220109, 220304, 220307
 COMPONENT = "GuildChallenge"
-SOURCE = "GuildChallengeReward"  # what the list of the things that he got calls it: a name of ours
+OWN, STAGES, SHARED = "Guild_Self_Challenge", "Guild_Challenge_Exp", "Guild_Challenge"  # RewardSourceData: with these the client opens its window for them
 STRONGHOLD = 5  # the actionType of the goals "Occupy large strongholds in Pack Hunt"
 LARGE = range(700, 800)  # GuildTreasurePointData: UConst.GuildTreasurePointType 70 and 71
 
@@ -128,6 +128,10 @@ class Goals:
             self.session.entity_call(COMPONENT + ".BitsetAutoSyncFunc", "gainExpStageData", stage - 1, stage in self.mine()["got"], eid=self.session.avatar_id)
         self.bits = set(self.mine()["got"])
 
+    def again(self):
+        """The page looks at the goals when a change arrives, but before it has it: it was always one behind. A bit that stays as it is makes it look."""
+        self.session.entity_call(COMPONENT + ".BitsetAutoSyncFunc", "gainExpStageData", 0, 1 in self.mine()["got"], eid=self.session.avatar_id)
+
     def did(self, key):
         """He has done one of his own goals, once more."""
         row = combat.table("ClanSelfChallengeData").get(str(key))
@@ -149,11 +153,11 @@ class Goals:
             self.state(key)["wait"] = 0
             self.mine()["exp"] += row["contiValue"] * times
             bag(clan, {item: count * times for item, count in row["items"].items()})
-            self.give({item: count * times for item, count in row["selfItems"].items()})
+            self.give(OWN, {item: count * times for item, count in row["selfItems"].items()})
         self.session.clan.tell_all()
 
-    def give(self, items):
-        self.session.rewards.give(**{SOURCE: {(int(item), None): count for item, count in items.items()}})
+    def give(self, source, items):
+        self.session.rewards.give(**{source: {(int(item), None): count for item, count in items.items()}})
 
     def take_stages(self):
         """All rewards of his contribution that he can have. What only a clan can own goes to the clan."""
@@ -169,7 +173,7 @@ class Goals:
                         bag(clan, {item: count})
                     else:
                         his[item] = his.get(item, 0) + count
-            self.give(his)
+            self.give(STAGES, his)
         self.tick()
         self.session.clan.tell_all()
 
@@ -180,7 +184,7 @@ class Goals:
             return self.session.clan.refuse(f"no reward for goal {key!r}")
         with gate.DB.whole():
             mine["season"].append(key)
-            self.give(row["selfItems"])
+            self.give(SHARED, row["selfItems"])
         self.session.clan.tell_all()
 
     def happened(self, event, facts, number=1):

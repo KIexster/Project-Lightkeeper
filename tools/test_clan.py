@@ -666,6 +666,18 @@ class Goals(Clans):
         self.assertIn(("GuildChallenge.BitsetAutoSyncFunc", "gainExpStageData", 0, False), first.calls)
         self.assertEqual((first.goals.mine()["exp"], goals.contributed("1")), (0, 0))
 
+    def test_the_page_looks_again(self):
+        """It looks at the goals before it has the change, so something has to come after it."""
+        first, second = self.two()
+        first.goals.tick()
+        first.clan.sync()
+        first.calls.clear()
+        first.clan.sync()
+        self.assertEqual([one for one in first.calls if "Bitset" in one[0]], [])  # nothing is new
+        first.goals.take(220108)
+        self.assertEqual(first.known[first.avatar_id]["GuildChallenge_contributeExp"], 60)
+        self.assertEqual([one for one in first.calls if "Bitset" in one[0]][-1], ("GuildChallenge.BitsetAutoSyncFunc", "gainExpStageData", 0, False))
+
     def test_nobody_is_paid_twice(self):
         first, second = self.two()
         second.goals.tick()

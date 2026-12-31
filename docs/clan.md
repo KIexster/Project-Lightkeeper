@@ -77,6 +77,10 @@ The page Challenges has two halves, and both come from the client's own tables. 
 - **Pack Seasonal Challenge** (`ClanChallengeData`): goals for all members together. `p1` of a condition is a target of the quests (`TargetListenData`). A target
   with the value 3 counts once for each third time of a member, and a `distinct` one once for each member. A member needs a certain contribution this week before
   he can take his part. The client checks that itself (`SEASON_CHALLENGE_SELF_REWARD_NEED_WEEK_EXP`).
+- **What makes the page look again:** it reads the goals when a change arrives, but before it has the new value, so it was always one claim behind. After each change
+  the server sends one bit of `gainExpStageData` once more as it is. The bar of the level only moves after the window with the rewards has been open; that window comes for
+  the names that `RewardSourceData` has: `Guild_Self_Challenge`, `Guild_Challenge_Exp` and `Guild_Challenge`. When it is full the client shows "Raise Pack Rank" by itself.
+- `GuildCommonData.SEASON_CHALLENGE_SELF_REWARD_NEED_WEEK_EXP`, the contribution that somebody needs in a week for a reward of the season, is 0 in this version.
 
 Ours: the last season with goals is the sixth, so the seventh has those. The levels of the season begin when level 10 is reached. A fight at 701 to 705 counts as a
 large stronghold. What a member has done this week stays his when he changes clans, so nobody is paid twice. The mail for each new level is not there.

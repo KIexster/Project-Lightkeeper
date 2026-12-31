@@ -206,7 +206,7 @@ class Clan:
 
     def sync(self):
         """His client gets what has changed since the last time."""
-        session, clan = self.session, self.state()
+        session, clan, found = self.session, self.state(), []
         if clan and self.which != clan["id"]:  # sent away, and in another one already
             self.sent, self.which = None, clan["id"]
         if clan and self.sent is None:
@@ -214,7 +214,8 @@ class Clan:
             session.area_create("Guild", self.sent, clan["id"].encode(), player=False)  # first: the client looks for it when the player's properties change
         elif clan:
             new = self.entity()
-            for path, value in changes(self.sent, new):
+            found = list(changes(self.sent, new))
+            for path, value in found:
                 if len(path) > 1:
                     session.set_attr(clan["id"].encode(), list(path), value)
                 else:
@@ -230,6 +231,8 @@ class Clan:
         if told:
             session.set_props(session.avatar_id, told)
         self.own = new
+        if clan and any(name.startswith("GuildChallenge_") for name in (*told, *(path[0] for path, _ in found))):
+            session.goals.again()
         # Completion may happen on another member's tick, so check the owner's progress here.
         if clan and (120135 in session.handbook.told or 120136 in session.handbook.told and session.avatar.get("hunt", {}).get("finished")):
             session.handbook.check()

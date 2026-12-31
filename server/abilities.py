@@ -25,6 +25,7 @@ import osiris_fight
 import prologue
 import pvp
 import surprises
+import telesto
 
 KEY_ID, KEY_CASTER, KEY_PARENT, KEY_SPELL, KEY_OWNER = 1, 2, 3, 11, 50  # USkillLiteContextKey.LogicContextKeyCode
 CMD_END = 15  # as prologue.CMD_EFFECT: an effect is over
@@ -135,6 +136,7 @@ class Abilities:
         self.session = session
         self.own, self.known = {}, {}  # the skills of the character, and those that the client has got from us
         self.spells, self.skills = {}, {}  # the number of an effect -> its spell, and the skill it comes from
+        self.blasts = set()  # the numbers of those that are explosions of the weapon (telesto.py)
         self.began = {}  # spell -> when he has done it last
         self.swung, self.blow = 0.0, 1.0  # the last heavy blow with a sword, and how much of a light one it was
         self.marked = []  # whom the last Blazing Shot of Jaren was for
@@ -160,6 +162,7 @@ class Abilities:
             self.osiris.loadout(self.known)
         if corruption.PASSIVE in self.own:
             self.corruption.loadout(self.known)
+        self.inborn.gun = telesto.passive(weapon)
         self.inborn.loadout(self.known)
         return self.known
 
@@ -184,6 +187,7 @@ class Abilities:
             self.osiris.loadout(new)
         if corruption.PASSIVE in self.own:
             self.corruption.loadout(new)
+        self.inborn.gun = telesto.passive(weapon)
         self.inborn.loadout(new)
         self.session.research.quicken(new)
         maps = [(name, new.get(name, {}), self.known.get(name, {})) for name in ("SkillLite_skillData", "Slot_slotData")]
@@ -209,6 +213,9 @@ class Abilities:
         if KEY_SPELL in data and KEY_ID in data:
             number, skill = data[KEY_ID], info(self.skills.get(data.get(KEY_PARENT)))
             if skill.get("FireType") == 0:  # the ray of a trace rifle has one, too, but it is a shot
+                return
+            if data[KEY_SPELL] == telesto.BLAST and self.session.ammo.get(self.session.slot, (None, None))[1] == telesto.WEAPON:
+                self.blasts.add(number)  # what the rifle has fired goes off: an explosion of the weapon
                 return
             self.spells[number], self.skills[number] = data[KEY_SPELL], self.skills.get(data.get(KEY_PARENT))
             self.began[data[KEY_SPELL]] = time.monotonic()

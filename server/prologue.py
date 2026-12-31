@@ -49,6 +49,7 @@ KEY_SKILL = 10  # in a CMD_START
 KEY_ITEM_TYPE = 24  # in a CMD_START of a skill that picks something up or puts it in (KEY_PICKUP_ITEM_TYPE)
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
+KEY_LAST = 247  # and there, too: it is the last one of its volley
 KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
@@ -432,6 +433,7 @@ class Prologue:
         self.shells = {}  # slot -> how many bullets were left when he began to put in one cartridge after the other
         self.weapons = {}  # those the player owns: uid -> record
         self.shot = 0  # the number of the player's last shot
+        self.volley = None  # the number of the volley that is not over yet
         self.equipped = {}  # slot -> (uid, weapon)
 
     @property
@@ -1505,14 +1507,16 @@ class Prologue:
                 self.shot = data[KEY_SHOT]
                 self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot)
-                self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                if not (self.volley == data.get(KEY_ID) and combat.volley(self.ammo[self.slot][1])):
+                    self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                self.volley = None if data.get(KEY_LAST) else data.get(KEY_ID)
                 self.abilities.osiris.fired()
                 self.show_ammo(self.slot)
                 self.crew.lead.acts.fired(self)
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
                     self.explain(RELOAD)
             if command == CMD_HIT:
-                grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
+                grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1 or data.get(KEY_ID) in self.abilities.blasts
                 self.abilities.osiris.bullet = data.get(KEY_ID)
                 if self.characters.role == cn_tarik.ROLE:
                     self.feats.volley = data.get(KEY_ID, self.shot)

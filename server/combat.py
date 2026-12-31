@@ -417,6 +417,11 @@ def magazine(weapon_id):
     return size, math.ceil(size * (arm.get("maxBulletNum") or 11)) - size
 
 
+def volley(weapon_id):
+    """Whether all that one pull of the trigger fires is one bullet of the magazine, as with the fusion rifles."""
+    return bool(weapon(weapon_id)[0].get("decBulletOnecePerTime"))
+
+
 SHOTS = 100  # so many of them can be on their way to a player; the oldest are long gone
 
 

@@ -867,6 +867,15 @@ def rows(new):
     return bodies
 
 
+def weapons_again():
+    """The client finds the weapon of an item in a list that it has made at the start (ItemUtil.InitAllWeaponData): once more, after new weapons."""
+    table = opnames()
+    if not table or preparing():
+        return []
+    return [function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("ItemUtil",)), ("IMPORT_NAME", "Public.Utils"),
+                     ("IMPORT_FROM", "ItemUtil"), *call("InitAllWeaponData"), ("POP_TOP", 0), ("POP_TOP", 0), ("LOAD_CONST", None),
+                     ("RETURN_VALUE", 0))]
+
 
 def load(module):
     """The client imports a module that it would only load later: a table, for tools/livetable.py."""

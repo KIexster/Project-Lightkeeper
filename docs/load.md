@@ -33,6 +33,20 @@ What it was:
 A login still stops the server for about 0.2 s, because the first arrival in Haven goes through all quests, Triumphs and diaries. When 60 come within six
 seconds, as after a restart of the server, the last one waits for 13 seconds. So 100 is the end for this server, and 60 is comfortable.
 
+## When the server stands still
+
+Everything in the gate runs in one thread. While it reads tables from a slow disk (the first time after a start, or when games read from the same disk) it
+answers nobody. On 2026-12-31 it stood still for about ten seconds in two runs, and both times the client hung up: it says nothing any more and stays on its
+loading screen. The server closed those sessions 120 seconds later, which looked like the cause and was not. Tried with a server that was blocked on purpose
+and a real game in Haven: after 3 and 8 seconds the client is still there, after 15 it is not. ([port.md](port.md), link keepalive, says about five.)
+
+`gate.Heart` is a second thread. If the ticker has had no turn for 1.5 seconds, it sends every client the same keepalive (the last ack again) each half
+second, until the ticker is back. It changes nothing in the sessions. The player still waits as long as the server needs. The numbers are **ours**.
+
+It helps, and it does not cure: with it a real game survives 12 seconds (twice in Haven, once at the beginning of a mission; without it the game is gone),
+but not 15. The first limit fits `connected_timeout` 10 in the client's settings. What the second one is, somewhere between 12 and 15 seconds, is open. The
+cure would be a server that does not stand still: tables read before anybody needs them.
+
 ## Several groups at the same time
 
 ```

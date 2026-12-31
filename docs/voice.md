@@ -37,7 +37,7 @@ engine's exported classes and seen in what it sends to us.
 ## Who is speaking
 
 The engine knows the others only by their number. When it hears a new one it asks (`Audio::GameUidsManager`): `GET <query_url>?eids=2,3&appid=0`, and wants `{"data": {"2": {"uid": the id of the
-player}}}`. The node answers on the same port, only to the ticket of somebody who is in the room, and only about those in it. From then on:
+player}}}`. The node answers on the same port, only to somebody with a ticket, and only about those who are in a room with him now (the engine keeps the last address, also when it has left that room). From then on:
 
 - `speaking-list-notify` has the id with the loudness (`uids`, `energy`), and `CCMini.get_rtc_channel_user_info` marks the player with it;
 - `ignore-voice` works, that is how the client mutes one player. Without the names it does nothing. Tried with two engines: heard 57 % of the time before, 2 % after.

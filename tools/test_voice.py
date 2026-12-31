@@ -70,6 +70,14 @@ class Voice(unittest.IsolatedAsyncioTestCase):
         url = json.loads(self.node.admit("AT1", "11", lambda x, y: True)["info"])["query_url"]["http"]
         self.assertEqual(await self.ask(url, f"{a.eid},{b.eid},{other.eid},99,x"), {"data": {str(a.eid): {"uid": "11"}, str(b.eid): {"uid": "12"}}},
                          "only those in his own room")
+        side = await self.enter("AC1", "11")
+        old = json.loads(self.node.admit("AC1", "11", lambda x, y: True)["info"])["query_url"]["http"]
+        side.writer.close()
+        await asyncio.sleep(.05)
+        self.assertEqual(await self.ask(old, str(b.eid)), {"data": {str(b.eid): {"uid": "12"}}}, "with the address of a room that he has left")
+        a.writer.close()
+        await asyncio.sleep(.05)
+        self.assertEqual(await self.ask(url, str(b.eid)), {"data": {}}, "he is in no room any more")
         self.assertEqual(await self.ask(url + "0", str(b.eid)), {"data": {}}, "a wrong ticket")
 
     async def test_only_with_his_own_ticket(self):

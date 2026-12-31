@@ -86,12 +86,14 @@ class Node:
 
     def who(self, request):
         """The engine asks which player a number is: GET <query_url>?eids=2,3&appid=... It wants {"data": {"2": {"uid": the id}}};
-        the game marks by it who is speaking, and mutes by it. Told only to those who are in a room with him."""
+        the game marks by it who is speaking, and mutes by it. Told only about those who are in a room with him."""
         parts = urllib.parse.urlsplit(request.split(" ")[1])
         ticket = parts.path.strip("/")
-        room = next((channel for (channel, player), one in self.tickets.items() if one == ticket and player in self.rooms.get(channel, {})), None)
+        me = next((player for (_, player), one in self.tickets.items() if one == ticket), None)
+        # the engine keeps only the last address: after a match that is the one for his side, and he asks about his fireteam with it
+        near = {player for room in self.rooms.values() if me in room for player in room}
         asked = urllib.parse.parse_qs(parts.query).get("eids", [""])[0].split(",")
-        return {"data": {one: {"uid": self.name(int(one))} for one in asked if one.isdigit() and int(one) in self.rooms.get(room, {})}}
+        return {"data": {one: {"uid": self.name(int(one))} for one in asked if one.isdigit() and int(one) in near}}
 
     def may(self, channel, speaker, listener):
         until, yes = self.known.get((channel, speaker, listener), (0, False))

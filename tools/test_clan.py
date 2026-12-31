@@ -571,6 +571,17 @@ class Owned(Clans):
         self.assertFalse(guest.den.begin(den.OUTSIDE))
         self.assertFalse(guest.den.save(den.OUTSIDE, {"furnitureMap": {}}))
 
+    def test_the_lift(self):
+        first, *_ = self.three()
+        way, first.den.out = [], lambda: way.append("haven")
+        first.den.use(b"lift", den.TO_HAVEN)
+        first.den.lift = b"lift"
+        first.den.use(b"lift", 169)
+        first.den.use(b"other", den.TO_HAVEN)
+        self.assertEqual(way, [])
+        first.den.use(b"lift", den.TO_HAVEN)
+        self.assertEqual(way, ["haven"])
+
     def test_looks(self):
         first, _, _, state = self.three()
         self.assertFalse(first.den.dress(2))

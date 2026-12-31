@@ -13,6 +13,8 @@ LEGIONARY, SHOTGUN, VIGIL, PHALANX, CENTURION, BEAST = (
     "Common_Cabal_Phalanx_SlugRifle_Normal", "Common_Cabal_Centurion_BFG_Elite", "Common_Cabal_WarBeast_Default_Normal")
 FIRST, SECOND = "M7_Cabal_GoliathTank_stage1_Base", "M7_Cabal_GoliathTank_stage2_Base"  # the tank, before and after the half of its health
 HALF = 0.5
+START = "出生点 0014"  # beside Finnala, where the ride begins. The first "back" of a mission is where the player arrives (missions.begin)
+RIDING = 30  # metres, ours: he comes past on a Sparrow, and the first of these places is 17 m above the ground
 
 
 def says(*lines):
@@ -36,10 +38,10 @@ def story():
     ride, hall, wreck, lifts, end = "据点1雷达-", "据点1-", "据点2-", "坦克段-", "据点3-"
     outside = [
         {"movie": "iec_m7_intro_new"},
-        c.way(MINE, ride + "坦克表演", 14, lines=says((2.0, "1_01")), people=people("快雀菲恩娜拉")),
-        c.way(MINE, ride + "坦克第二炮", 14, lines=says((0.3, "1_02"), (8.0, "1_03"))),
-        c.way(MINE, ride + "坦克第三炮", 14),
-        c.way(MINE, ride + "坦克离场", 14, people=[]),
+        c.way(MINE, ride + "坦克表演", RIDING, START, lines=says((2.0, "1_01")), people=people("快雀菲恩娜拉")),
+        c.way(MINE, ride + "坦克第二炮", RIDING, START, lines=says((0.3, "1_02"), (8.0, "1_03"))),
+        c.way(MINE, ride + "坦克第三炮", RIDING, ride + "坦克第二炮"),
+        c.way(MINE, ride + "坦克离场", RIDING, ride + "坦克第三炮", people=[]),
         c.way(MINE, back(1), 9)]
     inside = [
         c.fight(GUARDS, "02巡逻士兵", "02巡逻士兵1", "02巡逻士兵2", "02巡逻士兵3", back=c.back(back(1))),

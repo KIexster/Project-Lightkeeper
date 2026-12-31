@@ -541,7 +541,7 @@ class Helhest(Kit):
                 if skill == self.BOOST:
                     one.favor("boost", self.n("a1_10"), harm=self.always(None))
                 else:
-                    one.favor("drone", 1.2, mend=self.mending)
+                    one.favor("drone", 1.2, mend=self.mending, by=self.session)
 
     @property
     def mending(self):
@@ -736,7 +736,7 @@ class Umeko(Kit):
         if self.traits.array:
             left = max(1.2, self.traits.array[1] - self.now)
             for one in self.allies(self.n("a2_02")):
-                one.favor("array", 1.2, mend=self.traits.array[2] * self.n("a2_13"))
+                one.favor("array", 1.2, mend=self.traits.array[2] * self.n("a2_13"), by=self.session)
                 if self.trait(2):
                     one.favor("step", left, pace=self.n("a2_10"))
 

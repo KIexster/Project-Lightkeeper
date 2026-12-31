@@ -182,7 +182,6 @@ class Squad(pvpbots.Squad):
         match, players = self.gates, self.gates.here()
         if not self.here or not players:
             return
-        self.voice.moves = max((one.crew.bots.moves for one in players), key=lambda moves: len(moves.known))
         self.learn(players)
         begun = match.ends - trove.PLAY if match.ends else math.inf
         for number, bot in enumerate(self.here):
@@ -190,6 +189,8 @@ class Squad(pvpbots.Squad):
             bot.others.pvp.ails.tick(now)
             bot.combat.tick(now, seconds)
             if bot.combat.dead:
+                if bot.flies:
+                    self.voice.lands(bot)
                 if now >= bot.combat.rises:
                     self.rise(bot)
                 continue
@@ -200,7 +201,7 @@ class Squad(pvpbots.Squad):
                     self.act(bot, number, now, seconds)
                 elif time.time() >= begun + bot.enters:
                     self.enter(bot)
-            self.pose(bot, number, now)
+            bot.pose(now)
         for one in players:
             for bot in self.here:
                 if one.others.shown.get(bot.avatar_id) is bot and not bot.combat.dead:
@@ -224,7 +225,7 @@ class Squad(pvpbots.Squad):
             bot.whom, bot.shots, bot.duel, bot.peace = None, 0, None, now + random.uniform(*PEACE)
         if bot.whom:
             self.aside(bot, number, seconds)
-        elif not bot.arena:
+        elif not bot.arena and not bot.shots and now >= bot.stands:
             self.go(bot, now, seconds)
 
     def follow_arena(self, bot, lead):
@@ -448,9 +449,13 @@ class Squad(pvpbots.Squad):
         if not enemy:
             bot.shots = 0
             return
-        if not bot.route:
-            bot.yaw = math.atan2(enemy.pos[0] - bot.position[0], enemy.pos[2] - bot.position[2])
-        hits = self.fires(bot, enemy.pos, now, bots.HITS)
+        bot.face(enemy.pos)
+        bot.stands = now + bots.RAISES
+        if not bot.shots and now - bot.stepped < bots.RAISES:  # he stops before he shoots, and goes on after the burst
+            bot.again = now + bots.RAISES
+            bot.stands = bot.again + bots.RAISES
+            return
+        hits = self.fires(bot, enemy.pos, now, bots.HITS, enemy.eid)
         if hits:
             owner.crew.bots.hit(bot, enemy, owner.crew.bots.strength(bot, enemy) * bot.force)
             if owner.monsters.get(enemy.eid, 0) <= 0:

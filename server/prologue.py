@@ -429,7 +429,7 @@ class Prologue:
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
         self.shells = {}  # slot -> how many bullets were left when he began to put in one cartridge after the other
         self.weapons = {}  # those the player owns: uid -> record
-        self.shot, self.fired = 0, 0.0  # the number of the player's last shot, and when that was
+        self.shot = 0  # the number of the player's last shot
         self.equipped = {}  # slot -> (uid, weapon)
 
     @property
@@ -1499,7 +1499,7 @@ class Prologue:
             if command == CMD_EFFECT:
                 self.publicevents.flies(data.get(KEY_SOURCE), data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
-                self.shot, self.fired = data[KEY_SHOT], time.monotonic()
+                self.shot = data[KEY_SHOT]
                 self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot)
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)

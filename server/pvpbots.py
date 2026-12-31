@@ -250,6 +250,7 @@ class Fighter(bots.Bot):
         if not data or role == self.characters.role:
             return
         known, self.characters.role = botthrows.skills(self.characters.role), role
+        self.role = role  # his poses are hers from now on (botposes.py)
         looks = {"Role_roleID": role, "Reliquary_nowReliquaryID": int(role[1:]), "charid": data["charid"], "bodyType": data.get("bodyType", 0),
                  "SkillLite_skillData": {**{key: one for key, one in self.others.public["SkillLite_skillData"].items() if key not in known}, **botthrows.skills(role)}}
         self.others.public.update(looks)
@@ -309,6 +310,8 @@ class Squad:
             bot.others.pvp.ails.tick(now)
             bot.combat.tick(now, seconds)
             if bot.combat.dead:
+                if bot.flies:
+                    self.voice.lands(bot)
                 if on and not self.match.rounds and now >= bot.combat.rises and not bot.others.revive.by:
                     self.rise(bot)
                 continue
@@ -322,7 +325,7 @@ class Squad:
                     bot.whom, bot.shots = None, 0  # first to where he does not stand in the air
                 if not bot.whom:
                     self.go(bot, now, seconds)
-            self.pose(bot, number, now)
+            bot.pose(now)
         for one in players:
             for bot in self.here:
                 if one.others.shown.get(bot.avatar_id) is bot and not bot.combat.dead:
@@ -350,12 +353,6 @@ class Squad:
         bot.put(*self.match.birth(bot))
         bot.goal, bot.route, bot.thinks, bot.whom = None, [], 0.0, None
         bot.combat.stand_up(bot.yaw)
-
-    def pose(self, bot, number, now):
-        if bot.speed > bots.STILL:
-            bot.stepped = now
-        doing = bots.RUNS if now - bot.stepped < bots.PACE else bots.AIMS if bot.shots or now - bot.fired < bots.LOWERS else bots.STANDS
-        bot.others.body = self.voice.moves.body(doing, now + number * bots.STRETCH / 3)
 
     # ---- where he goes ----
     def opponents(self, bot):
@@ -497,12 +494,12 @@ class Squad:
             bot.again = max(bot.again, now + random.uniform(*WAKES))
         if not whom:
             return
-        bot.yaw = math.atan2(whom.position[0] - bot.position[0], whom.position[2] - bot.position[2])
+        bot.face(whom.position)
         if now < bot.again:
             return
         if not bot.shots and self.throws.begins(bot, whom, now):
             return
-        if self.fires(bot, whom.position, now, self.hits):
+        if self.fires(bot, whom.position, now, self.hits, whom.avatar_id):
             whom.others.pvp.hurt(bot, pvp.costs(bot.gun, {}, math.dist(bot.position, whom.position))[0] * bot.force, bot.gun, False)
 
     @property
@@ -515,11 +512,11 @@ class Squad:
         """How the others see a shot (bots.Bots)."""
         return self.match.session.crew.bots
 
-    def fires(self, bot, spot, now, share):
-        """One shot, that everybody sees. Returns whether it hits."""
+    def fires(self, bot, spot, now, share, eid):
+        """One shot, that everybody sees. eid: whom he shoots at. Returns whether it hits."""
         bot.shots = (bot.shots or random.randint(*SHOTS)) - 1
         bot.fired = now
         bot.again = now + (combat.weapon(bot.gun)[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
         hits = random.random() < share
-        self.voice.shows(bot, spot if hits else [at + random.uniform(-bots.MISS, bots.MISS) for at in spot])
+        self.voice.shows(bot, spot, eid if hits else None)
         return hits

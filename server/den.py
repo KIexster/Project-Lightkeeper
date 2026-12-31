@@ -7,6 +7,7 @@ import math
 import time
 
 import gate
+import goals
 import hangar
 import haven
 import strikes
@@ -17,7 +18,7 @@ SCRIPT = "Clan_House"  # its level script (runtime/levels)
 # What one can do at the things of the script: the choice (InteractData), and the screen that it opens (PanelJumpLogic). By their names, "command
 # table of the Pack Hunt" and "table for visitors", and those of the choices
 TABLES = {"狼群猎域指挥台": (169, "ClanTreasureMap"), "接引桌台": (167, "ClanHouseVisitor")}
-FLAG = "GuildHomeFlag"
+FLAG, FLAGS = "GuildHomeFlag", {100: 11001, 101: 12001}  # UConst.GuildFlagType: the pole and the banner that the client takes when there are no others
 OUTSIDE, INSIDE, HOUSES = 0, 1, 2  # UConst.ClanHouseEditAreaEnum: the furniture, that of the hangar, and how the buildings look
 AREAS = OUTSIDE, INSIDE, HOUSES
 FREE, INVITED, CLOSED = 1, 2, 3  # UConst.GuildVisitState
@@ -27,6 +28,7 @@ PIECES, FAR = 600, 300.0  # in one area, and metres from the middle. Ours: only 
 DAYS, GUESTS = 30, 50  # the longest invitation, and how many in one. Ours
 NAME = 14  # characters, as the name of a clan
 TEXTS, NUMBERS = ("furnitureSetID", "ugcUuid"), ("furnitureSetAssetID", "areaID")
+KNOWN = {}  # the id of a clan -> (what it depends on, props)
 EMPTY = {"ugcData": {"furnitureMap": {}}, "editingMemId": "", "lastEditFinishId": "", "lastEditFinishTime": 0.0, "lastSaveFinishTime": 0.0}
 
 
@@ -100,7 +102,19 @@ def content(clan, sessions):
 
 
 def props(clan, sessions):
-    """What the entity of the clan says about it."""
+    """What the entity of the clan says about it. This is asked for every member again and again (Clan.tick), and is long: it is made anew only
+    when something is different. Nobody changes what this returns."""
+    den = home(clan)
+    now = (hangar.level(clan), clan["name"], den.get("name"), den.get("visits"), repr(clan.get("made")), repr(den.get("saved")), repr(den.get("looks")),
+           tuple((area, one.avatar_id) for area, roleid in den.get("builders", {}).items() if (one := sessions.get(roleid)) and str(one.den.building) == area))
+    before, found = KNOWN.get(clan["id"], (None, None))
+    if before != now:
+        found = fresh(clan, sessions)
+        KNOWN[clan["id"]] = now, found
+    return dict(found)
+
+
+def fresh(clan, sessions):
     den, prosperity = home(clan), hangar.prosperity(clan)
     have = hangar.made(clan)
     return {"prosperValue": prosperity, "GuildHome_prosperValue": prosperity, "GuildHome_homeName": den.get("name") or clan["name"],
@@ -166,6 +180,7 @@ class Den:
             self.home = None
             his = self.session.clan.state()
             return self.enter() if his else self.out()
+        self.session.goals.did(goals.VISIT)
         self.data = self.session.create_in_space(ENTITY, {"createTime": time.time(), "gameTime": -1.0, "guildId": clan["id"], **self.about(clan)}, self.session.position)
         self.show()
         self.fill()
@@ -193,7 +208,7 @@ class Den:
         """What the display over the place says."""
         prosperity = hangar.prosperity(clan)
         return {"guildName": clan["name"], "homeName": home(clan).get("name") or clan["name"], "guildLevel": 1, "guildHangarLevel": hangar.level(clan),
-                "prosperValue": prosperity, "allProsperValue": prosperity, "equipAppearances": worn(clan)}  # the client makes the buildings
+                "prosperValue": prosperity, "allProsperValue": prosperity, "guildFlagEquips": FLAGS, "equipAppearances": worn(clan)}  # the client makes the buildings
 
     def show(self):
         """The furniture, as entities: what is new comes, what is gone goes. Not in the area where he builds: there his client has its own."""
@@ -290,7 +305,7 @@ class Den:
     def allow(self, state):
         """Who may visit."""
         clan = self.session.clan.state()
-        if clan and state in (FREE, INVITED, CLOSED) and hangar.may(clan, self.session.clan.roleid(), hangar.VISITS):
+        if clan and type(state) is int and state in (FREE, INVITED, CLOSED) and hangar.may(clan, self.session.clan.roleid(), hangar.VISITS):
             home(clan)["visits"] = state
             gate.DB.save()
             self.session.clan.tell_all()

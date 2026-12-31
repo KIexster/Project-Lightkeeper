@@ -17,6 +17,7 @@ import random
 import time
 
 import gate
+import goals
 import rewards
 import shops
 
@@ -337,6 +338,8 @@ class Hunt:
         point, who = POINTS[point_of(hunt, cell)], self.session.clan.roleid()
         with gate.DB.whole():
             hunt["used"][cell] = {"times": {who: 1}, "time": {who: time.time()}}
+            if point_of(hunt, cell) in goals.LARGE:
+                self.session.goals.happened("GuildTreasureActionFinish", {"actionType": goals.STRONGHOLD})
             bag = clan.setdefault("bag", {})
             for item, amount in point.yields.items():
                 bag[str(item)] = bag.get(str(item), 0) + amount
@@ -416,7 +419,7 @@ class Hunt:
     def gain(self, which):
         """Action points for the chests that he has opened. More than MOST are lost: the client asks him before."""
         mine = self.mine()
-        if not self.session.clan.state() or which not in CHESTS or which in mine["claimed"] or mine["chests"] < CHESTS[which][0]:
+        if not self.session.clan.state() or type(which) is not int or which not in CHESTS or which in mine["claimed"] or mine["chests"] < CHESTS[which][0]:
             return self.refuse(f"no action points {which!r}")
         mine["claimed"].append(which)
         mine["action"] = min(MOST, mine["action"] + CHESTS[which][1])
@@ -480,6 +483,7 @@ class Hunt:
             mine["action"] -= times
             mine["way"] = {"what": what, "cell": cell, "since": time.time(), "far": far, "work": seconds, "times": times, "state": GOING, "did": False,
                            "found": None, "round": seconds / times}
+            self.session.goals.did(goals.HUNT)
             self.told()
 
     def explore(self, cell):

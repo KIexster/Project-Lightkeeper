@@ -383,4 +383,6 @@ class Handlers:
         self.research.name(deck, name)
 
     def cs_Trove__ChangeCardCase(self, eid, deck, *rest):
+        if type(deck) is not int or deck < 0:
+            return
         self.research.choose(deck)

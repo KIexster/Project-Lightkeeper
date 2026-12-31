@@ -1184,6 +1184,8 @@ class Handlers:
         self.set_attr(self.avatar_id, path + ["clientBB", key], 1)
 
     def cs_Task__SetTopTask(self, eid, quest, *rest):
+        if type(quest) is not int or quest < 0:
+            return
         self.quests.track(quest, asked=True)
 
     def cs_Task__PassTask(self, eid, quest, *rest):
@@ -1193,6 +1195,8 @@ class Handlers:
         self.quests.follow(quest) if enter else self.quests.leave()
 
     def cs_Destination__DestFogUnlock(self, eid, place, *rest):
+        if type(place) is not int or place <= 0:
+            return
         exploration.lift_fog(self, place)
 
     def cs_Task__TryTeleport(self, eid, quest, *rest):

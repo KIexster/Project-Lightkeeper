@@ -35,6 +35,7 @@ he dies}` (enraged enemies hit twice as hard, as the client tells the player), `
 room from `curLevel`, `groupList` and `dungeonNo`.
 
 1. The player is in the room. When he first touches the screen the client calls `TimeStart` on the entity, and the server sets `startTime`.
+   In the first room of Chaos the window with the perks of the day comes before that.
 2. All are dead: `endTime`, then `stage` 2. The portal gets `isEnable` 2 (`nextLevelPoolNo` and `nextDungeonNo` say what it looks like).
 3. A portal request only counts after the room is cleared or in a rest hall. A late request cannot skip the next fight.
    He flies into it. The client calls `DungeonCrawl.StartPerkChose()`. The server sets `DungeonCrawl_teleportState` 4, `chosePerks`
@@ -81,7 +82,10 @@ How the live server gave the gifts is from a report of That1Guy, who played it (
 circle to left of xur grants a new perk based on the category selected by the user. xur grants a perk upgrade, with one choice refresh with each
 appearance". So:
 
+- With the first touch of the screen he chooses one of the two perks of the day (`DungeonCrawl_chaosDailyPerk`, the page shows them too). The time runs
+  only when he has it. The window is the usual one, `teleportState` stays 0, and `curPerkRollCnt` is -1, which hides REFRESH.
 - After the rooms 1, 2, 4, 5, 7 and 8 he chooses one of three gifts that he does not have, after 3, 6 and 9 one of his own that gets a step better.
+  He always has two to choose from: if fewer of his own can get better, new ones fill the window.
 - In the hall Xûr makes one more of his gifts a step better.
 - The circle is `升级perk` in the level script, with the model `s3200`, and the client has the class `DCChaosPerkSelector` for it. Then:
 
@@ -102,7 +106,8 @@ rules:
 | 74 | "Discard 1 Gift and acquire 1 random Gift." | 1 |
 | 75 | "Discard 2 random Gifts and acquire 1 random Gift at max level." | 2 |
 
-He has two perks from the start, `DungeonCrawl_chaosDailyPerk`; the page shows them too. How hard a room is comes from `chaosCombatSceneID` for Normal
+When the time is up (`taskArgs`, both parts) the run is lost: he dies, and `Dungeon.Failed` comes with `failReason` 3 (`DungeonFailReason.WIPE_OUT_TIMES`).
+With 0 the client would show Chaos as won. It cannot be kept for later then. How hard a room is comes from `chaosCombatSceneID` for Normal
 and Heroic (three rooms each), and from `ActivityRuleData.combatSceneId` for Adept.
 
 ## The Expanse
@@ -158,7 +163,9 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
 
 - The Expanse: rooms 1, 2, 4, 5, 7 and 8 are drawn from the pool `9991` with the `seed` of the tower. It has one, so they were always the
   same, but not these. That a character can be used in one tower only, and the ranks, are not there.
-- Chaos: that the chest is in the last hall before the boss, and one more behind him; which rooms and which daily perks are drawn. The portal to
+- Chaos: that the chest is in the last hall before the boss, and one more behind him; which rooms and which daily perks are drawn. That he chooses one of
+  the two perks of the day, and that the end of the time ends the run, is from a player's report about our server (2026-12-31), not from a recording. When
+  the window opens, and that new perks fill the one after the third room, is ours. The portal to
   the boss is there with a chance of 50 percent, 25 more each time that it was not and 50 less when it was (`DC_CHAOS_BOSS_*` in the
   client's constants; how they were used is a guess). With the trader: that he trades once in
   each hall and each round (also if he leaves and goes on later), that the gift for 74 is drawn at random too, and that the new one is always one that the player did not have.
@@ -174,12 +181,12 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
 - Chaos and the Expanse: three perks are offered, as the weights of the pool say, in Chaos only new ones, in the Expanse none that cannot get any better.
 - REFRESH calls the client method `DungeonCrawlComponent.RollPerk`, which sends `DungeonCrawl.ChosePerksRoll` to the server.
   It draws again from the same perks, those that were not offered before first. The time to choose goes on, and
-  `curPerkRollCnt` is how often it still works: the button says "REFRESH (0 LEFT)" for 0. In Chaos it is 1 for the upgrade by Xûr and 0 elsewhere, as the
-  report says. In Order and in the Expanse it is 1 for each window, which is ours: the live server gave it for an upgrade in the Paraverse, "Turnover"
+  `curPerkRollCnt` is how often it still works: the button says "REFRESH (0 LEFT)" for 0. It is 1 for each window, which is ours, except for the
+  first one of Chaos and that of the circle, which have none. The report above only mentions one for Xûr; another player missed it after the rooms. The live server gave it for an upgrade in the Paraverse, "Turnover"
   ([Dot Esports](https://dotesports.com/destiny/news/how-to-unlock-all-gifts-of-the-nine-in-destiny-rising)). If nothing else can be offered, it costs nothing.
 - What he has captured does not get less when he leaves the place.
 - Of a wave with more than 14 enemies the others come when the first ones are dead. The waves in the room of a boss are his help.
-- When the time is up he dies, and the countdowns begin again when he is back; the room stays as it is.
+- When the time is up in Order or the Expanse he dies, and the countdowns begin again when he is back; the room stays as it is.
 - RESET STAGE in the window of the door is `ResetLevel` of the tower's entity. The room begins again; that the time goes on is ours. When the room is
   won it does nothing.
 - The event and the shop are not there.

@@ -45,8 +45,8 @@ class Telesto(unittest.TestCase):
     def lands(self, s, number, **more):
         self.does(s, prologue.CMD_HIT, {prologue.KEY_ID: number, 16: [{prologue.KEY_TARGET_ID: M.decode(), prologue.KEY_HIT_POS: [5.0, 1.0, 0.0]}], **more})
 
-    def goes_off(self, s, number):
-        self.does(s, prologue.CMD_EFFECT, {prologue.KEY_ID: number, prologue.KEY_SOURCE: 5, 11: telesto.BLAST})
+    def goes_off(self, s, number, projectile=5):
+        self.does(s, prologue.CMD_EFFECT, {prologue.KEY_ID: number, prologue.KEY_SOURCE: projectile, 11: telesto.BLAST})
 
     def test_the_weapon_is_whole(self):
         """Everything that its rows name is in the tables."""
@@ -58,7 +58,7 @@ class Telesto(unittest.TestCase):
         self.assertIn(gun["AccPerk"][0][0], gate.game_table("PerkDropData"))
         perk = gate.game_table("PerkItemData")[telesto.WEAPON]["perkProperty"][0]
         self.assertEqual(gate.game_table("PerkProData")[perk]["customParam"], str(telesto.PASSIVE))
-        self.assertNotIn("featurePerk", gun)  # it has no catalyst
+        self.assertEqual(gun["featurePerk"], telesto.CATALYST)
         self.assertEqual(combat.magazine(telesto.WEAPON)[0], 10)
 
     def test_the_others_are_as_they_were(self):
@@ -123,6 +123,122 @@ class Telesto(unittest.TestCase):
         self.fires(s, 61, 2, 7)
         self.assertEqual(s.ammo["kinetic"][2], 8)
 
+    # ---- its catalyst ----
+    def refined(self, nodes=3):
+        s = self.armed()
+        s.avatar["catalysts"] = {telesto.WEAPON: {"1": nodes}} if nodes else {}
+        s.show_ammo = lambda *a, **more: None
+        return s
+
+    def sticks(self, s, volley, first, on):
+        """A volley as the client tells of it (recorded). on: the enemy whom each projectile hits, or None."""
+        for n, whom in enumerate(on):
+            self.does(s, prologue.CMD_SKILL, {prologue.KEY_SHOT: first + n, 57: 3, prologue.KEY_ID: volley, **({prologue.KEY_LAST: 1} if n == len(on) - 1 else {})})
+            number = volley + 10 + 2 * n
+            self.does(s, prologue.CMD_EFFECT, {prologue.KEY_BULLET: telesto.BULLET, prologue.KEY_SOURCE: volley, prologue.KEY_ID: number})
+            if whom:
+                self.does(s, prologue.CMD_HIT, {prologue.KEY_ID: number, 71: 1, 16: [{prologue.KEY_TARGET_ID: whom.decode(), prologue.KEY_HIT_POS: [5.0, 1.0, 0.0]}]})
+
+    def blasts(self, s, volley, first, many=7):
+        """The projectiles of a volley (sticks) go off."""
+        s.dealt.clear()
+        for n in range(many):
+            self.goes_off(s, first + 2 * n, volley + 10 + 2 * n)
+            self.lands(s, first + 2 * n)
+        return [amount for amount, _, _ in s.dealt]
+
+    def test_a_whole_volley_costs_nothing(self):
+        for nodes, on, left in ((3, [M] * 7, 10), (1, [M] * 7, 10), (0, [M] * 7, 9), (3, [M] * 6 + [None], 9)):
+            s = self.refined(nodes)
+            self.sticks(s, 31, 1, on)
+            self.assertEqual((s.ammo["kinetic"][2], s.ammo["kinetic"][3]), (left, 100), (nodes, on))
+
+    def test_two_volleys_are_not_one(self):
+        s = self.refined()
+        self.sticks(s, 31, 1, [M] * 4 + [None] * 3)
+        self.sticks(s, 61, 8, [M] * 3 + [None] * 4)
+        self.assertEqual(s.ammo["kinetic"][2], 8)
+
+    def test_its_last_explosion(self):
+        s = self.refined(1)
+        self.sticks(s, 31, 1, [M] * 7)
+        *others, last = self.blasts(s, 31, 101)
+        self.assertEqual(len({*others}), 1)
+        self.assertAlmostEqual(last / others[0], 1.5)
+        self.sticks(s, 61, 8, [M] * 6 + [None])
+        self.assertEqual(len({*self.blasts(s, 61, 201)}), 1)  # of a volley that was not whole
+        s = self.refined(0)
+        self.sticks(s, 31, 1, [M] * 7)
+        self.assertEqual(len({*self.blasts(s, 31, 101)}), 1)
+
+    def test_the_first_go_off_before_the_last_land(self):
+        """The order that was recorded in the game, twice in a row"""
+        s = self.refined(1)
+        for volley in 1, 101:
+            s.dealt.clear()
+            for step in (0, 1, -1, -2, 2, 3, -3, 4, -4, -5, 5, 6, -6, -7):  # n: one lands; -n: the nth goes off
+                number = volley + 2 + 2 * step if step >= 0 else volley + 50 - 2 * step
+                if step >= 0:
+                    self.does(s, prologue.CMD_EFFECT, {prologue.KEY_BULLET: telesto.BULLET, prologue.KEY_SOURCE: volley, prologue.KEY_ID: number})
+                else:
+                    self.goes_off(s, number, volley - 2 * step)
+                self.lands(s, number)
+            *others, last = [amount for amount, _, blast in s.dealt if blast]
+            self.assertEqual((len(others), len({*others})), (6, 1))
+            self.assertAlmostEqual(last / others[0], 1.5)
+
+    def test_who_dies_goes_off(self):
+        """places: he, one who dies of it, one near that one only, and one far away"""
+        for nodes, hurt in ((1, set()), (2, {b"a"}), (3, {b"a", b"b"})):
+            s = self.refined(nodes)
+            s.places = {M: (0.0, 0.0, 0.0), b"a": (4.0, 0.0, 0.0), b"b": (10.0, 0.0, 0.0), b"c": (40.0, 0.0, 0.0)}
+            s.monsters = {M: 0.0, b"a": 1.0, b"b": 1e6, b"c": 1e6}
+            hits = []
+
+            def damage(monster, hit, amount, weak=False, how=None, **more):
+                hits.append((monster, amount, how))
+                s.monsters[monster] = max(0.0, s.monsters[monster] - amount)
+            s.damage = damage
+            with patch.object(type(s.nine.gifts), "alive", lambda gifts: [one for one, hp in s.monsters.items() if hp > 0]):
+                s.perks.killed(M, types.SimpleNamespace(prefab_id=common, pos=[0.0, 0.0, 0.0], eid=M), False, telesto.WEAPON)
+            self.assertEqual({monster for monster, _, _ in hits}, hurt, nodes)
+            self.assertEqual({how for _, _, how in hits} - {None}, set())  # so it does not count as a hit of the rifle
+            if hits:
+                shot = combat.weapon(telesto.WEAPON)[1]["maxExplosiveDamageMonster"] * combat.better(s.weapons["U"])
+                self.assertAlmostEqual(hits[0][1] / shot, {2: 1.0, 3: 1.5}[nodes])
+
+    def test_the_catalyst_is_whole(self):
+        """The item, how one gets it, and everything that its nodes name"""
+        chip, row = gate.game_table("ItemData")[str(telesto.CHIP)], gate.game_table("WeaponCatalystData")[telesto.WEAPON]
+        self.assertEqual((row["itemID"], chip["name"]), (telesto.CHIP, telesto.CHIP_NAME))
+        bits = [key for key, one in gate.game_table("ItemData").items() if one.get("bitSetIndex") == telesto.CHIP_BIT]
+        self.assertEqual(bits, [str(telesto.CHIP)])
+        recipes = {key for key, one in gate.game_table("ItemComposeData").items() if one["composeItemID"] == telesto.CHIP}
+        self.assertEqual(recipes, {str(telesto.RECIPE)})
+        for number, nodes in gate.game_table("WeaponCatalystNodeData").items():
+            self.assertEqual(len(row[f"perks{number}"]), len(nodes))
+            for perk in row[f"perks{number}"]:
+                found = gate.game_table("PerkItemData")[perk]
+                self.assertEqual(found["perkID"], perk)
+                for entry in found["perkProperty"]:
+                    self.assertIn(gate.game_table("PerkProData")[entry]["customParam"], gate.game_table("ParamReviseData"))
+
+    def test_its_other_nodes(self):
+        s = self.refined(0)
+        plain = s.fittings.extra("U", True, 3)
+        s.avatar["catalysts"] = {telesto.WEAPON: {"1": 3, "2": 2, "3": 2, "4": 3}}
+        self.assertTrue(s.catalysts.whole(telesto.WEAPON))
+        self.assertAlmostEqual(s.fittings.extra("U", True, 3) - plain, 0.48)  # the damage of its explosions
+        self.assertTrue({"addonHitRange@add@Partctaw04s01_a2@kinetic", "prepareTime@add@Partctaw04s01_a4@kinetic"} <= {*s.fittings.hands()})
+
+    def test_the_words_of_the_catalyst(self):
+        english = {telesto.CHIP_NAME, telesto.CHIP_TEXT, telesto.GRIP, *telesto.GRIPS}
+        self.assertEqual({*telesto.WORDS}, {*telesto.STORIES})
+        for language, words in telesto.WORDS.items():
+            self.assertEqual({*words}, english, language)
+            for text in (*words, *words.values()):
+                self.assertFalse({*text} & {*"{}<>#\n"})
+
     def test_the_same_spell_of_another_weapon(self):
         s = self.armed(weapon="aw04s02")
         self.goes_off(s, 22)
@@ -136,12 +252,12 @@ class Telesto(unittest.TestCase):
     def test_its_story(self):
         """In every language that one can choose, and in both tables that have it"""
         self.assertEqual({*telesto.STORIES}, {*osiris.LANGUAGES} - {"en"})
-        self.assertEqual({row["descLore"] for name in ("ItemData", "WeaponItemData") for _, _, row in telesto.ROWS[name]}, {telesto.STORY})
+        self.assertEqual({row["descLore"] for name in ("ItemData", "WeaponItemData") for _, key, row in telesto.ROWS[name] if key == telesto.ITEM}, {telesto.STORY})
         for story in (telesto.STORY, *telesto.STORIES.values()):
             self.assertFalse({*story} & {*"{}<>#\n"})  # signs that mean something to the client
 
     def test_what_the_client_gets(self):
-        self.assertEqual(len(telesto.for_client()), 9)  # four rows, its list of the weapons once more, and the story in four languages
+        self.assertEqual(len(telesto.for_client()), 22)  # 17 rows, its list of the weapons once more, and the texts in four languages
         with patch.dict(os.environ, {"DRGATE_PREPARE": "1"}):
             self.assertEqual(telesto.for_client(), [])
 

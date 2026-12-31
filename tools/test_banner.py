@@ -59,6 +59,9 @@ class Banners(unittest.TestCase):
         for offset, direction in ((None, 0.0), ((1, 2), 0.0), ((99.0, 0.0, 0.0), 0.0), ((1.0, "x", 0.0), 0.0), ((float("nan"), 0.0, 0.0), 0.0), ((0, 0, 0), None),
                                   ((0, 0, 0), float("inf"))):
             self.assertIsNone(self.plant(self.host, offset, direction))
+        self.host.combat.dead = True
+        self.assertIsNone(self.plant(self.host))
+        self.host.combat.dead = False
         self.host.position = (50.0, 0.0, 10.0)
         self.assertIsNone(self.plant(self.host))
         self.host.position, self.host.pack = PLACE, None

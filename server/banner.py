@@ -83,7 +83,7 @@ class Banner:
         """Somebody plants the banner of his Pack."""
         clan = who.clan.state()
         fine = isinstance(offset, (list, tuple)) and len(offset) == 3 and all(type(one) in (int, float) and abs(one) <= REACH for one in offset)
-        if not clan or not fine or type(direction) not in (int, float) or not math.isfinite(direction) or math.dist(who.position, self.place) > REACH:
+        if not clan or who.combat.dead or not fine or type(direction) not in (int, float) or not math.isfinite(direction) or math.dist(who.position, self.place) > REACH:
             return
         level = hangar.level(clan)
         if self.pack and (self.pack == clan["id"] or level <= self.level or time.monotonic() < self.since + PROTECTED):

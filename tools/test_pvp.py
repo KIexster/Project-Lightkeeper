@@ -12,6 +12,7 @@ import abilities  # noqa: E402
 import combat  # noqa: E402
 import kits  # noqa: E402
 import lasting  # noqa: E402
+import perks  # noqa: E402
 import prologue  # noqa: E402
 import pvp  # noqa: E402
 import pvpbots  # noqa: E402
@@ -134,6 +135,76 @@ class Pvp(Players):
         self.a.combat.dead = True
         self.shoots(self.a, self.b)
         self.assertEqual(self.lost(self.b), 0.0)
+
+
+class Perks(Players):
+    """The perks of a weapon against another player (perks.against)."""
+    def gives(self, one, *names, weapon=RIFLE):
+        one.weapons = {"gun": {"weaponID": weapon, "perkList": list(names), "perkLevel": [0] * len(names), "level": 1}}
+        one.ammo = {"kinetic": ["gun", weapon, 30, 30]}
+        one.perks.reset()
+
+    def shot(self, one, who, part="Bip001 Spine"):
+        before = self.lost(who)
+        who.combat.hurt = 0.0
+        self.shoots(one, who, part)
+        return self.lost(who) - before
+
+    def test_a_perk_does_less_against_a_player(self):
+        plain = self.shot(self.a, self.b)
+        self.gives(self.a, "644")  # Yin & Yang: 12 % while he has more than half of his health
+        self.b.combat.show(**self.b.combat.full)
+        self.assertAlmostEqual(self.shot(self.a, self.b) / plain, 1 + perks.params("644", "perkProParamsPvP")["damageRatio"], 3)
+        self.assertLess(perks.params("644", "perkProParamsPvP")["damageRatio"], perks.numbers("644")["num_0"])
+
+    def test_precise_only(self):
+        plain, head = self.shot(self.a, self.b), self.shot(self.a, self.b, "Bip001 Head")
+        self.gives(self.a, "169")
+        self.a.perks.company = lambda *args, **more: [1, 2]
+        for one in (self.b,):
+            one.combat.show(**one.combat.full)
+        self.assertAlmostEqual(self.shot(self.a, self.b) / plain, 1, 3)
+        self.assertAlmostEqual(self.shot(self.a, self.b, "Bip001 Head") / head, 1.09, 3)
+
+    def test_a_defeated_player_is_a_kill(self):
+        self.gives(self.a, "640")
+        self.gives(self.c, "640")  # his teammate
+        for one in (self.a, self.c):
+            one.dungeon, one.crew.others = "match", lambda one=one: [other for other in (self.a, self.b, self.c) if other is not one]
+        self.b.combat.show(hp=1.0, shield=0.0)
+        self.shoots(self.a, self.b)
+        self.assertTrue(self.b.combat.dead)
+        for one in (self.a, self.c):
+            self.assertAlmostEqual(one.perks.against(self.b, False, False, 1.0), 1.06, 3)
+            self.assertAlmostEqual(one.perks.stronger("x", types.SimpleNamespace(prefab_id=None, pos=(0, 0, 0)), False, False, 1.0), 1.18, 3)
+        self.assertEqual(len(self.kills), 1)
+
+    def test_a_dead_one_is_no_second_kill(self):
+        self.gives(self.a, "215")
+        self.b.combat.show(hp=1.0, shield=0.0)
+        for _ in range(3):
+            self.shoots(self.a, self.b)
+        self.assertEqual(self.a.perks.grown["gun", "215"][0], 1)
+
+    def test_every_number_is_known(self):
+        """None of them stays at its full strength unnoticed, and none gets stronger."""
+        source = "".join(open(os.path.join(os.path.dirname(perks.__file__), name), encoding="utf-8").read() for name in ("perks.py", "exotics.py"))
+        for perk in combat.table("PerkItemData"):
+            base = perks.SUFFIX.sub("", perk)
+            if f'"{base}"' not in source or "resonance" in perk or perk in ("e219", "e209") or not perks.params(perk, "perkProParamsPvP"):
+                continue
+            mine = {name: value for name, value in perks.numbers(perk).items() if name.startswith("num_")}
+            theirs = perks.against(perk, perks.numbers(perk))
+            less = {name for name, value in perks.params(perk).items() if isinstance(value, (int, float)) and 0 < perks.params(perk, "perkProParamsPvP").get(name, value) < value}
+            with self.subTest(perk):
+                self.assertFalse({name for name in mine if theirs[name] > mine[name]})
+                self.assertTrue(not less or not mine or {name for name in mine if theirs[name] < mine[name]})
+
+        self.assertEqual(perks.against("e209", perks.numbers("e209"))["extraRatio"], 0.15)
+
+    def test_only_the_damage(self):
+        for perk, name in (("217", "num_2"), ("649", "num_0"), ("e209", "num_1"), ("614", "num_0"), ("103", "num_1")):
+            self.assertEqual(perks.against(perk, perks.numbers(perk))[name], perks.numbers(perk)[name], perk)
 
 
 class Lasting(Players):

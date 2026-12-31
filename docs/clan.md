@@ -30,8 +30,9 @@ A clan ("Pack") with its page, its home (the Wolf Den), its hangar, the SPI Dril
 | Post Benediction | a member gives a Light Crystal to another | the same, with the limits of `GuildWishCommonData` | |
 | Practice Range | after level 2 of the hangar | the same ([training.md](training.md)) | |
 
-**Not there yet:** wars, talents, asking before one joins, the list of the visitors who are there, flags, the lift, the
-bonfires and the lights to collect in the Wolf Den.
+**Not there yet:** wars, asking before one joins, the list of the visitors who are there, other flags than the first, the lift, the
+bonfires and the lights to collect in the Wolf Den. **Not on live either:** the talents of the Pack (`Clan_Buff`) need level 999, and the fishing in the Wolf Den
+(`ClanHouse_Fishing`) a Hangar of level 999 (`ClanSystemOpenData`), which nobody can have.
 Web: [How to Start and Leave Packs](https://game8.co/games/Destiny-Rising/archives/546671) (founding, access to the Wolf Den, what one keeps),
 [All Destiny Rising Currencies](https://dving.net/guides/destiny-rising/all-currencies-explained) (SPI Coins, the drill, the exchange). For amounts, ranks and
 people: searched, found nothing. They are from the client's tables.
@@ -100,6 +101,7 @@ there, and everybody who plays has its bonuses. Which ones depends on the level 
 
 - The client asks for it with `ReqInsertFlag(offset, direction)` on the entity, and with `ReqAcquireFlagBuff()` when the player touches the flag. It makes the flag
   when `insertFlagTime` changes, from what the entity has at that moment, so this comes last; `hasInsertFlag` after it, or it would say that another banner was replaced.
+- `buffs` is `{bonus: {"id": bonus, "level": step}}`, and `acquireAvatarIds` a list. With other forms the client reports a type error and keeps them empty.
 - One banner stands there. Another Pack can replace it after three seconds (`DUNGEON_INSERT_FLAG_PROTECT_TIME`), and only with a higher Hangar.
 - How big it is comes from `ClanFlagSizeData`. State 2, "an ally is already placing a banner", never comes here: planting takes no time.
 - Not there yet: the banner in open places (an emote), buying other banners and poles, and choosing between them.

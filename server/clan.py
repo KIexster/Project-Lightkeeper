@@ -13,6 +13,7 @@ import hashlib
 import random
 import time
 
+import applications
 import den
 import drill
 import goals
@@ -88,6 +89,7 @@ class Clan:
         self.sent = self.own = None  # what his client knows about the clan, and about himself. None: it has no clan entity
         self.which = None  # the clan of which it knows this
         self.looked = 0.0
+        self.asked = None  # what his client knows about his applications
 
     def roleid(self):
         return str(self.session.avatar.get("roleid"))
@@ -158,7 +160,8 @@ class Clan:
         """The player's. me: his id, which is new at each login."""
         self.adopt()
         self.sent = self.own = None
-        return self.mine(me) if self.state() else {}
+        self.asked = applications.props(self.session.avatar)
+        return {**(self.mine(me) if self.state() else {}), **copy.deepcopy(self.asked)}
 
     def mine(self, me):
         clan, here = self.state(), self.here()
@@ -188,19 +191,42 @@ class Clan:
         return {"uid": clan["uid"], "name": clan["name"], "brief": clan["brief"], "motto": clan["motto"], "notice": clan["notice"],
                 "tags": copy.deepcopy(clan["tags"]), "level": clan.get("level", 1), "seasonLevel": clan.get("seasonLevel", 0), "leaderName": clan["members"][first]["name"],
                 "leaderId": here[first].avatar_id.decode() if first in here else away(first), "guildCreateTime": clan["created"],
-                "avatarCnt": len(clan["members"]), "hangarLevel": hangar.level(clan), "defaultPassApply": 1, "tempGuild": False}
+                "avatarCnt": len(clan["members"]), "hangarLevel": hangar.level(clan), "defaultPassApply": clan.get("open", 1), "tempGuild": False}
 
     def entity(self):
         clan, here = self.state(), self.here()
         about = self.about(clan, here)
         del about["tempGuild"]
-        return {**about, "seasonID": goals.season(), **goals.entity(clan), "members": self.members(clan, here), "GuildHangar_hangarLevel": hangar.level(clan),
+        return {**about, "seasonID": goals.season(), **goals.entity(clan), "members": self.members(clan, here), "applyMembers": self.applicants(clan), "GuildHangar_hangarLevel": hangar.level(clan),
                 "postPrivileges": {post: {"privileges": rights} for post, rights in hangar.extra(clan).items()},
                 "GuildBuff_buffs": {buff: {"active": 0} for buff in BUFFS},
                 "GuildBag_items": {item: {"id": item, "count": clan.get("bag", {}).get(str(item), 0)} for item in hunt.THINGS},
                 **hunt.entity(clan), **wish.entity(clan), **den.props(clan, here, self.visitors(clan)),
                 **drill.props(clan, {roleid: here[roleid].avatar_id.decode() if roleid in here else away(roleid) for roleid in clan["members"]}),
                 "GuildShopVendor_goodsBufInfo": {goods: {"id": goods, "count": times} for goods, times in self.session.shops.of(drill.SHOP).items()}}
+
+    def applicants(self, clan):
+        """Who has asked to join (GuildApplyMember), by the id of his character: new at each login, like that of a member."""
+        found = {}
+        for roleid, one in applications.applied(clan).items():
+            there = self.at(roleid)
+            eid = there.avatar_id.decode() if there else away(roleid)
+            found[eid] = {"id": eid, "uid": int(roleid), "aid": int(roleid), "name": one["name"], "applyTime": one["time"], "state": 0}
+        return found
+
+    def at(self, roleid):
+        """The session of somebody who is playing."""
+        return next((one for one in list(getattr(self.session.proto, "sessions", {}).values()) if one.avatar_id and not one.over and getattr(one, "avatar", None)
+                     and one.clan.roleid() == roleid and time.monotonic() - one.last_seen < others.SILENT), None)
+
+    def tell_asked(self):
+        """His client gets what is new about his applications, each by itself: the pages listen to that."""
+        if self.asked is None:
+            return
+        new = applications.props(self.session.avatar)
+        for path, value in list(changes(self.asked, new)):
+            self.session.set_attr(self.session.avatar_id, list(path), value)
+        self.asked = new
 
     def open(self):
         """The player is there: now his clan."""
@@ -236,6 +262,7 @@ class Clan:
         if told:
             session.set_props(session.avatar_id, told)
         self.own = new
+        self.tell_asked()
         if clan and any(name.startswith("GuildChallenge_") for name in (*told, *(path[0] for path, _ in found))):
             session.goals.again()
         # Completion may happen on another member's tick, so check the owner's progress here.
@@ -252,6 +279,9 @@ class Clan:
 
     def tick(self, now):
         """Members come and go, and the ways and work of the Pack Hunt take time."""
+        if self.asked is not None and self.sent is None and now - self.looked > EVERY and not self.state():
+            self.looked = now
+            self.tell_asked()  # one has lapsed
         if self.sent is None or not (clan := self.state()):  # before he has chosen a character, the session has no avatar
             return
         moved = hunt.advance(clan)
@@ -280,23 +310,74 @@ class Clan:
         return True
 
     def enter(self, clan, post):
-        avatar, now = self.session.avatar, time.time()
-        clan["members"][self.roleid()] = {"name": avatar.get("name", ""), "level": self.session.relics.team_level, "post": post, "joined": now}
-        avatar["joinedClan"] = True
-        avatar["clan"] = {**{name: copy.deepcopy(clan[name]) for name in FIRST}, "seen": {}, "shared": True}
+        self.admit(clan, self.session.avatar, post)
         self.session.hunt.look()
         gate.DB.save()
 
+    @staticmethod
+    def admit(clan, avatar, post):
+        """Somebody is a member now. He may be away."""
+        clan["members"][str(avatar["roleid"])] = {"name": avatar.get("name", ""), "level": avatar.get("teamLevel", 1), "post": post, "joined": time.time()}
+        applications.done(avatar)
+        avatar["joinedClan"] = True
+        avatar["clan"] = {**{name: copy.deepcopy(clan[name]) for name in FIRST}, "seen": {}, "shared": True}
+
     def join(self, which):
-        """Every clan takes anybody (defaultPassApply) while there is room."""
+        """While there is room. At once, or he asks, as its leaders want it."""
         clan = clans().get(which) if isinstance(which, str) else None
         if self.state() or not clan or len(clan["members"]) >= hangar.room(clan):
             return self.refuse("he has one" if self.state() else "it is full" if clan else "there is no such clan")
+        if applications.asks(clan):
+            if why := applications.ask(clan, self.session.avatar, self.about(clan, self.playing(clan))):
+                return self.refuse(why)
+            gate.DB.save()
+            self.session.log(f"clan: asks to join {clan['name']!r}")
+            self.tell_asked()
+            for one in self.playing(clan).values():
+                if one.clan.sent is not None:
+                    one.clan.sync()
+            return True
         self.enter(clan, MEMBER)
         self.session.log(f"clan: joined {clan['name']!r}")
         self.sync()
         self.tell_all()
         return True
+
+    def reply(self, eid, agree):
+        """A leader answers somebody who has asked."""
+        clan = self.state()
+        if not clan or not applications.may(clan, self.roleid()):
+            return self.refuse("he cannot answer applications")
+        whom = next((one["uid"] for key, one in self.applicants(clan).items() if key == eid), None)
+        avatar = gate.DB.avatars().get(str(whom))
+        if not avatar or agree and len(clan["members"]) >= hangar.room(clan):
+            return self.refuse("it is full" if avatar else "nobody with this id has asked")
+        there = self.at(str(whom))
+        with gate.DB.whole():
+            applications.answer(clan, avatar, bool(agree))
+            if agree:
+                self.admit(clan, avatar, MEMBER)
+                if there:
+                    there.hunt.look()
+            gate.DB.save()
+        self.session.log(f"clan: {whom} {'is in' if agree else 'was refused'}")
+        if there and agree:
+            there.clan.sync()
+            there.entity_call("Guild.OnJoinGuild", clan["id"], False, eid=there.avatar_id)
+        elif there:
+            there.clan.tell_asked()
+        self.tell_all()
+        return True
+
+    def marked(self, kind, mark=0):
+        """He has seen the red dot of his applications, or (mark: a bit) a message about them."""
+        if type(mark) is not int or not 0 <= mark < 1 << 16:
+            return
+        for one in applications.history(self.session.avatar):
+            if one["type"] == kind:
+                one.update({"clientMark": one["clientMark"] | mark} if mark else {"hadReadRedDot": True})
+        gate.DB.save()
+        self.tell_asked()
 
     def refuse(self, why):
         self.session.log(f"clan: no, {why}")
@@ -305,6 +386,13 @@ class Clan:
     def change(self, given):
         """The motto, the announcement, what the clan is like and the name of its home. The leader decides who may change what."""
         clan = self.state()
+        if clan and isinstance(given, dict) and "defaultPassApply" in given:  # whether one has to ask
+            if given["defaultPassApply"] in (0, 1) and applications.may(clan, self.roleid()):
+                clan["open"] = int(given["defaultPassApply"])
+                self.changed(True, "open to all" if clan["open"] else "one has to ask")
+            given = {name: value for name, value in given.items() if name != "defaultPassApply"}
+            if not given:
+                return
         if not clan or not isinstance(given, dict) or not self.may(hangar.NOTICE if set(given) == {"notice"} else hangar.NAME):
             return
         new = texts({name: given[name] for name in ("motto", "notice") if name in given})
@@ -467,6 +555,16 @@ class Handlers:
 
     def cs_Guild__ApplyJoin(self, eid, which="", *rest):
         self.clan.join(which)
+
+    def cs_Guild__ReplyApplyJoin(self, eid, who="", agree=False, *rest):
+        self.clan.reply(who, agree)
+
+    def cs_Guild__ReqGuildLogReadRodDot(self, eid, kind=0, *rest):
+        self.clan.marked(kind)
+
+    def cs_Guild__ReqGuildLogAddClientMark(self, eid, kind=0, mark=0, *rest):
+        if mark:
+            self.clan.marked(kind, mark)
 
     def cs_Guild__CreatePrepareGuild(self, eid, name="", notice="", brief="", motto="", about=None, *rest):
         self.clan.create(name, notice, brief, motto, about)

@@ -3,6 +3,7 @@ python -I tools/test_clan.py"""
 import collections
 import contextlib
 import copy
+import json
 import os
 import sys
 import time
@@ -627,6 +628,97 @@ GOALS = {  # made up, in the shape of the game's
 WANTED = {11: {"listenEvent": "GamePlaySucceed", "condition": {"gamePlayDifficulty": 101}, "targetValue": 1},
           12: {"listenEvent": "RSLevelCheckMultiPeriod", "condition": {"level": 6}, "targetValue": 1},
           13: {"listenEvent": "GamePlaySucceed", "condition": {"gamePlayDifficulty": 101}, "targetValue": 3}}
+
+
+class Applications(Clans):
+    """Its leaders choose whether one has to ask (server/applications.py)."""
+    def shy(self):
+        first, second = self.player(1), self.player(2)
+        first.clan.create(*NAMES, None)
+        first.clan.change({"defaultPassApply": 0})
+        for one in (first, second):
+            one.known[one.avatar_id] = {**one.known.get(one.avatar_id, {}), **one.clan.props(one.avatar_id.decode())}
+        first.clan.open()
+        return first, second, first.clan.state()
+
+    def told(self, who):
+        """What his client knows: the clans that he has asked, and what became of it."""
+        known = who.known[who.avatar_id]
+        return list(known["Guild_applyGuilds"]), [(one["state"], one["detailState"]) for one in known["Guild_guildOperateLogs"].values()]
+
+    def test_accepted(self):
+        first, second, state = self.shy()
+        self.assertEqual(first.known[state["id"].encode()]["defaultPassApply"], 0)
+        self.assertTrue(second.clan.join(state["id"]))
+        self.assertIsNone(second.clan.state())
+        self.assertEqual(self.told(second), ([state["id"]], [(1, 1)]))
+        there = first.known[state["id"].encode()]["applyMembers"]
+        self.assertEqual({key: (one["id"], one["name"], one["state"]) for key, one in there.items()}, {"id2": ("id2", "P2", 0)})
+        self.assertFalse(second.clan.join(state["id"]))  # not twice
+        self.assertTrue(first.clan.reply("id2", True))
+        self.assertEqual((second.clan.state(), list(state["members"])), (state, ["1", "2"]))
+        self.assertEqual(self.told(second), ([], [(30, 200)]))
+        self.assertIn(("Guild.OnJoinGuild", state["id"], False), second.calls)
+        self.assertEqual(there, {})
+        self.assertFalse(first.clan.reply("id2", True))
+
+    def test_refused(self):
+        first, second, state = self.shy()
+        second.clan.join(state["id"])
+        second.clan.marked(1)  # he has looked at it while he waits
+        order, set_attr = [], second.set_attr
+        second.set_attr = lambda eid, path, value, oper=0: (order.append(path[-1]), set_attr(eid, path, value))
+        first.clan.reply("id2", False)
+        self.assertLess(order.index("hadReadRedDot"), order.index("state"))  # or the client shows no red dot
+        self.assertIsNone(second.clan.state())
+        self.assertEqual(self.told(second), ([], [(20, 102)]))
+        self.assertFalse(second.clan.join(state["id"]))  # not at once
+        second.clan.marked(1)
+        self.assertTrue(second.known[second.avatar_id]["Guild_guildOperateLogs"][1]["hadReadRedDot"])
+        self.now += 601
+        self.assertTrue(second.clan.join(state["id"]))
+
+    def test_nobody_answers(self):
+        first, second, state = self.shy()
+        second.clan.join(state["id"])
+        self.now += 86401
+        second.clan.tick(time.monotonic())
+        first.clan.sync()
+        self.assertEqual(self.told(second), ([], [(20, 101)]))
+        self.assertEqual(first.known[state["id"].encode()]["applyMembers"], {})
+        self.assertFalse(first.clan.reply("id2", True))
+
+    def test_away(self):
+        """He has gone, and is in when he comes back."""
+        first, second, state = self.shy()
+        second.clan.join(state["id"])
+        second.over = True
+        first.clan.sync()
+        eid, = first.known[state["id"].encode()]["applyMembers"]
+        self.assertEqual(eid, clan.away("2"))
+        self.assertTrue(first.clan.reply(eid, True))
+        self.assertIs(second.clan.state(), state)
+        json.dumps(self.db.data)
+
+    def test_who_may(self):
+        first, second, state = self.shy()
+        third = self.player(3)
+        first.clan.change({"defaultPassApply": 1})
+        third.clan.join(state["id"])
+        first.clan.change({"defaultPassApply": 0})
+        second.clan.join(state["id"])
+        self.assertFalse(third.clan.reply("id2", True))
+        third.clan.change({"defaultPassApply": 1})
+        self.assertEqual(state["open"], 0)
+        second.clan.create("Others", "x", "Oth", "y", None)  # he makes one himself: nobody has to answer him
+        self.assertEqual((state["applied"], self.told(second)), ({}, ([], [])))
+
+    def test_there_is_no_room(self):
+        first, second, state = self.shy()
+        second.clan.join(state["id"])
+        with patch.object(clan.hangar, "room", lambda one: 1):
+            self.assertFalse(first.clan.reply("id2", True))
+        self.assertEqual(self.told(second)[0], [state["id"]])
 
 
 class Goals(Clans):

@@ -17,7 +17,9 @@ A clan ("Pack") with its page, its home (the Wolf Den), its hangar, the SPI Dril
 | | Live | Here | Why |
 |---|---|---|---|
 | Founding | five supporters | at once, for 30,000 Glimmer | one player cannot get five |
-| Joining | the leader can want to be asked | everybody can join while there is room (30) | **Ours** |
+| Joining | open to all, or one has to ask | the same. A new clan is open to all until its leader changes that | how it begins is not known. **Ours** |
+| Applications at a time | not known | 100 for each clan | **Ours** |
+| Asking again within ten minutes | not known what one sees | nothing happens; the client says the same as the first time | |
 | Pack Hunt | 721 areas in 15 rings, with fights and traders | 721 areas with 18 gates and five bosses | solo clears, no traders |
 | Action points | one a day, more for opened chests and for 100 Lumia Leaves each | the same, and 20 when a week begins | no table for a weekly number is known. **Ours** |
 | A leader who leaves | not known | the highest rank leads it, and of those who has been there the longest | **Ours** |
@@ -32,7 +34,7 @@ A clan ("Pack") with its page, its home (the Wolf Den), its hangar, the SPI Dril
 | Post Benediction | a member gives a Light Crystal to another | the same, with the limits of `GuildWishCommonData` | |
 | Practice Range | after level 2 of the hangar | the same ([training.md](training.md)) | |
 
-**Not there yet:** wars, asking before one joins, other flags than the first, the
+**Not there yet:** wars, other flags than the first, the
 bonfires and the lights to collect in the Wolf Den. **Not on live either:** the talents of the Pack (`Clan_Buff`) need level 999, and the fishing in the Wolf Den
 (`ClanHouse_Fishing`) a Hangar of level 999 (`ClanSystemOpenData`), which nobody can have.
 Web: [How to Start and Leave Packs](https://game8.co/games/Destiny-Rising/archives/546671) (founding, access to the Wolf Den, what one keeps),
@@ -64,6 +66,23 @@ Space 1015. Each clan has its own copy (`copies.py`, the number of the clan). Th
   he does not play. If the clock moves back, collecting coins or upgrading the hangar preserves the last counted hour. The shop is number 303 of `VendorType`, and its goods and prices are those of `VendorItem`.
 
 [Pack chat](social.md#chat) follows current membership. Ten messages count for the Chapter 6 Handbook.
+
+## Asking to join (server/applications.py)
+
+`defaultPassApply` of a clan says whether everybody can join at once (1) or has to ask (0); the client sends it with `Guild.ReqSetGuildInfo`.
+
+- **He asks** with `Guild.ApplyJoin(clan)`, the same call as for joining. `Guild_applyGuilds` is `{clan: when}`; each pair has to be set by itself, because the pages
+  listen to that (`OnGuildApplyChanged`).
+- **The clan** has `applyMembers`, `{id: GuildApplyMember}`: `id`, `uid`, `aid`, `name`, `plaqueID`, `roleID`, `applyTime`, `state` (0: no answer yet). Whoever has
+  the right 9 (`GUILD_APPLY`) sees the red dot and answers with `Guild.ReplyApplyJoin(id, agree)`. That works while the other one is away, too.
+- **What became of it** is in `Guild_guildOperateLogs`, the last 100: `type` 1 (asked), `state` 1, 20 (no) or 30 (yes), `detailState` 101 (nobody has answered), 102 (refused) or
+  200 (accepted). The client looks for the red dot when `state` changes, so `hadReadRedDot` has to be back at `False` before that. `Guild.ReqGuildLogReadRodDot(type)` and `Guild.ReqGuildLogAddClientMark(type, bit)` say what he has seen. Who is in gets `Guild.OnJoinGuild(clan, False)`.
+- An application lapses after a day (`GuildCommonData.APPLY_TIMEOUT`), and after a refusal one can ask that clan again in ten minutes (`REAPPLY_TIMEOUT`). Whoever joins or
+  founds a clan takes back what he has asked elsewhere.
+
+- The leader's list is read when it opens; one who asks while it is open is only shown by the red number. The client is like that.
+
+Web: searched twice (2026-12-31), found nothing about it. All of this is from the client, and was tried with two games. Not there yet: inviting somebody (`Guild.ReqInviteAvatarsJoinGuild`).
 
 ## Challenges and the level (server/goals.py)
 

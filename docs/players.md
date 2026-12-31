@@ -68,6 +68,7 @@ first is put out. A number in a message has ten bytes at most, for everybody: a 
 
 A guest chooses the six bytes by which `GateUdp` tells sessions apart, and each session is worth 60 KB and a turn of the ticker ten times a second.
 So `GateUdp.room` gives one guest 8 sessions at a time and 10 new ones in 30 seconds, counted over all his sockets. If he has 8, the oldest in which nobody
-plays yet makes room, so that a player with a bad line always gets back in; a session with a player is never thrown out by this. In the log he has 400
+plays yet makes room, so that a player with a bad line always gets back in; a session with a player is never thrown out by this. All guests
+together have 200; above that only who has none gets one. A guest's session that has said nothing for 20 seconds and has no character yet ends (otherwise 120). In the log he has 400
 lines at once, 20 a second after that, and 4000 characters each. The host's own games on 127.0.0.1 have no such limits. Whatever breaks a question at
 the door only ends that one connection.

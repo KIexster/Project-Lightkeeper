@@ -339,6 +339,8 @@ AHEAD = 4096  # segments that may come before the one we wait for
 BEFORE = {"LoginSAuth", "LoginDirectly", "DebugLogin", "ReqAvatarLogin", "ReqCreateAvatar", "AccountName.FetchNames", "ReqClientRecorderUploadRate"}  # what a guest without a character may call
 PIECES = 64  # segments of one message at most
 PLACES = 8  # sessions of one guest at a time. His game has one, and old ones for two minutes after a break
+PLACES_OF_ALL = 200  # of all guests together; a full server has some 60 players. Above that, only who has none gets one
+SILENT, SILENT_NEW = 120, 20  # seconds until a session that says nothing ends; the second for a guest who has not come in with a character
 OPENS, OPENS_IN = 10, 30.0  # new sessions of one guest, in so many seconds
 LINES, LINES_A_SECOND = 400, 20  # of one guest in the log
 LINE = 4000  # characters of one of them
@@ -459,6 +461,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.seed = None
         self.pending_acks = []
         self.last_seen = self.last_tx = time.monotonic()
+
+    @property
+    def patience(self):
+        return SILENT_NEW if self.avatar_id is None and getattr(self.addr, "guest", None) else SILENT
 
     def log(self, msg):
         guest = getattr(self.addr, "guest", None)
@@ -2183,7 +2189,10 @@ class GateUdp(asyncio.DatagramProtocol):
             return True
         if not share(guest).may_open():
             return False
-        his = [(key, s) for key, s in self.sessions.items() if getattr(s.addr, "guest", None) is guest]
+        guests = [(key, s) for key, s in self.sessions.items() if getattr(s.addr, "guest", None)]
+        his = [(key, s) for key, s in guests if s.addr.guest is guest]
+        if len(guests) >= PLACES_OF_ALL and his:
+            return False
         if len(his) >= PLACES:
             unused = [(s.last_seen, key) for key, s in his if s.avatar_id is None]
             if not unused:
@@ -2206,8 +2215,8 @@ class GateUdp(asyncio.DatagramProtocol):
                         continue
                     if s.crew.silent(t):
                         s.crew.abandon()
-                    if s.crew.finished if s.crew.empty else t - s.last_seen > 120:
-                        s.log("the mission without its host is over" if s.crew.empty else "session idle for 120 s: dropped")
+                    if s.crew.finished if s.crew.empty else t - s.last_seen > s.patience:
+                        s.log("the mission without its host is over" if s.crew.empty else f"session idle for {s.patience} s: dropped")
                         try:
                             s.strikes.stop_looking()
                             s.crew.leave()

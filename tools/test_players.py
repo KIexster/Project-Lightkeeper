@@ -470,6 +470,37 @@ class Shares(Case):
             self.knock(n, ("127.0.0.1", 5))  # the host's own games
         self.assertEqual(len(self.udp.sessions), gate.PLACES + 1 + gate.PLACES + 5)
 
+    def test_all_guests_together(self):
+        for n in range(gate.PLACES_OF_ALL // gate.PLACES):
+            flow = Socket(guest=types.SimpleNamespace(who=None))
+            for i in range(gate.PLACES):
+                self.knock(i, flow)
+        self.assertEqual(len(self.udp.sessions), gate.PLACES_OF_ALL)
+        self.knock(1)  # somebody new still gets in, but only once
+        self.knock(2)
+        self.assertEqual(len(self.udp.sessions), gate.PLACES_OF_ALL + 1)
+        self.knock(1, ("127.0.0.1", 5))
+        self.assertEqual(len(self.udp.sessions), gate.PLACES_OF_ALL + 2)
+
+    def test_silent_ones(self):
+        self.knock(1)
+        self.knock(2, ("127.0.0.1", 5))
+        self.knock(3)
+        new, own, played = self.udp.sessions.values()
+        played.avatar_id = b"P" * 16
+        self.assertEqual((new.patience, own.patience, played.patience), (20, 120, 120))
+
+        async def look():
+            ticker = asyncio.create_task(self.udp.ticker())
+            await asyncio.sleep(0.25)
+            ticker.cancel()
+        played.enemies.tick = own.enemies.tick = lambda: None
+        clock[0] += 21
+        asyncio.run(look())
+        self.assertNotIn(new, self.udp.sessions.values())
+        self.assertIn(own, self.udp.sessions.values())
+        self.assertIn(played, self.udp.sessions.values())
+
     def test_log(self):
         self.knock(0)
         one = next(iter(self.udp.sessions.values()))

@@ -383,6 +383,25 @@ for its place, of the same quality.
 
 What the client shows while one is active, locking by itself (`SetAutoLock`), and the item that puts an attribute of his choice there (4610301) are not there either.
 
+## Which weapons a character can carry
+
+The game gives each character one kind of Primary and one kind of Power weapon: `primarySlotGunType` and `heavySlotGunType` in `RoleData`, two lists with one
+kind each. **OURS** (`server/archetypes.py`): he can also carry the other weapons of the same archetype (`GunTypeData.weaponRole`; `weaponRoleSlot` says
+which are Power weapons). Each place keeps the archetype that it has: Wolf gets Rapid-Fire for the first and Spread for the second.
+
+| Archetype | Primary | Power |
+|---|---|---|
+| Rapid-Fire (1) | auto rifle, pulse rifle, submachine gun | machine gun, crossbow |
+| Spread (2) | light grenade launcher | heavy grenade launcher, rocket launcher |
+| Piercing (3) | scout rifle, hand cannon, bow | sniper rifle, linear fusion rifle |
+| Impact (5) | fusion rifle, sidearm | shotgun, sword |
+
+The client asks these lists for the bag, the button to put a weapon on and its filters (`BackpackTools.CheckWeaponRole`,
+`CharacterWeaponTools.GetRoleSlotWeapon`, `GetUsingRolesByGunType`), always whether a kind is in the list. Where it shows one icon it takes the first
+kind, so his own stays first. It gets the longer lists with `hotfix.rows` before there is a player. All characters have the same animations for weapons
+(`graphID` 111 in `BaseModel`). Weapon Mastery is as it was: for some characters a part of it only works with the weapons that their texts name.
+Osiris keeps his own two ([osiris.md](osiris.md)). Not seen in the game yet.
+
 ## Weapons
 
 The Weapons page of a character has three pages behind it. All of them wait for the property that changes, in `Backpack_weaponData[id]`; there are no answers.

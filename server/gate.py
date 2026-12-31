@@ -37,6 +37,7 @@ import math
 from compression import zstd
 
 import abilities
+import archetypes
 import archive
 import artifacts
 import battlepass
@@ -1519,6 +1520,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.entity_call("OnLogin", "local", "local", 1)
         if osiris.on():
             hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
+        hotfix.send(self, hotfix.rows(archetypes.for_client()), self.entity_id)
         if event := hardprey.opened(bounties.week()):
             hotfix.send(self, hotfix.rows(event), self.entity_id)
         if os.environ.get("DRGATE_LEVELS") == "1":
@@ -1835,7 +1837,7 @@ def game_table(name):
         return {}
     if READ.get(path, ())[:2] != mark:
         with open(path, encoding="utf-8") as f:
-            READ[path] = *mark, osiris.add(name, json.load(f))
+            READ[path] = *mark, archetypes.add(name, osiris.add(name, json.load(f)))
     return READ[path][2]
 
 

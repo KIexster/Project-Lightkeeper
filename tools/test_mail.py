@@ -156,6 +156,22 @@ same("the reward and that he has had it", [(one["bag"], one["mail"]["d"]["states
 me.cs_Mail__GetSingleMailReward(b"", "d")
 same("not twice", me.avatar["bag"], 1)
 
+# ---- the server's own ----
+with patch.object(social, "push") as push:
+    mail.send(me.avatar, "pack 1", 10502, {str(ITEM): 3}, {"name": "77"})
+    mail.send(me.avatar, "pack 1", 10502, {str(ITEM): 9})  # each only once
+    mail.send(me.avatar, "nothing", None)
+    mail.send({}, "pack 1", 10502)  # somebody who is not here
+same("he is told once, with the letter", [(*one.args[:3], one.args[3]["mailId"]) for one in push.call_args_list], [("1", IGC, mail.NEW, "pack 1")])
+row = next(one for one in ask(323, ALL)["data"] if one["mailId"] == "pack 1")
+extra = json.loads(row["extra"])
+same("the client has the texts", (extra["mailTemplateID"], extra["escapeDict"], extra["itemDict"]), (10502, {"name": "77"}, {str(ITEM): 3}))
+same("those of the file are there, too", {one["mailId"] for one in ask(323, ALL)["data"]}, {"d", "pack 1"})
+had = me.avatar["bag"]
+me.cs_Mail__GetSingleMailReward(b"", "pack 1")
+me.cs_Mail__GetSingleMailReward(b"", "pack 1")
+same("paid once", me.avatar["bag"], had + 1)
+
 # ---- others ----
 same("the chat is not mail", [ask(999, wish) for wish in ({}, {"channel": 1, "limit": 5}, {"limit": 5, "beg_ts": 1})], [{}] * 3)
 same("nor are friends", ask(323, ALL, part=social.MODULES["saf"]), {})

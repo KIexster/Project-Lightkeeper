@@ -6,7 +6,7 @@
 # Weapon.ServerSetWeapon too. Generated from the user's copy of
 # the game: keep the output in runtime/ (server/gate.py loads runtime/rpc_names.json).
 import hashlib, json, re, sys
-dump, out = sys.argv[1], sys.argv[2]
+
 IDENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$')  # dotted = Component.Method
 
 def index(name):
@@ -19,6 +19,12 @@ def strings(v):
     elif k == 'tuple':
         for i in x: yield from strings(i)
 
+def join(old, new):
+    """The names of two tables for the same version of the game. The client loads the code of a page when somebody opens it, so each dump has
+    names that the other one lacks. Those of `new` count; from `old` come only those that belong to their number."""
+    more = {k: v for k, v in old.items() if k not in new and isinstance(v, str) and k == str(index(v))}
+    return dict(sorted({**new, **more}.items()))
+
 def components(cls):
     """The names that an entity could have this component by."""
     found = {cls}
@@ -28,19 +34,22 @@ def components(cls):
         found |= {n[len(start):] for n in found if n.startswith(start)}
     return found - {''}
 
-names, methods = set(), set()
-for c in json.load(open(dump, encoding='utf-8')):
-    if re.fullmatch(r'\w+\.\w+', c['qualname']):
-        cls, method = c['qualname'].split('.')
-        methods.update(f'{n}.{method}' for n in components(cls))
-    for v in c['consts']:
-        names.update(s for s in strings(v) if IDENT.match(s))
-    names.update(n for n in c['names'] + [c['name']] if n and IDENT.match(n))
-table, clashes = {}, 0
-for n in [*sorted(names), *sorted(methods - names)]:
-    i = index(n)
-    if i in table and table[i] != n: clashes += 1
-    table.setdefault(i, n)
-with open(out, 'w', encoding='utf-8', newline='\n') as f:
-    json.dump({str(k): v for k, v in sorted(table.items())}, f)
-print(f'{len(table)} names -> {out} ({clashes} index clashes)', file=sys.stderr)
+def main(dump, out):
+    names, methods = set(), set()
+    for c in json.load(open(dump, encoding='utf-8')):
+        if re.fullmatch(r'\w+\.\w+', c['qualname'] or ''):  # None: the name could not be read (pydump.py)
+            cls, method = c['qualname'].split('.')
+            methods.update(f'{n}.{method}' for n in components(cls))
+        for v in c['consts']:
+            names.update(s for s in strings(v) if IDENT.match(s))
+        names.update(n for n in c['names'] + [c['name']] if n and IDENT.match(n))
+    table, clashes = {}, 0
+    for n in [*sorted(names), *sorted(methods - names)]:
+        i = index(n)
+        if i in table and table[i] != n: clashes += 1
+        table.setdefault(i, n)
+    with open(out, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({str(k): v for k, v in sorted(table.items())}, f)
+    print(f'{len(table)} names -> {out} ({clashes} index clashes)', file=sys.stderr)
+
+if __name__ == '__main__': main(*sys.argv[1:3])

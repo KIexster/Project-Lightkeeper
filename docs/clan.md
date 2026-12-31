@@ -27,6 +27,7 @@ A clan ("Pack") with its page, its home (the Wolf Den), its hangar, the SPI Dril
 | Who offers what in the Wolf Den | two people, the choices are the game's | building, looks, Practice Range and login place at one, shop and page at the other | not known. **Ours** |
 | Visits | by invitation | the same; the leader can open or close the home, 16 fit in | how long and how many at once is **ours** |
 | What a visitor can do | not known | look around and buy | |
+| Weekly rewards not taken | by mail: the tables name a letter for each | the same; their contribution still counts for the stages of the old week, and the clan gets its part if he is in one | whether it counts on live is not known. **Ours** |
 | Post Benediction | a member gives a Light Crystal to another | the same, with the limits of `GuildWishCommonData` | |
 | Practice Range | after level 2 of the hangar | the same ([training.md](training.md)) | |
 
@@ -83,7 +84,13 @@ The page Challenges has two halves, and both come from the client's own tables. 
   the names that `RewardSourceData` has: `Guild_Self_Challenge`, `Guild_Challenge_Exp` and `Guild_Challenge`. When it is full the client shows "Raise Pack Rank" by itself.
 
 Ours: the last season with goals is the sixth, so the seventh has those. The levels of the season begin when level 10 is reached. A fight at 701 to 705 counts as a
-large stronghold. What a member has done this week stays his when he changes clans, so nobody is paid twice. The mail for each new level is not there.
+large stronghold. What a member has done this week stays his when he changes clans, so nobody is paid twice.
+
+**What comes by mail** (seen in the game, 2026-12-31): with a new week, each personal reward that somebody has not taken (`selfMailId`) and each stage of the
+contribution that he had reached (`mailID`); and for all members a letter at each new level (`ClanLevelData.selfMailId`, and that of the season's levels). The
+tables name the letters, and the client has their texts. It writes "claim your rewards" for a new level, too, but the rewards of a level are materials for the
+clan, so they go straight into its store and the letter is empty. The letters are written when he is next in the game and in a clan or looks at the page. A Pack Hunt
+counts for the goal once something is explored or collected, also while he is away, and not when it is called off.
 
 ## The banner (server/banner.py)
 

@@ -121,6 +121,17 @@ def unwritten():
     return [name for name in quests.scripts() if not os.path.exists(path('levels', name + '.json'))]
 
 
+def scripts(pid, dump, library):
+    """Reads the scripts of the running game, and makes what comes from them alone. The game goes on meanwhile, so once in a while a read does not go
+    well: then once more, with a new dump. Says whether there is a dump."""
+    for left in (1, 0):
+        if tool('The scripts of the game, about two minutes', 'pydump.py', pid, dump):
+            names = tool('The names of its calls', 'rpcnames.py', dump, path('rpc_names.json'))
+            if tool('The numbers of its instructions, for mods and corrected texts', 'opmap.py', dump, library, path('opmap.json')) and names: break
+        print('That did not go well. ' + ('Once more ...' if left else 'It was the last try: the lines above say why.'), flush=True)
+    return os.path.exists(dump)
+
+
 def main():
     global RUNTIME, SERVER
     ap = argparse.ArgumentParser()
@@ -133,13 +144,14 @@ def main():
     game, pid = args.dump, args.pid or find_pid()
     names = [name for group in TABLES.values() for name in group.split()]
     os.makedirs(path('tables'), exist_ok=True)
-    dump = path('gamedata_dump.json')
-    if not tool('The scripts of the game, about two minutes', 'pydump.py', pid, dump):
+    dump, old = path('gamedata_dump.json'), {}
+    if by_hand:  # what Prepare knows of this copy of the game is not thrown away
+        import generation
+        if (made := generation.current(RUNTIME)) and generation.usable(made, generation.game(game)): old = generation.read(path(generation.NAMES)) or {}
+    if not scripts(pid, dump, os.path.join(game, 'apk', 'lib', 'x86_64', 'libGame.so')):
         sys.exit('The scripts of the game could not be read. Does the player stand in Haven?')
+    if old and (new := generation.read(path(generation.NAMES))): generation.write(path(generation.NAMES), generation.rpcnames.join(old, new))
     tool('Its tables', 'tables.py', dump, *(n for n in names if n not in LIVE), '--out', path('tables'))
-    tool('The names of its calls', 'rpcnames.py', dump, path('rpc_names.json'))
-    tool('The numbers of its instructions, for mods and corrected texts', 'opmap.py', dump, os.path.join(game, 'apk', 'lib', 'x86_64', 'libGame.so'),
-         path('opmap.json'))
     os.remove(dump)
     for name, module in LIVE.items(): tool(name, 'livetable.py', pid, module, '--out', table(name))
     tool('The scripts of the quests', 'livetable.py', pid, QUESTS, '--out', path('tables'))
@@ -170,7 +182,6 @@ def main():
         print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
               'game, stand in Haven until the emulator says that the client has loaded everything, and run this again.')
     if by_hand:
-        import generation
         generation.refresh(RUNTIME, game)
 
 

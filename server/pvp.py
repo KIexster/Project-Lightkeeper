@@ -102,7 +102,7 @@ class Pvp:
         me.set_props(me.avatar_id, {"camp": camp, **me.combat.grow()})
         if chat.camp(me) != self.room:  # the client asks for what is there, and shows the tab of his side
             self.room = chat.camp(me)
-            me.set_props(me.avatar_id, {"Chat_pvpCampChannelId": self.room})
+            me.set_props(me.avatar_id, {"Chat_pvpCampChannelId": self.room, "Chat_pvpCampVoiceRoomId": chat.voice(self.room)})
 
     def rival(self, eid):
         """The session of the player with this entity id, if the two fight each other."""

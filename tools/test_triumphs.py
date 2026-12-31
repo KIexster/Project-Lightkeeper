@@ -10,6 +10,8 @@ from simfight import check, done, gate, session
 
 import archive
 import combat
+import football
+import friends
 import triumphs
 import weaponry
 
@@ -103,6 +105,31 @@ same("nothing waits", me.seen["Achievement_needReceiveRewardAchi"], [])
 me.season.happened("DeleteItem", 5, itemID=item)
 same("finished once", me.seen["Achievement_needReceiveRewardAchi"], [])
 alike(me)
+
+# ---- together ----
+friend = next(n for n in ROW if WANT(n).get("listenEvent") == "FriendInfoRefresh")
+me = player(roleid="1")
+same("no list of friends", me.triumphs.count(friend), 0)
+before, friends.STORE = (friends.STORE, gate.DB.path), types.SimpleNamespace(get=lambda name: open("no folder/no file"))
+gate.DB.path = gate.DB.path or "here"
+same("their file cannot be read", me.triumphs.count(friend), 0)
+friends.STORE.get = lambda name: {"1": {"2": {}}}
+me.triumphs.check()
+same("a friend", friend in me.seen["Achievement_needReceiveRewardAchi"], True)
+friends.STORE, gate.DB.path = before
+own = next(n for n in ROW if "footballOwnGoal" in str(WANT(n).get("condition")))
+goals = {b"r": {"teamId": football.RED}, b"b": {"teamId": football.BLUE}}
+for side, goal, wanted in (None, b"r", 0), (football.BLUE, b"r", 0), (football.RED, b"r", 1):
+    me = player()
+    field = types.SimpleNamespace(session=me, side=side, goals=goals, score={}, manager=b"m", player="me", rules={"winScore": 5},
+                                  say=lambda *args, **more: None, status=lambda *args: None, later=lambda *args: None, next_ball=None)
+    football.Match.scored(field, goal)
+    same(f"an own goal ({side}, {goal})", me.triumphs.count(own), wanted)
+matching = next(n for n in ROW if WANT(n).get("listenEvent") == "BreakShield")
+me = player()
+for alike_ in 1, 0, 1:
+    me.triumphs.happened("BreakShield", sameElement=alike_)
+same("shields with the element of the hit", me.triumphs.count(matching), 2)
 
 # ---- in a row, and parts that are worth more ----
 streak, again = next((n, {worth: part for part, worth in triumphs.parts(n).items()}) for n in ROW

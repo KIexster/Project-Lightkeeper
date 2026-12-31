@@ -595,13 +595,14 @@ class Saves(unittest.TestCase):
             self.assertTrue(pieces and all(len(one) <= gate.MSS * gate.PIECES for one in pieces))
 
 
-SELF = lambda key, day, week: {"dayCount": day, "loopCount": week, "contiValue": 60, "items": {str(goals.EXP): 60}, "selfItems": {"2500011": 360}}
+SELF = lambda key, day, week: {"dayCount": day, "loopCount": week, "contiValue": 60, "items": {str(goals.EXP): 60}, "selfItems": {"2500011": 360},
+                                "selfMailId": 10502, "title": "77"}
 SHARED = lambda which, needed, distinct, target: {"limitSeasonID": which, "needCount": needed, "distinct": distinct, "conditions": [{"id": 1, "p1": target}],
                                                   "items": {str(goals.EXP): 100}, "selfItems": {"2500011": 2000}}
 GOALS = {  # made up, in the shape of the game's
-    "ClanSelfChallengeData": {"220108": SELF(220108, 1, 7), "220109": SELF(220109, 7, 7), "220304": SELF(220304, 1, 5)},
-    "ClanChallengeExpData": {"1": {"exp": 120, "items": {str(WOOD): 7, "2000001": 50}}, "2": {"exp": 240, "items": {"2500011": 5}}},
-    "ClanLevelData": {"1": {"exp": 100}, "2": {"exp": 200, "items": {str(WOOD): 3}}, "3": {"exp": 300, "items": {str(STONE): 4}}},
+    "ClanSelfChallengeData": {"220108": SELF(220108, 1, 7), "220109": SELF(220109, 7, 7), "220304": SELF(220304, 1, 5), "220307": SELF(220307, 3, 5)},
+    "ClanChallengeExpData": {"1": {"exp": 120, "items": {str(WOOD): 7, "2000001": 50}, "mailID": 10601}, "2": {"exp": 240, "items": {"2500011": 5}}},
+    "ClanLevelData": {"1": {"exp": 100}, "2": {"exp": 200, "items": {str(WOOD): 3}, "selfMailId": 10102}, "3": {"exp": 300, "items": {str(STONE): 4}}},
     "ClanSeasonLevelData": {"1": {"exp": 50}, "2": {"exp": 60, "items": {str(STONE): 1}}},
     "ClanChallengeData": {"1": SHARED(1, 2, 0, 11), "2": SHARED(2, 3, 0, 11), "3": SHARED(2, 2, 1, 12), "4": SHARED(2, 1, 0, 13), "5": SHARED(99, 1, 0, 11)}}
 WANTED = {11: {"listenEvent": "GamePlaySucceed", "condition": {"gamePlayDifficulty": 101}, "targetValue": 1},
@@ -689,6 +690,53 @@ class Goals(Clans):
         second.goals.take(220108)
         self.assertEqual(second.rewards.given[2500011], 360)
 
+    def test_what_he_has_not_taken_comes_by_mail(self):
+        first, second = self.two()
+        state = first.clan.state()
+        for _ in range(2):
+            self.play(first)
+        first.goals.take(220109)
+        self.play(first)
+        first.goals.tick()  # and the login
+        had = dict(first.rewards.given)
+        self.week += 1
+        self.day += 7
+        for _ in range(3):
+            first.goals.tick()
+        self.assertEqual(first.rewards.given, had)
+        self.assertEqual({name.split(" ", 2)[2]: (one["template"], one["items"], one["words"]) for name, one in first.avatar["letters"].items() if name.startswith("pack ")}, {
+            "220109": (10502, {"2500011": 360}, {"name": "77"}), "220108": (10502, {"2500011": 360}, {"name": "77"}), "stage 1": (10601, {"2000001": 50}, {})})
+        self.assertEqual((state["level"], state["exp"], state["bag"][str(WOOD)]), (2, 140, 7 + 3))  # 240 in all, 100 of it for the level
+        self.assertEqual((first.goals.mine()["exp"], first.goals.state(220109)["all"], first.goals.state(220108)["wait"]), (0, 0, 1))
+        self.assertNotIn("before", first.goals.mine())
+
+    def test_two_weeks_away(self):
+        first, _ = self.two()
+        first.goals.did(220109)
+        weeks = [self.week]
+        for _ in range(2):
+            self.week += 1
+            self.day += 7
+            goals.did(first.avatar, 220307)  # a way that ends while he is away
+            weeks.append(self.week)
+        first.goals.tick()
+        self.assertEqual({name for name in first.avatar["letters"] if "stage" not in name and "level" not in name},
+                         {f"pack {weeks[0]} 220109", f"pack {weeks[1]} 220307"})
+
+    def test_a_hunt_that_is_called_off(self):
+        first, _ = self.two()
+        state = first.clan.state()
+        first.hunt.look()
+        first.hunt.explore("1&0")
+        first.hunt.stop()
+        self.assertEqual(first.goals.state(220307)["all"], 0)
+        first.hunt.explore("1&0")
+        self.assertEqual(first.goals.state(220307)["all"], 0)  # not when he sets out
+        self.now += 60
+        for _ in range(2):
+            hunt.advance(state)
+        self.assertEqual(first.goals.state(220307)["all"], 1)
+
     def test_levels(self):
         first, second = self.two()
         state = first.clan.state()
@@ -697,6 +745,8 @@ class Goals(Clans):
         goals.grow(state, 220)  # over two levels at once, and the last one begins those of the season
         self.assertEqual((state["level"], state["seasonLevel"], state["exp"]), (3, 1, 10))
         self.assertEqual((state["bag"][str(WOOD)], state["bag"][str(STONE)]), (3, 4))
+        for who in (first, second):  # the third level names no letter
+            self.assertEqual([one["template"] for one in who.avatar["letters"].values()], [10102])
         goals.grow(state, 1000)
         self.assertEqual((state["seasonLevel"], state["bag"][str(STONE)]), (2, 5))
         first.clan.tell_all()

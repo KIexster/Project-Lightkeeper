@@ -25,6 +25,8 @@ BEACON, SCAN, OPENING = "e31311", "e31312", "e31319"  # effects: it stands there
 AGAIN, GOLDEN = 15.0, 240.0  # seconds until the next one on the same side, and before the first golden one; ours
 HOLD, RADIUS = 100 / 15, 5.5  # seconds to hold a point alone (CProgress_rate 15 in a recording), and how near one has to be (effectRadius)
 GUARDS = 0.1, 3  # the level script calls the group at a point "10%干扰怪"; how many there are is ours
+# How wide the circles are that the client draws at a point: metres for a scale of 1, measured in the effects themselves
+RINGS = {"e20054": 10.0, "e19236": 4.0, "e19237": 4.0, "e19238": 4.0}
 OCCUPYING, NOBODY, FINISHED = 1, 0, 4  # UConst.OccupyStatus
 READY, BROKEN = 0, 3  # Status_state of a sphere
 NOTHING, APPEARED = "s3127", 2  # a model without anything to see: the look of a sphere is an effect; BornStatus_bornState of a chest
@@ -83,10 +85,17 @@ def empty(known):
             "CProgress_rate": 0.0, **{name: known[name] for name in POINT if known.get(name) not in (None, "")}}
 
 
+def reach(thing):
+    """How near one has to be to a point of a level script: to its edge, if it has a circle that is wider than RADIUS."""
+    looks = (look.get("Property", look) for look in thing.get("Property", {}).get("occupyDataList") or ())
+    return max([RADIUS, *(RINGS.get(look.get("effectID"), 0.0) * (look.get("effectScale") or 1.0) for look in looks)])
+
+
 class Point:
     """A point that the player has to hold for a while (OccupyPointPVE). What he has does not get less when he leaves."""
-    def __init__(self, trove, eid, spot, seconds, crew=None):
+    def __init__(self, trove, eid, spot, seconds, crew=None, radius=RADIUS):
         """crew: that of a mission. Then it is enough if one of them is there (crew.Crew)."""
+        self.radius = radius
         self.crew, self.listed = crew, []  # listed: who the client knows as those that hold it
         self.trove, self.session, self.eid, self.spot, self.seconds = trove, trove.session, eid, spot, seconds
         self.held, self.since = 0.0, None  # seconds before; when he has come
@@ -106,9 +115,9 @@ class Point:
     def tick(self, now):
         """Whether he has it now."""
         if self.crew:
-            those = [one for one in self.crew.standing() if one.position and math.dist(one.position, self.spot) < RADIUS]
+            those = [one for one in self.crew.standing() if one.position and math.dist(one.position, self.spot) < self.radius]
         else:
-            those = [self.session] if not self.session.combat.dead and self.trove.near(self.spot, RADIUS) else []
+            those = [self.session] if not self.session.combat.dead and self.trove.near(self.spot, self.radius) else []
         inside = bool(those)
         full = self.since is not None and self.held + now - self.since >= self.seconds
         if self.since is not None and (full or not inside):

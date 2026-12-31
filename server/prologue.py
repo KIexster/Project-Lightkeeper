@@ -49,6 +49,7 @@ KEY_ID, KEY_BULLET = 1, 14  # in a CMD_EFFECT: its number, which a CMD_HIT repea
 KEY_SOURCE = 3  # in a CMD_EFFECT: the number of the skill (CMD_START) or of the bullet that has made it
 KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a position and a unit vector
 KEY_SKILL = 10  # in a CMD_START
+KEY_ITEM_TYPE = 24  # in a CMD_START of a skill that picks something up or puts it in (KEY_PICKUP_ITEM_TYPE)
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
 KEY_PHASE, LANDS, OVER = 57, 3, (5, 6)  # in a CMD_SKILL: how far a skill has got; it does what it is for (each blow of a sword), and it has ended
@@ -1563,7 +1564,7 @@ class Prologue:
                     elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
-                            monster, self.crack(hit, grenade) if armed else None, self):
+                            monster, self.crack(hit, grenade) if armed else None, self, hit.get(KEY_HIT_POS)):
                         pass
                     elif exploration.hit(self, monster):
                         pass

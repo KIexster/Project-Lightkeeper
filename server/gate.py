@@ -30,6 +30,7 @@ import random
 import socket
 import struct
 import sys
+import threading
 import time
 import traceback
 import json
@@ -324,6 +325,7 @@ SERVER_ZONE = os.environ.get("DRGATE_ZONE", "UTC")  # pytz time zone name sent i
 # count the days from there; the raids open on the fourth
 OPENED = 1756339200
 KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silence before a keepalive
+STALLED = 1.5  # seconds without a turn of the ticker until Heart keeps the links alive in its place
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
 PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
@@ -2011,8 +2013,34 @@ async def who_plays(was, wait=5):
         await asyncio.sleep(0.1)
 
 
+class Heart(threading.Thread):
+    """Keeps the links alive while the server stands still. Everything here runs in one thread; if that reads tables from a slow disk, nobody hears
+    from it, and after eight to ten seconds the client hangs up and stays on its loading screen for good (docs/load.md). This thread sends the same
+    keepalive meanwhile, and nothing else. It only reads what belongs to the sessions."""
+
+    def __init__(self, proto, sock):
+        super().__init__(name="gate-heart", daemon=True)
+        self.proto, self.sock, self.beat, self.stop = proto, sock, time.monotonic(), threading.Event()
+
+    def run(self):
+        while not self.stop.wait(0.5):
+            if time.monotonic() - self.beat > STALLED:
+                try:
+                    self.pump()
+                except Exception as e:  # or nobody would be protected any more
+                    LOGF(f"gate heart: {type(e).__name__}: {e}")
+
+    def pump(self):
+        for s in list(self.proto.sessions.values()):
+            if s.rcv_nxt and not s.over and not s.crew.empty:  # as the ticker does it
+                try:
+                    self.sock.sendto(s.prefix + s.seg(ACK, 0, now_ms(), s.rcv_nxt - 1), s.addr)
+                except OSError:  # the next one is half a second away
+                    pass
+
+
 class GateUdp(asyncio.DatagramProtocol):
-    here = None
+    here = heart = None
 
     def __init__(self):
         self.sessions = {}
@@ -2020,7 +2048,15 @@ class GateUdp(asyncio.DatagramProtocol):
 
     def connection_made(self, transport):
         self.transport = transport
+        sock = getattr(transport.get_extra_info("socket"), "_sock", None)  # the transport itself must not be used by another thread
+        if sock:
+            self.heart = Heart(self, sock)
+            self.heart.start()
         asyncio.get_running_loop().create_task(self.ticker())
+
+    def connection_lost(self, exc):
+        if self.heart:
+            self.heart.stop.set()
 
     def error_received(self, exc):
         LOGF(f"gate UDP: {type(exc).__name__}: {exc}")
@@ -2047,6 +2083,8 @@ class GateUdp(asyncio.DatagramProtocol):
         while True:
             await asyncio.sleep(0.1)
             t = time.monotonic()
+            if getattr(self, "heart", None):
+                self.heart.beat = t
             if DB.due and t > DB.due:
                 DB.save()
             for key, s in list(self.sessions.items()):

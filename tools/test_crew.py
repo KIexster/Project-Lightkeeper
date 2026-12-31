@@ -505,6 +505,9 @@ class Crew(Players):
             one.pick()
         self.assertEqual((game.carried, other.carried, game.whole()), (1, 2, 3))
         self.b.position = game.spot(legacy.STORE)
+        with patch.object(legacy, "PUT_TIME", 0.0):  # the animation
+            game.bring()
+        self.assertEqual((game.stored, game.carried, other.carried), (0, 1, 2))
         game.bring()
         self.assertEqual((game.stored, game.carried, other.carried), (2, 1, 0))
         # one goes into the room, the other one stays

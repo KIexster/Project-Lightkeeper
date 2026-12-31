@@ -289,7 +289,7 @@ class Handlers:
     def cs_Guild__ReqEnterGuildRange(self, eid, *rest):
         self.training.enter()
 
-    def choose_targets(self, eid, sets, where=CLOSER, level=0, endless=False, *rest):
+    def cs_SureChooseSpiling(self, eid, sets, where=CLOSER, level=0, endless=False, *rest):
         """What he has chosen at the console, with the settings behind the gear, and CONFIRM."""
         self.training.choose(sets, where, level, endless)
 
@@ -302,9 +302,3 @@ class Handlers:
 
     def cs_RequestResetMonster(self, eid, *rest):
         self.training.choose(self.training.chosen, *self.training.settings)
-
-
-# We have no name for the first one. The names of the others are only in runtime/rpc_names.json if the client had the page loaded
-for number, handler in ((1265259860, Handlers.choose_targets), (634729917, Handlers.cs_RequestLeaveAoiLevel),
-                        (1667949976, Handlers.cs_RequestClearMonster), (1028432285, Handlers.cs_RequestResetMonster)):
-    setattr(Handlers, f"cs_#{number}", handler)

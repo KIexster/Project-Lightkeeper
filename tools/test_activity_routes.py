@@ -808,7 +808,8 @@ class Routes(unittest.TestCase):
             if not legacy.dungeon(number):
                 self.skipTest("Prepare the Legacy levels first.")
             with self.subTest(number=number):
-                asyncio.run(self.legacy_clear(number))
+                with patch.object(legacy, "PUT_TIME", 0.0):  # the animation: the next look is soon enough
+                    asyncio.run(self.legacy_clear(number))
 
     async def legacy_clear(self, number):
         """Launch, simulate pickups and movement, fight the boss and any Heroic guards, then settle."""

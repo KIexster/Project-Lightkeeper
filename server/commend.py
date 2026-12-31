@@ -11,6 +11,10 @@ import gate
 DAMAGE, SUPPORT, ENDURANCE = 1, 2, 3
 SHARES = {DAMAGE: "damage", SUPPORT: "assist", ENDURANCE: "bear"}  # in what our server counts (Strikes.counts). The one for teamwork (4) is not known
 
+# Who has given somebody a card: {the entity of the activity: {(giver, player)}}. Not with a player: the host may leave, and somebody may come back
+# after a lost connection, both with another session
+GIVEN, KEPT = {}, 500
+
 
 def rules(gameplay):
     kind = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
@@ -45,9 +49,11 @@ class Round:
             self.over, self.data, self.team = match.over, match.data, match.everybody()
         else:
             self.over, self.data, self.team = lead.strikes.done, lead.strikes.data, [one.session for one in lead.strikes.players()]
-        if lead.commended[0] != self.data:
-            lead.commended = self.data, set()
-        self.given = lead.commended[1]
+        if self.data and self.data not in GIVEN:
+            while len(GIVEN) >= KEPT:  # the oldest are long over
+                del GIVEN[next(iter(GIVEN))]
+            GIVEN[self.data] = set()
+        self.given = GIVEN.get(self.data, set())
 
     def find(self, who):
         who = who.encode() if isinstance(who, str) else who
@@ -60,7 +66,6 @@ def props(session):
 
 class Handlers:
     """The client's calls about it, for GateSession."""
-    commended = None, set()  # for the host: the activity, and who has given somebody a card in it: {(giver, player)}
 
     def cs_Dungeon__RequestAvatarLikeCardList(self, eid, who, *rest):
         now = Round(self)

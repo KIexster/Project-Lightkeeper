@@ -16,6 +16,7 @@ RAID, DATA = 1010101, b"D" * 16
 @unittest.skipUnless(combat.table("ResultLikeData") and combat.table("ResultDefaultData"), "needs ResultLikeData and ResultDefaultData (tools/gamedata.py)")
 class Commendations(unittest.TestCase):
     def setUp(self):
+        commend.GIVEN.clear()
         self.team = [self.player(aid) for aid in "123"]
         self.host, self.b, self.c = self.team
         for one in self.team[1:]:
@@ -77,6 +78,24 @@ class Commendations(unittest.TestCase):
         self.host.strikes.data = b"E" * 16
         self.give(self.b, self.c, card)
         self.assertEqual(self.c.avatar["likes"], {str(card): 3})
+
+    def test_the_host_leaves_the_result_of_a_match(self):
+        """The match goes on in the session of another one: no second card (found by codex)."""
+        match = types.SimpleNamespace(over=True, data=DATA, session=self.host, depot=None, everybody=lambda: self.team)
+        self.host.strikes.ironbar.match, card = match, self.cards(self.c)[0]
+        self.give(self.b, self.c, card)
+        self.host.crew.pass_on(self.b)
+        self.assertIs(self.b.strikes.ironbar.match, match)
+        self.give(self.b, self.c, card)
+        self.assertEqual((self.c.avatar["likes"], len(self.b.counted)), ({str(card): 1}, 1))
+        self.give(self.c, self.b, card)  # the others still can
+        self.assertEqual(self.b.avatar["likes"], {str(card): 1})
+
+    def test_old_activities_are_forgotten(self):
+        for number in range(commend.KEPT + 5):
+            self.host.strikes.data = b"%d" % number
+            commend.Round(self.b)
+        self.assertEqual((len(commend.GIVEN), b"0" in commend.GIVEN), (commend.KEPT, False))
 
     def test_what_does_not_count(self):
         card = self.cards(self.c)[0]

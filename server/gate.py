@@ -821,6 +821,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.publicevents.leave()
         self.camps.part()
         self.copy = 1 if ex_data and ex_data.get("dungeon") else copy or copies.choose(self, spaceno)
+        if tuple(position) in (tuple(SPAWN), den.SPAWN[0]) and not (ex_data and ex_data.get("dungeon")):
+            position = type(position)(copies.apart(self, spaceno, position, direction))
         out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
         self.characters.lend(medley.hero(ex_data["dungeon"]) or self.quests.lead(ex_data["dungeon"]) if ex_data and ex_data.get("dungeon") else None)
         self.spaceno, self.space_id, self.arrived, self.settled = spaceno, space_id or base64.b64encode(object_id()).decode(), False, False

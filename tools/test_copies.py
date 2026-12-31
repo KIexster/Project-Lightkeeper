@@ -1,4 +1,5 @@
 """Copies of a place (server/copies.py) without the game: python -I tools/test_copies.py. Needs your own runtime/tables, see simfight.py."""
+import math
 import os
 import sys
 import types
@@ -9,6 +10,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.p
 import simfight  # noqa: E402
 import chat  # noqa: E402
 import copies  # noqa: E402
+import den  # noqa: E402
 import drserver  # noqa: E402
 import friends  # noqa: E402
 import gate  # noqa: E402
@@ -55,6 +57,38 @@ class Copies(unittest.TestCase):
 
     def test_sizes_of_the_live_game(self):
         self.assertEqual([copies.size(place) for place in (HAVEN, JIANGSHI, RED_SEA)], [60, 16, 16])
+
+    def arrives(self, aid, **more):
+        one = self.player(aid)
+        with patch.object(one, "entity_call") as call:
+            one.enter_space(HAVEN, gate.SPAWN, 0.0, **more)
+        place, told = one.position, next(args for args in call.call_args_list if args.args[0] == "OnTeleportIn").args[3]
+        self.assertEqual(tuple(told), place)
+        return place
+
+    def test_nobody_arrives_inside_somebody(self):
+        spots = [self.arrives(str(aid)) for aid in range(1, 6)]
+        self.assertEqual(spots[0], tuple(gate.SPAWN))
+        for index, spot in enumerate(spots):
+            self.assertLessEqual(math.dist(spot, gate.SPAWN), 3.0)
+            self.assertTrue(all(math.dist(spot, other) > 1.0 for other in spots[:index]))
+        self.assertEqual(self.arrives("6"), tuple(gate.SPAWN))  # all are taken
+
+    def test_the_middle_is_free_again(self):
+        self.arrives("1")
+        self.proto.sessions["1"].position = (0.0, 0.0, 0.0)
+        self.assertEqual(self.arrives("2"), tuple(gate.SPAWN))
+
+    def test_who_is_in_another_copy_is_not_in_the_way(self):
+        self.full(1)
+        self.assertEqual([self.arrives("1"), self.arrives("2")], [tuple(gate.SPAWN)] * 2)
+
+    def test_two_in_the_den(self):
+        one, two = self.player("1"), self.player("2")
+        for each in one, two:
+            each.enter_space(den.SPACE, *den.SPAWN, {}, copy=7)
+        self.assertEqual(one.position, den.SPAWN[0])
+        self.assertAlmostEqual(math.dist(one.position, two.position), 1.2)
 
     def test_alone(self):
         """Always in the first one, with the same chat channel as before, whatever he does."""

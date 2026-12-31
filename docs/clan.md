@@ -30,7 +30,7 @@ A clan ("Pack") with its page, its home (the Wolf Den), its hangar, the SPI Dril
 | Post Benediction | a member gives a Light Crystal to another | the same, with the limits of `GuildWishCommonData` | |
 | Practice Range | after level 2 of the hangar | the same ([training.md](training.md)) | |
 
-**Not there yet:** the level of the clan itself, challenges, wars, talents, asking before one joins, the list of the visitors who are there, flags, the lift, the
+**Not there yet:** wars, talents, asking before one joins, the list of the visitors who are there, flags, the lift, the
 bonfires and the lights to collect in the Wolf Den.
 Web: [How to Start and Leave Packs](https://game8.co/games/Destiny-Rising/archives/546671) (founding, access to the Wolf Den, what one keeps),
 [All Destiny Rising Currencies](https://dving.net/guides/destiny-rising/all-currencies-explained) (SPI Coins, the drill, the exchange). For amounts, ranks and
@@ -61,6 +61,25 @@ Space 1015. Each clan has its own copy (`copies.py`, the number of the clan). Th
   he does not play. If the clock moves back, collecting coins or upgrading the hangar preserves the last counted hour. The shop is number 303 of `VendorType`, and its goods and prices are those of `VendorItem`.
 
 [Pack chat](social.md#chat) follows current membership. Ten messages count for the Chapter 6 Handbook.
+
+## Challenges and the level (server/goals.py)
+
+The page Challenges has two halves, and both come from the client's own tables. Web search (2026-12-31) found nothing about how it was on the live game.
+
+- **Personal Weekly Challenge** (`ClanSelfChallengeData`): seven goals. Log in (once a day), adventures (seven a week), an activity in a fireteam with members,
+  a Pack Hunt, and once a week each: the Den, the Practice Range and the Pack Shop. `finishCount` counts the week, `dayFinishCount` the day, and as long as
+  `waitGainCount` is not 0 the button says that there is something to take (`GuildChallenge.ReqAcquireSelfChallenge`). It gives SPI coins, experience for the
+  clan (item 2300001) and contribution.
+- **Contribution** (`ClanChallengeExpData`): rewards at 250, 500, 750 and 1,000. The client takes all with `ReqAcquireChallengeExpAllStage`. Which ones he has had is
+  a set of bits (`gainExpStageData`, number of the reward - 1) that is empty after each login, see `Goals.tick`. Materials go to the clan, the rest is his.
+- **Level** (`ClanLevelData`, `exp` counts from 0 at each level): a new level gives materials for the Hangar. As soon as `seasonLevel` is not 0, the page shows the
+  levels of the season (`ClanSeasonLevelData`) instead.
+- **Pack Seasonal Challenge** (`ClanChallengeData`): goals for all members together. `p1` of a condition is a target of the quests (`TargetListenData`). A target
+  with the value 3 counts once for each third time of a member, and a `distinct` one once for each member. A member needs a certain contribution this week before
+  he can take his part. The client checks that itself (`SEASON_CHALLENGE_SELF_REWARD_NEED_WEEK_EXP`).
+
+Ours: the last season with goals is the sixth, so the seventh has those. The levels of the season begin when level 10 is reached. A fight at 701 to 705 counts as a
+large stronghold. What a member has done this week stays his when he changes clans, so nobody is paid twice. The mail for each new level is not there.
 
 ## Passing the walls
 

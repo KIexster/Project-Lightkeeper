@@ -343,6 +343,8 @@ int android_run(struct elf_lib *game, int seconds, int width, int height, bool f
 
     g_activity = jni_new_object("com/netease/game/MessiahNativeActivity", "MessiahNativeActivity");
     g_app_context = jni_new_object("android/app/Application", "Application");
+    void voice_register(jobj *context);
+    voice_register(g_app_context);
     g_asset_mgr = jni_new_object("android/content/res/AssetManager", "AssetManager");
     void text_input_register(struct elf_lib *game);
     text_input_register(game);

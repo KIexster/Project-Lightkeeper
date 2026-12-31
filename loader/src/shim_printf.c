@@ -303,6 +303,7 @@ static SYSV int sh___vsnprintf_chk(char *b, size_t n, int flags, size_t bl, cons
     if (n > bl) shim_abort("__vsnprintf_chk overflow");
     return fmt_vsnprintf(b, n, fmt, va);
 }
+static SYSV int sh_vsprintf(char *b, const char *fmt, sysv_va *va) { return fmt_vsnprintf(b, (size_t)INT32_MAX, fmt, va); }
 static SYSV int sh___vsprintf_chk(char *b, int flags, size_t bl, const char *fmt, sysv_va *va) {
     int n = fmt_vsnprintf(b, bl, fmt, va);
     if ((size_t)n >= bl) shim_abort("__vsprintf_chk overflow");
@@ -360,6 +361,11 @@ static SYSV int sh___android_log_vprint(int prio, const char *tag, const char *f
     if (lvl <= g_log_level) log_msg(lvl, "game", "%s/%s: %s", prio_name(prio), tag ? tag : "", s);
     free(s);
     return n;
+}
+static SYSV int sh___android_log_write(int prio, const char *tag, const char *text) {
+    int lvl = prio >= 6 ? LOG_ERR : prio == 5 ? LOG_WARN : prio == 4 ? LOG_INFO : LOG_DEBUG;
+    if (lvl <= g_log_level) log_msg(lvl, "game", "%s/%s: %s", prio_name(prio), tag ? tag : "", text ? text : "");
+    return 1;
 }
 SYSV int shv_android_log_print(int prio, const char *tag, const char *fmt, sysv_va *va) {
     return sh___android_log_vprint(prio, tag, fmt, va);
@@ -539,7 +545,7 @@ extern void sh_printf(void), sh_fprintf(void), sh_sprintf(void), sh_snprintf(voi
 
 const shim_entry shims_printf[] = {
     SHIM(printf), SHIM(fprintf), SHIM(sprintf), SHIM(snprintf), SHIM(vsnprintf), SHIM(vfprintf), SHIM(vasprintf),
-    SHIM(__vsnprintf_chk), SHIM(__vsprintf_chk), SHIM(sscanf), SHIM(vsscanf), SHIM(fscanf), SHIM(syslog),
+    SHIM(__vsnprintf_chk), SHIM(__vsprintf_chk), SHIM(vsprintf), SHIM(__android_log_write), SHIM(sscanf), SHIM(vsscanf), SHIM(fscanf), SHIM(syslog),
     SHIM(swprintf), SHIM(__android_log_print), SHIM(__android_log_vprint),
     { 0 }
 };

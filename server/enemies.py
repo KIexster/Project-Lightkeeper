@@ -27,6 +27,7 @@ import bootcamp
 import bulwark
 import camps
 import combat
+import den
 import exploration
 import frontlines
 import gate
@@ -112,6 +113,7 @@ class Enemy:
         self.gun = combat.gun(prefab_id, fight.scene, fight.level)
         self.blows = combat.blows(prefab_id, fight.scene, fight.level)
         self.shot = self.shots = 0  # of a burst
+        self.helped = set()  # the sessions of the players who have hit it
         self.warns, self.warnings = False, 0  # it misses on purpose, and how often it will
         self.shoots = 0.0  # when it shoots or strikes again
         self.again, self.rests = {}, 0.0  # the skills of combat.SECRET come later than that: when each of them, and when the next one
@@ -260,7 +262,7 @@ class Enemies:
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
             self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *combat.bosses(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
-                *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
+                *scripts, *haven.THINGS, den.SCRIPT, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
                 # those of the quests that say which enemy stands at a certain spot

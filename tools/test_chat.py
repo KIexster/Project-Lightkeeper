@@ -317,8 +317,59 @@ async def main():
     same("his side hears it", [await heard(who) for who in (a, b, c)], [[("1", "push left")]] * 2 + [[]])
     same("the others can neither read nor write there", (await say(c, room, "x"), await info(c, room)), (chat.NOT_IN, chat.NOT_IN))
     same("not in the log either", [line for line in log if "push left" in line], [])
+
+    async def speak(who, name):
+        got = await who.ask(IGC, chat.VOICE, {"channelId": name, "ip": "", "extra": {}})
+        return got if isinstance(got, int) else sorted(got["channelInfo"]["audioMembers"])
+    same("their voice room: who is in it", (await speak(a, chat.voice(room)), await speak(b, chat.voice(room)), await speak(a, chat.voice(room))), (["1"], ["1", "2"], ["1", "2"]))
+    same("not for the other side", await speak(c, chat.voice(room)), chat.NOT_IN)
+    settings = {"keys": ["audio.provider_type", "audio.audio_state"]}
+    same("without a node nobody is told of any voice", (await a.ask(IGC, chat.CONFIG, settings), "channelConfig" in (await a.ask(IGC, chat.VOICE, {"channelId": chat.voice(room)}))["channelInfo"]), ({}, False))
+    chat.nodes.NODE.address = "127.0.0.1:1"
+    info_a, info_b = [(await who.ask(IGC, chat.VOICE, {"channelId": chat.voice(room)}))["channelInfo"]["channelConfig"]["audio_channel_info"] for who in (a, b)]
+    same("with one: the settings, the same channel, and each his own ticket", (
+        (await a.ask(IGC, chat.CONFIG, settings))["configs"]["audio.provider_type"]["v"]["s"], info_a["stream"] == info_b["stream"], info_a["eid"] != info_b["eid"], info_a["sign"] != info_b["sign"]), ("CC", True, True, True))
+    same("no ticket in the log", [line for line in log if info_a["sign"] in line], [])
+    chat.nodes.NODE.address = None
+    hear = lambda one, other: chat.Chat(social, one).together(room, one, other)
+    same("who hears whom", (hear("1", "2"), hear("2", "1"), hear("1", "3")), (True, True, False))
+
+    async def voices(who):
+        """The changes of the voice room that he was told of: which, whose, and the microphones as they are then."""
+        return [(one["channelChangeType"], one["aid"], {aid: member["state"] for aid, member in one["channelSummary"]["audioMembers"].items()})
+                for command, one in await who.told() if command == chat.CHANGED and one["channelSummary"]["channelId"] == chat.voice(room)]
+    mic = lambda who, state: who.ask(IGC, chat.MIC, {"channelId": chat.voice(room), "state": state})
+    same("who came was told to those who were there", ([one for one in await voices(a)][-1:], await voices(c)), ([(chat.IN_VOICE, "2", {"1": 2, "2": 2})], []))
+    await voices(b)
+    got = await mic(b, 1)
+    await mic(b, 1)  # the client says it again and again
+    same("his microphone is open", ({aid: one["state"] for aid, one in got["channelInfo"]["audioMembers"].items()}, await voices(a), await voices(b), await voices(c)),
+         ({"1": 2, "2": 1}, [(chat.NEW_MIC, "2", {"1": 2, "2": 1})], [(chat.NEW_MIC, "2", {"1": 2, "2": 1})], []))
+    same("nobody else can say that", (await mic(c, 1), await b.ask(IGC, chat.MIC, {"channelId": room, "state": 1})), (chat.NOT_IN, chat.NOT_IN))
+    await mic(b, 2)
+    same("and shut", await voices(a), [(chat.NEW_MIC, "2", {"1": 2, "2": 2})])
+    await mic(b, 1)
+    await b.leave()  # his game has crashed
+    same("the microphone of somebody who is gone is not shown as open", (await voices(a))[-1:], [(chat.NEW_MIC, "2", {"1": 2, "2": 2})])
+    b = await Player("2").enter(port)
+    await mic(b, 1)
+    same("back again, his client says it by itself", await voices(a), [(chat.NEW_MIC, "2", {"1": 2, "2": 1})])
+    held = session.pop("2")
+    social.connections["2"].close()
+    same("also when he has left the game first", await voices(a), [(chat.NEW_MIC, "2", {"1": 2})])
+    session["2"] = held
+    b = await Player("2").enter(port)
+    await speak(b, chat.voice(room))
+    await voices(a)
+    await b.ask(IGC, chat.LEAVE_VOICE, {"channelId": chat.voice(room)})
+    await b.ask(IGC, chat.LEAVE_VOICE, {"channelId": chat.voice(room)})
+    same("who goes is told once", await voices(a), [(chat.OUT_OF_VOICE, "2", {"1": 2})])
+    same("he leaves the voice", (await speak(a, chat.voice(room)), await speak(b, chat.voice(room))), (["1"], ["1", "2"]))
+    same("no voice for the world, or for something else", [await speak(a, name) for name in (chat.voice(chat.EVERYWHERE), room, "", "A")], [chat.NOT_IN] * 4)
     session["2"].others = side(None)
     same("the match is over for him", (chat.camp(session["2"]), await info(b, room)), ("", chat.NOT_IN))
+    same("and they no longer hear each other", (hear("1", "2"), hear("2", "1")), (False, False))
+    same("nor for his voice", (await speak(b, chat.voice(room)), await speak(a, chat.voice(room))), (chat.NOT_IN, ["1"]))
     session["2"].space_id, session["2"].others = "other match", side(1)
     same("the same side of another match", await info(b, room), chat.NOT_IN)
     for aid, (space, others) in before.items():

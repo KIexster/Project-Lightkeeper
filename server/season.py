@@ -27,6 +27,8 @@ import rewards
 
 KINDS = {1: "active", 2: "challenge", 3: "experience", 4: "cultivate"}  # UConst.SeasonQuestType, and what their properties are called
 ADVENTURES, CASUAL = 1, 5  # gamePlayGroup: strikes and what is like them; the races and other things for in between
+MATCHES = {11, 12, 13, 14, 15}  # gameplayType: against other players. Together in the target that wants wins in one of them
+PVP = 2  # their gamePlayGroup: the only one that a target asks a pvpResult of
 FISHING = 33  # the gameplayType that the casual points know it under
 COMPARE = {"==": operator.eq, "!=": operator.ne, ">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
 MINUTE = 60.0
@@ -59,7 +61,7 @@ def moment(text):
 def group(gameplay):
     """Which kind of activity the quests take it for."""
     kind = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
-    return ADVENTURES if kind in missions.TEAMS else CASUAL if str(kind) in combat.table("SeasonCasualGamepalyData") else None
+    return PVP if kind in MATCHES else ADVENTURES if kind in missions.TEAMS else CASUAL if str(kind) in combat.table("SeasonCasualGamepalyData") else None
 
 
 def fits(facts, condition):
@@ -192,14 +194,14 @@ class Season:
         if new:
             self.check()
 
-    def won(self, gameplay, seconds, **facts):
-        """He has finished an activity. facts: what there is to say about it besides."""
+    def won(self, gameplay, seconds, team=None, **facts):
+        """He has finished an activity. team: who was on his side, if that are not all who were in it. facts: what there is to say about it besides."""
         row = combat.table("ActivityRuleData").get(str(gameplay), {})
         kind = row.get("gameplayType")
         roles, player = combat.table("RoleData"), self.session.characters.role
         role = roles.get(player, {})
         element = role.get("elementType")
-        others = self.session.crew.others()
+        others = self.session.crew.others() if team is None else [one for one in team if one is not self.session]
         if others:
             self.session.handbook.diaries.happened("TeamWithOther", 1, {})
         same = sum(roles.get(one.characters.role, {}).get("elementType") == element for one in others) if element else 0

@@ -768,8 +768,8 @@ class Combat:
         self.life.update(life)
         self.session.set_props(self.session.avatar_id, life)
 
-    def heal(self, amount):
-        """Gives him health. Returns how much of it he had no room for."""
+    def heal(self, amount, by=None):
+        """Gives him health. by: the session of the player who does it. Returns how much of it he had no room for."""
         amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing + self.session.traits.healing + self.session.feats.healing_received
         if amount <= 0 or self.dead or time.monotonic() <= self.session.prey.ill(self.session):
             return 0.0
@@ -777,6 +777,8 @@ class Combat:
         if room > 0:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
+            if by not in (None, self.session):
+                by.triumphs.happened("MakeRealHeal", min(amount, room), ignoreSelf=1, needAvatar=1)
         return max(0.0, amount - room)
 
     def hit(self, number, whom=None):
@@ -804,6 +806,8 @@ class Combat:
             damage = self.session.traits.absorb(damage)
         self.session.feats.covered, whole = self.session.overshield.now > 0, damage
         damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
+        if damage < whole:
+            self.session.triumphs.happened("SubTemporaryShieldDamaged", (whole - damage) * SHIELD_RATE, checkShield=1)
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
@@ -896,6 +900,7 @@ class Combat:
         self.ghost = tuple(back[0] if fallen else self.session.position if self.session.landed else self.session.took_off or self.session.position)
         self.session.triumphs.died(killer and killer[1], fallen)
         self.session.perks.died()
+        self.session.perks.fell()
         self.session.feats.died()
         self.session.overshield.clear()
         self.session.traits.reset()

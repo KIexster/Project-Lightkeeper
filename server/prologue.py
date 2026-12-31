@@ -51,7 +51,7 @@ KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a 
 KEY_SKILL = 10  # in a CMD_START
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
-KEY_PHASE, OVER = 57, (5, 6)  # in a CMD_SKILL: how far a skill has got; it has ended, by itself or because its time was up
+KEY_PHASE, LANDS, OVER = 57, 3, (5, 6)  # in a CMD_SKILL: how far a skill has got; it does what it is for (each blow of a sword), and it has ended
 KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
 KEY_BURSTS = 48  # in a CMD_HIT (KEY_MULTI_EXPLODE_INFO_DICT): several explosions, see bursts
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
@@ -1292,6 +1292,7 @@ class Prologue:
         _, weapon, loaded, reserve = self.ammo[slot]
         before, room = self.shells.setdefault(slot, loaded), self.magazine(slot) - loaded
         each = self.upgrades.single(slot, self.ammo[slot][0], int(combat.weapon(weapon)[0].get("singleReloadNum") or 1))
+        each = self.mythics.single(slot, self.ammo[slot][0], each, before)
         reserve = self.ammo[slot][3]
         taken = max(0, min(each, room, reserve))
         if taken < min(room, reserve):
@@ -1492,6 +1493,7 @@ class Prologue:
         The bullets of the enemies are here too (combat.py). An event without an owner has that of the one before."""
         self.others.casts(events)
         self.arms.seen(events)
+        self.mythics.seen(events)
         owner = None
         for *who, command, data in events:
             owner = who[0] if who else owner
@@ -1527,6 +1529,11 @@ class Prologue:
                 self.publicevents.flies(data.get(KEY_SOURCE), data.get(KEY_ID))
             if command == CMD_SKILL and data.get(KEY_PHASE) in OVER:
                 self.abilities.ended(data.get(KEY_ID))
+            if command == CMD_SKILL and data.get(KEY_PHASE) == LANDS and self.slot in self.ammo and self.abilities.wields(data.get(KEY_ID)):
+                self.perks.fire(self.slot, data)  # a blow with a sword has no number of a shot
+                if self.perks.heavy and self.perks.charged:
+                    self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                    self.show_ammo(self.slot, reloaded=True)
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)

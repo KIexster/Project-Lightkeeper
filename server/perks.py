@@ -25,11 +25,13 @@ ALL, PRECISE, DIRECT, BLAST = "all", "precise", "direct", "blast"
 # is "a large amount"; hits until Target Lock is at its most; seconds without a shot until Eager Aspirant is; how far a ricochet flies; chances of
 # Bullseye Rebate; seconds without a step until he stands still; how many enemies near him surround him; and from its text, how many seconds
 # ctaw05s03_02 lasts
+SWORD = 12  # gunType
 SHORT, RAPID, FIGHT, LARGE, LOCK, EAGER, RICOCHET, REBATE = 5.0, 1.5, 6.0, (0.3, 3.0), 10, 10.0, 12.0, (0.05, 0.25)
 STANDS, CROWD, SPOTTED = 0.5, 3, 6.0
 # For perks with allies: how near they have to be where the text only says "nearby" (266, 402 and 404 name 15 metres); how long a teammate's fall
 # helps (632); and how many are a full fireteam where no activity says it
 NEARBY, MOURNS, TRIO = 15.0, 10.0, 3
+WIDE = 20.0  # the same with 291resonance (its radius)
 RAISES, SIGHTS, LOWERS = 40, 41, 42  # commands of cs_State__Handle: the weapon up in third person, looking through the sights, and down again
 SHARED = "215", "291", "640"  # the kills of nearby teammates count for these as well: Flash Mob, Solidarity, United Front
 WITH_ALLIES = "169", "192", "402", "404", "632", "633"  # their "resonance" forms are another effect, and not there
@@ -76,10 +78,16 @@ GROWS = {
     "177": (PRECISE_HIT, None, "num_2", SHORT, ALL),
     "208": (KILL, None, "num_2", "num_3", ALL),
     "e213": (KILL, None, 1, RELOAD, ALL),
+    # Of mythic weapons, with the names of perkProParams; more in mythics.py
+    "360": (KILL, "damage", "layer", "time", ALL),
+    "370": (KILL, "damageRatio", "maxStackNum", "buffDuration", ALL),
+    "371": (KILL, "damageRatio", "maxStackNum", "buffDuration", ALL),
 }
 # Where the text has another number than the server calculates with, all steps together (SUMS) or with the hit itself (TIMES: 280 % is 1.8 more): see against
 SUMS = {"114": ("num_0",), "134": ("num_0",), "137": ("num_0",), "296": ("num_0",), "310": ("num_3",), "344": ("num_0",), "374": ("num_0",), "387": ("num_0",), "396": ("num_1",), "617": ("num_0",),
-        "623": ("num_0",), "804": ("num_0", "num_1"), "aw08s04": ("num_1", "num_4"), "ctaw01s01_02": ("num_3",), "ctaw03s02": ("num_1",), "e218": ("num_0",)}
+        "623": ("num_0",), "804": ("num_0", "num_1"), "aw08s04": ("num_1", "num_4"), "ctaw01s01_02": ("num_3",), "ctaw03s02": ("num_1",), "e218": ("num_0",),
+        "371": ("num_0",), "391": ("num_0",), "405": ("num_0",), "621": ("num_1", "num_3"), "803": ("num_0",), "ctaw02s03": ("num_0",), "ctaw02s03_02": ("num_0",),
+        "ctaw03s01_01": ("num_0",), "ctaw03s01_02": ("num_0",), "ctaw06s01_01": ("num_0",), "ctaw07s02_01": ("num_0",), "ctaw09s01": ("num_0",)}
 TIMES = {"213": ("num_0",), "283": ("num_0",), "311": ("num_3", "num_4")}
 OTHERS = {"331": "num_0", "649": "num_0", "e209": "num_1"}  # that only looks like the damage: how fast he swings, how much less a precise hit does, how weak the enemy has to be
 VIVID = "ctaw07s01", "ctaw07s01_02"  # they only change the number of aw21s01, whose row has theirs, too
@@ -196,6 +204,7 @@ class Perks:
         self.open = {}  # enemy -> (until when everything hurts it more, by how much)
         self.session.exotics.reset()
         self.session.arms.reset()
+        self.session.mythics.reset()
         self.session.upgrades.reset()
         self.session.blades.fires = []
 
@@ -298,11 +307,14 @@ class Perks:
 
     def share(self):
         """He has killed an enemy: that counts for the teammates near him, too."""
-        for one in self.company():
+        for one in self.company(WIDE):
             if not getattr(one, "bot", False):
+                near = math.dist(one.position, self.session.position) <= NEARBY
                 for uid, known in one.perks.all:
-                    for perk in known.keys() & {*SHARED}:
-                        one.perks.grow(uid, perk)
+                    if near or "291resonance" in known:
+                        for perk in known.keys() & ({*SHARED} if near else {"291"}):
+                            one.perks.grow(uid, perk)
+                        one.mythics.mate(uid, known)
 
     def fell(self):
         """He is down: his teammates get stronger, wherever they are."""
@@ -518,6 +530,7 @@ class Perks:
                 ammo = next(ammo for ammo in session.ammo.values() if ammo[0] == other)
                 more += p["num_0"] * (1.0 - min(1.0, (ammo[2] + ammo[3]) / max(1, sum(combat.magazine(ammo[1])))))
         more += session.upgrades.stronger(uid, known, load, monster, tier, weak, blast, away, health, size, left)
+        more += session.mythics.stronger(uid, known, load, monster, enemy, tier, weak, blast, away, health, size, left)
         more += session.upgrades.lent(uid, load, bool(who)) + session.exotics.given(uid, bool(who))
         # Voodoo Doll, and one that makes a body shot the more like a precise one the emptier the magazine is
         like = 1.0 if (p := n("616")) and health < p["num_0"] or session.upgrades.precise(known) else 1.0 - min(1.0, left / size) if "628" in known else 0.0
@@ -574,6 +587,7 @@ class Perks:
             load["double"] = 1
             self.session.ammo[slot][2] -= int(p["num_1"]) - 1
         self.session.upgrades.fire(slot, uid, known, load)
+        self.session.mythics.fire(slot, uid, known, load, data)
 
     def struck(self, monster, enemy, weak, blast, away, amount):
         """A hit of the weapon in his hands, after its damage."""
@@ -645,6 +659,8 @@ class Perks:
             ups.struck(slot, uid, known, load, monster, tier, weak, blast,
                        self.health(monster, getattr(enemy, "player", None)))
         self.session.arms.struck(slot, uid, known, load, monster, enemy, weak, blast, away, amount, first)
+        self.session.mythics.struck(slot, uid, known, load, monster, enemy, tier, weak, blast, away, amount, first, size,
+                                    self.health(monster, getattr(enemy, "player", None)))
         if known.keys() & {"286", "629"} and not self.heavy:
             self.stored[uid] = min(self.stored[uid] + 1, 5)
         if self.heavy and self.charged:
@@ -653,11 +669,11 @@ class Perks:
                 self.blows[uid] += 1
             for perk, seconds in (("331", "num_2"), ("e212", "num_1")):
                 if p := known.get(perk):
-                    self.until[uid, perk] = now + p[seconds]
+                    self.until[uid, perk] = now + p[seconds] + known.get(f"{perk}resonance", {}).get("exDuration", 0.0)
         for perk in ("610", "384"):  # Misfortune's Confetti, Splash Zone
             if (p := known.get(perk)) and not blast:
                 for other in self.session.nine.gifts.near(enemy.pos, RICOCHET, monster)[:1]:
-                    self.session.nine.gifts.hurt(other, amount * p["num_0"])
+                    self.session.nine.gifts.hurt(other, amount * p["num_0"] / (self.session.mythics.plain(uid, known, weak) if perk == "610" else 1))
         if (p := known.get("174")) and blast:  # Double Whammy
             self.session.nine.gifts.hurt(monster, amount * p["num_0"])
 
@@ -667,6 +683,7 @@ class Perks:
         if charged:
             self.power = self.stored.pop(self.hand, 0)
         self.session.upgrades.swing(self.hand, charged)
+        self.session.mythics.swing(self.hand, charged)
 
     def matches(self, monster):
         """Whether the enemy has a shield of the element of the weapon in his hands."""
@@ -691,6 +708,7 @@ class Perks:
         if p := known.get("e211"):
             self.open[monster] = time.monotonic() + p["num_0"], p["num_1"]
         self.session.arms.cracked(self.hand, known, monster, same)
+        self.session.mythics.cracked(self.hand)
 
     def exposed(self, monster):
         """How much more everything hurts this enemy."""
@@ -741,6 +759,7 @@ class Perks:
                 self.load(slot, p["num_0"])
             if gun:
                 ups.killed(slot, uid, known, load, weak, tier, size, self.life(), mine)
+            session.mythics.killed(slot, uid, known, load, monster, enemy, weak, tier, size, mine, how)
             if not mine:
                 continue
             load["kills"] += 1
@@ -784,9 +803,12 @@ class Perks:
                     self.until[uid, "e212 kill"] = now + p["num_1"]
             if (p := known.get("289")) and weak and random.random() < REBATE[1]:
                 self.load(slot, p["num_1"])
-            if (p := known.get("ot106")) and self.shield and now - self.shield[0] < 10.0:  # Disturbance
+            if (p := known.get("ot106")) and len(self.shield) > 1 and now - self.shield[0] < 10.0:  # Disturbance
                 self.shield = self.shield[:1] + self.shield[2:] if len(self.shield) > 1 else []
-                self.load(slot, p["num_0"])
+                if combat.table("WeaponData").get(session.weapons[uid]["weaponID"], {}).get("gunType") == SWORD:  # its energy instead
+                    session.mythics.energy(p.get("num_1", 0.2))
+                else:
+                    self.load(slot, p["num_0"])
             if (p := known.get("ot102")) and near <= p["num_0"]:  # Yelnya Guards
                 self.mend()
             if (p := known.get("614")) and self.life() < p["num_0"]:  # Defiant Blood
@@ -803,6 +825,7 @@ class Perks:
         ups.gone(monster)
         session.exotics.gone(monster, tuple(enemy.pos))
         session.arms.gone(monster)
+        session.mythics.gone(monster)
         self.marks.pop(monster, None)
         self.targets.pop(monster, None)
         self.open.pop(monster, None)
@@ -857,6 +880,7 @@ class Perks:
             more += p["num_0"] * min(p["num_1"], recent)
         if p := known.get("199"):  # Clown Cartridge
             more += random.uniform(p["num_0"], p["num_1"])
+        more += self.session.mythics.reloaded(slot, uid, known, load)
         kept = self.session.exotics.reloaded(slot, uid, known, load, 1 - min(1.0, self.left(uid) / size))
         kept |= self.session.arms.reloaded(slot, uid, known, load, 1 - min(1.0, self.left(uid) / size))
         self.loads[uid] = collections.Counter({"reloaded kills": recent, **kept})
@@ -874,6 +898,7 @@ class Perks:
                 self.loads[one]["focus"] = 0
         self.session.upgrades.swap(slot, uid, now)
         self.session.exotics.swap(slot, uid)
+        self.session.mythics.swap(slot, uid, now)
         if (p := self.of(uid).get("121")) and now - self.stowed.get(uid, now) >= p["num_0"]:  # Auto-Loading Holster
             self.load(slot, 1.0)
         if self.stowed.pop(uid, None) is not None:
@@ -888,6 +913,7 @@ class Perks:
         self.wounds = [one for one in self.wounds if now - one[0] < LARGE[1]] + [(now, share)]
         if sum(part for _, part in self.wounds) >= LARGE[0]:
             self.happened(HURT)
+        self.session.mythics.hurt()
         for slot, ammo in list(self.session.ammo.items()):
             p = self.of(ammo[0]).get("132")  # Pulse Monitor
             if p and before < p["num_0"] and now > self.until.get((ammo[0], "132"), NEVER):
@@ -909,6 +935,7 @@ class Perks:
         known, size = self.of(ammo[0]), self.size(ammo[0])
         if known.keys() & {"e158", "aw01s01"} or "297" in known and ammo[2] <= size / 2:  # one of an exotic weapon; Low-ammo Phobia
             self.load(slot, 1.0)
+        self.session.mythics.picked(slot)
         if (p := known.get("117")) and ammo[3]:  # Overflow
             more = min(ammo[3], max(0, round(size * (1.0 + p["num_0"])) - ammo[2]))
             ammo[2:] = ammo[2] + more, ammo[3] - more

@@ -235,7 +235,8 @@ class Weaponry:
 
     def farthest(self, weapon):
         """How much more of the damage is left from far away."""
-        return changes(self.fitted(weapon).values())[FARTHEST] + self.session.resonance.changes(weapon["weaponID"])[FARTHEST]
+        return changes(self.fitted(weapon).values())[FARTHEST] + self.session.resonance.changes(weapon["weaponID"])[FARTHEST] + (
+            self.session.perks.of(weapon.get("uid")).get("ot104", {}).get("num_0", 0.0) if weapon.get("uid") else 0.0)
 
     def hands(self):
         """What the mods and the resonance change of the weapons that he has with him: {as in Attribute_attrSyncValueDict: how much}."""

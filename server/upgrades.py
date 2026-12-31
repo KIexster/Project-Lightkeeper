@@ -3,6 +3,8 @@
 
 Also some perks that the upgrades build on: 198, 312, 618, 622, 625, 630."""
 import combat
+import mythics
+import perks
 
 STRONG, BOSS = 3, 5  # MonsterPrefab.numericTier: "powerful enemies", and those that are called a boss
 LARGER = "396", "390resonance02", "609resonance02"  # perks that make a magazine larger
@@ -10,8 +12,10 @@ STREAK = 3  # OURS: so many precise hits in a row wake 312, whose text has no nu
 
 
 def known(weapon):
-    """The upgrades of a weapon of the backpack."""
-    return [name for names in (weapon.get("resonancePerk") or {}).values() for name in names]
+    """The upgrades of a weapon of the backpack. Only an adept one has any, and each only counts together with its perk."""
+    mine = {perks.SUFFIX.sub("", name) for name in (*weapon.get("perkList", ()), weapon.get("masterWorkPerk") or "")}
+    found = [name for names in (weapon.get("resonancePerk") or {}).values() for name in names if perks.SUFFIX.sub("", name) in mine]
+    return found + [line for line in [mythics.own(weapon)] if line and line not in found]
 
 
 class Upgrades:

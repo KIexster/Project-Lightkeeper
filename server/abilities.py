@@ -237,6 +237,15 @@ class Abilities:
         """Whether an effect that has hit is the weapon in his hands: a shot, or a blow with a sword. Not an ability."""
         return effect not in self.spells or info(self.skills.get(effect)).get("clsName") == "SkillSword"
 
+    def wields(self, effect):
+        """Whether a skill is a blow with a sword, light or heavy and not its parry. A heavy one with all the energy costs a bullet: the texts of the
+        perks (630resonance02, 652resonance, 657resonance, 660) speak of those that it takes, and 660 of one more."""
+        skill = info(self.skills.get(effect))
+        if skill.get("clsName") != "SkillSword" or skill["FireType"] == PARRY:
+            return False
+        self.session.perks.heavy = skill["FireType"] == HEAVY
+        return True
+
     def wield(self, effect):
         """The blow of a sword that has hit: how much of the sword's damage it does. All of it if it is something else."""
         skill = info(self.skills.get(effect))
@@ -356,6 +365,8 @@ class Abilities:
     def ended(self, effect):
         """The use of a skill is over. The client takes its energy off once more then, by itself: what was given back before that it has forgotten."""
         skill = self.skills.get(effect)
+        if effect == self.session.mythics.parrying:
+            self.session.mythics.parrying = None
         self.session.traits.kit.let_go(skill)
         if self.early.pop(skill, False):
             self.recharge(skill, self.energy(info(skill)["FireType"]))
@@ -418,6 +429,8 @@ class Abilities:
         conf = info(skill)
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
+        if conf.get("clsName", "").startswith("SkillSword") and conf["FireType"] == PARRY:
+            self.session.mythics.parrying = effect
         if self.session.traits.kit.repeated(skill):
             return
         if self.form and self.form.get("minUseEnergy") and form(skill) is self.form:  # Cassian's Super ends when he presses it again
@@ -514,7 +527,7 @@ class Abilities:
         base, each = arm.get("swordDefenseEnergyRecoveryRate", 0.0), arm.get("swordDefenseEnergyRecoveryRateCoe", 0.0)
         rate = base + each * own
         more = self.session.fittings.sum(ammo[0], "advChargeEfficiency")
-        return number(info(slot["skillID"])["cd"]) / (1 + each * more / rate if rate else 1.0)
+        return number(info(slot["skillID"])["cd"]) / (1 + each * more / rate if rate else 1.0) / self.session.mythics.whet()
 
     def hone(self, made):
         """So fast the bar of a sword fills up for the client. made: the skills that he has or is about to get. Returns them."""

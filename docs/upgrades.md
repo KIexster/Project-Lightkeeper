@@ -513,7 +513,23 @@ Where `perkProParams` say more than the text, they count: 372resonance looks at 
 198 costs 39 points of reload speed (79 enhanced, the text says 20 and 40), e221 takes 24.8 % off the time between two shots, and the enhanced 396 has 60 %, 36 % and 25
 (`perks.TRUE`; `descParam` has others). 804resonance02 needs a precise hit while he aims; its row says 4 %, the text 30 %, and we follow the text.
 Against another player the upgrades have the numbers of `perkProParamsPvP`, like the perks. Ours: three precise hits in a row wake 312; the steps of 390resonance are thirds
-of the magazine; what an upgrade adds is added up with everything else. Not there: the upgrades of 633, 803 and 803resonance02 (a perfect draw).
+of the magazine; what an upgrade adds is added up with everything else.
+
+An upgrade counts only on an adept weapon and only together with its own perk (`upgrades.known`). The line of the perk that all weapons of a kind have
+(`WeaponData.resonancePerk`, for example ot104resonance03) is not in the record: `mythics.own` adds it when the weapon is adept.
+
+**Levels.** `perkLevel` goes from 1 to 5. Level 5 has the numbers of the enhanced form, and those before are on the way to it, all steps alike (`perks.graded`).
+
+**The perks of mythic weapons** (`server/mythics.py`, tested by `tools/test_mythics.py`) that wait for more than a number: which target had the mark, how much of a
+magazine hit precisely, how long he aimed, whether all pellets of a shot hit the same enemy, and the rest of the upgrades. The lines for allies count
+the players and bots that `Perks.company` finds.
+
+**Swords.** A blow comes as a CMD_SKILL with the phase 3 and without the number of a shot, so no blow used to be counted. Now each one is
+(`Abilities.wields`), light or heavy, but not the parry. Ours: a charged heavy blow costs one bullet, as the texts of 630resonance02, 652resonance and 660 have it.
+
+Ours in `mythics.py`, where a text has no number: how fast the rate of 375 falls again, how far the small bombs of 154resonance reach, the blast of 383 with a gun that has none, how
+fast a run is (ot103resonance01), what a precise hit counts for 631resonance, and the bullets of 624resonance. "All pellets" are the most that this weapon has ever hit with at once.
+Tested with simulated fights; some of the perks also in the game, on 0.1.1.
 
 **Parts and what perks always do** (`server/fittings.py`). Barrels, sights, magazines, grips and the nodes of a catalyst have `perkProperty`: its
 entries lead over `PerkProData.customParam` to a row of `ParamReviseData`, with so much more of an attribute (`AttrsModify`), or with other numbers of

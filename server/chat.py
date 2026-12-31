@@ -16,10 +16,13 @@ import time
 import friends
 import gate
 import mentor
+import voice as nodes
 
 ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
 VOICE = 237  # CmdJoinAudioChannel, seen in the game: `channelId`, `extra`, `ip`
-COMMANDS = {VOICE, ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
+LEAVE_VOICE = 239  # CmdLeaveAudioChannel: `channelId`
+CONFIG = 315  # `keys`: the settings for voice. Without an answer the client starts no engine
+COMMANDS = {VOICE, LEAVE_VOICE, CONFIG, ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
 SAID, NEWS, CHANGED = 132, 142, 146  # what we say without being asked: a message, the channels with new ones, a channel
 LEFT, RENAMED, KICKED, NEW_META, JOINED, CREATED, DELETED, NEW_OWNER = 0, 1, 2, 3, 4, 6, 9, 11  # kinds of CHANGED (ChannelChangeType)
 WHISPER, SYSTEM, GROUP = 0, 2, 3  # ChannelSummary.type. That 3 is a group is in ChatComponent, the others are from the notes
@@ -178,7 +181,7 @@ class Chat:
         return LETTERS[WHISPER] + "_".join(sorted([self.aid, other]))
 
     def speak(self, name):
-        """He joins a voice room: that of his fireteam or of his side, nobody else's. The sound itself is not there yet."""
+        """He joins a voice room: that of his fireteam or of his side, nobody else's. The sound goes through the node (voice.py), if there is one."""
         text = name[1:]
         channel = self.hall(text) if name == voice(text) else None
         if not channel or channel["type"] not in (TEAM, CAMP):
@@ -187,8 +190,16 @@ class Chat:
         inside[self.aid] = inside.get(self.aid) or now()
         for gone in [aid for aid in inside if aid not in channel["members"]]:
             del inside[gone]
+        node = nodes.NODE.admit(name, self.aid, lambda one, other: self.together(text, one, other))
         return {"channelId": name, "uids": list(inside), "channelName": "", "extra": {}, "ownerAid": "", "isOwner": False, "joinTs": inside[self.aid],
+                **({"channelConfig": {"audio_channel_info": node}} if node else {}),
                 "lastReadTs": 0, "ts": channel["made"], "audioMembers": {aid: {"joinTs": since} for aid, since in inside.items()}}
+
+    def together(self, name, one, other):
+        """Both are (still) in that channel, and neither has blocked the other."""
+        sessions = self.social.sessions
+        return all(aid in sessions and aid in self.social.connections and name in rooms(sessions[aid]) for aid in (one, other)) and not (
+            friends.has_blocked(one, other) or friends.has_blocked(other, one))
 
     def row(self, name, channel):
         """A channel as this player sees it (Channel)."""
@@ -222,9 +233,15 @@ class Chat:
                 said["poster"] != self.aid and said["ts"] > one["members"][self.aid]["read"] for said in seen(one, self.aid))]
             self.push(self.aid, NEWS, {"fetchId": asked, "infos": rows, "isLast": True})
             return {"fetchId": asked, "ts": now()}
+        if command == CONFIG:
+            # audio_state 0: the microphone stays shut until the player opens it (RtcMgr.mic_default_enable)
+            return {"configs": {"audio.provider_type": {"v": {"s": "CC"}}, "audio.audio_state": {"v": {"n": 0}}}} if nodes.NODE.address else {}
         name = str(wish.get("channelId") or "")
         if command == VOICE:
             return {"channelInfo": self.speak(name)}
+        if command == LEAVE_VOICE:  # also when he is no longer in the fireteam
+            halls.get(name[1:], {}).get("inside", {}).pop(self.aid, None)
+            return {}
         channel = self.mine(name)
         if command == SAY:
             return {"done": True, "messageId": self.say(name, channel, wish)}

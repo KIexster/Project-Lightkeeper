@@ -225,18 +225,14 @@ service, including stale channel ids. The client tab still needs a visual check.
 
 ### Voice
 
-**There is no sound yet, only the rooms and the buttons.** A fireteam has a room (`Chat_teamVoiceRoomId`) and so has a side in a match (`Chat_pvpCampVoiceRoomId`),
+The sound is in `docs/voice.md`, off unless server and games run with `--voice`. A fireteam has a room (`Chat_teamVoiceRoomId`) and so has a side in a match (`Chat_pvpCampVoiceRoomId`),
 never the enemies. We name them `A` and the id of the text channel: by the `A` the client knows a voice channel (`get_channel_type`, CHANNEL_AUDIO).
 As soon as one is set, the client asks for it by itself: 237 (`CmdJoinAudioChannel`: `channelId`, `ip`, `extra`) -> `channelInfo` with `audioMembers`. Only who
 has the text channel gets in. On the page of the fireteam the speaker and the microphone then open "Off" and "Fireteam".
 In a match there is a third choice for the whole side (the client writes "Fireteam" there as well, with another icon). Whoever turns the microphone on is first asked by the
 game for the permission to use it. Seen with two games in Haven and in Iron Bar; that question was not confirmed.
 
-What the sound would take (read in the scripts, not tried): after our answer the client gives the room to `RtcMgr.join_rtc_channel_local`, and that to its
-provider. That is `CCMini`, NetEase's own voice engine (`UniSDK/SocialMatrix/InGameChat/rtc/ccmini`; YunXin is the other one it knows). Our loader does not have it, and the calls end
-there without an error. A stand-in would have to answer what `RtcMgr` calls: `start_ccmini`, `join_session`, `leave_session`, `set_mic_mode`, `set_playback_mode`,
-`set_team_channel_id`, `set_capture_vol`, `set_playback_vol`, `ignore_voice`, `update_rtc_users`, `GetChannelUserNum`, the lists of devices and `update` in each frame; and it needs the
-microphone, a codec and a relay on our server. The loader has no code that records.
+239 (`CmdLeaveAudioChannel`: `channelId`) leaves it, and with 243 (`CmdSyncAudioStatus`: `channelId`, `state`) the client says whether its microphone is open (1) or closed (2).
 
 On live (players' posts and videos, found by search, not opened by us): voice in the fireteam, a switch in the settings, a button on the page of the fireteam. Push to talk, and who heard whom
 in a match: searched, found nothing. Two rooms are what the client has.
@@ -281,7 +277,7 @@ that either player belongs to a particular guild. Run `tools/test_chat.py` and
 ## Not there yet
 
 - The bar with the [commendations](commendations.md) in a profile, gold medals, matches of the Crucible.
-- The channel of the clan, voice; the timeline (Updates). The Mentor Handbook has its own page (`docs/mentor.md`). That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
+- The channel of the clan; the timeline (Updates). The Mentor Handbook has its own page (`docs/mentor.md`). That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
 - What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.

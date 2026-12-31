@@ -323,9 +323,22 @@ async def main():
         return got if isinstance(got, int) else sorted(got["channelInfo"]["audioMembers"])
     same("their voice room: who is in it", (await speak(a, chat.voice(room)), await speak(b, chat.voice(room)), await speak(a, chat.voice(room))), (["1"], ["1", "2"], ["1", "2"]))
     same("not for the other side", await speak(c, chat.voice(room)), chat.NOT_IN)
+    settings = {"keys": ["audio.provider_type", "audio.audio_state"]}
+    same("without a node nobody is told of any voice", (await a.ask(IGC, chat.CONFIG, settings), "channelConfig" in (await a.ask(IGC, chat.VOICE, {"channelId": chat.voice(room)}))["channelInfo"]), ({}, False))
+    chat.nodes.NODE.address = "127.0.0.1:1"
+    info_a, info_b = [(await who.ask(IGC, chat.VOICE, {"channelId": chat.voice(room)}))["channelInfo"]["channelConfig"]["audio_channel_info"] for who in (a, b)]
+    same("with one: the settings, the same channel, and each his own ticket", (
+        (await a.ask(IGC, chat.CONFIG, settings))["configs"]["audio.provider_type"]["v"]["s"], info_a["stream"] == info_b["stream"], info_a["eid"] != info_b["eid"], info_a["sign"] != info_b["sign"]), ("CC", True, True, True))
+    same("no ticket in the log", [line for line in log if info_a["sign"] in line], [])
+    chat.nodes.NODE.address = None
+    hear = lambda one, other: chat.Chat(social, one).together(room, one, other)
+    same("who hears whom", (hear("1", "2"), hear("2", "1"), hear("1", "3")), (True, True, False))
+    await b.ask(IGC, chat.LEAVE_VOICE, {"channelId": chat.voice(room)})
+    same("he leaves the voice", (await speak(a, chat.voice(room)), await speak(b, chat.voice(room))), (["1"], ["1", "2"]))
     same("no voice for the world, or for something else", [await speak(a, name) for name in (chat.voice(chat.EVERYWHERE), room, "", "A")], [chat.NOT_IN] * 4)
     session["2"].others = side(None)
     same("the match is over for him", (chat.camp(session["2"]), await info(b, room)), ("", chat.NOT_IN))
+    same("and they no longer hear each other", (hear("1", "2"), hear("2", "1")), (False, False))
     same("nor for his voice", (await speak(b, chat.voice(room)), await speak(a, chat.voice(room))), (chat.NOT_IN, ["1"]))
     session["2"].space_id, session["2"].others = "other match", side(1)
     same("the same side of another match", await info(b, room), chat.NOT_IN)

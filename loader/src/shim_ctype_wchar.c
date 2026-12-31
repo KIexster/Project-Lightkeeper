@@ -243,6 +243,13 @@ ISW(iswxdigit_l, iswxdigit)
 static SYSV int sh_iswblank_l(uint32_t c, void *l) { return c == ' ' || c == '\t'; }
 static SYSV uint32_t sh_towlower_l(uint32_t c, void *l) { return c < 0x10000 ? towlower((wint_t)c) : c; }
 static SYSV uint32_t sh_towupper_l(uint32_t c, void *l) { return c < 0x10000 ? towupper((wint_t)c) : c; }
+// The same without a locale, for the voice library (voice.c)
+#define ISW0(name) static SYSV int sh_##name(uint32_t c) { return sh_##name##_l(c, NULL); }
+ISW0(iswalpha) ISW0(iswcntrl) ISW0(iswdigit) ISW0(iswlower) ISW0(iswprint) ISW0(iswpunct) ISW0(iswspace) ISW0(iswupper)
+ISW0(iswxdigit) ISW0(iswblank)
+static SYSV uint32_t sh_towlower(uint32_t c) { return sh_towlower_l(c, NULL); }
+static SYSV uint32_t sh_towupper(uint32_t c) { return sh_towupper_l(c, NULL); }
+static SYSV int sh_isprint(int c) { return c >= 32 && c < 127; }
 
 const shim_entry shims_ctype_wchar[] = {
     SHIM(isalnum), SHIM(isalpha), SHIM(iscntrl), SHIM(isgraph), SHIM(islower), SHIM(isupper), SHIM(ispunct),
@@ -259,6 +266,8 @@ const shim_entry shims_ctype_wchar[] = {
     SHIM(wcstold),
     SHIM(iswalpha_l), SHIM(iswcntrl_l), SHIM(iswdigit_l), SHIM(iswlower_l), SHIM(iswprint_l), SHIM(iswpunct_l),
     SHIM(iswspace_l), SHIM(iswupper_l), SHIM(iswxdigit_l), SHIM(iswblank_l), SHIM(towlower_l), SHIM(towupper_l),
+    SHIM(iswalpha), SHIM(iswcntrl), SHIM(iswdigit), SHIM(iswlower), SHIM(iswprint), SHIM(iswpunct), SHIM(iswspace),
+    SHIM(iswupper), SHIM(iswxdigit), SHIM(iswblank), SHIM(towlower), SHIM(towupper), SHIM(isprint),
     { 0 }
 };
 

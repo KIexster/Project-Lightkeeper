@@ -258,6 +258,10 @@ class Triumphs:
         elif self.session.spaceno and self.session.spaceno > WORLD:
             facts["destID"] = self.session.spaceno // 100
         self.happened("KillMonster", **facts)
+        for one in {self.session, *getattr(enemy, "helped", ())}:
+            if one is self.session or one.crew.lead is self.session.crew.lead or one in self.session.others.seen():
+                one.triumphs.happened("AssistOrKillMonster", monsterType=facts["monsterType"], monsterRank=facts["monsterRank"],
+                                      monsterId=getattr(enemy, "prefab_id", None))
 
     def died(self, skill, fallen):
         """He is dead, by this skill of an enemy, or because he has fallen or drowned. What a crash is (FallDown) the server does not know."""

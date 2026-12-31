@@ -78,6 +78,9 @@ subtargets as separate requirements. Closed seasonal Seals stay closed.
 | `FinishFootBall` | the last goal of a tour (`gameType` 1) or a match (2, if he plays on a side) | `UConst.FootBallGameType` |
 | `FriendInfoRefresh` | he has a friend (18002) | read from the list of friends, so older friendships count |
 | `FinishAssist` | an assist in a match against players (17013) | here only there: whether live counted help with enemies too is not known |
+| `AssistOrKillMonster` | he has killed an enemy, or hit one that another player then killed | who has hit it is still there: in the same mission, or in sight. Not if one of our bots kills it |
+| `MakeRealHeal` | his ability gives another player health (17004) | only what there was room for; bots do not count |
+| `SubTemporaryShieldDamaged` | what his overshield catches (17006) | the client's name for it is `temporaryShield` |
 | `BreakShield` with `sameElement` | his hit has broken an enemy's shield of the same element (17007) | |
 | `CustomEnumTrigger` with `footballOwnGoal` | the ball is in the goal of his own side while he moves it (18515) | |
 | `GetCard`, `BubbleFullExporation` | cards for the duels, without those that everybody has; areas explored completely | read from the save |

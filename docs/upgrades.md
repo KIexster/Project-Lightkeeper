@@ -132,7 +132,7 @@ Siorra (Corrupt).
 | Ikora the Hidden, trait 2 | an ability gives one, each hit with an ability a smaller one; if she has one already, it heals her, too |
 | Rossi-11 | each thread that hits; Passive Energy, 1 for each hit with an ability, becomes one every 2 seconds (talent 3: twice as much; trait 3: below half of the health it heals, too) |
 | Jolder | the whole of it with the Super |
-| Siorra, trait 2 | the first hit ends her invisibility and gives one for 3 seconds |
+| Siorra, trait 2 | the end of her invisibility gives one for 3 seconds |
 | Gwynn, trait 3 | half of what Void Dance heals too much. The same for the Void Spirits |
 
 Ours for these: that Jolder stays in her barrier for its 20 seconds, and that all Passive Energy goes at once.
@@ -209,6 +209,18 @@ The dome of Jolder's Super also needs `Summon_ownerID`. The client sets `isDurin
 Where a thing belongs, the client says: event 23 of `HandleTotalSkillLiteEventFromRPC` is
 `{64: [effect, entity, skill], 205: {9: {pos}, 13: {pos, direction}, 5: {aimTarget}}}`, 9 for where a projectile has landed and 13 for what the skill makes.
 Other players in the same place see it all, but who comes later does not see the barriers and summons that are there already.
+
+**What the client shows of a state** (`server/buffs.py`). The icon with its time comes from `BuffLite_syncBuffData[cid]` and `BuffLite_detailBuffData[cid]`; what it looks like is in
+`SkillLite/BuffInfo`. **Invisible** is more than a buff: `State.EnterStateFromRPC("Invisible", ...)` makes the body and the weapons transparent and takes the player off the radar, and the client
+says of every enemy that it cannot see him. It ends that state itself when he shoots or uses an ability, and tells us so (state command 121). The server had only sent the button of
+Siorra's Shroud, so nothing of it was seen, and the enemies went on shooting at her. Now they lose her at once and forget her after half a second. Phantom Touch does not end the
+invisibility, a shot (that misses, too) and Phantom Strike do. Ours: her look, which is that of Umeko's Void (there is none for Siorra), and the half second.
+
+**Siorra's abilities.** Phantom Strike (951, effect 835) needs its button back after each use: Phantom Touch gives it back, and a kill out of the invisibility, three times at most. Her Super brings
+Shadow Cross along (1160, effect 590), which `SkillLiteTransformData` does not name (`abilities.BESIDES`). Night Energy grows with the level of the ability: 170 for a point at level 1, 850 at
+level 18. Phantom Touch taunts: any hit of a weapon on that enemy counts as precise; whom nothing can taunt is Exposed instead. Ours: that this is so for all of the body, as we do not
+know which parts are the torso, that behind somebody is anywhere in the half behind him, and that Phantom Strike arrives within 1.5 seconds. `osiris_fight.py` had written the energy of Osiris
+into the ability buttons of everybody at each change of the place: Phantom Strike had no charge after it.
 
 **Speed.** Measured in the game: `incBaseSpeed`, which some texts and artifacts have, changes nothing in the client (running stays at 7 m/s). `incSprintSpeed`, `incFlexibleSpeed`
 and `incSquatSpeed` do: 0.2 makes 6.9 m/s into 8.4. `server/handling.py` sets these three instead, 0.4 at most (OURS), also for the artifacts 1594 and 1538, which did nothing before.

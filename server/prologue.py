@@ -1581,6 +1581,8 @@ class Prologue:
             closed = enemy.walker.closed if enemy.walker else self.crew.lead.acts.closed(monster)
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
+            if not weak and not grenade and self.traits.usable and self.traits.kit.torso(monster):
+                amount, weak = amount * combat.weapon(weapon)[1].get("hitRatio", 1.0), True
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away, monster)
             amount *= self.traits.gun(monster, weapon, weak) * self.abilities.osiris.gun(weak, monster)

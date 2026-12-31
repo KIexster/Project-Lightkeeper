@@ -10,6 +10,7 @@ import math
 import time
 
 import abilities
+import buffs
 import combat
 import kits
 import relics
@@ -52,7 +53,7 @@ MARKS = {
     UMEKO: {737: "@310_a1_04", 481: "@310_s1_04"},  # Shadow's Curse
     EFRIDEET: {855: "@312_a2_04"},  # a javelin
 }
-SHROUD = 950  # Siorra
+SHOWN = {SIORRA: buffs.CORRUPT}  # how the client shows that mark
 LEAST = 0.1  # OURS: so much of a hit always gets through
 RESISTANCE = TAN, JOLDER, RESOLUTE, HELHEST, TARIQ  # Ascend makes hits weaker for these, too
 
@@ -280,9 +281,14 @@ class Traits:
         if had:
             self.session.combat.heal(amount * number("115_p2_04"))
 
+    def seen(self):
+        """The client says that he is not invisible any more: he has shot or used something."""
+        if self.usable:
+            self.reveal()
+
     def reveal(self):
         """Siorra hits somebody: her invisibility is over, which gives her an Overshield (with the second trait)."""
-        if self.role == SIORRA and self.holds("veiled"):
+        if self.role == SIORRA and self.holds("veiled") and time.monotonic() >= self.kit.renewed:
             del self.until["veiled"]
             self.kit.uncovered()
             if self.trait(SIORRA, 2):
@@ -317,8 +323,6 @@ class Traits:
                 self.stepped = NEVER
             else:
                 self.stepped = now
-        elif role == SIORRA and skill == SHROUD:
-            self.until["veiled"] = now + number("301_a1_02")
         elif role == GWYNN and place in SIGNATURES:
             self.danced = place == ONE
             self.until["piercing"], self.extended = now + number("103_g1_07"), 0
@@ -387,6 +391,8 @@ class Traits:
         if seconds:
             self.marks[monster] = time.monotonic() + abilities.number(seconds) + (
                 number("312_t4_02") - number("312_a2_04") if self.talent(EFRIDEET, 4) else 0.0)
+            if self.role in SHOWN:
+                self.session.buffs.show(monster, SHOWN[self.role], self.marks[monster] - time.monotonic())
         place = self.session.abilities.place(skill)
         if self.role == TARIQ and place == TWO:  # it pulls them
             self.start("ascend", PULLED)
@@ -403,7 +409,8 @@ class Traits:
             spare = self.session.combat.heal(level("@103_a1_08"))
             if self.trait(GWYNN, 3):  # Light Drain
                 self.shield(spare * number("103_p3_01"), number("103_p2_01"))
-        self.reveal()
+        if not (self.role == SIORRA and skill in (979, 951)):  # Phantom Touch does not end it; Phantom Strike has, when she used it (kits_hunters.py)
+            self.reveal()
         if self.trait(JAREN, 2):  # Light's Requite
             self.session.combat.heal(base * number("303_p2_01"))
         self.drain(monster, base)

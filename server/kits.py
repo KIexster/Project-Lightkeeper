@@ -458,6 +458,10 @@ class Kit:
     def killed(self, monster, how):
         """An enemy is dead, by whatever of his."""
 
+    def torso(self, monster):
+        """Whether any hit of a weapon counts as a precise one for this enemy."""
+        return False
+
     def dealt(self, monster, amount, how):
         """Anything of his has cost an enemy so much."""
 

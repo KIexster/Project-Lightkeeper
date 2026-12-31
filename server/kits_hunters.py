@@ -2,6 +2,7 @@
 import math
 
 import abilities
+import buffs
 import rewards
 import weaponry
 from kits import HAND_CANNON, LINEAR, NEVER, ONE, SCOUT, SHOTGUN, SIGNATURES, SNIPER, SUPER, TWO, Kit, kind_of, kit
@@ -14,15 +15,21 @@ def sword(weapon):
 @kit("h301")
 class Siorra(Kit):
     """Night Energy."""
-    SHROUD, STRIKE, TOUCH, WALKER, NIGHT = 950, 951, 979, 952, 935
+    SHROUD, STRIKE, TOUCH, WALKER, NIGHT, CROSS = 950, 951, 979, 952, 935, 1160
     BLADE = 404  # the attack of her Super
+    UNSEEN = 0.5  # the text of Darkmatter Shroud: so much more from behind or on whom is Exposed, while she is invisible
+    LEAP = 1.5  # OURS: seconds in which Phantom Strike arrives. It breaks the invisibility, but it is still an attack out of it
+    LINGERS = 10.0  # the text of her Super: so long she is invisible again after each of its attacks
+    RENEWED = 0.3  # OURS: seconds after a kill gave it back in which the rest of the same attack does not end her invisibility
     FINISH = 0.05  # OURS: whom she can finish off has no more than this of his health
 
     def begin(self):
         self.pursuits = {}  # enemy -> hits since the last one that was stronger
-        self.strong = False
+        self.strong = self.entered = False
         self.again = 0  # how often she was invisible again without an ability
-        self.revealed = NEVER
+        self.revealed = self.leap = self.renewed = NEVER
+        self.exposed, self.taunted = {}, {}  # enemy -> until when
+        self.crossed = None, 0.0  # the last Shadow Cross, and how much Night Energy went into it
 
     def night(self, more):
         before = self.energy
@@ -31,9 +38,30 @@ class Siorra(Kit):
             self.skills.refund(self.SHROUD, (self.energy - before) * self.n("b1_02") / 26.0)
 
     def veil(self, seconds):
-        self.traits.until["veiled"] = max(self.traits.until.get("veiled", NEVER), self.now + seconds)
+        """She is invisible, and as long as that lasts Phantom Strike is on the button of Darkmatter Shroud; in her Super it is Shadow Cross."""
+        until = self.traits.until["veiled"] = max(self.traits.until.get("veiled", NEVER), self.now + seconds)
+        self.session.buffs.show(self.session.avatar_id, buffs.VEILED, until - self.now)
+        self.offer(self.SHROUD, self.CROSS if self.skills.form else self.STRIKE, until - self.now)
         if self.talent(6):
             self.night(self.n("t2_02"))
+
+    def behind(self, monster):
+        """Whether she is at the back of an enemy. OURS: anywhere in the half behind him."""
+        enemy = self.session.enemies.find(monster)
+        if enemy is None:
+            return False
+        dx, dz = self.session.position[0] - enemy.pos[0], self.session.position[2] - enemy.pos[2]
+        return dx * math.sin(enemy.yaw) + dz * math.cos(enemy.yaw) < 0
+
+    @property
+    def sneaking(self):
+        return self.veiled or self.now < self.leap
+
+    def ambush(self, monster):
+        """The first talent: an attack from behind out of the invisibility."""
+        if self.talent(1) and self.sneaking and self.behind(monster):
+            self.stack("ambush", self.n("t1_02"))
+            self.session.buffs.show(self.session.avatar_id, buffs.SPOTLIGHT, self.n("t1_02"))
 
     @property
     def veiled(self):
@@ -45,25 +73,26 @@ class Siorra(Kit):
 
     def cast(self, skill, place):
         if skill == self.STRIKE:
+            self.leap, self.renewed = self.now + self.LEAP, NEVER
+            self.traits.reveal()
             self.withdraw(self.SHROUD)
         elif skill == self.SHROUD:
             self.again = 0
-            self.offer(self.SHROUD, self.STRIKE, self.n("a1_02"))
-            if self.talent(6):
-                self.night(self.n("t2_02"))
-        elif place == SUPER:
+            self.veil(self.n("a1_02"))
+        elif skill == self.WALKER:
             for one in (self.SHROUD, self.TOUCH):
                 self.skills.refund(one, 2.0)
+            self.entered = True  # Abilities.cast begins the Super after this
 
     def uncovered(self):
         """Her invisibility is over (Traits.reveal)."""
         self.revealed = self.now
-        if self.talent(1):
-            self.stack("ambush", self.n("t1_02"))
+        self.session.buffs.hide(self.session.avatar_id, buffs.VEILED)
+        self.withdraw(self.SHROUD)
 
     def night_blade(self, monster, skill):
         """Night Energy goes into a blow: as much as it takes to kill him."""
-        each = self.n("b1_01") * (1 + self.n("t4_01") * self.talent(4))
+        each = self.leveled("b1_01") * (1 + self.n("t4_01") * self.talent(4))
         left = self.session.monsters.get(monster, 0)
         used = self.energy if self.talent(6) else min(self.energy, math.ceil(left / max(1.0, each * self.power(monster, skill))))
         if used:
@@ -74,14 +103,46 @@ class Siorra(Kit):
         place = self.place(skill)
         if not base or not place:
             return
-        if place == SUPER:
+        self.ambush(monster)
+        if skill == self.CROSS:
+            self.cross(monster)
+        elif place == SUPER:
             if self.once("cross", skill) or self.cooled("cross", 0.3):
                 self.night(5)
+                self.veil(self.LINGERS)
         elif skill in (self.STRIKE, self.SHROUD):
             self.night_blade(monster, skill)
-        elif skill == self.TOUCH and self.trait(1) and self.cooled("touch", 1.0):
-            self.veil(self.n("t6_02"))
+        elif skill == self.TOUCH:
+            self.taunt(monster)
+            if self.trait(1) and self.cooled("touch", 1.0):
+                self.veil(self.n("t6_02"))
         self.finish(monster, skill)
+
+    def cross(self, monster):
+        """Shadow Cross: the Night Energy that the first one takes hurts all whom it hits."""
+        each, use = self.leveled("s1_03") * (1 + self.n("t4_01") * self.talent(4)), self.casts[self.CROSS]
+        if self.crossed[0] != use:
+            left = self.session.monsters.get(monster, 0)
+            used = self.energy if self.talent(6) else min(self.energy, math.ceil(left / max(1.0, each * self.power(monster, self.CROSS))))
+            self.crossed = use, used
+            self.gain(-used * (0.5 if self.talent(6) else 1.0))
+            self.veil(self.LINGERS)
+        if self.crossed[1]:
+            self.strike(monster, self.crossed[1] * each, self.CROSS, self.CROSS)
+
+    def taunt(self, monster):
+        """Phantom Touch: he turns to her, and hits of his torso count as precise. Whom nothing can taunt is Exposed instead. OURS: that those are the
+        ones above an elite."""
+        seconds = self.n("a2_04")
+        if self.tier(monster) > weaponry.ELITE:
+            self.exposed[monster] = self.now + seconds
+        else:
+            self.taunted[monster] = self.now + seconds
+            self.session.buffs.show(monster, buffs.TAUNT, seconds)
+
+    def torso(self, monster):
+        """Whether any hit of this enemy counts as precise. OURS: we do not know which parts are the torso, so it is all of him."""
+        return self.taunted.get(monster, NEVER) > self.now
 
     def finish(self, monster, skill):
         """The third trait."""
@@ -90,6 +151,7 @@ class Siorra(Kit):
             self.deal(monster, left * 10, skill)
 
     def struck(self, monster, weapon, weak, amount, pellets):
+        self.ambush(monster)
         if self.step and self.traits.marked(monster):
             blade = sword(weapon)
             if self.strong:
@@ -107,7 +169,8 @@ class Siorra(Kit):
         return self.n("g4_03") * self.strong
 
     def always(self, monster):
-        return self.n("t1_01") * self.many("ambush")
+        unseen = self.sneaking and (self.exposed.get(monster, NEVER) > self.now or self.behind(monster))
+        return self.n("t1_01") * self.many("ambush") + self.UNSEEN * unseen
 
     @property
     def guard(self):
@@ -115,12 +178,27 @@ class Siorra(Kit):
 
     def killed(self, monster, how):
         self.pursuits.pop(monster, None)
+        self.exposed.pop(monster, None), self.taunted.pop(monster, None)
+        if how != self.TOUCH and self.veiled and not self.session.blades.burning:  # this very attack breaks it
+            self.ambush(monster)
+            self.traits.reveal()
         if self.traits.was_marked:
             tier = self.tier(monster)
             self.night(1 + (0 if tier < weaponry.ELITE else 3 if tier == weaponry.ELITE else 6))
         if self.trait(2) and self.now - self.revealed <= 2.0 and self.again < self.n("p2_02"):
             self.again += 1
+            self.renewed = self.now + self.RENEWED
             self.veil(self.n("p2_01"))
+
+    def tick(self, now):
+        if self.entered and self.skills.form:
+            self.entered = False
+            self.veil(self.skills.form["keepEnergy"])
+        elif not self.skills.form and self.offered.get(self.SHROUD, [0])[0] == self.CROSS:
+            self.withdraw(self.SHROUD)
+            self.traits.until.pop("veiled", None)
+            self.session.buffs.hide(self.session.avatar_id, buffs.VEILED)
+        super().tick(now)
 
     def second(self):
         if self.talent(6) and self.cooled("night", self.n("t2_01")):

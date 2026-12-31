@@ -52,7 +52,7 @@ HURTS = {spell: "@" + name for name, spells in {
     "207_a2_02": [1572], "207_s1_04": [2173],  # Finnala
     "210_a1_04": [675], "210_s1_01": [664],  # Cassian: his hammer
     "211_a2_02": [748, 905], "211_s1_02": [1090],  # Kabr (211): the end of his beam
-    "301_b2_01": [596, 835], "301_s1_01": [404],  # Siorra
+    "301_b2_01": [596], "301_b1_03": [835], "301_s1_01": [404], "301_s1_02": [590],  # Siorra
     "303_a1_05": [1475, 1622, 1623, 1624, 1625, 1855], "303_a2_09": [1148], "303_s1_08": [189, 1121],  # Jaren: Blazing Shot, the Duel
     "305_a2_04": [940, 1316], "305_s1_04": [426, 427, 1070, 1104],  # Ning Fei: his staff
     "308_a1_04": [1284, 1283], "308_a2_03": [1143, 1425, 1423], "308_s1_04": [1245],  # Wolf: strike, Flames, blow of the Super
@@ -86,6 +86,8 @@ VOWS, VOW, AIMS = 1896, 1475, math.radians(17)
 DUEL, DUEL_AIM = 8, 283
 OURS = 9000000  # the numbers of the effects that we begin: far from those that the client counts
 
+BESIDES = {952: 1160}  # a Super -> a skill that it brings along, which SkillLiteTransformData does not name: Shadow Cross
+
 MOVES = 8  # SkillInfo.funcTagsList: a movement ability. The client has no name for it that we know, but all 13 with it move the character
 
 def info(skill):
@@ -109,6 +111,9 @@ def of(role):
             if info(skill) and info(skill)["FireType"] not in taken:
                 taken.add(info(skill)["FireType"])
                 buttons[skill] = info(skill).get("buttonEnum", 0)
+    for skill in [BESIDES[skill] for skill in buttons if skill in BESIDES]:
+        if info(skill) and info(skill)["FireType"] not in taken:
+            buttons[skill] = info(skill).get("buttonEnum", 0)
     first = [int(character[name][0]) for name in ("activeSkill_1", "activeSkill_2") if character.get(name)]
     for skill in first:  # Tan-2 has three for one button, and which one it is depends on her passive skill
         if buttons.get(skill, 0) < 0:
@@ -357,7 +362,7 @@ class Abilities:
             skills = character.get(name) or []
             if skill in map(int, skills if isinstance(skills, list) else [skills]):
                 return name
-        return "superAbility" if self.form and skill in self.form["ReplaceSkills"] else None
+        return "superAbility" if self.form and skill in self.form["ReplaceSkills"] or skill in BESIDES.values() else None
 
     def cast(self, skill, effect):
         """The player uses a skill."""

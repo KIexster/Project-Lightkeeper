@@ -663,10 +663,11 @@ class Enemies:
                 group.spot = spot
             if seen and group.alert:
                 self.call(group, player, now)
-            awake = bool(seen) or now - group.called < FORGET and bool(self.standing(group))
+            forget = LAG if self.session.buffs.unseen else FORGET  # OURS: whom they cannot see any more because he is invisible, they forget at once
+            awake = bool(seen) or now - group.called < forget and bool(self.standing(group))
             if awake == group.alert:
                 group.changed = now
-            elif now - group.changed > min(seen, default=REST[0] if awake else FORGET):
+            elif now - group.changed > min(seen, default=REST[0] if awake else forget):
                 self.notice(group, awake)
                 changed = True
                 others.update(group.guests)

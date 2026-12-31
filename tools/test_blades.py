@@ -1,4 +1,5 @@
-"""Partridge Sky (server/blades.py) and what the client is shown of its flames (server/buffs.py), in simulated fights: python -I tools/test_blades.py
+"""Partridge Sky (server/blades.py), Siorra's abilities and talents (server/kits_hunters.py) and what the client is shown of them (server/buffs.py),
+in simulated fights: python -I tools/test_blades.py
 
 Needs your own runtime/tables, see simfight.py."""
 import asyncio
@@ -10,11 +11,13 @@ import types
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
 import simfight  # noqa: E402
 from simfight import check, clock, combat, done  # noqa: E402
+import abilities  # noqa: E402
 import blades  # noqa: E402
 import buffs  # noqa: E402
 import kits  # noqa: E402
 import prologue  # noqa: E402
 import relics  # noqa: E402
+import training  # noqa: E402
 import traits  # noqa: E402
 
 asyncio.get_running_loop = lambda: types.SimpleNamespace(call_later=lambda *args: None, create_task=lambda one: one.close())
@@ -144,4 +147,153 @@ heavy(s)
 wait(s, 4.8)
 check("full again", s.props.get(blades.FULL), 1)
 
+# ---- Siorra ----
+TOUCH, SHROUD, STRIKE, SUPER, CROSS = 979, 950, 951, 952, 1160
+SPELL = {TOUCH: 596, STRIKE: 835, CROSS: 590, 960: 404}
+
+
+def cast(s, skill):
+    s.abilities.cast(skill, 1)
+
+
+def hit(s, skill, monster=M):
+    s.abilities.skills[5], s.abilities.spells[5] = skill, SPELL[skill]
+    s.abilities.hit(5, monster, {combat.KEY_HIT_POS: list(s.places[monster])})
+
+
+def button(s, skill):
+    return s.abilities.known["SkillLite_skillData"][skill]["button"]
+
+
+def shoot(s, monster=M):
+    s.shoot(monster, {combat.KEY_HIT_POS: list(s.places[monster])}, False)
+
+
+s = hero(weapon=AUTO, trait=(1, 2))
+cast(s, SHROUD)
+check("Shroud: Phantom Strike is on the button", button(s, STRIKE), 9)
+check("she is seen to be invisible", shown(s, s.avatar_id, buffs.VEILED), 1)
+hit(s, TOUCH)
+check("Phantom Touch does not end it", s.kit.veiled, 1)
+check("Corrupt is shown", shown(s, M, buffs.CORRUPT), 1)
+check("Strike: its own number", lost(s, M, lambda: (cast(s, STRIKE), hit(s, STRIKE))) / (value("301_b1_03") * s.combat.skilled("activeSkill_1")), 1, 1e-5)
+check("Strike ends it", (s.kit.veiled, shown(s, s.avatar_id, buffs.VEILED), button(s, STRIKE)) == (False, False, 0), 1)
+s.abilities.refund(TOUCH, 2.0)
+clock[0] += 2
+cast(s, TOUCH)
+hit(s, TOUCH)
+check("Touch with the first trait: another Strike", (s.kit.veiled, button(s, STRIKE)) == (True, 9), 1)
+cast(s, STRIKE)
+s.monsters[M] = 1.0
+hit(s, STRIKE)
+check("a kill with it: invisible again, and another Strike", (s.kit.veiled, button(s, STRIKE)) == (True, 9), 1)
+for n in range(4):
+    s.monsters[M] = 1.0
+    cast(s, STRIKE)
+    hit(s, STRIKE)
+check("three times at most", (s.kit.again, s.kit.veiled) == (3, False), 1)
+cast(s, SHROUD)
+wait(s, value("301_a1_02") + 0.1)
+check("over by itself", (button(s, STRIKE), button(s, SHROUD), shown(s, s.avatar_id, buffs.VEILED)) == (0, 9, False), 1)
+
+plain = lost(s := hero(weapon=AUTO), N, lambda: shoot(s, N))
+s = hero(weapon=AUTO, talent=(1,))
+cast(s, SHROUD)
+check("invisible, from the front", lost(s, N, lambda: shoot(s, N)) / plain, 1, 1e-5)
+check("nothing of the first talent", s.kit.many("ambush"), 0)
+s = hero(weapon=AUTO, talent=(1,), yaw=0.0)
+cast(s, SHROUD)
+check("from behind", lost(s, N, lambda: shoot(s, N)) / plain, 1.5, 1e-5)
+check("the first talent", lost(s, N, lambda: shoot(s, N)) / plain, 1 + value("301_t1_01"), 1e-5)
+check("and it protects her", s.traits.guard, 1 - value("301_t1_03"), 1e-6)
+check("and is seen", shown(s, s.avatar_id, buffs.SPOTLIGHT), 1)
+wait(s, value("301_t1_02") + 0.1)
+check("for five seconds", lost(s, N, lambda: shoot(s, N)) / plain, 1, 1e-5)
+s = hero(weapon=AUTO, prefab=BOSS)
+hit(s, TOUCH)
+cast(s, SHROUD)
+exposed = lost(s, M, lambda: shoot(s))
+clock[0] += 5
+check("a boss is Exposed instead", exposed / lost(s, M, lambda: shoot(s)), 1.5, 1e-5)
+s = hero(weapon=AUTO, talent=(6,))
+cast(s, SHROUD)
+check("the sixth talent: Night Energy with each invisibility", s.kit.energy, value("301_t2_02"))
+
+s = hero(weapon=AUTO, talent=(5,))
+cast(s, SUPER)
+wait(s, 0.1)
+check("the Super: Shadow Cross on the button", button(s, CROSS), 9)
+base = value("301_s1_02") * s.combat.skilled("superAbility")
+s.kit.gain(5 - s.kit.energy)
+s.monsters[N] = 1e9
+check("Shadow Cross", lost(s, N, lambda: (cast(s, CROSS), hit(s, CROSS, N))) / base, 1 + 5 * value("301_s1_03") / value("301_s1_02"), 1e-4)
+check("it takes the Night Energy", s.kit.energy, 0)
+check("invisible again", s.kit.veiled, 1)
+wait(s, 25)
+check("the Super is over", (button(s, CROSS), button(s, SHROUD), s.kit.veiled) == (0, 9, False), 1)
+
+# her tree: what a level of an ability gives to Night Energy, and a kill with a weapon
+def ten(level):
+    s = hero()
+    s.relics.levels["h301"][relics.FIRST] = level
+    cast(s, SHROUD)
+    s.kit.gain(10 - s.kit.energy)
+    return lost(s, N, lambda: (cast(s, STRIKE), hit(s, STRIKE, N))) / s.combat.skilled("activeSkill_1")
+
+
+HURTS = combat.table("SkillLiteParamData")
+for level, name in ((1, "PVEVal"), (18, "PVEVal_18")):
+    check(f"ten points of Night Energy at level {level}", ten(level), HURTS["301_b1_03"][name] + 10 * HURTS["301_b1_01"][name], 1)
+s = hero(weapon=AUTO, trait=(2,))
+cast(s, SHROUD)
+shoot(s, N)
+check("a shot ends it, and gives an Overshield", (s.kit.veiled, s.overshield.now > 0) == (False, True), 1)
+s.monsters[N] = 1.0
+shoot(s, N)
+check("a kill with a weapon: invisible again, and another Strike", (s.kit.veiled, button(s, STRIKE)) == (True, 9), 1)
+clock[0] += 1
+shoot(s, M)
+check("the next shot ends it", s.kit.veiled, 0)
+
+# ---- the red targets of the Practice Range ----
+BALL = b"B" * 16
+
+
+def range_cost(do, **more):
+    """What a red target loses."""
+    s = hero(**more)
+    s.training.balls[BALL] = training.TARGET["hp"]
+    do(s)
+    return training.TARGET["hp"] - s.training.balls[BALL]
+
+
+def at(s, effect):
+    rpc(s, prologue.CMD_HIT, {1: effect, 16: [{21: BALL.decode(), combat.KEY_HIT_POS: [0.0, 1.0, 10.0]}]})
+
+
+def blow(s):
+    rpc(s, prologue.CMD_START, {prologue.KEY_SKILL: 110000, 1: 5})
+    rpc(s, prologue.CMD_EFFECT, {3: 5, 1: 7, 11: abilities.info(110000).get("spell", 869)})
+    at(s, 7)
+
+
+def touch(s):
+    s.abilities.skills[5], s.abilities.spells[5] = TOUCH, SPELL[TOUCH]
+    at(s, 5)
+
+
+check("a rifle at a red target", range_cost(lambda s: at(s, 99), weapon=AUTO) > 0, 1)
+check("a blow of a sword", range_cost(blow, role="h104") > 0, 1)
+check("splinters", range_cost(lambda s: (heavy(s), burst(s, (10, 0.0, BALL))), role="h104") > 0, 1)
+check("Phantom Touch", range_cost(touch) > 0, 1)
+
+# Coming to another place puts Osiris's energy back, for whoever has it: the others have their abilities on the same buttons
+for role in ("h301", "h104", "h311"):
+    s = hero(role)
+    slots = s.abilities.known["Slot_slotData"]
+    before = {kind: dict(slot) for kind, slot in slots.items()}
+    s.abilities.osiris.reset()
+    check(f"{role}: another place leaves the buttons alone", slots == before, 1)
+    check(f"{role}: all of them ready", all(slot["curEnergy"] >= slot["useEnergy"] for kind, slot in slots.items() if 50 <= kind < 60), 1)
+check("the other hits have their own", abilities.HURTS[596] != abilities.HURTS[835], 1)
 done()

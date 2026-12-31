@@ -7,20 +7,28 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 ## The Abyss (200601 and 200605)
 - **The way**: the hall above with its first fights, then down (he would fall for a kilometre), 16 lanterns (`HiveLamp`, `Hive光能灯笼1` to `16`), the
   bridge and the door at the end. A lantern lights up on arrival, and its enemies come.
-- **The five altars**. Take the Chalice at the marker and let it fill for 15 seconds, then approach the marked lantern.
+- **The five altars**. Take the Chalice at the marker and let it fill (15 seconds solo), then approach the marked lantern.
   One member can do this for everyone. Death or leaving during the fill frees it for another player. The server sends
   `afterActiveAltarNum` at the lantern. A filled Chalice counts for the team even if the carrier dies on the way.
-  We chose the altar positions by lamps 1, 4, 8, 12 and 16 from eleven candidates. Each stop uses the same underground
-  Chalice at a new position. After four minutes the course can proceed without a pickup for that stop, with no point sent.
+  We chose lamps 1, 4, 8, 12 and 16 on normal. On hard the fifth stop is at 14, the site with five rune targets.
+  Each stop uses the same underground Chalice at a new position. After four minutes the course can proceed without
+  finishing that stop, with no point sent.
+- **Hard rune targets**. Starting at the second altar, charge the Chalice and shoot the marked runes. If another
+  player is standing, the Enlightened player leaves the shooting to them. A lone survivor can do both jobs.
+  The hard map supplies the groups of three, three, four and five targets. Locally each group has two decoys.
+  Only the Enlightened reader gets the marks until they fall or leave. A wrong shot is safe to retry. Each puzzle uses the
+  map's Chalice Guardian at the matching numbered spawn. Break all marked runes to take away the Knight's
+  immunity, then kill it to advance. Which sites to use and the order of charge, runes and fight are local choices.
 - **From the client**: the places of the lanterns and the respawn points, the groups (`刷怪笼N-...` belongs to lantern N, the others to the last one),
   and how many of each kind there are. The general plan left out 134 normal and 10 elite Thralls, because no group says that they are in it.
 - **Ours**: how the Thralls are divided among the lanterns, that a lantern lights up at once, that he is put down there, and that the bridge is
   there when everybody is dead.
 - **The first hall**: who stands on the plate for 20 seconds (ours) lets the bridge grow, and at its end a pad throws him into the shaft.
 - **Darkness**. From the first lantern on, reach the next lamp within 60 seconds or the team falls back to its current
-  checkpoint. Each attempt gets a fresh minute. Locally this only runs between lamps. Required fights and Chalice pickups
+  checkpoint. Each attempt gets a fresh minute. Weight of Darkness slows walking and sprinting between lamps.
+  A 20% penalty is our choice. The client gets it separately from equipment bonuses. Required fights and Chalice pickups
   have their own pacing. The last wave opens the exit door and brings up the bridge.
-- **Not done**: passing and depositing the Chalice, the Knight symbols and the darkness slowdown.
+- **Not done**: manually depositing the Chalice and suppressing abilities in darkness.
 
 ## The Bridge (200602 and 200606)
 
@@ -39,12 +47,16 @@ After the near waves, take the Chalice of Light and wait for Enlightened, then p
 In a local client check starting at the Chalice on 1050102, tapping it and then the sword equipped the blade
 and marked the next waypoint. The rest of the crossing has been simulated.
 Stand on the plate for 20 seconds and bring the sword to the far checkpoint. A teammate arriving without the sword cannot advance the crossing. Suppress the far totems and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
+During the crossing each player needs the sword, the Chalice or Enlightened to enter the far half.
+An unprotected player falls back to the near checkpoint. The midpoint between checkpoints is a local
+boundary. Once the carrier reaches the far checkpoint the rest of the team can catch up freely.
+Another teammate can charge the Chalice while the sword is held. A change of step starts the next
+timer again without losing or adding a stack. Both difficulties have simulated guest movement checks.
 If the wielder dies or leaves, charge again at the current bank. Both pickups move to the far checkpoint
 when the team reaches it. The sword goes away with the Knight.
 
 The single shared sword, pickup beside the Chalice, four-minute fallback for the pickup step, order, timing,
-damage and persistent bridge are local choices. Multiple sword deliveries, symbols and restrictions
-on who can cross remain unimplemented.
+damage and persistent bridge are local choices. Multiple sword deliveries and symbols remain unimplemented.
 
 ## Ir Yut (200603 and 200607)
 - Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes
@@ -157,6 +169,15 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 - **The end** (`crota.meal`). Four Thralls float around him. Every 10 seconds, from 30 seconds on, he eats one that is still alive, which gives him 5 % of his
   health. The Thralls and their places are from the level script, that he heals himself from them is from the videos, and the numbers are ours. He has no shield there.
 - **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul follows the duel instead of overlapping it.
+
+## Passing the Chalice
+
+A teammate within three metres can take a full Chalice. The outgoing carrier becomes
+Enlightened right away. A nearby teammate has five seconds to take it at full charge.
+Otherwise the automatic return still applies (15 seconds in total when alone).
+On the way to an Abyss lantern the new carrier keeps the Chalice until death, departure
+or arrival. In the other encounters the new carrier starts charging it again. Range and
+timing are local choices. The client button still needs a two-player check.
 
 ## What the client knows of it (Client/Addons/RaidHive)
 - **Countdowns and counters** at the top of the screen (`RaidHiveCrotaTopUI`), from properties of `RaidHiveCrotaDataEntity`. Only the Abyss altar counter is set here.

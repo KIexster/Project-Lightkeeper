@@ -8,6 +8,8 @@ Six fireteams of three collect Data for eight minutes. Whoever is alone here pla
 
 ## Against other fireteams
 
+In a three-client test with 15 bots, the client reported a missing `CancelTimer` in `ModelComponent.ClearAll` during cleanup. All three players received results and returned to Haven.
+
 `server/rivals.py`. Whoever starts 7000101 or 7000103 looks for others who want the same (`matches.py`), 18 at most. Who is in a fireteam stays with it. Everybody else is a
 team of his own as long as there are camps left (101 to 104, 115 and 116, `ActivityRuleData.teamCamp`), so two strangers are rivals.
 
@@ -21,6 +23,9 @@ course of the match, in the same copy of the place, and `rivals.Match` has what 
 - **Data on the ground.** Everybody in the sector sees it, and whoever is there first has it.
 - **Fighting each other**, once the gates are open. Players keep their own strength, because they fight enemies as well (`Pvp.enter(fair=False)`). A hit takes
   as big a share of a rival as it does in the other matches. Who is defeated loses 25 pieces of Data as always, and a nucleus, and the rivals can take them.
+- **Coming back after a lost connection** (`rivals.lost`, `Match.rejoin`). Whoever logs in again while the match has at least a minute left goes from Haven to the bottom of the tower,
+  in his old team, and through a gate again. What he has stored, the rivals he has defeated and his kills still count. Of the Data that he carried he loses as much as if he had died, but
+  nothing lies there. The clock of the match runs without anybody, so it also works for somebody who was alone. Whoever left by the door does not come back. All of that is ours.
 
 The page with the result counts the rivals that somebody has defeated (`trovePlayerKill`).
 
@@ -38,7 +43,11 @@ for a fight (skulls, rocket launchers) are there once for each player; and rival
 
 ## A match
 
+0. The loading screen draws the event of the match like a wheel. That takes 5 seconds after everything is loaded; then the client says 100 (`Match.SyncMatchLoadingProgress`), and only then the
+   server closes it (`Strikes.loaded`), after 10 seconds at the latest.
 1. He begins at the bottom of the tower. In his first match the client shows Donovan's film (`iec_trove02_intro`) by itself.
+   It keeps `TroveS2IECPlayed_<id of his entity>` in its own settings (`TroveDataEntity.ShowTroveRandomEventTip`), so a character has the same id at every login
+   (`gate.entity`). With a new one each time the film came again after a lost connection, and the server did not wait for it.
 2. The lift takes him to the top. 30 seconds after the beginning (and the film) the six gates there open. Each leads into another sector.
 3. Enemies leave Data. He picks it up, not more than 100, and stores all of it at a Transmission Terminal.
 4. Two gates in each sector lead to the other two. They go only one way, and the level script says where in their names, "A1(→B1)".
@@ -120,11 +129,26 @@ beginning (`gameplayEvent`):
 
 | | |
 |---|---|
+| 1 Proliferating Echoes | who dies loses all of the Data that he carries, not only 25, and half as much again lies there (`extraRatio` 0.5) |
 | 2 Data Split | enemies leave twice as much |
 | 3 Hunting Ground | a third Prime Anomaly, together with the others |
 | 4 Data Stream | the detectors throw out twice as much, and there are some in the last part, too |
-| 5 Ammo Emissary | High-Value Targets come and leave heavy ammunition |
+| 5 Ammo Emissary | High-Value Targets guarantee heavy ammunition. The normal heavy ammo roll is half as likely during the event (local fraction). The tutorial keeps the ordinary rates. |
 | 6 Super Powered | the Super comes back twice as fast |
+| 8 Close Range Support | 50% more shield and 10% more damage within 15 metres of somebody of his team |
+
+1 and 8 count for players and bots alike. Their numbers are from the texts of the client ("Lightbearers drop all Data on death, and the quantity dropped is
+multiplied by 1.5"; "Lightbearers gain +50% shield and +10% damage bonus when within 15m of an ally"). Ours: that the shield stays as full as it was when the
+bonus comes or goes, so nobody gains by going to and fro; that an ally who is down does not count; and that the 10% count on top of cards and artifacts.
+
+7, Lockdown ("half of the map will be locked down"), is not here: nothing says which half.
+
+What the live game says about them. The [notice of 3 November 2025](https://www.playdestinyrising.com/news/20251103/41118_1268688.html) for the season "Vex
+Incursion" lists them all by name: five Emergency Modifiers, chosen while the match is made (1, 3, 4, 5 and 8), and three Emergencies (102, 103 and 104). These eight
+are the ones with `enable` in the client's table, so only they are drawn here. 2, 6 and 101 work, but never come. Of 1 it says "Lightbearers will drop all of their
+Data upon being defeated", of 8 "additional shield and damage bonus while within 15m of an ally", without numbers. The
+[notes of 6 November 2025](https://www.playdestinyrising.com/patches/20251106/41119_1269429.html): an Emergency will "last for the entire match". No guide or video
+that we found shows the two in a match.
 
 One of the second kind comes six seconds after the beginning (`dungeonEventID` of the `TroveDataEntity`: the client says what it is):
 
@@ -138,7 +162,7 @@ One of the second kind comes six seconds after the beginning (`dungeonEventID` o
 The level script `S2_New_Trove` has all places (its folder "突发事件资源"): 58 for pools, three in each sector for the weapons, and the third
 terminals. What the rockets and the skulls do to an enemy is in `FixPerkData` (o1027, o1031).
 
-Counterattack stays until the end, as in the recorded match. Ours: that the others stay for a minute, which pools are there at the same time, how far they reach and how much they hurt, how a closed
+They stay until the end of the match, as the notes say; only 101 goes after a minute. Ours: which pools are there at the same time, how far they reach and how much they hurt, how a closed
 sector hurts, what a blow with the sword does, and that he can keep a weapon for 40 seconds.
 
 ## Catapults
@@ -181,6 +205,13 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - They walk, look and shoot as the bots of the other matches (`server/pvpbots.py`, `docs/bots.md`).
 - A bot goes from one group of enemies to the next, and to a terminal when he has enough. He takes Data from the ground after it has lain there for four
   seconds, and now and then goes through a gate to another sector. His Data counts for his fireteam in the same way as a player's.
+- After a player starts a point quest, bots within 45 metres can approach, hold or contest it.
+  Helpers stay within 45 metres of their player when choosing a point. Players get credit first
+  when standing with their bots. A bot that finishes a golden point quest refills its shield.
+  The distance and decision to help are local rules.
+- Up to two rival bots within 90 metres can head to a working detector in a sector with a player.
+  They wait within 15 metres for actual drops. The ordinary four-second pickup delay still applies.
+  Deposits and nearby Data take priority. The distances and crowd limit are local choices.
 - He shoots at rivals he meets. Who defeats him gets 20 points and finds up to 25 pieces of Data; if he defeats a player, that one loses his in the same way.
 - Those in the fireteam of a player go where he goes, help him against enemies that fight already, and leave the Data on the ground to him.
 - Enemies choose between a player and the bots near him, as in a strike. If they kill a bot, some of his Data lies there.
@@ -189,7 +220,19 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - A match goes on, with its bots, when its first player leaves.
 - Whoever is still down three seconds after the end is revived: on the map with REVIVE the client never opens the result.
 
-All of how they play is ours: the live bots were on the server. They do not go to the quests, detectors and Prime Anomalies, and
+After a player starts a chest or sphere quest, helpers in that camp can take a nearby objective.
+Both the helper and its player must be within 45 metres to set out. Helpers split up and wait
+two seconds on arrival. A helper within six metres then opens the chest or breaks the sphere through
+the shared quest rules. It leaves the Data on the ground. A player can finish the same objective
+first. Leaving the sector or moving too far from the target cancels the helper's task.
+
+A helper follows its player into a Prime Anomaly fight, returning with the player on exit. It
+appears beside its player at the gate and regroups if separated by more than 20 metres.
+It can shoot visible vulnerable enemies, including the boss, without adding a player's share
+of health. The player still handles puzzle objects, collects the nucleus and takes it back.
+A boss killed by a helper leaves the usual nucleus and Data instead of ordinary enemy loot.
+
+All of how they play is ours: the live bots were on the server. They do not start quests, and
 the server knows no walls, so they can run through one.
 
 ## Where it comes from
@@ -275,12 +318,11 @@ all the same.
 
 ## Not there yet
 
-- Bots do not take part in quests, detectors and fights with the Prime Anomalies.
+- Bots do not initiate quests or enter a Prime Anomaly fight on their own. Sphere hits by helpers have no projectile.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
-- Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
-  half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
+- Lockdown: nothing says which half of the map is closed, and the client has it switched off.
 - The server now sends the selected deck's passive `TroveCardData.addSkills` records during ordinary matches.
   It removes them on exit or deck changes and leaves weapon slots alone. The client effects still need verification,
   including whether they stack with the existing server effects.

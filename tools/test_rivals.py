@@ -5,7 +5,7 @@ import os
 import sys
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import simfight  # noqa: E402
@@ -64,9 +64,9 @@ class Rivals(unittest.TestCase):
         self.proto.sessions[aid] = one
         return one
 
-    def match(self, number=2, event=surprises.STREAM):
+    def match(self, number=2, event=surprises.STREAM, bots=0):
         self.players = [self.player(aid) for aid in "123456"[:number]]
-        match = rivals.Match(GATES, self.players)
+        match = rivals.Match(GATES, self.players, bots)
         match.event = event
         for one in self.players:
             one.dungeon, one.spaceno, one.strikes.gameplay = MAP, 4901, GATES
@@ -111,6 +111,110 @@ class Rivals(unittest.TestCase):
         self.go(2)
         self.assertIsNotNone(match.ends)
 
+    def back(self, seconds):
+        """The first player loses the connection; after some seconds he has logged in again."""
+        a = self.players[0]
+        a.trove.carried, a.trove.stored, a.trove.beaten, a.strikes.kills = 60, 40, 2, 7
+        self.players = self.players[1:]
+        self.go(seconds)
+        return a, self.again(a, b"9" * 16)
+
+    def again(self, before, aid):
+        """He logs in once more."""
+        c = self.player("1")
+        c.avatar_id, c.dungeon, before.over = aid, None, True
+        c.guids[c.avatar_id] = c.avatar_id
+        c.trips = []
+        c.enter_space = lambda *args, **more: c.trips.append((args, more))
+        c.crew.later = lambda what, *args: c.trips.append((what, args))
+        c.strikes.back()
+        return c
+
+    def test_back_after_a_lost_connection(self):
+        for number in 2, 1:  # also if he was alone
+            with self.subTest(number):
+                match = self.match(number)
+                self.into("A1", "B1")
+                a, c = self.back(60)
+                (place, _, _, more), where = c.trips[0]
+                self.assertEqual((place, more["dungeon"], where["space_id"]), (4901, MAP, "same"))
+                self.assertIn(c.avatar_id.decode(), more["matchData"]["avatarData"])
+                self.assertNotIn(a.avatar_id.decode(), more["matchData"]["avatarData"])
+                ends, c.dungeon, c.spaceno, c.combat.life = match.ends, MAP, 4901, {}
+                c.combat.grow()
+                c.trove.leave()  # out of Haven, into the match
+                c.position = trove.start(MAP)[0]
+                c.trove.begin(b"new")
+                what, args = c.trips[1]
+                what(*args)
+                self.players.append(c)
+                self.go(2)
+                self.assertEqual((c.trove.match, c.trove.ends, c.trove.camp, match.beside(c)), (match, ends, 101, 0))
+                self.assertEqual((c.trove.stored, c.trove.beaten, c.strikes.kills), (40, 2, 7))
+                self.assertEqual(c.trove.carried, 60 - min(trove.LOST, 60))
+                self.assertEqual(len(match.members()), number)
+                if number == 2:
+                    known = self.players[0].props[b"data"]
+                    self.assertIsNone(known["avatarInfo", a.avatar_id.decode()])
+                    self.assertEqual(known["avatarInfo", c.avatar_id.decode()]["id"], c.avatar_id.decode())
+                c.trove.arrive("A1")
+                self.go(3)
+                self.assertEqual(c.trove.sector, "A")
+
+    def test_the_connection_is_lost_again_on_the_way_back(self):
+        """He has not arrived yet: what he had is still his, and he does not lose Data twice."""
+        match = self.match()
+        self.into("A1", "B1")
+        a, c = self.back(60)
+        self.assertIsNone(c.trove.match)
+        self.assertIs(c.trove.coming, match)
+        c.dungeon, c.spaceno = MAP, 4901
+        d = self.again(c, b"8" * 16)
+        self.assertEqual(len(d.trips), 2)
+        self.assertEqual((match.kept, match.beside(d), rivals.lost(d)), ({d: (60 - min(trove.LOST, 60), 40, 2, 7, a.strikes.deaths, a.strikes.counts)}, 0, None))
+        self.assertIsNone(c.trove.coming)
+        d.trove.leave()
+        self.assertEqual(match.members(), [self.players[0], d])
+
+    def test_no_way_back(self):
+        """By the door, and shortly before the end."""
+        self.match()
+        self.into("A1", "B1")
+        self.players[0].trove.leave()
+        self.assertEqual(self.back(60)[1].trips, [])
+        self.match()
+        self.into("A1", "B1")
+        self.assertEqual(self.back(trove.PLAY - rivals.LEFT)[1].trips, [])
+
+    def test_who_goes_through_no_gate(self):
+        """The match ends for him, too."""
+        self.match(1)
+        won = self.players[0].strikes.won = Mock()
+        self.go(trove.READY + trove.PLAY + 10)
+        won.assert_called_once()
+
+    def test_the_loading_screen_shows_the_event(self):
+        """It closes when the client says that it has done so, or after a while."""
+        self.match(1)
+        a = self.players[0]
+        run, closed = a.strikes, ("Match.MatchLoaded",)
+        for says in True, False:
+            with self.subTest(says):
+                run.events, run.since = [], self.now
+                a.calls.clear()
+                run.percent = 99
+                run.loaded()
+                self.assertEqual([event[1] for event in run.events], ["loaded"])
+                self.assertNotIn(closed, a.calls)
+                if says:
+                    a.cs_Match__SyncMatchLoadingProgress(a.avatar_id, 100)
+                else:
+                    self.now += strikes.WHEEL
+                run.events = []
+                run.loaded()
+                self.assertEqual([event[1] for event in run.events], ["begin"])
+                self.assertIn(closed, a.calls)
+
     def test_score_and_place(self):
         match = self.match()
         self.into("A1", "B1")
@@ -126,9 +230,9 @@ class Rivals(unittest.TestCase):
         self.assertEqual(a.trove.more(), {"campRanking": {101: 2, 102: 1}, "teamRanking": 2})
 
     # ---- quests and weapons, the same for everybody ----
-    def sector(self, number=2, sector="A"):
+    def sector(self, number=2, sector="A", bots=0):
         """All players are in a sector, far from each other's teams or not: nothing else happens."""
-        match = self.match(number)
+        match = self.match(number, bots=bots)
         match.ends = self.now + 1e9 + 480.0
         for one in self.players:
             one.trove.ends, one.trove.sector = match.ends, sector
@@ -249,6 +353,26 @@ class Rivals(unittest.TestCase):
         a.trove.sector = None
         b.trove.clear()  # nobody is there any more
         self.assertNotIn(mine.deed, a.trove.match.deeds.values())
+
+    def test_events_that_live_had(self):
+        """Those that the client has switched on, and they stay until the end."""
+        rows = surprises.strikes.combat.table("TroveGameplayEventData")
+        if rows:
+            self.assertEqual({*surprises.WHOLE, *surprises.SUDDEN}, {int(key) for key, row in rows.items() if row["enable"]})
+        self.match()
+        a, b = self.players
+        for one in self.players:
+            one.combat.wound = lambda *args, **more: None  # while somebody lies there the events wait
+        self.into("A1", "B1")
+        self.go(surprises.BEGIN)
+        self.assertIn(a.trove.surprises.kind, surprises.SUDDEN)
+        for kind in surprises.SUDDEN:
+            a.trove.surprises.come(kind)
+            self.go(80)
+            self.assertEqual(a.trove.surprises.kind, kind)
+        a.trove.surprises.come(surprises.DANGER)
+        self.go(surprises.LASTS + 1)
+        self.assertIsNone(a.trove.surprises.kind)
 
     def test_weapons_under_a_cover(self):
         self.sector()

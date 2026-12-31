@@ -23,6 +23,7 @@ PUBLIC = ("name", "uid", "charid", "bodyType", "level", "pronoun", "voice", "hp"
           "Equip_showWeaponItems", "Weapon_usingSlot", "SkillLite_skillData")
 SILENT = 15  # seconds without a word: he is gone. The client says something every few seconds; ours
 EVERY = 1.0  # seconds
+CROWD = 8  # with more than so many who see him, where he is goes to them with the next tick, together with all the others who move. Ours
 LONG = 4000  # characters of what a client says about one thing it does; more than that goes to nobody. Ours
 IDLE = {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {}, "suspendStateKeys": [], "suspendStateParams": {}}
 
@@ -41,6 +42,7 @@ class Others:
         self.body = b""  # how his body moves now, from his client (PositionInfo.sextra)
         self.revive, self.pvp = revive.Revive(session), pvp.Pvp(session)
         self.rides = {}  # entity id of a player: (that of his Sparrow, what this client knows of it)
+        self.walked = {}  # in a crowd: who has moved since the last tick, and how fast
 
     def login(self, props):
         self.public = {name: copy.deepcopy(props[name]) for name in PUBLIC if name in props}
@@ -62,7 +64,7 @@ class Others:
             self.session.guids.pop(eid, None)
         for sparrow, _ in self.rides.values():
             self.session.guids.pop(sparrow, None)
-        self.shown, self.rides = {}, {}
+        self.shown, self.rides, self.walked = {}, {}, {}
         self.body = b""
         self.pvp.leave()  # a match ends with the place
 
@@ -85,6 +87,7 @@ class Others:
     def tick(self, now):
         me = self.session
         self.revive.tick(now)
+        self.pvp.tick(now)
         me.crew.bots.tick(now)
         if not (me.avatar_id and me.settled):
             return
@@ -93,6 +96,13 @@ class Others:
             self.place(self.ghost, 1.5)
             if self.ghost.sparrow.eid:
                 me.entity_call("SyncLocationFromServer", {"forwardSpeed": 1.5, "sideSpeed": 0.0}, eid=self.ghost.sparrow.eid)
+        if self.walked:
+            here = chat.place(me)
+            moved = [gate.pb_field(1, self.where(one, speed)) for one, speed in self.walked.items()
+                     if self.shown.get(one.avatar_id) is one and one.arrived and chat.place(one) == here]  # he may have left since his last step
+            self.walked = {}
+            if moved:
+                me.call("update_aoi_info", b"".join(moved), quiet=True)
         if now < self.next:
             return
         self.next = now + EVERY
@@ -132,14 +142,18 @@ class Others:
         return True
 
     def place(self, one, speed):
-        """Where he is. While he rides, that is where his Sparrow is: the client has him sit on it."""
+        """Where he is."""
+        self.session.call("update_aoi_info", gate.pb_field(1, self.where(one, speed)), quiet=True)
+
+    def where(self, one, speed):
+        """While he rides, that is where his Sparrow is: the client has him sit on it."""
         import enemies  # it needs gate, which has this module
         sparrow, known = self.rides.get(one.avatar_id, (None, {}))
         eid = sparrow if known.get("driverID") else one.avatar_id
         info = enemies.position_info(self.session.guids[eid], one.position, one.yaw, speed)
         if eid == one.avatar_id and one.others.body:
             info += gate.pb_field(8, one.others.body)
-        self.session.call("update_aoi_info", gate.pb_field(1, info), quiet=True)
+        return info
 
     def sparrow(self, one):
         """The Sparrow of a player who is shown: it comes, changes and goes as his own does."""
@@ -217,8 +231,12 @@ class Others:
             fit = self.session.landed and not self.session.combat.dead
             now = time.monotonic()
             self.session.crew.lead.crew.bots.moves.learn(self.session.position if fit else None, body, now, self.session.fired)
-        for one in self.watching():
-            one.others.place(self.session, speed)
+        those = self.watching()
+        for one in those:
+            if len(those) > CROWD:
+                one.others.walked[self.session] = speed
+            else:
+                one.others.place(self.session, speed)
 
     def does(self, call, what, *rest):
         """A jump, a sprint, a shot: the client says what its player does (EntityState), and has a call for each to say it of somebody else."""

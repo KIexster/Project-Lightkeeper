@@ -213,9 +213,29 @@ server gets `Chat.RespOfficialChannelMemberUIds(channel, uids)`.
 **The fireteam** has a channel of its own, `T` and a number that nobody can guess (`Chat_teamChannelId`, empty without one). It stays the same when somebody else leads, everybody sees what
 was written since he came, and it is gone with the fireteam. It is not saved, and the texts are not in the log.
 
+**A side in a match** against other players has a channel as well: `C`, the place and the side (`Chat_pvpCampChannelId`, `ChatChannelType` 8, `campChat`).
+The server looks up at each request who is on that side, so the others can neither read nor write there. It is gone with the match.
+In the chat window that is the tab "Activities" (Ghost, Friends, the top tab on the right). Its messages do not pop up on the match screen: that box shows the channels
+of "Channel Display Settings - Destinations" only, Nearby and Fireteam by default (`ChatCommonData.default_show_channel_b`, 3 and 4), and the match is not in that list.
+Seen with two games in Iron Bar: both write in "Activities" with the real buttons and read each other; what goes to "Fireteam" pops up for the other one.
+
 **Pack chat** uses `Chat_guildChannelId`. Each request checks current clan membership. History is held in memory,
 filtered by join time and blocks. Leaving clears the property and removes access. Loopback tests exercise the social
-service, including stale channel ids. The client tab still needs a visual check. Voice chat is unavailable.
+service, including stale channel ids. The client tab still needs a visual check.
+
+### Voice
+
+The sound is in `docs/voice.md`, off unless server and games run with `--voice`. A fireteam has a room (`Chat_teamVoiceRoomId`) and so has a side in a match (`Chat_pvpCampVoiceRoomId`),
+never the enemies. We name them `A` and the id of the text channel: by the `A` the client knows a voice channel (`get_channel_type`, CHANNEL_AUDIO).
+As soon as one is set, the client asks for it by itself: 237 (`CmdJoinAudioChannel`: `channelId`, `ip`, `extra`) -> `channelInfo` with `audioMembers`. Only who
+has the text channel gets in. On the page of the fireteam the speaker and the microphone then open "Off" and "Fireteam".
+In a match there is a third choice for the whole side (the client writes "Fireteam" there as well, with another icon). Whoever turns the microphone on is first asked by the
+game for the permission to use it. Seen with two games in Haven and in Iron Bar; that question was not confirmed.
+
+239 (`CmdLeaveAudioChannel`: `channelId`) leaves it, and with 243 (`CmdSyncAudioStatus`: `channelId`, `state`) the client says whether its microphone is open (1) or closed (2).
+
+On live (players' posts and videos, found by search, not opened by us): voice in the fireteam, a switch in the settings, a button on the page of the fireteam. Push to talk, and who heard whom
+in a match: searched, found nothing. Two rooms are what the client has.
 
 ### Where the numbers are
 
@@ -225,6 +245,24 @@ number of its `CmdOn…` + 1: `CmdOnRecvMessage` is 131, the message comes as 13
 
 With Season 7 (2026-12-26), one client: the client asked for its friends, groups, the unread, the world and Haven, took all answers without an
 error, and stood in Haven. Friend invitations and private messages were subsequently tested in two windows on 2026-12-27.
+
+## Greetings
+
+The client's BreakIce component sends a character ID and an emote for a greeting and a
+character ID for a reply. Both players must see each other. The recipient gets
+`NotifyOnSayHi` with the sender's entity ID. A reply to an active greeting sends
+`NotifySayHiDone` back. There is no additional engagement bonus. This exchange has
+been checked with two simulated players and still needs a two-client check.
+
+Two online players can also send `/hi` to each other in a private conversation within one minute.
+The messages are ordinary whispers. Repeating the command from one side does not count.
+A block in either direction prevents the exchange. Only the latest outgoing invitation waits
+for a reply. Both players get one `SayHiDone` when a reply arrives. The Handbook target
+120158 in chapter 17 reads the same ten exchanges as Triumph 18006.
+
+The command, time limit and credit to both sides are local choices. This does not claim
+that either player belongs to a particular guild. Run `tools/test_chat.py` and
+`tools/test_handbook_goals.py` for the whisper and chapter checks.
 
 ## Rankings
 
@@ -238,8 +276,8 @@ error, and stood in Haven. Friend invitations and private messages were subseque
 
 ## Not there yet
 
-- Commendations, gold medals, matches of the Crucible.
-- The channel of the clan, voice; the timeline (Updates). The Mentor Handbook has its own page (`docs/mentor.md`). That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
+- The bar with the [commendations](commendations.md) in a profile, gold medals, matches of the Crucible.
+- The channel of the clan; the timeline (Updates). The Mentor Handbook has its own page (`docs/mentor.md`). That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
 - What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.

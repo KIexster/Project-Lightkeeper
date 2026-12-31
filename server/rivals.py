@@ -7,6 +7,7 @@ on the ground, which belongs to whoever takes it first.
 
 From the client: `troveScore` has each camp with teamScore, preScore, ranking and blueprints (TroveDataEntity._OnTroveScoreChanged), and the reward
 counts the Data of the whole team, its place, and the rivals that the player has defeated (GetExtraRewardPlayerData)."""
+import math
 import random
 import time
 
@@ -16,6 +17,23 @@ import surprises
 CAMPS = 101,  # ActivityRuleData.teamCamp has more of them for a real match
 WAIT = 60.0  # seconds that a match waits for somebody who is still loading. Ours
 SILENT = 15.0  # seconds without a word from a client: he does not count for the others any more, as in others.py
+
+LEFT = 60.0  # seconds that a match must still go on for somebody to come back into it: he has to load, and to go through a gate. Ours
+SEATS = {}  # the id of a character -> the last match that he was in
+
+
+def role(session):
+    """Who plays, also after another login (crew.role)."""
+    return str(session.avatar.get("roleid"))
+
+
+def lost(session):
+    """The match that he was in when he lost the connection, if it still goes on: its clock runs without anybody, so he may have been alone. Who has
+    left by the door is in no match any more (Trove.leave). Who loses it again on his way back is still coming."""
+    match = SEATS.get(role(session))
+    old = match and match.seats[role(session)]
+    if match and old is not session and old.proto is session.proto and match in (old.trove.match, old.trove.coming) and match.ends and time.time() < match.ends - LEFT:
+        return match
 
 
 def rule(gameplay):
@@ -55,7 +73,10 @@ def bots(gameplay, players):
 class Match:
     def __init__(self, gameplay, sessions, bots=0):
         import raiders  # it needs the bots, and they have this module
-        self.first = sessions[0]
+        self.first, self.gameplay = sessions[0], gameplay
+        self.seats = {role(one): one for one in sessions}
+        self.kept = {}  # who has come back -> what he had (rejoin)
+        SEATS.update(dict.fromkeys(self.seats, self))
         camps, most = rule(gameplay).get("teamCamp") or CAMPS, rule(gameplay).get("maxTeamAvatarNum") or 1
         self.seed = random.random()
         self.event = self.draw("event").choice(surprises.WHOLE)  # TroveGameplayEventData: what holds for the whole match
@@ -102,6 +123,31 @@ class Match:
     def beside(self, session):
         """Which one of his team he is, from 0."""
         return self.teams[self.camps[session]].index(session)
+
+    def rejoin(self, session):
+        """He has logged in again, and takes the place of his old session. What he has stored and done still counts; of what he carried he loses as
+        much as if he had died, and nothing lies there. That is ours. Returns the old session."""
+        old = self.seats[role(session)]
+        camp, mine = self.camps[old], old.trove
+        if mine.data:
+            mine.clear()
+        self.kept[session] = self.kept.pop(old, None) or (  # he had not even arrived again: nothing is lost twice
+            mine.carried - self.falls(mine.carried)[0], mine.stored, mine.beaten, old.strikes.kills, old.strikes.deaths, old.strikes.counts)
+        mine.match, mine.coming, mine.plan = None, None, None
+        self.camps[session] = camp  # the old one stays in there: he may have done a quest
+        self.teams[camp] = [session if one is old else one for one in self.teams[camp]]
+        self.seats[role(session)] = session
+        if self.first is old:
+            self.first = session
+        return old
+
+    def welcome(self, session, old):
+        """He is there again: the pages of the others show him instead of the old one."""
+        for one in self.members():
+            if one is not session and one.trove.data:
+                one.set_attr(one.trove.data, ["avatarInfo", old.avatar_id.decode()], None)
+                one.set_attr(one.trove.data, ["avatarInfo", session.avatar_id.decode()], session.strikes.player())
+        self.tell()
 
     # ---- the clock ----
     def begins(self, session, film):
@@ -175,6 +221,22 @@ class Match:
     def terminals(self):
         """Where one can store Data now."""
         return next(({*one.trove.terminals.values()} for one in self.members() if one.trove.terminals), set())
+
+    # ---- what holds for the whole match, and is about players (surprises.py) ----
+    def falls(self, carried):
+        """Somebody has died who carried so much Data: (how much he loses, how much lies there). Proliferating Echoes: "Lightbearers drop all Data on
+        death, and the quantity dropped is multiplied by 1.5"."""
+        import trove  # it has this module
+        if self.event != surprises.ECHOES:
+            return (min(trove.LOST, carried),) * 2
+        more = combat.table("TroveGameplayEventData").get(str(self.event), {}).get("args", {}).get("extraRatio", 0.5)
+        return carried, int(carried * (1 + more))
+
+    def close(self, one):
+        """Close Range Support: whether somebody of his team is near, player or bot. That neither may be down is ours."""
+        return (self.event == surprises.CLOSE and one.trove.sector is not None and not one.combat.dead and one.position is not None and
+                any(mate is not one and mate.trove.sector == one.trove.sector and not mate.combat.dead and math.dist(mate.position, one.position) <= surprises.ALLY
+                    for mate in [*self.here(), *self.squad.here] if self.camps[mate] == self.camps[one]))
 
     # ---- against each other ----
     def killed(self, who, by, weapon, weak, skill=None):

@@ -154,7 +154,9 @@ class Crowd:
         self.trove, self.spot, self.last = trove, spot, []  # last: who held it, the last time that somebody did
 
     def standing(self):
-        those = [one for one in self.trove.match.inside(self.trove.sector)
+        match, sector = self.trove.match, self.trove.sector
+        bots = [bot for bot in match.squad.here if bot.trove.sector == sector and not bot.others.pvp.over]
+        those = [one for one in (*match.inside(sector), *bots)
                  if one.position and not one.combat.dead and math.dist(one.position, self.spot) < RADIUS]
         if len({one.trove.camp for one in those}) > 1:
             return []
@@ -167,6 +169,7 @@ class Deed:
     def __init__(self, plan):
         self.plan, self.drops, self.begun = plan, dict(plan["drops"]), False
         self.left = {*plan["parts"]}  # keys of what has to be done
+        self.started_by = None  # camp that activated the beacon
         self.held = {}  # key of a point -> how many seconds of it are done
         self.by, self.over = None, None  # who has done the last part, and when
 
@@ -257,6 +260,8 @@ class Quest:
     def begin(self):
         """He has started it, if nobody else was faster."""
         first, self.deed.begun = not self.deed.begun, True
+        if first:
+            self.deed.started_by = self.trove.camp
         self.show()
         if first and self.plan["guards"] and random.random() < GUARDS[0]:
             self.trove.guard(self.spot(self.plan["guards"][0]), GUARDS[1])
@@ -283,7 +288,8 @@ class Quest:
             eid = self.make(key, **props)
             self.parts[eid] = key
             if self.plan["kind"] == "point":
-                self.points[eid] = Point(self.trove, eid, self.spot(key), HOLD, Crowd(self.trove, self.spot(key)) if self.trove.shared else None)
+                shared = self.trove.shared or (self.trove.match and self.trove.match.squad.here)
+                self.points[eid] = Point(self.trove, eid, self.spot(key), HOLD, Crowd(self.trove, self.spot(key)) if shared else None)
                 self.points[eid].held = self.deed.held.get(key, 0.0)
 
     def spot(self, key):
@@ -306,7 +312,11 @@ class Quest:
         if not deed.left:
             deed.by, deed.over = who, time.monotonic()
             if self.plan.get("golden"):
-                who.research.shield(1.0)  # our stand-in for the extra shield, as for cards
+                if getattr(who, "bot", False):
+                    if not who.combat.dead:
+                        who.combat.show(shield=who.combat.full["shield"])
+                else:
+                    who.research.shield(1.0)  # our stand-in for the extra shield, as for cards
         self.look()
 
     def look(self):

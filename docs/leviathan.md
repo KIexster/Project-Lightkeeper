@@ -10,6 +10,15 @@ its type (`ActivityRuleData.gameplayType`) is 999.
 | 1090201 to 1090204 | 200911 to 200914 | a form in between (`GH2平衡版中等版`) |
 | 1090301 to 1090304 | 200921 to 200924 | Normal Fair Play |
 
+## Fair Play
+
+On arrival the host and guests use the same base health, shield, defence and ability strength in the
+twelve activities with power rule 3. The activity chooses a fixed level from CombatSceneData (80 in
+this copy), then RoleTeamLevelData supplies those four values. The four Endgame Challenges use
+power rule 5 even on the same maps and keep normal progression. Leaving restores the usual stats.
+This is a local interpretation of the rule. It changes combat values only. Equipment and team level
+stay on the save, and weapons, special effects and damage bonuses still differ.
+
 ## The rules, and where they come from
 
 | Part | Folder of the level script | What it asks for |
@@ -146,10 +155,18 @@ five times a second and shows the counters when one of them changes.
 The device that has to last (`DCProtectedDevice`) names no model in the level data, and without `charid` the client cannot make it. It gets the shape
 without a model that some clusters of Legacy have (`s3127`), so one sees nothing there.
 
+## Encounter checks
+
+Run `python -I tools/test_leviathan.py` after Prepare. For each available Prow the test remembers
+the initial colors and takes the matching crystals to all six braziers. For each Narrow it uses
+simulated kills and picks up the resulting motes, fills the matching stands and strikes all four
+shields. Both checks require victory. They move the player directly and do not test traversal,
+aiming a throw, or surviving enemy fire.
+
 ## Not there yet
 
 - Others in the fireteam.
 - The key (`RaidHopeKey`) and the bubbles of the Endgame in Normal and in the form in between.
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
-- "Fair Play" makes everybody equally strong in the live game. Here the player keeps what he wears.
+- Full Fair Play weapon and effect balancing. Only the four stats above are equalized here.
 - What the bosses do besides shooting and striking, the leaderboard, and the display of the first fireteam.

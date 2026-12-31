@@ -17,6 +17,7 @@ import cordon  # noqa: E402
 import courses  # noqa: E402
 import crew  # noqa: E402
 import enemies  # noqa: E402
+import fireteams  # noqa: E402
 import gate  # noqa: E402
 import legacy  # noqa: E402
 import leviathan  # noqa: E402
@@ -75,6 +76,14 @@ class Players(unittest.TestCase):
 
 class Crew(Players):
     @unittest.skipUnless(FOE, "needs runtime/tables")
+    def test_a_character_keeps_its_id(self):
+        """The client keeps by it what he has seen; a new one after each login, and Donovan's film came again."""
+        avatar, other = {}, {}
+        with patch.object(gate.DB, "save") as save:
+            first = gate.entity(avatar)
+            self.assertEqual((gate.entity(avatar), len(first), save.call_count), (first, 16, 1))
+            self.assertNotEqual(gate.entity(other), first)
+
     def test_enemies_taken_away_while_he_travels(self):
         """Those behind Crota's portal are gone with the last player there, and he is on his way at that moment."""
         a = self.a
@@ -761,6 +770,115 @@ class Late(Players):
         self.assertEqual([call for call in calls if "TaskNode" in call[0]], [("Task.StartEtsTaskNode", ("new",))])
         self.assertEqual(attrs, [(["n"], {"x": 1}), (["n", "bbValueList"], [2])])
 
+    def test_the_health_of_a_boss(self):
+        """Its bar is on the screen of somebody who comes later, too, if the boss is still there, and as it was said last."""
+        there, gone = self.thing(self.a), self.thing(self.a)
+        for mode, thing in (2, there), (2, gone), (3, there), (2, there):
+            self.a.entity_call("SetMonsterHpUI", mode, 0, [1], [thing[0].decode()], eid=self.a.avatar_id)
+        self.a.remove_entity(gone[0])
+        calls = []
+        with patch.object(self.b, "entity_call", lambda name, *args, eid=None: calls.append((name, *args))), patch("asyncio.get_running_loop") as loop:
+            loop.return_value.call_later = lambda seconds, what: what()
+            self.late()
+        self.assertEqual([call for call in calls if call[0] == "SetMonsterHpUI"], [("SetMonsterHpUI", 2, 0, [1], [there[0].decode()])])
+
+    def lost(self, gameplay):
+        """The guest has lost the connection in this activity, and logs in again: c is his new session."""
+        a, b, c = self.a, self.b, self.c
+        for one, number in (a, "1"), (b, "2"), (c, "2"):
+            one.avatar["roleid"] = number
+        a.strikes.gameplay = gameplay
+        self.late()
+        a.strikes.data = self.thing(a)[0]
+        a.settled, a.position, a.last_seen, a.combat.dead, a.back = True, SPOT, time.monotonic(), False, (SPOT, 1.0)
+        b.strikes.kills, b.strikes.deaths = 7, 2
+        c.dungeon, c.settled, c.arrived, c.strikes.fresh = None, True, True, True
+        a.proto.sessions = {1: a, 2: b, 3: c}
+        a.proto.sessions.pop(2)
+        c.proto = a.proto
+
+    def test_all_of_the_others_are_down(self):
+        self.test_he_comes_back_after_a_lost_connection(True)
+
+    def test_he_comes_back_after_a_lost_connection(self, late=False):
+        """Into his own place, also where nobody may come in after the beginning."""
+        shut = next(int(g) for g, rule in strikes.combat.table("ActivityRuleData").items() if rule.get("gameplayType") == 6 and not rule.get("joinAfterStart"))
+        self.lost(shut)
+        a, b, c = self.a, self.b, self.c
+        b.crew.leave()
+        self.assertFalse(a.strikes.open())
+        with patch.object(a, "set_attr", lambda eid, path, value, oper=None: said.append((path, value))):
+            said = []
+            a.combat.dead = True  # all are down: not yet
+            c.strikes.back()
+            self.assertIsNone(c.crew.host)
+            if late:  # nobody gets up: he may be the one who helps
+                c.strikes.waits -= strikes.DOWN
+            a.combat.dead = late
+            a.back, a.position = (SPOT, 1.0), (900.0, 0.0, 0.0) if late else SPOT
+            c.strikes.back()
+        if late:
+            self.assertLess(math.dist(c.position, SPOT), 3)  # not where the other one lies
+        self.assertIs(c.crew.host, a)
+        self.assertEqual((c.strikes.gameplay, c.strikes.kills, c.strikes.deaths, c.back), (shut, 7, 2, (SPOT, 1.0)))
+        self.assertIn((["avatarInfo", b.avatar_id.decode()], None), said)
+        self.assertFalse(c.strikes.fresh)
+        self.assertIs(a.crew.seats["2"], c)
+
+    def test_by_the_door_there_is_no_way_back(self):
+        self.lost(3000102)
+        self.assertTrue(self.a.strikes.keeps(self.c))
+        self.b.strikes.gameplay = 3000102
+        self.b.strikes.exit()
+        self.assertFalse(self.a.strikes.keeps(self.c))
+        self.c.strikes.back()
+        self.assertIsNone(self.c.crew.host)
+
+    def test_his_place_is_held_for_a_while(self):
+        """Nobody else gets it for five minutes. After that somebody may have it, and then there is no way back."""
+        self.lost(3000102)  # three players
+        a, b, c = self.a, self.b, self.c
+        a.prey.data, a.prey.plan, b.last_seen = a.strikes.data, iter(()), crew.time.monotonic()
+        b.crew.leave()
+        self.assertEqual(a.crew.held(), [b])
+        self.assertTrue(a.strikes.open())
+        third = self.player("4")
+        self.late(third)
+        self.assertEqual(len(a.crew.members()), 2)
+        self.assertFalse(a.strikes.open())  # the third place is his
+        self.assertTrue(a.strikes.keeps(c))
+        b.last_seen = crew.time.monotonic() - crew.KEPT
+        self.assertTrue(a.strikes.open())
+        self.late(self.player("5"))
+        self.assertFalse(a.strikes.keeps(c))
+
+    def test_nothing_is_kept_when_it_is_over(self):
+        self.lost(3000102)
+        self.a.strikes.done = True
+        self.assertFalse(self.a.strikes.keeps(self.c))
+        self.a.strikes.done = False
+        self.a.last_seen = strikes.fireteams.time.monotonic() - 60  # nobody is there any more
+        self.b.crew.leave()
+        self.assertFalse(self.a.strikes.keeps(self.c))
+
+    def test_a_hunt_that_runs(self):
+        """Hunts let somebody in (joinAfterStart), those who come get what the others have, and come back where the round is."""
+        strike, hunt = self.a.strikes, self.a.prey
+        self.assertFalse(hunt.open())
+        strike.gameplay = 3000102
+        self.assertIs(strike.game, hunt)
+        strike.data = hunt.data = self.thing(self.a)[0]
+        self.a.settled, self.a.position, hunt.plan, hunt.at = True, SPOT, iter(()), (SPOT, 1.0)
+        self.assertTrue(strike.open())
+        props = []
+        with patch.object(self.b, "set_props", lambda eid, news: props.append(news)):
+            hunt.welcome(self.b)
+        self.assertEqual((self.b.back, props), ((SPOT, 1.0), [{"Mutator_playSkillScoreID": hunt.special}]))
+        strike.over = True
+        self.assertFalse(strike.open())
+        hunt.leave()
+        self.assertFalse(hunt.open())
+
     def test_from_then_on_he_hears_all(self):
         thing = self.thing(self.a)
         self.a.crew.late(self.b, {"dungeon": PIT})
@@ -808,6 +926,70 @@ class Gone(Players):
         self.assertEqual(self.gone(500), ["1", "2", "3"])
         self.assertTrue(self.a.crew.empty)
         self.assertEqual((self.b.crew.host, self.b.dungeon, self.b.crew.members(), self.a.crew.standing()), (self.a, PIT, [self.b], [self.b]))
+
+    def test_the_fight_ends_without_the_host(self):
+        """The next step waits for a dead player. An empty host counts as dead for good, so it waits for a guest."""
+        self.arrive()
+        later, steps = [], []
+        self.a.later, self.a.next_step = lambda *args: later.append(args), lambda: steps.append(1)
+        self.a.combat.dead = True
+        self.a.held()
+        self.assertEqual((len(later), steps), (1, []))  # he is only dead, and gets up again
+        self.gone()
+        self.assertTrue(self.a.crew.empty and self.a.combat.dead)
+        self.b.combat.dead = self.c.combat.dead = True
+        self.a.held()
+        self.assertEqual((len(later), steps), (2, []))
+        self.b.combat.dead = False
+        self.a.held()
+        self.assertEqual((len(later), steps), (2, [1]))
+
+    def test_the_host_leaves_by_the_door(self):
+        """The mission stays in his old session, and he has a new one with the same connection and the same player."""
+        self.arrive()
+        a, b = self.a, self.b
+        thing = self.thing(a)
+        for one in a, b:
+            one.settled, one.position, one.strikes.gameplay = True, SPOT, PLAY
+        team = fireteams.Team(a)
+        a.strikes.fireteam.team = team
+        team.add(b)
+        b.strikes.fireteam.invites, b.strikes.fireteam.asks = {"x": (a, 30.0), "y": (b, 30.0)}, {"x": (a, 30.0, 1)}
+        a.crew.sit()
+        a.snd_nxt, a.rcv_nxt, a.conv, a.snd_buf = 7, 5, b"conv", {6: [b"last", None, 0]}
+        a.inbuf, a.entity_id, a.avatar["login_step"] = b"rest", b"account", gate.LOGIN_STEP_DONE
+        a.walk_out()
+        self.assertEqual((a.dungeon, b.dungeon, a.crew.door), (PIT, PIT, True))  # not in the middle of a message
+        said, sends = [], type(a).send
+        with patch.object(gate, "DB", types.SimpleNamespace(avatars=lambda: {"1": a.avatar}, data={"avatars": {"1": a.avatar}}, save=lambda *args: None, due=0, path="")), \
+                patch.object(type(a), "send", lambda one, method, body=b"", quiet=False: one.mute or said.append((one, method, body))), \
+                patch.object(gate.social, "sessions", {"1": a, "2": b}):
+            a.crew.step_out()
+        new = self.proto.sessions["1"]
+        self.assertIsNot(new, a)
+        self.assertEqual((new.avatar_id, new.guids[new.avatar_id], new.dungeon, new.spaceno), (a.avatar_id, 1, None, HAVEN))
+        self.assertEqual((new.snd_nxt, new.rcv_nxt, new.conv, new.snd_buf, new.inbuf, new.entity_id), (7, 5, b"conv", {6: [b"last", None, 0]}, b"rest", b"account"))
+        self.assertTrue(all(one is new for one, *_ in said))
+        self.assertNotIn("area_create_entity", [method for _, method, _ in said])
+        self.assertNotIn(thing[0], new.guids)
+        self.assertTrue(a.crew.empty)
+        self.assertEqual((b.dungeon, b.crew.host, a.crew.guests, b.strikes.gameplay), (PIT, a, [b], PLAY))
+        self.assertEqual((team.members, team.leader, team.numbers), ([new, b], new, {new: 1, b: 2}))
+        self.assertIs(new.strikes.fireteam.session, new)
+        self.assertIsNone(a.strikes.fireteam.team)
+        self.assertEqual((b.strikes.fireteam.invites, b.strikes.fireteam.asks), ({"x": (new, 30.0), "y": (b, 30.0)}, {"x": (new, 30.0, 1)}))
+        said.clear()
+        with patch.object(gate.social, "sessions", {"1": new}), patch.object(type(a), "send", lambda one, method, body=b"", quiet=False: said.append(one)):
+            a.box_back(a.avatar_id, "7")  # a chest that he had opened before
+        self.assertEqual(set(said), {new})
+        self.assertFalse(a.strikes.keeps(new))  # by the door there is no way back
+        b.heard.clear()
+        a.set_props(thing[0], {"hp": 2})
+        self.assertEqual(len(self.about(b, thing)), 1)
+        self.assertIn(a, self.proto.sessions.values())
+        a.position = SPOT
+        b.enter_space(HAVEN, SPOT, 0.0)
+        self.assertTrue(a.crew.finished)
 
     def test_loading_takes_longer(self):
         self.arrive()

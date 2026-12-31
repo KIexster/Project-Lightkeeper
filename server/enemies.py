@@ -27,6 +27,7 @@ import bootcamp
 import bulwark
 import camps
 import combat
+import den
 import exploration
 import frontlines
 import gate
@@ -112,6 +113,7 @@ class Enemy:
         self.gun = combat.gun(prefab_id, fight.scene, fight.level)
         self.blows = combat.blows(prefab_id, fight.scene, fight.level)
         self.shot = self.shots = 0  # of a burst
+        self.helped = set()  # the sessions of the players who have hit it
         self.warns, self.warnings = False, 0  # it misses on purpose, and how often it will
         self.shoots = 0.0  # when it shoots or strikes again
         self.again, self.rests = {}, 0.0  # the skills of combat.SECRET come later than that: when each of them, and when the next one
@@ -122,6 +124,7 @@ class Enemy:
         self.bursts = next((name for name in passive if name in combat.BURSTS), None)  # the skill with which it blows itself up
         self.walker = None  # the legs and the core of the one that has them (walker.py)
         self.dazed = 0.0  # until then it does nothing (shields.py)
+        self.least = 0.0  # no hit takes more than what is above that (servitor.py)
         self.immune, self.led = False, False  # nothing hurts it; it only does what the boss's part says (strikes.py)
         self.marches = False  # it goes on, whoever it sees (bulwark.py)
         self.hosted = False  # the player's client moves it (chase.py)
@@ -259,7 +262,7 @@ class Enemies:
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
             self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *combat.bosses(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
-                *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
+                *scripts, *haven.THINGS, den.SCRIPT, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
                 # those of the quests that say which enemy stands at a certain spot

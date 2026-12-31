@@ -302,6 +302,48 @@ async def main():
     session["1"].strikes = session["3"].strikes = strikes(None)
     await texts(a, chat.EVERYWHERE)
     same("the fireteam is gone, and so is what they wrote", ("Tteam" in chat.halls, "Tteam" in chat.table()), (False, False))
+
+    # his side in a match
+    def side(camp):
+        return types.SimpleNamespace(pvp=types.SimpleNamespace(camp=camp))
+    before = {aid: (getattr(session[aid], "space_id", ""), getattr(session[aid], "others", None)) for aid in "123"}
+    for aid, camp in (("1", 1), ("2", 1), ("3", 2)):
+        session[aid].space_id, session[aid].others = "match", side(camp)
+    for who in a, b, c:
+        await who.told()
+    room = chat.camp(session["1"])
+    same("one channel for each side", (room == chat.camp(session["2"]), room == chat.camp(session["3"])), (True, False))
+    await say(a, room, "push left")
+    same("his side hears it", [await heard(who) for who in (a, b, c)], [[("1", "push left")]] * 2 + [[]])
+    same("the others can neither read nor write there", (await say(c, room, "x"), await info(c, room)), (chat.NOT_IN, chat.NOT_IN))
+    same("not in the log either", [line for line in log if "push left" in line], [])
+
+    async def speak(who, name):
+        got = await who.ask(IGC, chat.VOICE, {"channelId": name, "ip": "", "extra": {}})
+        return got if isinstance(got, int) else sorted(got["channelInfo"]["audioMembers"])
+    same("their voice room: who is in it", (await speak(a, chat.voice(room)), await speak(b, chat.voice(room)), await speak(a, chat.voice(room))), (["1"], ["1", "2"], ["1", "2"]))
+    same("not for the other side", await speak(c, chat.voice(room)), chat.NOT_IN)
+    settings = {"keys": ["audio.provider_type", "audio.audio_state"]}
+    same("without a node nobody is told of any voice", (await a.ask(IGC, chat.CONFIG, settings), "channelConfig" in (await a.ask(IGC, chat.VOICE, {"channelId": chat.voice(room)}))["channelInfo"]), ({}, False))
+    chat.nodes.NODE.address = "127.0.0.1:1"
+    info_a, info_b = [(await who.ask(IGC, chat.VOICE, {"channelId": chat.voice(room)}))["channelInfo"]["channelConfig"]["audio_channel_info"] for who in (a, b)]
+    same("with one: the settings, the same channel, and each his own ticket", (
+        (await a.ask(IGC, chat.CONFIG, settings))["configs"]["audio.provider_type"]["v"]["s"], info_a["stream"] == info_b["stream"], info_a["eid"] != info_b["eid"], info_a["sign"] != info_b["sign"]), ("CC", True, True, True))
+    same("no ticket in the log", [line for line in log if info_a["sign"] in line], [])
+    chat.nodes.NODE.address = None
+    hear = lambda one, other: chat.Chat(social, one).together(room, one, other)
+    same("who hears whom", (hear("1", "2"), hear("2", "1"), hear("1", "3")), (True, True, False))
+    await b.ask(IGC, chat.LEAVE_VOICE, {"channelId": chat.voice(room)})
+    same("he leaves the voice", (await speak(a, chat.voice(room)), await speak(b, chat.voice(room))), (["1"], ["1", "2"]))
+    same("no voice for the world, or for something else", [await speak(a, name) for name in (chat.voice(chat.EVERYWHERE), room, "", "A")], [chat.NOT_IN] * 4)
+    session["2"].others = side(None)
+    same("the match is over for him", (chat.camp(session["2"]), await info(b, room)), ("", chat.NOT_IN))
+    same("and they no longer hear each other", (hear("1", "2"), hear("2", "1")), (False, False))
+    same("nor for his voice", (await speak(b, chat.voice(room)), await speak(a, chat.voice(room))), (chat.NOT_IN, ["1"]))
+    session["2"].space_id, session["2"].others = "other match", side(1)
+    same("the same side of another match", await info(b, room), chat.NOT_IN)
+    for aid, (space, others) in before.items():
+        session[aid].space_id, session[aid].others = space, others
     await b.ask(SAF, friends.BLOCK, {"target": "1"})
 
     # after a restart
@@ -341,6 +383,43 @@ async def main():
     chat.KEPT = 3
     await say(b, whisper, "four")
     same("the oldest ones go", await texts(b, whisper), ["two", "three", "four"])
+
+    def greetings():
+        return [(session[aid].triumphs.count(18006), session[aid].handbook.count(120158)) for aid in "123"]
+
+    await say(a, whisper, "/hi")
+    await say(b, whisper, "/hi")
+    same("blocked greetings do not count", greetings(), [(0, 0)] * 3)
+    await b.ask(SAF, friends.UNBLOCK, {"target": "1"})
+    await say(a, whisper, "/hi")
+    await say(a, whisper, "/hi")
+    same("a one-sided greeting is not an exchange", greetings(), [(0, 0)] * 3)
+    session["1"].greeting = "2", 0
+    await say(b, whisper, "/hi")
+    same("an expired greeting does not count", greetings(), [(0, 0)] * 3)
+    await say(a, whisper, "/hi")
+    await say(a, whisper, "/hi")
+    same("both get one greeting", greetings(), [(1, 1), (1, 1), (0, 0)])
+
+    # The nearby-player prompt needs the original invitation and mutual visibility.
+    first, second = session["1"], session["2"]
+    prompts = []
+    first.entity_call = second.entity_call = lambda *args, **kw: prompts.append((args, kw["eid"]))
+    first.others.seen = lambda: [second]
+    second.others.seen = lambda: []
+    first.cs_BreakIce__ReqSayHi(None, 2, 0)
+    same("the recipient cannot see him", prompts, [])
+    second.others.seen = lambda: [first]
+    second.cs_BreakIce__ReqReplySayHi(None, 1)
+    first.cs_BreakIce__ReqSayHi(None, 2, -1)
+    same("no request or unknown emote", prompts, [])
+    first.cs_BreakIce__ReqSayHi(None, 2, 0)
+    first.cs_BreakIce__ReqSayHi(None, 2, 0)
+    same("one prompt", prompts, [(("BreakIce.NotifyOnSayHi", "Ana", 0), b"Bo")])
+    second.cs_BreakIce__ReqReplySayHi(None, 1)
+    second.cs_BreakIce__ReqReplySayHi(None, 1)
+    same("one response", prompts[1:], [(("BreakIce.NotifySayHiDone", "Bo", False), b"Ana")])
+    same("each gets one more greeting", greetings(), [(2, 2), (2, 2), (0, 0)])
 
     same("mail is still mail", (await a.ask(IGC, 323, {"before_time": 0, "limit": 50, "excludeStates": ["deleted"]}))["data"], [])
     for who in a, b, c:

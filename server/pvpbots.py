@@ -21,6 +21,7 @@ import characters
 import combat
 import gate
 import ground
+import lasting
 import medley
 import missions
 import pvp
@@ -37,6 +38,8 @@ WIDE = 3.0  # metres around the middle of a zone where they stand
 CLOSE = 1.0  # metres: he is there
 HELPS = 2.0  # metres: so near he can help a teammate up (elimination.py)
 STAND = {"RebornPoint", "BornPoint", "OccupyPointPVP", "HeavyBulletDepot", "PVPWeaponStation"}  # things of a level script that stand on the ground
+DODGE, READY = (2.0, 4.5), 0.35  # metres to the side between two bursts, and so many seconds before the next one he has turned back (ours)
+TURNS = 90, 60, 120, 30, 150, 0, 180  # degrees from the way to his opponent, in the order in which he tries them
 APART = 1.8  # metres between two who shoot; they step aside until then
 LEVEL, NEAR = 0.6, 2.5  # metres up or down, and to the side, for a height that is right
 LINKS = 3  # so many ways go from each of these places to the nearest others
@@ -155,12 +158,13 @@ class Side:
     """What Pvp is for a player, as far as others ask for it."""
     def __init__(self, bot):
         self.bot, self.camp, self.over, self.told, self.stays = bot, None, False, (), False
+        self.ails = lasting.Ailments(bot)
 
     def enter(self, camp, killed=None, birth=None, hurts=None):
         self.camp, self.told, self.over = camp, (killed, hurts), False
         self.bot.others.public["camp"] = camp
 
-    def hurt(self, by, amount, weapon, weak, skill=None):
+    def hurt(self, by, amount, weapon, weak, skill=None, lasts=False):
         """Somebody of the other team has hit him. As Pvp.hurt."""
         body, now, (killed, hurts) = self.bot.combat, time.monotonic(), self.told or (None, None)
         if self.over or body.dead or now < body.hurt or self.camp is None:
@@ -180,6 +184,7 @@ class Side:
 class Fighter(bots.Bot):
     """One of them. He has what ironbar.Match asks of a session."""
     sleeps = BACK
+    force = 1.0  # what his hits are multiplied with
 
     def __init__(self, host, name, role, body):
         super().__init__(host, name, role, body, host.position, 0.0)
@@ -197,6 +202,7 @@ class Fighter(bots.Bot):
         self.strikes = types.SimpleNamespace(deaths=0, over=False, player=self.card, ended=lambda: None)
         self.goal, self.spot, self.thinks = None, None, 0.0  # the zone he goes to (its key), or none; the very place; when he thinks again
         self.route = []
+        self.dodged, self.to = -9.0, None  # the shot after which he last ran aside, and where to
 
     @property
     def last_seen(self):
@@ -210,6 +216,22 @@ class Fighter(bots.Bot):
 
     def set_attr(self, *args):
         """He has no client."""
+
+    def wield(self, weapon):
+        """He shoots with this one from now on, and all see it in his hands."""
+        import prologue  # it has this module
+        self.gun, skill = weapon, combat.table("WeaponData")[weapon]["weaponSkillLiteID"]
+        self.ammo = {"kinetic": (weapon, weapon)}
+        item, uid = {"weaponID": weapon, "dyeColor": 0}, weapon + "_kinetic"
+        skills = {"SkillLite_skillData": {skill: {"skillID": skill, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}}}
+        self.others.public.update({"Equip_showWeaponItems": {"kinetic": item}, "Equip_weaponUid": {"kinetic": uid}, **skills})
+        for one in self.seen_by():
+            one.set_props(self.avatar_id, skills)
+            # Field by field, as for a player: only then the client changes what is in his hands (EquipComponent.OnEquipDataReset)
+            one.set_attr(self.avatar_id, ["Equip_showWeaponItems", "kinetic"], item, gate.PROP_AMAP)
+            one.set_attr(self.avatar_id, ["Equip_weaponUid", "kinetic"], uid)
+            one.entity_call("State.HandleFromRPC", prologue.STATE_SWITCH, {"slot": "kinetic", "withAction": True, "sync": True, "weaponID": weapon},
+                            eid=self.avatar_id)
 
     def become(self, role):
         """He is somebody else from now on. As Characters.looks."""
@@ -257,6 +279,7 @@ class Squad:
     """All bots of a match. In Crew.bots of the host as `mind`, so that the others see them (others.py)."""
     def __init__(self, match, count):
         self.match, self.then, self.ground = match, None, known(match.place)
+        self.trod = ground.Ground()  # where the bots themselves have been in this match: not as sure, so it is not kept
         self.here = [Fighter(match.session, *one) for one in names(count)]
         self.trail = {}  # where each player was
         for bot in self.here:
@@ -268,6 +291,7 @@ class Squad:
         self.learn(players)
         on = self.match.game is not None and not self.match.over
         for number, bot in enumerate(self.here):
+            bot.others.pvp.ails.tick(now)
             bot.combat.tick(now, seconds)
             if bot.combat.dead:
                 if on and not self.match.rounds and now >= bot.combat.rises and not bot.others.revive.by:
@@ -367,7 +391,7 @@ class Squad:
 
     def step(self, bot, seconds):
         """On along his way."""
-        room = RUN * bot.traits.pace * seconds
+        room, before = RUN * bot.traits.pace * seconds, bot.position
         while room > 0 and bot.route:
             to = bot.route[0]
             away = math.dist(bot.position, to)
@@ -387,9 +411,46 @@ class Squad:
             bot.speed = RUN * bot.traits.pace
             if step == away:
                 bot.route.pop(0)
+        self.trod.learn(before, bot.position, 1)
+
+    def dodge(self, bot, seconds):
+        """Between two bursts he runs aside, so that he is no standing target. Only where a player has walked, or else a bot in this match, and where he
+        goes on seeing whom he fights: so not through a wall, nor over an edge. Who holds a zone stays in it."""
+        if bot.fired != bot.dodged:  # a new burst: once after each
+            if bot.shots:
+                return False
+            bot.dodged, bot.to, whom = bot.fired, None, bot.whom.position
+            x, y, z = bot.position
+            ahead, side = math.atan2(whom[0] - x, whom[2] - z), random.choice((-1, 1))
+            for turn in TURNS:  # best to one side; along his own way if nothing else is known
+                for way in (side, -side):
+                    angle, out = ahead + way * math.radians(turn), random.uniform(*DODGE)
+                    spot = x + math.sin(angle) * out, z + math.cos(angle) * out
+                    if bot.goal and not bot.route and bot.spot and math.dist(spot, bot.spot[::2]) > WIDE:
+                        continue
+                    for land in (self.ground, self.trod):
+                        height = land.heights.get((round(spot[0]), round(spot[1])))
+                        to = height is not None and (spot[0], height, spot[1])
+                        if to and land.knows(bot.position, to) and (math.dist(to, whom) < FEELS or self.ground.knows(to, whom)):
+                            bot.to = to
+                            break
+                    if bot.to:
+                        break
+                if bot.to:
+                    if bot.route and not self.ground.knows(bot.to, bot.route[0]):
+                        bot.route.insert(0, bot.position)  # back the same way, and then on
+                    break
+        if not bot.to or self.then > bot.again - READY:
+            return False
+        way, bot.route = bot.route, [bot.to]
+        self.step(bot, seconds)
+        bot.to, bot.route = bot.route[0] if bot.route else None, way
+        return True
 
     def aside(self, bot, number, seconds):
         """Not two at the same place."""
+        if self.dodge(bot, seconds):
+            return
         others = [one for one in self.here if one is not bot and not one.combat.dead and math.dist(one.position, bot.position) < APART]
         if not others or not seconds:
             return
@@ -416,16 +477,15 @@ class Squad:
         those = [one for one in self.opponents(bot) if self.sees(bot, one)]
         whom = bot.whom if bot.whom in those else min(those, key=lambda one: math.dist(one.position, bot.position), default=None)
         if whom is not bot.whom:
-            bot.whom, bot.shots = whom, 0
+            bot.whom, bot.shots, bot.to = whom, 0, None
             bot.again = max(bot.again, now + random.uniform(*WAKES))
         if not whom:
             return
         bot.yaw = math.atan2(whom.position[0] - bot.position[0], whom.position[2] - bot.position[2])
         if now < bot.again:
             return
-        weapon = bots.WEAPONS["kinetic"]
         if self.fires(bot, whom.position, now, self.hits):
-            whom.others.pvp.hurt(bot, pvp.costs(weapon, {}, math.dist(bot.position, whom.position))[0], weapon, False)
+            whom.others.pvp.hurt(bot, pvp.costs(bot.gun, {}, math.dist(bot.position, whom.position))[0] * bot.force, bot.gun, False)
 
     @property
     def hits(self):
@@ -439,10 +499,9 @@ class Squad:
 
     def fires(self, bot, spot, now, share):
         """One shot, that everybody sees. Returns whether it hits."""
-        weapon = bots.WEAPONS["kinetic"]
         bot.shots = (bot.shots or random.randint(*SHOTS)) - 1
         bot.fired = now
-        bot.again = now + (combat.weapon(weapon)[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
+        bot.again = now + (combat.weapon(bot.gun)[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
         hits = random.random() < share
         self.voice.shows(bot, spot if hits else [at + random.uniform(-bots.MISS, bots.MISS) for at in spot])
         return hits

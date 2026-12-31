@@ -16,8 +16,10 @@ import types
 
 import bots
 import combat
+import contracts
 import missions
 import pvpbots
+import surprises
 
 MORE = [("[Bot]" + name, *look) for name, look in zip(("Isolde", "Marek", "Tamsin", "Orrin", "Petra", "Lucan", "Yara", "Dorian", "Senna", "Emeric", "Nadia", "Corwin"),
                                                       (("h308", "a803"), ("h102", "a203")) * 6)]
@@ -96,12 +98,28 @@ class Voice(bots.Bots):
 class Raider(pvpbots.Fighter):
     def __init__(self, match, name, role, body):
         super().__init__(match.first, name, role, body)
-        self.trove = types.SimpleNamespace(match=match, camp=None, carried=0, stored=0, beaten=0, sector=None, data=None)  # as trove.Trove
+        self.trove = types.SimpleNamespace(match=match, camp=None, carried=0, stored=0, beaten=0, sector=None, data=None, close=False)  # as trove.Trove
         self.strikes = types.SimpleNamespace(session=self, kills=0, deaths=0, counts=collections.Counter(),
                                              over=False, player=self.card, numbers=self.numbers, ended=lambda: None)
+        self.arena = None  # Prime Anomaly fight of the player he follows
         self.errand, self.limit, self.busy = None, random.randint(*FULL), None  # (what, about what) he is on his way for; when he has enough; until when he is at it
         self.enters = random.uniform(*ENTERS)
         self.duel, self.peace = None, 0.0  # since when he shoots at another bot, and until when he does not
+
+    @property
+    def force(self):
+        return surprises.FORCE if self.trove.close else 1.0
+
+    def support(self, close):
+        """As Trove.support."""
+        if close != self.trove.close:
+            self.trove.close, body = close, self.combat
+            times = surprises.SHIELD if close else 1 / surprises.SHIELD
+            body.full["shield"] *= times
+            self.others.public["maxshield"] = body.full["shield"]
+            for one in self.seen_by():
+                one.set_props(self.avatar_id, {"maxshield": body.full["shield"]})
+            body.show(shield=body.life["shield"] * times)
 
     def seen_by(self):
         return [one for one in self.trove.match.here() if one.others.shown.get(self.avatar_id) is self and one.settled]
@@ -169,12 +187,14 @@ class Squad(pvpbots.Squad):
         begun = match.ends - trove.PLAY if match.ends else math.inf
         for number, bot in enumerate(self.here):
             bot.host = bot.crew.lead = next((one for one in players if one.trove.sector == bot.trove.sector), players[0])
+            bot.others.pvp.ails.tick(now)
             bot.combat.tick(now, seconds)
             if bot.combat.dead:
                 if now >= bot.combat.rises:
                     self.rise(bot)
                 continue
             bot.speed = 0.0
+            bot.support(match.close(bot))
             if begun <= time.time() < match.ends:
                 if bot.trove.sector:
                     self.act(bot, number, now, seconds)
@@ -194,6 +214,7 @@ class Squad(pvpbots.Squad):
             elif now >= bot.busy:
                 self.enter(bot)
             return
+        self.follow_arena(bot, lead)
         self.fight(bot, now)
         if bot.whom not in self.here:
             bot.duel = None
@@ -203,8 +224,21 @@ class Squad(pvpbots.Squad):
             bot.whom, bot.shots, bot.duel, bot.peace = None, 0, None, now + random.uniform(*PEACE)
         if bot.whom:
             self.aside(bot, number, seconds)
-        else:
+        elif not bot.arena:
             self.go(bot, now, seconds)
+
+    def follow_arena(self, bot, lead):
+        """Follow a teammate through the portal. Stay near him until the return trip."""
+        fight = next((one.fight for one in lead.trove.hunt.all if one.inside), None) if lead else None
+        if fight is bot.arena and (not fight or math.dist(bot.position, lead.position) <= SHOOTS / 2):
+            return
+        bot.arena = fight
+        bot.errand, bot.route, bot.busy, bot.whom = None, [], None, None
+        if lead:
+            import crew
+            bot.put(crew.beside(lead.position, lead.yaw, 1 + self.gates.beside(bot)), lead.yaw)
+        else:
+            self.enter(bot)  # his player has left the match
 
     def lead(self, bot):
         """The player whom he goes with, if there is one in his fireteam."""
@@ -232,6 +266,7 @@ class Squad(pvpbots.Squad):
     def arrive(self, bot, way):
         import crew
         spot, yaw = self.born(way)
+        bot.arena = None
         bot.trove.sector, bot.errand, bot.busy, bot.whom, bot.route = way[0], None, None, None, []
         bot.put(crew.beside(spot, yaw, 1 + self.gates.beside(bot)), yaw)
 
@@ -239,6 +274,30 @@ class Squad(pvpbots.Squad):
     def near(self, bot, metres, players=None):
         """Whether a player is so near."""
         return any(one.trove.sector == bot.trove.sector and one.position and math.dist(one.position, bot.position) < metres for one in players or self.gates.here())
+
+    def points(self, bot, lead):
+        """Nearby points in quests a player has started. Helpers stay close to their player."""
+        for one in self.gates.inside(bot.trove.sector):
+            for quest in one.trove.quests.now.values():
+                for eid, point in quest.points.items():
+                    if quest.parts[eid] in quest.deed.left and (not lead or math.dist(point.spot, lead.position) < AWAY):
+                        yield point.spot
+
+    def errands(self, bot):
+        """A chest or sphere still near the teammate who can see it. Only help our own camp."""
+        lead = self.lead(bot)
+        if not lead or lead.trove.sector != bot.trove.sector:
+            return
+        for quest in lead.trove.quests.now.values():
+            if quest.deed.started_by != bot.trove.camp or quest.plan["kind"] not in ("chest", "spheres"):
+                continue
+            for eid, key in quest.parts.items():
+                if key in quest.deed.left and math.dist(quest.spot(key), lead.position) < AWAY:
+                    yield quest, eid
+
+    def detector(self, bot):
+        """A working detector in a sector with a player. Without a player there are no drops to collect."""
+        return next((spot for one in self.gates.inside(bot.trove.sector) for spot in one.trove.detector.spots()), None)
 
     def think(self, bot, now):
         """What he does next."""
@@ -253,6 +312,26 @@ class Squad(pvpbots.Squad):
         pile = None if lead else min(self.lying(bot, now), key=lambda one: math.dist(one[1], bot.position), default=None)
         if pile:
             return self.set_out(bot, ("loot", pile[0]), pile[1])
+        if not late:
+            point = min(self.points(bot, lead), key=lambda spot: math.dist(spot, bot.position), default=None)
+            if point and math.dist(point, bot.position) < AWAY:
+                if math.dist(point, bot.position) < contracts.RADIUS:
+                    bot.errand, bot.busy, bot.route = ("point", point), now + 1.0, []
+                    return
+                return self.set_out(bot, ("point", point), point)
+        if lead and not late:
+            for quest, eid in self.errands(bot):
+                spot, task = quest.spot(quest.parts[eid]), ("help", (quest, eid))
+                if math.dist(spot, bot.position) < AWAY and not any(one.errand == task for one in self.here if one is not bot):
+                    return self.set_out(bot, task, spot)
+        if not lead and not late:
+            spot = self.detector(bot)
+            if spot and math.dist(spot, bot.position) < 3 * SPOTS and sum(
+                    one is not bot and one.errand == ("detector", spot) for one in self.here) < 2:
+                if math.dist(bot.position, spot) < SPOTS / 2:
+                    bot.errand, bot.busy, bot.route = ("detector", spot), now + 1.0, []
+                    return
+                return self.set_out(bot, ("detector", spot), spot)
         if gates and not lead and not late and random.random() < MOVES_ON:
             way = min(gates, key=lambda way: math.dist(gates[way], bot.position))
             return self.set_out(bot, ("gate", way), gates[way])
@@ -275,6 +354,12 @@ class Squad(pvpbots.Squad):
         bot.route = [tuple(step) for step in found or pvpbots.through(net(bot.trove.sector), bot.position, spot)]
 
     def go(self, bot, now, seconds):
+        if bot.errand and bot.errand[0] == "help" and bot.errand[1] not in self.errands(bot):
+            bot.errand = None
+        if bot.errand and bot.errand[0] == "point" and bot.errand[1] not in self.points(bot, self.lead(bot)):
+            bot.errand = None
+        if bot.errand and bot.errand[0] == "detector" and (self.lead(bot) or self.detector(bot) != bot.errand[1] or self.lying(bot, now)):
+            bot.errand = None
         what = bot.errand[0] if bot.errand else None
         if what in (None, "follow"):
             self.think(bot, now)
@@ -285,7 +370,7 @@ class Squad(pvpbots.Squad):
             return
         what, about = bot.errand
         if bot.busy is None:
-            bot.busy = now + {"store": STORES, "hunt": random.uniform(*FIGHTS)}.get(what, 0.0)
+            bot.busy = now + {"store": STORES, "hunt": random.uniform(*FIGHTS), "help": 2.0}.get(what, 0.0)
             return
         if what == "hunt" and self.near(bot, THERE):  # those enemies are real: he shoots at them, or somebody has killed them already
             if self.foes(bot) and now < bot.busy:
@@ -305,6 +390,10 @@ class Squad(pvpbots.Squad):
             match.store(mine.camp, mine.carried)
             mine.stored, mine.carried, bot.limit = mine.stored + mine.carried, 0, random.randint(*FULL) * times
             match.tell()
+        elif what == "help" and about in self.errands(bot):
+            quest, eid = about
+            if math.dist(bot.position, quest.spot(quest.parts[eid])) < 6.0:
+                quest.finish(eid, bot)
         elif what == "gate":
             self.arrive(bot, about)
         elif what == "loot":
@@ -337,6 +426,13 @@ class Squad(pvpbots.Squad):
 
     def foes(self, bot):
         """The enemies near him that fight already: [(who runs them, enemy)]"""
+        if bot.arena:
+            fight = bot.arena
+            if fight.over:
+                return []
+            owner = fight.session
+            return [(owner, enemy) for group in fight.groups for enemy in group.members
+                    if math.dist(enemy.pos, bot.position) < SHOOTS and owner.crew.bots.open(enemy)]
         found = []
         for group in [*self.gates.standing.get(bot.trove.sector, {}).values()]:
             owner = group.owner or bot.host
@@ -356,7 +452,7 @@ class Squad(pvpbots.Squad):
             bot.yaw = math.atan2(enemy.pos[0] - bot.position[0], enemy.pos[2] - bot.position[2])
         hits = self.fires(bot, enemy.pos, now, bots.HITS)
         if hits:
-            owner.crew.bots.hit(bot, enemy, owner.crew.bots.strength(bot, enemy))
+            owner.crew.bots.hit(bot, enemy, owner.crew.bots.strength(bot, enemy) * bot.force)
             if owner.monsters.get(enemy.eid, 0) <= 0:
                 self.kills(bot, owner, enemy)
 
@@ -364,20 +460,24 @@ class Squad(pvpbots.Squad):
         """What the enemy leaves lies there for everybody."""
         import trove
         bot.strikes.kills += 1
+        if bot.arena:
+            owner.trove.hunt.killed(enemy)
+            if enemy is bot.arena.boss:
+                return  # the boss drops a nucleus and Data of his own
         times = 2 if owner.trove.double else 1
         owner.trove.drop(trove.WORTH["Elite" if enemy.prefab_id.endswith("_Elite") else "Normal"] * times, enemy.pos)
 
     def fallen(self, bot, by=None):
         """A rival, or an enemy, has defeated him: some of his Data lies there. If nobody is there to see it, the other one has it."""
         import trove
-        lost = min(trove.LOST, bot.trove.carried)
+        lost, there = self.gates.falls(bot.trove.carried)
         bot.trove.carried -= lost
         bot.errand, bot.route, bot.busy, bot.whom = None, [], None, None
         those = self.gates.inside(bot.trove.sector)
         if those:
-            those[0].trove.drop(lost, bot.position)
+            those[0].trove.drop(there, bot.position)
         elif by in self.here:
-            by.trove.carried += lost
+            self.gets(by, there)
         self.gates.tell()
 
     def rise(self, bot):
@@ -386,5 +486,6 @@ class Squad(pvpbots.Squad):
         spots = [tuple(missions.place(thing)) for name, (_, thing) in trove.names(self.match.place).items()
                  if thing["Type"] == "TroveRebornPoint" and name[0] == bot.trove.sector and "团灭" not in name]
         far = [spot for spot in spots if math.dist(spot, bot.position) > 25.0] or spots or [bot.position]
+        bot.arena = None
         bot.put(min(far, key=lambda spot: math.dist(spot, bot.position)), bot.yaw)
         bot.combat.stand_up(bot.yaw)

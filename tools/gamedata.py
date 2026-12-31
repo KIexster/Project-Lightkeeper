@@ -25,6 +25,7 @@ TABLES = {  # what the emulator has them for
                                  'Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData Ets2Data/OfflineLandMineData '
                                  'Ets2Data/TroveMapIconData',
     'shops': 'VendorType VendorItem',
+    'the Wolf Den and the hangar of a Pack': 'ClanHangarLevelData ClanMoneyExchangeData ClanHouseFurniture ClanHouseAppearance GuildPostData GuildPrivilegeData',
     'draws': 'GachaPoolData GachaRewardData GachaSSRWeightData NewbieNormalSSRWeight GachaRandomGridData GachaRandomGridWeight '
              'GachaTreasureCardData ScheduleData',
     'characters and abilities': 'RoleData ReliquaryData SkillLite/SkillInfo SkillLiteParamData SkillLiteTransformData BasePrefab/NPCLogicPrefab',
@@ -49,6 +50,7 @@ TABLES = {  # what the emulator has them for
     'the Front Lines and public events': 'FlashEventData FlashEventBubbleData PublicEventData',
     'the reputation': 'PrestigeData PrestigeLevelData',
     'the Triumphs': 'AchievementData BadgeTypeData CareerAchiNumReward',
+    'commendations': 'ResultLikeData ResultDefaultData',
     'Iron Commander': 'DeployActionData',
     'Operation Cordon': 'ScheduleMultipleData RealmStrikePeriodData RealmStrikeLevelData RealmStrikeDiffcultyData RealmStrikePassUnlockData '
                         'RealmStrikeStarRewardData RealmStrikeAffixGroupData PrestigeModifierData',
@@ -65,7 +67,7 @@ TABLES = {  # what the emulator has them for
                  'ArtifactS5SuitData ArtifactS4RandomGuaranteeData',
     "Morgran's Prey": 'MutatorDungeonConfData MutatorsData MutatorMonsterScoreData MutatorPlaySkillScoreData MonsterRank',
     'Bulwark Ops': 'TowerDefDungeonConfData TowerDefWaveConfigData TowerDefMonsterWaveData TowerDefMonsterConfigData TowerDefensePerkData '
-                   'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData '
+                   'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData TowerAdvancePerkData '
                    'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData TowerDefProficiencyRewardData',
     'Mutated Shield': 'MutatedShieldGameplayData MutatedShieldTagData MutatedShieldSkillItemData',
     'Emanare': 'PeakBoardData PeakBoardCoreNodeData PeakBoardAttrNodeData PeakBoardRoleNodeData PeakBoardAssistRoleNodeData '
@@ -73,6 +75,7 @@ TABLES = {  # what the emulator has them for
     'Relic Enchantment': 'ReliquaryEnchantModuleData',
     'Exotic weapons': 'WeaponExoticResonanceData WeaponExoticStarLevelData WeaponExoticFixStarValue WeaponExoticAffixPoolData WeaponCatalystData '
                       'WeaponCatalystNodeData',
+    'Snowball': 'SnowBallBoxData',
     'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
     'rankings and rank titles': 'RankData RankTypeData RankTitleData',
     'the profile': 'EmblemData ImpressionData',

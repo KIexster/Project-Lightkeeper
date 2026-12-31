@@ -145,6 +145,7 @@ class Trove:
         self.session, self.data = session, None
         self.match = self.coming = None  # rivals.Match: the one that he is in, and the one that he is on his way into
         self.surprises = surprises.Surprises(self)
+        self.close, self.looks = False, 0.0  # Close Range Support: whether somebody of his team is near, and when that is looked up again
         self.leave()
 
     def loading(self):
@@ -155,6 +156,10 @@ class Trove:
     @property
     def event(self):
         return self.match.event if self.match else surprises.AMMO
+
+    def scarce_ammo(self):
+        """Only the regular match has Ammo Emissary. The tutorial also reports its event number."""
+        return bool(self.match and self.data and self.sector and not self.lesson and self.event == surprises.AMMO and time.time() < self.ends)
 
     @property
     def camp(self):
@@ -188,6 +193,7 @@ class Trove:
             self.session.research.sync_cards(leaving=True)
             self.session.research.tick_cards(over=True)
             self.session.set_props(self.session.avatar_id, {"camp": 2, "Trove_areaFlag": 0})
+        self.support(False)
         self.data, self.plan, self.until, self.map = None, None, 0.0, None
         self.sector, self.ends, self.double = None, math.inf, False
         self.carried, self.stored, self.marked = 0, 0, False  # marked: the client has the buff
@@ -255,12 +261,31 @@ class Trove:
     def tick(self, now):
         if self.match:
             self.match.squad.tick(now)
+            if self.data and now >= self.looks:
+                self.looks = now + 0.5
+                self.support(self.match.close(self.session))
         if self.lesson and self.data:
             self.hunt.tick(now)
             if self.lesson.rivals:
                 self.lesson.fight(now)
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
+
+    def support(self, close):
+        """Close Range Support begins or ends for him. His shield is as full as before: nobody gets some by going to and fro (ours)."""
+        if close != self.close:
+            self.close = close
+            self.session.feats.refit()
+
+    @property
+    def force(self):
+        """What all his hits are multiplied with."""
+        return surprises.FORCE if self.close else 1.0
+
+    @property
+    def shield(self):
+        """And how much shield he has at most."""
+        return surprises.SHIELD if self.close else 1.0
 
     def near(self, spot, metres):
         return self.session.position is not None and math.dist(self.session.position, spot) < metres
@@ -280,6 +305,9 @@ class Trove:
         while not self.match.begins(session, film):
             yield 0.2
         self.ends = self.match.ends
+        if kept := self.match.kept.pop(session, None):  # he has lost the connection, and is back
+            self.carried, self.stored, self.beaten, session.strikes.kills, session.strikes.deaths, session.strikes.counts = kept
+            self.show()
         session.set_props(self.data, {"startTime": self.ends - PLAY, "endTime": self.ends})
         session.back, self.goal = start(self.map), born(self.map, TOP)[0]
         for a, b in ground.lanes([spot for spot, *_ in [*groups("A").values(), *groups("B").values(), *groups("C").values()]]):
@@ -292,7 +320,7 @@ class Trove:
         self.surprises.begin(self.ends - PLAY)
         ways = {tuple(missions.place(names(self.map)[f"Trove传送门{number}"][1])): way  # six gates; which leads where is ours
                 for number, way in enumerate(("A1", "A2", "B1", "B2", "C1", "C2"), 1)}
-        while not self.sector:
+        while not self.sector and time.time() < self.ends:  # who goes through no gate must not stay for ever
             if time.time() >= self.ends - PLAY:
                 session.others.pvp.over = False
                 way = next((way for spot, way in ways.items() if self.near(spot, INTO + 1.0)), None)
@@ -614,7 +642,7 @@ class Trove:
         self.hunt.fallen()
         self.surprises.put_down()
         if self.data and self.carried and self.session.position is not None:
-            lost = min(LOST, self.carried)
+            lost, there = self.match.falls(self.carried)
             self.carried -= lost
             self.show()
-            self.drop(lost, self.session.position)
+            self.drop(there, self.session.position)

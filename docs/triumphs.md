@@ -45,6 +45,26 @@ Count an accepted send once for its author. A whisper echoed only to its author 
 so the progress display cannot reveal a block. Rejected sends and failed channel writes do not count.
 Older messages are not backfilled because history is limited and public channels are temporary.
 
+## Crota's End
+
+The Enlightened reader at a completed altar gets the lantern credit. The player killing a Swordbearer
+or a member of the Deathsinger choir gets the corresponding kill. The second winning sword breaks
+the shield and gives its wielder the shield credit. Locally the finishing kill means the final blow
+on Crota. Reaching half health or defeating the Oversoul does not count.
+
+## Fishing
+
+11306 counts the six different rod types in its subtargets. Worn-out rods keep their credit.
+The first login with an older save includes rods still present. Rods already lost before the
+upgrade cannot be reconstructed. Learning skill 8 gives 11307 even if the player resets later.
+
+## Bulwark Ops
+
+A paid upgrade to tower level four counts for 12905. Complete wave 15 in both the solo and squad
+groups for 13003. Repeats of one group do not replace the other. Practice gives neither credit.
+For 13004 the save needs one Bulwark level and all published tower types. This treats the two
+subtargets as separate requirements. Closed seasonal Seals stay closed.
+
 ## What counts how
 
 | Event | When | Where it comes from |
@@ -56,7 +76,15 @@ Older messages are not backfilled because history is limited and public channels
 | `KillMonster` with `gunSery` | 1,000 kills with one weapon of a series (`WeaponData.gunFactorySery`) | counted from now on |
 | `KillMonster` with `vehicleHit` | his Sparrow has run over an enemy | |
 | `FinishFootBall` | the last goal of a tour (`gameType` 1) or a match (2, if he plays on a side) | `UConst.FootBallGameType` |
+| `FriendInfoRefresh` | he has a friend (18002) | read from the list of friends, so older friendships count |
+| `FinishAssist` | an assist in a match against players (17013) | here only there: whether live counted help with enemies too is not known |
+| `AssistOrKillMonster` | he has killed an enemy, or hit one that another player then killed | who has hit it is still there: in the same mission, or in sight. Not if one of our bots kills it |
+| `MakeRealHeal` | his ability gives another player health (17004) | only what there was room for; bots do not count |
+| `SubTemporaryShieldDamaged` | what his overshield catches (17006) | the client's name for it is `temporaryShield` |
+| `BreakShield` with `sameElement` | his hit has broken an enemy's shield of the same element (17007) | |
+| `CustomEnumTrigger` with `footballOwnGoal` | the ball is in the goal of his own side while he moves it (18515) | |
 | `GetCard`, `BubbleFullExporation` | cards for the duels, without those that everybody has; areas explored completely | read from the save |
+| `CustomEnumTrigger` with `resultLikeOther` | he has given somebody a card on the page of the result (18007 to 18009) | [commendations](commendations.md) |
 
 For an activity victory the server reports the crew still present, including the player.
 For 160225 through 160227 we interpret `sameElementNum` as the number of *other* crew members
@@ -67,6 +95,5 @@ participants separately (see [public events](publicevents.md)).
 
 - An earlier count found sources for 369 of 587 Triumphs and all targets in 8 of 38 Seals (season 7).
   This predates public event and fireteam credit. Some activities still run solo only.
-  Remaining gaps include friends, Crucible matches, destination renown, special activity feats (`CustomEnumTrigger`) and clans.
-- The commendations at the end of an activity (`Dungeon.likeDict`).
+  Remaining gaps include destination renown, special activity feats (`CustomEnumTrigger`) and clans.
 - The Triumphs on the name card, but for the number of Seals and the points.

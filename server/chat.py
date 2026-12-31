@@ -16,9 +16,13 @@ import time
 import friends
 import gate
 import mentor
+import voice as nodes
 
 ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
-COMMANDS = {ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
+VOICE = 237  # CmdJoinAudioChannel, seen in the game: `channelId`, `extra`, `ip`
+LEAVE_VOICE = 239  # CmdLeaveAudioChannel: `channelId`
+CONFIG = 315  # `keys`: the settings for voice. Without an answer the client starts no engine
+COMMANDS = {VOICE, LEAVE_VOICE, CONFIG, ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
 SAID, NEWS, CHANGED = 132, 142, 146  # what we say without being asked: a message, the channels with new ones, a channel
 LEFT, RENAMED, KICKED, NEW_META, JOINED, CREATED, DELETED, NEW_OWNER = 0, 1, 2, 3, 4, 6, 9, 11  # kinds of CHANGED (ChannelChangeType)
 WHISPER, SYSTEM, GROUP = 0, 2, 3  # ChannelSummary.type. That 3 is a group is in ChatComponent, the others are from the notes
@@ -30,12 +34,46 @@ KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group,
 WORLD, PLACE, TUTOR = 12, 4, 15  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT, TUTOR_OFFICIAL_CHAT (the Mentor channel)
 TEAM = "team"  # TEAM_CHAT is 3 there, but so is GROUP above. The client never gets this one
 PACK = "pack"  # ChatChannelType 2, separate from ChannelSummary.type
-HALLS = WORLD, PLACE, TUTOR, TEAM, PACK
+CAMP = "camp"  # CAMP_CHAT, 8 there: his side in a match
+HALLS = WORLD, PLACE, TUTOR, TEAM, PACK, CAMP
 EVERYWHERE = "Wworld"  # W: ChatComponent marks what one has said oneself as read, but not in the channels of the world
 MENTORS = "Wmentor"
 OFFICIAL = {EVERYWHERE: WORLD, MENTORS: TUTOR}  # the channels that are the same for all
 OPENS = {1: "Chat", 2: "Friend"}  # ChildProtectFunction
 halls = {}  # id of the world or a place: its channel, as in the table
+
+
+GREETING_SECONDS = 60.0  # ours
+
+
+def pair(social, sender, target):
+    """Two online players who can greet each other."""
+    one, two = social.sessions.get(sender), social.sessions.get(target)
+    if (not one or not two or one is two or not social.online(sender) or not social.online(target)
+            or friends.has_blocked(sender, target) or friends.has_blocked(target, sender)):
+        return
+    return one, two
+
+
+def greet(social, sender, target):
+    """Two players exchange /hi in a whisper. Only their latest invitation is live."""
+    if not (players := pair(social, sender, target)):
+        return
+    one, two = players
+    now = time.monotonic()
+    whom, until = getattr(two, "greeting", (None, 0))
+    if whom != sender or now >= until:
+        one.greeting = target, now + GREETING_SECONDS
+        return
+    greeted(one, two)
+
+
+def greeted(one, two):
+    for player in (one, two):
+        player.greeting = player.say_hi = None, 0
+        player.triumphs.happened("SayHiDone")
+        if 120158 in player.handbook.told:
+            player.handbook.check()
 
 
 def place(session):
@@ -52,11 +90,22 @@ def team(session):
     return getattr(getattr(getattr(session, "strikes", None), "fireteam", None), "team", None)
 
 
+def camp(session):
+    """The channel of his side in a match against other players (pvp.py), or "". All of a match are in the same copy of the place."""
+    side = getattr(getattr(getattr(session, "others", None), "pvp", None), "camp", None)
+    return f"C{session.space_id}_{side}" if side is not None else ""
+
+
 def rooms(session):
     """The channels without a list of members that he is in now."""
     his = team(session)
-    pack = session.clan.channel()
-    return (*OFFICIAL, place(session), *([his.channel] if his else []), *([pack] if pack else []))
+    pack, side = session.clan.channel(), camp(session)
+    return (*OFFICIAL, place(session), *([his.channel] if his else []), *([pack] if pack else []), *([side] if side else []))
+
+
+def voice(name):
+    """The voice room that belongs to the channel of a fireteam or of a side in a match. A: by that letter the client knows one (is_rtc_channel)."""
+    return "A" + name if name else ""
 
 
 def table():
@@ -90,13 +139,13 @@ class Chat:
         self.social.push(aid, self.social.MODULES["igc"], command, payload)
 
     def hall(self, name):
-        """The world, the Mentor channel, where he is now, his clan or his fireteam. Who is in it is looked up each time: people come and go."""
+        """The world, the Mentor channel, where he is now, his clan, his fireteam or his side in a match. Who is in it is looked up each time: people come and go."""
         sessions = self.social.sessions
         if self.aid not in sessions or name not in rooms(sessions[self.aid]):
             return None
         his = team(sessions[self.aid])
         mine = key(sessions[self.aid], name)
-        kind = TEAM if his and name == his.channel else PACK if name.startswith("G") else OFFICIAL.get(name, PLACE)
+        kind = TEAM if his and name == his.channel else PACK if name.startswith("G") else CAMP if name == camp(sessions[self.aid]) else OFFICIAL.get(name, PLACE)
         channel = halls.setdefault(mine, {"type": kind, "name": "", "owner": "", "extra": {}, "made": now(),
                                           "members": {}, "messages": []})
         here = [aid for aid, one in sessions.items() if aid in self.social.connections and mine in [key(one, there) for there in rooms(one)]]
@@ -131,6 +180,27 @@ class Chat:
     def whisper(self, other):
         return LETTERS[WHISPER] + "_".join(sorted([self.aid, other]))
 
+    def speak(self, name):
+        """He joins a voice room: that of his fireteam or of his side, nobody else's. The sound goes through the node (voice.py), if there is one."""
+        text = name[1:]
+        channel = self.hall(text) if name == voice(text) else None
+        if not channel or channel["type"] not in (TEAM, CAMP):
+            raise friends.Refused(NOT_IN)
+        inside = channel.setdefault("inside", {})
+        inside[self.aid] = inside.get(self.aid) or now()
+        for gone in [aid for aid in inside if aid not in channel["members"]]:
+            del inside[gone]
+        node = nodes.NODE.admit(name, self.aid, lambda one, other: self.together(text, one, other))
+        return {"channelId": name, "uids": list(inside), "channelName": "", "extra": {}, "ownerAid": "", "isOwner": False, "joinTs": inside[self.aid],
+                **({"channelConfig": {"audio_channel_info": node}} if node else {}),
+                "lastReadTs": 0, "ts": channel["made"], "audioMembers": {aid: {"joinTs": since} for aid, since in inside.items()}}
+
+    def together(self, name, one, other):
+        """Both are (still) in that channel, and neither has blocked the other."""
+        sessions = self.social.sessions
+        return all(aid in sessions and aid in self.social.connections and name in rooms(sessions[aid]) for aid in (one, other)) and not (
+            friends.has_blocked(one, other) or friends.has_blocked(other, one))
+
     def row(self, name, channel):
         """A channel as this player sees it (Channel)."""
         me = channel["members"][self.aid]
@@ -163,7 +233,15 @@ class Chat:
                 said["poster"] != self.aid and said["ts"] > one["members"][self.aid]["read"] for said in seen(one, self.aid))]
             self.push(self.aid, NEWS, {"fetchId": asked, "infos": rows, "isLast": True})
             return {"fetchId": asked, "ts": now()}
+        if command == CONFIG:
+            # audio_state 0: the microphone stays shut until the player opens it (RtcMgr.mic_default_enable)
+            return {"configs": {"audio.provider_type": {"v": {"s": "CC"}}, "audio.audio_state": {"v": {"n": 0}}}} if nodes.NODE.address else {}
         name = str(wish.get("channelId") or "")
+        if command == VOICE:
+            return {"channelInfo": self.speak(name)}
+        if command == LEAVE_VOICE:  # also when he is no longer in the fireteam
+            halls.get(name[1:], {}).get("inside", {}).pop(self.aid, None)
+            return {}
         channel = self.mine(name)
         if command == SAY:
             return {"done": True, "messageId": self.say(name, channel, wish)}
@@ -314,9 +392,13 @@ class Chat:
         if sender := self.social.sessions.get(self.aid):
             with gate.DB.whole():
                 sender.triumphs.happened("ChatClientSendMsg")
-                if channel["type"] == WHISPER and len(everybody) == 2 and one["message"].strip() == "/duel":
-                    import cardmatch
-                    cardmatch.invite(self.social, self.aid, next(aid for aid in everybody if aid != self.aid))
+                if channel["type"] == WHISPER and len(everybody) == 2:
+                    target = next(aid for aid in everybody if aid != self.aid)
+                    if one["message"].strip() == "/duel":
+                        import cardmatch
+                        cardmatch.invite(self.social, self.aid, target)
+                    elif one["message"].strip() == "/hi":
+                        greet(self.social, self.aid, target)
                 if channel["type"] == PACK and one["message"].strip():
                     sender.avatar["packMessages"] = sender.avatar.get("packMessages", 0) + 1
                     if 120137 in sender.handbook.told:
@@ -327,6 +409,35 @@ class Chat:
 
 class Handlers:
     """For GateSession: the client learns from the game server which channels there are."""
+    def nearby_player(self, uid):
+        import social
+        players = pair(social, str(self.avatar["roleid"]), str(uid))
+        if players and players[0] is self:
+            other = players[1]
+            if other in self.others.seen() and self in other.others.seen():
+                return other
+
+    def cs_BreakIce__ReqSayHi(self, eid, uid, emote=0, *rest):
+        import rewards
+        import wardrobe
+        if type(emote) is not int or emote and rewards.items().get(emote, [None])[0] != wardrobe.EMOTES["Emote"][1]:
+            return
+        if other := self.nearby_player(uid):
+            whom, until = getattr(self, "say_hi", (None, 0))
+            if whom == other.avatar_id and time.monotonic() < until:
+                return
+            self.say_hi = other.avatar_id, time.monotonic() + GREETING_SECONDS
+            other.entity_call("BreakIce.NotifyOnSayHi", self.avatar_id.decode(), emote, eid=other.avatar_id)
+
+    def cs_BreakIce__ReqReplySayHi(self, eid, uid, *rest):
+        if other := self.nearby_player(uid):
+            whom, until = getattr(other, "say_hi", (None, 0))
+            if whom != self.avatar_id or time.monotonic() >= until:
+                return
+            greeted(self, other)
+            other.entity_call("BreakIce.NotifySayHiDone", self.avatar_id.decode(), False, eid=other.avatar_id)
+            gate.DB.save()
+
     def chat_props(self):
         return {"Chat_officialChannels": {kind: {"subUniChannelId": name} for name, kind in OFFICIAL.items()}, **self.open_props()}
 

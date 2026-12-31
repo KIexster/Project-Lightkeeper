@@ -23,7 +23,9 @@ LIFTS = {
 # quest -> (the place, its level script): the updrafts there throw the player up, 12 m and 67 m. There is no other way
 UPDRAFTS, WINDS = {20436: (300603, "JarenQuest03_2")}, "^上升气流"
 ALONE = "08平台"  # the platforms of 20434 come when the console is destroyed, whether he stands on them or not
-RIDES = {(210304, 8), (210304, 21)}  # steps that are over when the lift is there; the others say themselves where the player has to get
+PISTONS = {20436: (300603, "JarenQuest03_2"), 20712: (3006, "RossiQuest02")}
+DESCENT = (20403, 12)
+RIDES = {DESCENT, (210304, 8), (210304, 21)}  # steps that are over when the lift is there; the others say themselves where the player has to get
 # The map has a floor of its own where this lift begins (mapparts.py). While it is there, the lift goes down without the player. The quest hides it in
 # step 4 and shows it again in step 5; when the live game hid it for the ride is not known. Here it goes when he is on the lift, so that he always has something to stand on
 FLOORS = {210304: "ElevatorCube"}
@@ -46,6 +48,32 @@ def stops(thing):
             found.append(tuple(each["Property"]["pos"]))
     time = thing.get("MovingEnt", {}).get("moveTotalTime")
     return found, sum(map(math.dist, found, found[1:])) / time if time else None
+
+
+def cart(session, script, name, elapsed=0.0):
+    """A cart in the camp or Glimmer Robbery. Join partway along its route without taking riders."""
+    things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
+    for key, thing in things.items():
+        if thing["Type"] != "MovingVehicleEntity" or thing["Edit"].get("editName") != name:
+            continue
+        points, speed = stops(thing)
+        if not thing["Property"].get("charid") or not speed or len(points) < 2:
+            return
+        speed = min(speed, 12.0)
+        distance = elapsed * speed
+        while distance > 0:
+            length = math.dist(*points[:2])
+            if distance < length:
+                points[0] = tuple(a + (b - a) * distance / length for a, b in zip(*points[:2]))
+                break
+            distance -= length
+            points.pop(0)
+            if len(points) < 2:
+                return
+        fleet = session.platforms
+        vehicle = fleet.put(things, key, "cart", [points[0], points[-1]], len(fleet.all) + 1)
+        vehicle.speed = speed
+        return vehicle, points[1:], sum(map(math.dist, points, points[1:])) / vehicle.speed
 
 
 def stop(goals, done, idx):
@@ -72,6 +100,31 @@ def place(quests, quest, done, idx):
             platform = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, stop(goals, done, None))
             platform.speed, platform.alone = speed, name.startswith(ALONE)
         platform.goal = stop(goals, done, idx)
+    if quest == 20434 and quests.here() == 602605 and idx in (601, 602, 603, 701, 702, 703):
+        # At the mine overlook the arena rises. Keep it up for the boss and on re-entry.
+        for number in range(1, 5):
+            things, key = lift("JarenQuest02_2", f"10Boss平台{number}")
+            if not key or any(platform.key == key for platform in all_.all.values()):
+                continue
+            points, speed = stops(things[key])
+            if len(points) == 2:
+                platform = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, 1 if idx == 601 else 0)
+                platform.alone, platform.goal, platform.speed = True, 0, speed
+    if quest in PISTONS and quests.here() == PISTONS[quest][0]:
+        script = PISTONS[quest][1]
+        things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
+        present = {platform.key for platform in all_.all.values()}
+        for key, thing in things.items():
+            if key in present or thing["Type"] not in missions.MOVING or not re.fullmatch("跳跳乐移动平台[123]", thing["Edit"].get("editName") or ""):
+                continue
+            points, speed = stops(thing)
+            if len(points) >= 2:  # the third point is a rest position between the extremes
+                piston = all_.put(things, key, missions.SWING, points[:2], len(all_.all) + 1)
+                piston.speed = speed
+                # The map describes the shaft. The player stands on the round disk at its foot.
+                piston.radius = 5.0
+                piston.middles = [(0.0, 0.0, 0.0)] * 2
+                piston.middle = piston.middles[0]
     space, script = UPDRAFTS.get(quest, (None, None))
     if space and quests.here() == space and not all_.blows:
         things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
@@ -93,8 +146,13 @@ class Ride(steps.Step):
     def tick(self, player, step):
         if self.lift and self.session.platforms.on is self.lift and self.quest in FLOORS:
             self.quests.parts.put(self.quest, FLOORS[self.quest], courses.HIDE)
-        if self.lift and self.lift.to is None and self.lift.at == self.goals[self.param["idx"]] and (
-                self.lift.has(self.session.position, OFF)):
+        if not self.lift or self.session.position is None or self.session.combat.dead:
+            return []
+        goal = self.goals[self.param["idx"]]
+        # The lower landing is reachable by dropping down or logging back in there.
+        landed = ((self.quest, self.param["idx"]) == DESCENT and self.lift.to is None
+                  and math.dist(self.session.position, self.lift.stops[goal]) < 6.0)
+        if landed or (self.lift.to is None and self.lift.at == goal and self.lift.has(self.session.position, OFF)):
             self.lift = None
             self.later(0.1, self.done)  # not in the middle of the round of the enemies
         return []

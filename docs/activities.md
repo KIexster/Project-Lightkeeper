@@ -53,8 +53,27 @@ could not load a match card for 1500293. There is no strike settlement on this p
 For solo combat practice, start Snowball with 1110101 or choose an Iron Tournament final
 map with 320501, 320502 or 320503. The tournament takes a dungeon number from the event
 table and checks the parent activity lock. These use mission objectives, normal weapons
-and the ordinary mission exit. Snowball pickups, team scoring, tournament rounds and event
-payouts remain open. The launcher omits maps without a start or enemy encounters.
+and the ordinary mission exit. Snowball also offers nine optional five-shot cannons at
+the weapon markers. The level names the pickup sites, and the transformation and weapon
+tables give the cannon and its magazine. All nine are available from the start locally.
+Each lasts until it is emptied, dropped or the course ends. Use a snow pile near a
+launcher before firing the last shot to refill the cannon. The 26 piles within ten
+metres of launcher sites each give one full refill. The range, amount and availability
+are local rules.
+
+In Snowball practice, open one gift at either base to increase direct hit damage for the
+rest of the course. Each new tier replaces the previous offer after three more waves,
+up to tier five after twelve waves. Missing an offer does not block later ones.
+The level supplies 44 red and blue team box sites across the five tiers. The bonus
+uses the red damage and speed ratios and the green health ratio in SnowBallBoxData,
+replacing the previous bonus.
+Damage rises by 25% per tier up to 125%. Speed rises by 10% per tier and shares the
+40% movement cap with equipment bonuses. Older preparations use the same ratios.
+Maximum health rises by 5% per tier up to 25%. Taking a gift adds the increase
+to current health without healing earlier damage. Leaving restores the original cap.
+The wave schedule, one shared claim per tier and combining both colors are practice rules.
+The six temporary boxes, golden drop effects, team scoring, tournament
+rounds and event payouts remain open. The launcher omits maps without a start or enemy encounters.
 
 Iron Games (1120101) and the qualifier (1120201) share the Legacy square
 and its entrance. In these solo drills, clear the two sides of the square and
@@ -143,9 +162,13 @@ each objective, deals lethal damage to the enemies and checks that the server ad
 with films or other scripted actions still skip to settlement. This does not test pathfinding,
 client UI, damage balance or whether a player can finish every fight.
 
-Run `python -I tools/test_extended_launch.py` for the additional `--all` entries. It simulates a high-level player,
-starts each route, advances tower rooms and checks the return to Haven for active matches. Most fights stop at entry.
-It does not verify unlock requirements or rewards.
+Run `python -I tools/test_extended_launch.py` for the additional `--all` entries. It simulates a high-level player
+and checks the return to Haven for active matches. For mission-based strikes, operations, raids and Legendary
+Campaign it advances the objectives, including destructibles, timed holds, capture zones and the train cannon.
+For The Pit it follows the area triggers, carries both orbs and fights through the floor collapse and guard rings.
+Both paths check for one victory notification. The test uses instant movement, simulated time and lethal damage.
+It also advances tower rooms. Separate game modes such as Prey and Leviathan still stop at entry in this test.
+It does not verify pathfinding, client controls, unlock requirements or rewards.
 
 In the client check, Rift 4500101 failed on the match loading screen with a missing
 entry in `ActivityUIHelper.GetComGamePlayData`. Using the ordinary mission transfer instead

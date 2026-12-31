@@ -26,6 +26,7 @@ import solo
 TYPE = 7  # ActivityRuleData.gameplayType
 ENTITY = "MutatorDataEntity"
 HARD = "MutatorHighDifficultyDataEntity"  # the one of the hardest form
+NUMBERS = {"lake": "1", "corridor": "2", "factory": "3"}
 AREAS = "corridor", "factory", "lake"  # by the last digit of MutatorDungeonConfData.normalRegionsID
 WAVES = "Mutator_JSC_"
 BOX = "关底宝箱"
@@ -204,7 +205,7 @@ def supply_at(place, arrival):
 def way_in(place, area, before):
     """Where he comes to an area from another one: (position, direction). The points are called "复活点 1-2": 1 is the lake, 2 the corridor,
     3 the factory."""
-    things, numbers = missions.script(place), {"lake": "1", "corridor": "2", "factory": "3"}
+    things, numbers = missions.script(place), NUMBERS
     points = {re.sub("[^0-9-]", "", thing["Edit"].get("editName") or ""): thing for thing in things.values() if thing["Type"] == "ProcessRebornPoint"}
     fits = [thing for name, thing in sorted(points.items()) if name.endswith("-" + numbers[area])]
     thing = points.get(f"{numbers.get(before)}-{numbers[area]}") or random.choice(fits)
@@ -258,6 +259,8 @@ class Prey:
         self.gameplay, self.data, self.plan, self.until = None, None, None, 0.0
         self.round, self.score, self.most, self.chosen, self.offer = 0, 0, 0, [], []
         self.special, self.streak, self.last, self.running = AIRBORNE, 0, 0.0, False
+        self.at = None  # where this round is: position, yaw
+        self.area = None
         self.supply, self.supplied = None, set()  # one magazine for each player per attempt
         self.hardest = None  # hardprey.Hard, in the hardest form
         self.by = self.session  # who has hit or killed an enemy just now
@@ -342,6 +345,16 @@ class Prey:
             one.set_props(one.avatar_id, {"Mutator_playSkillScoreID": self.special})
         self.plan, self.until = (self.hardest or self).game(), time.monotonic() + 3.0
 
+    def open(self):
+        """Whether somebody can still come into it (Strikes.open)."""
+        return self.data is not None and self.plan is not None
+
+    def welcome(self, one):
+        """Somebody has come after the beginning. The points and the mutators he has from the data entity, which all have; the goal stays as it was."""
+        one.set_props(one.avatar_id, {"Mutator_playSkillScoreID": self.special})
+        if self.at:
+            one.back = self.at
+
     def tick(self, now):
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
@@ -369,7 +382,7 @@ class Prey:
             while self.score < self.most:
                 yield from self.ask()
                 yield from self.play(area, self.round == rounds, spot)
-        while self.session.combat.dead:
+        while self.session.crew.down:
             yield 0.5
         self.together(*start(place))  # where the chest is
         yield 3.0
@@ -473,16 +486,42 @@ class Prey:
                 who.set_props(eid, {"Interact_num": 0, "GuideUI_visible": 0})
         return True
 
+    def travel(self, area, spot):
+        """Move to the departing pad. The client handles the flight, with a fallback for a missed landing."""
+        session, before, self.area = self.session, self.area, area
+        if not before or before == area:
+            return self.together(*spot)
+        script = missions.script(session.dungeon)
+        name = f"喷气机{NUMBERS[before]}-{NUMBERS[area]}"
+        for key, pad in script.items():
+            if pad["Type"] != missions.PAD or pad["Edit"].get("editName") != name:
+                continue
+            props = pad["Property"]
+            start, end = props.get("startPos"), props.get("endPos")
+            if not start or not end or math.dist(end, spot[0]) > 12:
+                break
+            eid = session.pad(script, key, missions.place(pad))
+            self.together(tuple(start), math.atan2(end[0] - start[0], end[2] - start[2]))
+            yield props.get("launcherUseTime", 4.0) + 5.0  # allow for delayed position updates
+            session.remove_entity(eid)
+            for one in (session, *session.crew.here()):
+                if not one.position or math.dist(one.position, spot[0]) > 15:
+                    one.combat.wake()
+                    one.teleport(*spot)
+            return
+        self.together(*spot)
+
     def play(self, area, boss, spot):
-        """One round. In the live game he flies to the area; here he is brought there."""
+        """One round. Start the timer only after travelling to the next arena."""
         self.score, self.most, self.streak = self.before, self.goal, 0
         self.tell(curRound=self.round, curScore=self.score, maxScore=self.most, curKillStreakLevel=0, roundDuration=self.seconds)
         self.tell(roundEndTime=time.time())  # the client says which round comes, and opens the page with the points
-        while self.session.combat.dead:
+        while self.session.crew.down:
             yield 0.5
+        self.at = spot
         for one in self.session.crew.members():
             one.back = spot
-        self.together(*spot)
+        yield from self.travel(area, spot)
         self.prepare(area, boss)
         supplies = self.ammunition(spot[0])
         yield READY
@@ -749,8 +788,8 @@ class Prey:
         if base and self.has(3103, 3212) and random.random() < 0.25:
             drop_mine(session, self.webs, tuple(session.places[monster]), time.monotonic())
         if self.has(ALARM):
-            for other in self.near(monster, 10.0):  # in the live game they get a shield
-                self.soon.append((time.monotonic() + 1.0, self.mend, other, 0.25))
+            for other in self.near(monster, 10.0):
+                self.soon.append((time.monotonic() + 1.0, session.shields.alarm, other))
         if self.has(SICK):  # in the live game they leave something that heals him
             self.sick.pop(self.by, None)
             self.by.combat.heal(0.1 * self.by.combat.full["hp"])

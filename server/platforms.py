@@ -38,6 +38,7 @@ class Platform:
         self.way = []  # the points on its way there
         self.came = 0  # which way it has brought the player (1 or -1), as long as he stands on it
         self.key = self.goal = self.speed = None  # its key in the level script; for a lift of a quest (lifts.py): the stop to go to, metres a second
+        self.radius = None  # a circular platform, in metres
         self.alone = False  # it goes there without him as well
 
     def world(self, x, y, z):
@@ -47,8 +48,12 @@ class Platform:
 
     def has(self, place, more=0.0):
         """Whether somebody stands on it."""
+        if self.how == "cart":  # passes by without taking riders
+            return False
         size = self.size
         x, y, z = (a - b - c for a, b, c in zip(place, self.pos, self.middle))
+        if self.radius:
+            return math.hypot(x, z) < self.radius + more and -1.5 < y < ABOVE + more
         sin, cos = math.sin(self.yaw), math.cos(self.yaw)
         x, z = x * cos - z * sin, x * sin + z * cos
         return abs(x) < size[0] / 2 + more and abs(z) < size[2] / 2 + more and BELOW < y < size[1] / 2 + ABOVE + more
@@ -131,6 +136,9 @@ class Platforms:
         self.on = self.told = None
 
     def tick(self):
+        if not self.all:
+            self.timer = None
+            return
         self.timer = asyncio.get_running_loop().call_later(STEP, self.tick)
         moved, now = [], time.monotonic()
         for platform in self.all.values():
@@ -150,7 +158,7 @@ class Platforms:
         stops, session, at = [*map(missions.shifted, platform.stops, platform.middles)], self.session, platform.at
         if platform.how == missions.SWING:
             return self.send(platform, 1 - at, now + PAUSE)
-        if platform.how != missions.RIDE or session.combat.dead or not session.arrived or session.position is None:
+        if platform.how != missions.RIDE or session.crew.down or not session.arrived or session.position is None:
             return None
         riders = [one for one in (session, *session.crew.here()) if one.platforms.on]  # everybody who is on one
         if platform.alone or any(one.platforms.on is platform for one in riders):
@@ -167,8 +175,9 @@ class Platforms:
             to = near if any(math.dist(stops[near], spot) < NEAR for spot in waits) and not riders else at
         return self.send(platform, to, now + DELAY) if to != at else None
 
-    def send(self, platform, to, when):
-        platform.to, platform.wait, platform.way = to, when, list(missions.rails(self.session.mission, platform.pos, platform.stops[to]))
+    def send(self, platform, to, when, way=None):
+        platform.to, platform.wait = to, when
+        platform.way = list(way if way is not None else missions.rails(self.session.mission, platform.pos, platform.stops[to]))
         self.session.set_props(platform.eid, {"state": MOVE, "curMovingDestPos": list(platform.stops[to])})
 
     def advance(self, platform):

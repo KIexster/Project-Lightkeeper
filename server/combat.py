@@ -439,6 +439,7 @@ class Combat:
         self.aims = {}  # snipers that aim: eid -> (when they shoot, the call)
         self.life, self.full, self.recovery = {}, {}, {}  # hp and shield: now, at most, back in a second
         self.mending = False  # whether his health is coming back
+        self.fair_level = None  # local to this visit to the Leviathan
         self.defence, self.skill, self.bonuses, self.more = 0, 0, collections.Counter(), 0.0  # see grow
         self.hurt = 0.0  # when the player was hit last
         self.dead, self.killer = False, None  # killer: the enemy, and its skill
@@ -474,6 +475,12 @@ class Combat:
         self.watch([])
         self.depth = table("SpaceData").get(str(self.session.spaceno), {}).get("fallDeadHeight", -math.inf)
         self.stand_up(self.session.yaw)
+        import leviathan
+        place = getattr(self.session, "dungeon", None)
+        level = leviathan.fair_level(self.session.crew.lead.strikes.gameplay, place) if place else None
+        if level != self.fair_level:
+            self.fair_level = level
+            self.session.set_props(self.session.avatar_id, self.props())
 
     def props(self):
         """The health of the player, at the login and with a new team level."""
@@ -484,7 +491,8 @@ class Combat:
     def grow(self):
         """How strong the player is now: the numbers of his team level, and what his artifacts add. Returns what the client
         shows of it."""
-        level, more = table("RoleTeamLevelData").get(str(self.session.avatar.get("teamLevel", 1)), {}), self.session.artifacts.artifact_class()
+        team = self.fair_level or self.session.avatar.get("teamLevel", 1)
+        level, more = table("RoleTeamLevelData").get(str(team), {}), self.session.artifacts.artifact_class()
         hp, shield = float(level.get("baseHp", 250)), float(level.get("baseShield", 500))
         self.bonuses, self.more = self.session.artifacts.bonuses(), more.get("addDamage", 0.0)
         self.bonuses.update(board := self.session.emanare.brings())  # gems have the same attributes as artifacts, and others
@@ -497,6 +505,13 @@ class Combat:
         if self.session.others.pvp.equal:  # in a match all are the same
             hp, shield = pvp.bare()
             self.full = {"hp": hp, "shield": shield}
+        elif self.fair_level:
+            self.full = {"hp": hp, "shield": shield}
+            self.defence, self.skill = level.get("baseDefence", 0), level.get("baseAbility", 0)
+        else:
+            self.full["shield"] *= self.session.trove.shield
+            if getattr(self.session, "dungeon", None) == 360001:
+                self.full["hp"] *= 1 + self.session.acts.gift_bonus("maxhp")
         self.life = {name: min(self.life.get(name, most), most) for name, most in self.full.items()}
         # finalValue: without it the client divides by 0 when the health changes
         return {**self.life, "maxhp": hp, "maxshield": shield, "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}
@@ -753,8 +768,8 @@ class Combat:
         self.life.update(life)
         self.session.set_props(self.session.avatar_id, life)
 
-    def heal(self, amount):
-        """Gives him health. Returns how much of it he had no room for."""
+    def heal(self, amount, by=None):
+        """Gives him health. by: the session of the player who does it. Returns how much of it he had no room for."""
         amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing + self.session.traits.healing + self.session.feats.healing_received
         if amount <= 0 or self.dead or time.monotonic() <= self.session.prey.ill(self.session):
             return 0.0
@@ -762,6 +777,8 @@ class Combat:
         if room > 0:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
+            if by not in (None, self.session):
+                by.triumphs.happened("MakeRealHeal", min(amount, room), ignoreSelf=1, needAvatar=1)
         return max(0.0, amount - room)
 
     def hit(self, number, whom=None):
@@ -789,6 +806,8 @@ class Combat:
             damage = self.session.traits.absorb(damage)
         self.session.feats.covered, whole = self.session.overshield.now > 0, damage
         damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
+        if damage < whole:
+            self.session.triumphs.happened("SubTemporaryShieldDamaged", (whole - damage) * SHIELD_RATE, checkShield=1)
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
@@ -881,6 +900,7 @@ class Combat:
         self.ghost = tuple(back[0] if fallen else self.session.position if self.session.landed else self.session.took_off or self.session.position)
         self.session.triumphs.died(killer and killer[1], fallen)
         self.session.perks.died()
+        self.session.perks.fell()
         self.session.feats.died()
         self.session.overshield.clear()
         self.session.traits.reset()

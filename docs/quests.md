@@ -229,6 +229,14 @@ required and range are guesses. No spoken rumours yet. In Ikora's 20804 step 12 
 appears at the normal effect from the level. Come within four metres of the guide point to continue
 to the teleport. Without the level script both steps keep the old proximity check.
 
+**Footprints and clue trails** (`trackers.TRAILS`): 15 steps use `OfflineDynamicTrack`
+from the level scripts. This includes the three Haven clues (10164), the Cabal trail
+(10232), Tan (20104, 20108), Attal (20414), Jaren (20432), Estela (20814) and Efrideet
+(20824). Attal's path splits at two checkpoints so each leg starts near the previous goal.
+The mapping comes from names and nearby endpoints. The trails disappear with the step.
+They are visual hints. Arriving, interacting or completing a quest still uses the existing
+rules, including when the local level is missing.
+
 **Following a tracking device** (`server/trackers.py`): the rumours 202351 to 202359 (`TaskWaitEtsSignal`, 11 steps). It is the
 `DynamicGuideEntity` of the level script (`JSM_Rumor_Mission_Arrow_1` to `_9`, needs `runtime/levels`), and the client flies it by itself: it waits
 until the player is within `activeDistance` (5 m), goes on, and calls `FinishCurveMotionPath` at the end, once the player is there too. The
@@ -262,8 +270,21 @@ which stop, by the places of the steps; that it goes when the player stands on i
 goes along (the level script only says where it is at the beginning). The map has a floor of its own where the lift of 210304 begins, the part
 `ElevatorCube`: with it, the lift went down and the player stayed where he was. So it is hidden as soon as he is on the lift (`FLOORS`).
 Not earlier, so that he always has something to stand on while the lift is away. The quest hides it in step 4 and shows it again in step 5; when the live game hid it for the ride is not in the data, so that is ours.
-The platforms under the bosses of 20434 and the walls that go up and
-down in 20436 and 20712 (`跳跳乐移动平台`) do not move yet.
+In 20403, step 12 now waits for the lift to reach the lower landing with the player.
+A living player already within six metres of that landing also qualifies while the lift is idle.
+This covers a return to the lower level. The signal's exact condition and radius are local choices.
+
+In 20436 and 20712 the three round piston platforms (`跳跳乐移动平台`) swing between the two extremes
+at the average speed of each recorded path. The third point lies between them. Repeating
+the motion with the ordinary platform pause is a local choice. The map bounds describe
+the shaft. We use a five-metre boarding radius around the disk at its foot. The local
+client boarded about 4.3 metres from its centre in Rossi's quest area.
+
+In 20434, the four platforms of the mine arena rise as the player reaches step 601.
+The upper stop of the second platform lines up with the boss spawn. All four stay up
+through the fight, including when returning at a later step. Each follows the level's
+route in reverse at the speed given by its travel time. The trigger and direction are
+local choices.
 
 In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there
 is no other way. They are in the level script and work like the launch pads of the missions; `lifts.py` puts them there.
@@ -486,6 +507,39 @@ The level scripts also begin lines without a conversation: somebody talks while 
 not have them. Those of Ikora's quests are from a recording (`LINES` in `server/seen.py`): the step, how many seconds after
 its start, and the name of the line. A line is only said if the quest is still at that step.
 
+## Character diaries
+
+A Diary entry can now contribute to chapter 7 of the Handbook and to Triumphs.
+`server/diaries.py` reads the order of `RoleStoryCtrlData.diary` and matches it to
+`TargetListenData`. The first target is 90000 plus ten times the numeric part of the role ID.
+For h310 it is 92080 instead. Those targets refer to that character's quests and default Ghost.
+Two recorded logins have the same split of 51 unlocked and 99 pending entries. This mapping
+accounts for all 150 with no overlaps. Applying the pattern to the other characters is inferred.
+
+`RoleStory_diaryRecord` marks each unlocked entry with 1. `RoleStory_diaryFinishTime` holds
+its time and `RoleStory_listenTargets` the progress of unfinished goals. Keep the imported
+properties intact and add local progress separately. Completion times for entries inferred
+from earlier progress are the time the server first recognized them.
+
+Quest completion, proficiency, skill levels and prior entries count from the save. Other
+goals use new events, including activity wins, daily tasks, public events, fishing, Ghost
+and outfit changes, weapon changes, revives and deaths. Only events with the required
+facts count. Wins for repeatable alternatives add together. Level one counts for formal
+characters because the server makes them all available. Run `python -I tools/test_diaries.py`.
+
+Entering a map counts on arrival, including on login. Super activation counts once when
+the ability is spent. Weapon kills use the weapon type and energy from WeaponData. Wins
+against a card opponent count only cards that the player actually played in that duel.
+For the weapon Power threshold, add the equipped weapons of the specified character.
+PvP defeats count on a lethal hit with a match kill handler.
+
+Team goals count once per activity won with other crew members. Any one of them can
+supply the requested role or outfit. The original moment for team credit is unknown.
+The full diary reward, progress for objectives without a playable source, and an end-to-end
+client check of the diary page remain open.
+The local client accepted the login and updates for two simulated quest completions.
+The Handbook's supported-target check is not proof that every entry can be unlocked.
+
 ## Ikora's story
 
 The quests 20802 to 20806. One player's run through them was recorded, and compared with ours: the order of the steps is the one that
@@ -502,7 +556,12 @@ the void to three altars. At each he defeats those who come, and then holds the 
 - The lines are `side_char_Ikora_quest03_01` and so on.
 - From the recording: the enemies and their groups, the order of the goals with their texts, the lines, the music, and when each comes.
   From the level script: the places. Ours: how near he has to come to a goal, and where he stands again after a fall.
-- Not there: the Phoenix itself, which flies ahead, the runes that light up, and stones that only appear when he comes.
+- Each of the three crossings has a four-point Phoenix trail (`OfflineDynamicTrack`).
+  Its positions match the four successive waypoints. Reaching the fight removes that trail.
+- The first two altars each have three glowing runes. Breaking all three can end the wait early.
+  The original local waits of 18 and 9 seconds also let the story continue. The runes use
+  their scripted effects and the health of a normal Thrall. Their health and this shortcut
+  are local choices. The stones still do not appear progressively.
 
 ## Testing quest progress
 
@@ -536,7 +595,12 @@ Steps with no known signal can still use the server's proximity fallback.
   and the exit. The three waves and their order are local estimates from the group numbers and positions.
 - In 630013 the player loads Glimmersteel (`server/holds.py`): he stays at an `OccupyPointPVE` of the level script. The second one is done in two
   steps, with the boss between them (the variable is called "the capture brings the boss"). Ours: 12 s for a whole one, half of it before the
-  boss, and that what he has stays when he leaves. The carts that take it away do not drive yet.
+  boss, and that what he has stays when he leaves. At full load each cart leaves on its own vehicle route.
+  The second cart disappears during the boss fight and returns for the last half of the load.
+  The server moves each cart along the recorded stops without taking riders.
+  Speed follows the scripted travel time up to 12 m/s, and the
+  server removes each cart after the expected journey plus two seconds. These limits and the
+  departure trigger are local choices. A missing cart never blocks the objective.
 - Ours: who comes in a fight that nobody has recorded, how many at a time and where from; that a step which waits for a signal goes on
   when the player is there;
   that a place is held after 20 s; that only the followed quest brings the player somewhere; a mission that is not there counts as won; a player

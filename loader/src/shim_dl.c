@@ -32,6 +32,8 @@ static SYSV void *sh_dlopen(const char *name, int flags) {
     b = b ? b + 1 : name;
     elf_lib *l = elf_find_by_name(b);
     if (l) { LOGD("dlopen(%s) -> loaded ELF", name); return l; }
+    elf_lib *voice_library(const char *name);
+    if ((l = voice_library(b))) return l;
     for (size_t i = 0; i < sizeof g_virtual_names / sizeof *g_virtual_names; i++)
         if (!strcmp(b, g_virtual_names[i])) { LOGD("dlopen(%s) -> virtual", name); return VIRTUAL_HANDLE; }
     if (!strcmp(b, "libvulkan.so") || !strcmp(b, "libvulkan.so.1")) {

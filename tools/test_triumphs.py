@@ -8,7 +8,10 @@ import types
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 from simfight import check, done, gate, session
 
+import archive
 import combat
+import football
+import friends
 import triumphs
 import weaponry
 
@@ -102,6 +105,62 @@ same("nothing waits", me.seen["Achievement_needReceiveRewardAchi"], [])
 me.season.happened("DeleteItem", 5, itemID=item)
 same("finished once", me.seen["Achievement_needReceiveRewardAchi"], [])
 alike(me)
+
+# ---- together ----
+friend = next(n for n in ROW if WANT(n).get("listenEvent") == "FriendInfoRefresh")
+me = player(roleid="1")
+same("no list of friends", me.triumphs.count(friend), 0)
+before, friends.STORE = (friends.STORE, gate.DB.path), types.SimpleNamespace(get=lambda name: open("no folder/no file"))
+gate.DB.path = gate.DB.path or "here"
+same("their file cannot be read", me.triumphs.count(friend), 0)
+friends.STORE.get = lambda name: {"1": {"2": {}}}
+me.triumphs.check()
+same("a friend", friend in me.seen["Achievement_needReceiveRewardAchi"], True)
+friends.STORE, gate.DB.path = before
+own = next(n for n in ROW if "footballOwnGoal" in str(WANT(n).get("condition")))
+goals = {b"r": {"teamId": football.RED}, b"b": {"teamId": football.BLUE}}
+for side, goal, wanted in (None, b"r", 0), (football.BLUE, b"r", 0), (football.RED, b"r", 1):
+    me = player()
+    field = types.SimpleNamespace(session=me, side=side, goals=goals, score={}, manager=b"m", player="me", rules={"winScore": 5},
+                                  say=lambda *args, **more: None, status=lambda *args: None, later=lambda *args: None, next_ball=None)
+    football.Match.scored(field, goal)
+    same(f"an own goal ({side}, {goal})", me.triumphs.count(own), wanted)
+matching = next(n for n in ROW if WANT(n).get("listenEvent") == "BreakShield")
+me = player()
+for alike_ in 1, 0, 1:
+    me.triumphs.happened("BreakShield", sameElement=alike_)
+same("shields with the element of the hit", me.triumphs.count(matching), 2)
+
+healed, caught = (next(n for n in ROW if WANT(n).get("listenEvent") == event) for event in ("MakeRealHeal", "SubTemporaryShieldDamaged"))
+me, hurt = player(), player()
+hurt.combat.life = {"hp": 10.0, "shield": 0.0}
+hurt.combat.full = {"hp": 100.0, "shield": 0.0}
+hurt.combat.heal(30.0, by=me)
+hurt.combat.heal(500.0, by=me)
+hurt.combat.heal(500.0, by=me)
+same("only the health that there was room for", (me.triumphs.count(healed), hurt.triumphs.count(healed)), (90, 0))
+me.combat.life = {"hp": 10.0, "shield": 0.0}
+me.combat.full = {"hp": 100.0, "shield": 0.0}
+me.combat.heal(30.0)
+me.combat.heal(30.0, by=me)
+same("not for oneself", me.triumphs.count(healed), 90)
+me = player()
+me.combat.life, me.combat.full = {"hp": 100.0, "shield": 0.0}, {"hp": 100.0, "shield": 0.0}
+me.combat.wound(None, 5.0, None)
+same("without an overshield", me.triumphs.count(caught), 0)
+me = player()
+me.combat.life, me.combat.full = {"hp": 100.0, "shield": 100.0}, {"hp": 100.0, "shield": 100.0}
+me.overshield.add(60.0, 5.0)
+me.combat.wound(None, 80.0, None)
+same("what the overshield has caught", me.triumphs.count(caught), 60)
+shinka = next(prefab for prefab, row in combat.table("BasePrefab/MonsterPrefab").items() if row.get("Property", {}).get("rank") == "Shinka")
+helping = next(part for n in ROW for part in triumphs.parts(n) if WANT(part).get("listenEvent") == "AssistOrKillMonster"
+               and WANT(part)["condition"] == {"monsterRank": "Shinka"})
+me, mate, stranger = player(), player(), player()
+mate.crew.host = me
+me.crew.guests.append(mate)
+me.triumphs.killed(types.SimpleNamespace(prefab_id=shinka, helped={me, mate, stranger}), False)
+same("who has helped with a kill", [one.triumphs.so_far(helping) for one in (me, mate, stranger)], [1, 1, 0])
 
 # ---- in a row, and parts that are worth more ----
 streak, again = next((n, {worth: part for part, worth in triumphs.parts(n).items()}) for n in ROW
@@ -399,6 +458,58 @@ for side, conceded, wins in (b"R", b"B", 1), (b"R", b"R", 1), (None, b"B", 1), (
     match(me, side, conceded)
     same(f"at the goal {side}, the ball is in {conceded}", me.triumphs.count(18516), wins)
 same("a match is no tour", me.triumphs.count(18514), 0)
+
+# ---- six different fishing rods, including those from earlier saves ----
+angler = player(fishing={"rods": {"1": {"id": 2800002, "durability": 1, "uid": 1}}, "rod": 1, "last": 1})
+same("saved rod", angler.triumphs.count(11306), 1)
+angler.fishing.wear()
+angler.fishing.add_rod(2800105)
+same("worn rod counts, starter does not", angler.triumphs.count(11306), 1)
+for item in range(2800003, 2800008):
+    angler.fishing.add_rod(item)
+    angler.fishing.add_rod(item)
+    same("one mark per kind", angler.triumphs.count(11306), item - 2800001)
+angler = player(fishing=json.loads(json.dumps(angler.fishing.saved)))
+same("the old rod survives reload", angler.triumphs.count(11306), 6)
+angler.rewards.spend = lambda cost: True
+angler.fishing.learn_ability(8)
+same("the previous skill is needed", angler.triumphs.count(11307), 0)
+angler.fishing.saved["abilities"].append(7)
+angler.rewards.spend = lambda cost: False
+angler.fishing.learn_ability(8)
+same("the skill needs points", angler.triumphs.count(11307), 0)
+angler.rewards.spend = lambda cost: True
+angler.fishing.learn_ability(8)
+angler.empty_map = lambda *args: None
+angler.fishing.forget_abilities()
+same("reset keeps skill credit", angler.triumphs.count(11307), 1)
+
+# ---- Bulwark Ops: progress survives even when the associated Seal is closed ----
+me = player()
+me.archive.tell = lambda *args: None
+tower = types.SimpleNamespace(eid=b"tower", level=3, data={"uplevelCnt": {"4": 20}})
+me.bulwark.on = lambda creator: tower
+me.bulwark.gameplay = 3500114
+me.bulwark.gold = 20
+me.bulwark.upgrade(None)
+same("practice does not count", me.triumphs.count(12905), 0)
+tower.level = 3
+me.bulwark.gameplay = 3500110
+me.bulwark.upgrade(None)
+same("an unaffordable upgrade gives nothing", me.triumphs.count(12905), 0)
+me.bulwark.gold = 20
+me.bulwark.upgrade(None)
+same("level four", me.triumphs.count(12905), 1)
+me.archive.round(3500110, 14)
+same("before wave fifteen", me.triumphs.count(13003), 0)
+for place, marks in ((3500110, 1), (3500110, 1), (3500204, 2)):
+    me.archive.round(place, 15)
+    same("the two different wave targets", me.triumphs.count(13003), marks)
+me.archive.learn(archive.EACH * 3)
+same("levels alone cannot replace the collection", me.triumphs.count(13004), 1)
+for group in archive.published():
+    me.archive.add(group, 1)
+same("level and all published towers", me.triumphs.count(13004), 2)
 
 # ---- what the server can count today: written down in docs/triumphs.md ----
 events = collections.Counter(WANT(n).get("listenEvent") for n in ROW)

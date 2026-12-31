@@ -17,6 +17,7 @@ import breakin
 import matches
 import menace
 import missions
+import lasting
 import nine
 import duels
 import fishing
@@ -269,6 +270,7 @@ class Routes(unittest.TestCase):
                         self.winter(session)
                 else:
                     self.assertFalse(race.mines)
+                    self.assertFalse(race.snow)
                 for racer in race.racers.values():
                     for i in range(race.rule("totalCircle") * len(race.points) + 1):
                         race.passes(racer, i % len(race.points))
@@ -309,6 +311,41 @@ class Routes(unittest.TestCase):
         session.position = race.places[0][0]
         race.tick(10 + races.REFILL)
         self.assertEqual(len(race.mines), 5)
+        self.assertEqual(len(race.snow), 10)
+        player = race.racers[session.avatar_id]
+        bots = [bot for bot in race.racers.values() if bot.level is not None]
+        key, (session.position, kind) = next(iter(race.snow.items()))
+        bot = bots[0]
+        race.configure(bot, True, 1)
+        race.stage = races.COUNTDOWN
+        race.hazards(50)
+        self.assertIn(key, race.snow)
+        race.stage = races.RACING
+        race.hazards(51)
+        race.hazards(51)
+        self.assertNotIn(key, race.snow)
+        race.pick_snow(key, 51)  # a late pickup message must not count twice
+        session.entity_call.assert_any_call("AddNosPercentInRace", unittest.mock.ANY, "pickBottle", eid=session.avatar_id)
+        self.assertEqual(player.hits[kind], 1)
+        session.entity_call.assert_any_call("ForwardRPC", bot.eid.decode(), "Vehicle.ChangeVehicleConfig",
+                                            [races.SLOW + 3 * bot.level, 1], eid=session.avatar_id)
+        race.configure(bot, True, 2)
+        self.assertEqual(race.info(player)[f"itemHitCnt{kind}"], 1)
+        path = race.slowed[bots[0].eid]
+        factor, duration = races.SNOW_HITS[kind]
+        session.set_attr.assert_any_call(bots[0].eid, path, factor)
+        race.throw(races.STUN, 51)
+        self.assertEqual(set(race.slowed), {bots[0].eid, bots[1].eid})
+        race.tick(51 + duration)
+        self.assertFalse(race.slowed)
+        session.set_attr.assert_any_call(bots[0].eid, path, None)
+        session.entity_call.assert_any_call("ForwardRPC", bot.eid.decode(), "Vehicle.ChangeVehicleConfig",
+                                            [races.FAST + 3 * bot.level, 2], eid=session.avatar_id)
+        race.snowballs(1)
+        self.assertEqual(len(race.snow), 13)
+        race.throw(races.FREEZE, 60)
+        race.clear_speed()
+        self.assertFalse(race.slowed)
         race.until = 0
 
     def test_sparrow_speed_cleanup(self):
@@ -786,7 +823,7 @@ class Routes(unittest.TestCase):
         run.begin()
         self.assertEqual(game.place, 320101)
         heroic = game.rule["difficulty"] == 2
-        boss = guards = False
+        boss = guards = reward = False
         self.assertIsNotNone(next(game.plan))
         crystal = next(iter(game.clusters))
         self.assertTrue(game.hit(crystal, lambda prefab: 1e9))
@@ -804,7 +841,17 @@ class Routes(unittest.TestCase):
                 guards = True
                 session.position = game.spot("传送门范围SRMA")
             elif game.inside:
-                if game.boss and not game.near("传送门范围M", legacy.INTO):
+                if "传送门特效SRMB1" in run.things:
+                    if game.near("SMRB入场雷达", legacy.INTO):
+                        spots = {tuple(spot) for name, (_, spot, *_) in legacy.things(game.place).items() if name.startswith("奖励水晶-")}
+                        here = [eid for eid, (spot, *_) in game.clusters.items() if spot in spots]
+                        if here:
+                            self.assertEqual(len(here), 16)
+                            self.assertTrue(game.hit(here[0], lambda prefab: 1e9))
+                            self.assertNotIn(here[0], game.clusters)
+                            reward = True
+                            session.position = game.spot("传送门范围SRMB")
+                elif game.boss and not game.near("传送门范围M", legacy.INTO):
                     room = next(room for room in legacy.ROOMS if f"传送门特效{room}1" in run.things)
                     session.damage(game.boss.eid, {}, 1e9)
                     self.assertIsNone(game.boss)
@@ -819,6 +866,7 @@ class Routes(unittest.TestCase):
                     game.pick()
         self.assertTrue(boss)
         self.assertEqual(guards, heroic)
+        self.assertEqual(reward, heroic)
         self.assertEqual(game.stored, game.points[-1])
         self.assertFalse(game.inside)
         self.assertTrue(run.done)
@@ -1360,6 +1408,14 @@ class Routes(unittest.TestCase):
                 self.assertFalse(session.acts.keyed)
                 session.acts.use(session.acts.key)
                 self.assertTrue(session.acts.keyed)
+            elif "breaks" in step and session.dungeon in (210101, 300205, 300206, 300501, 300601, 300602):
+                self.assertTrue(session.acts.things)
+                session.later.reset_mock()
+                for target in list(session.acts.things):
+                    self.assertTrue(session.acts.hit(target, lambda kind: 1e9))
+                self.assertFalse(session.acts.things)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
             elif "breaks" in step:
                 self.assertFalse(session.acts.keyed)
                 self.assertFalse(session.acts.cannon)
@@ -1374,12 +1430,52 @@ class Routes(unittest.TestCase):
                 session.held()
             elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT, "Ride the elevator to the top."):
                 session.held()
+            elif "cannon" in step:
+                gun = session.acts.gun
+                session.acts.use(gun.eid)
+                self.assertTrue(gun.own)
+                session.later.reset_mock()
+                with patch("guns.time.monotonic", return_value=100.0) as now:
+                    for _ in range(gun.hits):
+                        session.cs_OnHitGP2SpaceShip(gun.eid)
+                        now.return_value += 2
+                self.assertEqual(gun.hits, 0)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+            elif "zone" in step:
+                zone = session.acts.zone
+                session.position = zone.spot
+                with patch("courses.time.monotonic", return_value=10.0) as now:
+                    session.acts.hold()
+                    now.return_value += zone.seconds + 1
+                    session.acts.hold()
+                self.assertIsNone(session.acts.zone)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+            elif "hold" in step and session.dungeon in (210201, 300205, 300206):
+                self.assertIn((step["hold"], index, session.held), [c.args for c in session.later.call_args_list])
+                session.held()
             elif "song" in step:
                 self.choir(session)
             elif "altar" in step:
                 session.position = step["at"]
                 altar = session.acts.altar
                 self.charge(session, altar)
+                guardian = altar.guardian
+                if step["runes"]:
+                    self.assertTrue(guardian)
+                    health = session.monsters[guardian]
+                    session.damage(guardian, {}, 1e9)
+                    self.assertEqual(session.monsters[guardian], health)
+                for eid, (_, right) in list(altar.shots.items()):
+                    if right:
+                        self.assertTrue(session.acts.hit(eid, None, session))
+                if guardian:
+                    self.assertFalse(altar.ready)
+                    self.assertFalse(session.enemies.find(guardian).immune)
+                    session.damage(guardian, {}, 1e9)
+                    self.assertEqual(session.later.call_args.args[-1], altar.complete)
+                    session.later.call_args.args[-1]()
                 self.assertTrue(altar.ready)
             elif "totems" in step:
                 pair = session.acts.totems
@@ -1474,12 +1570,16 @@ class Routes(unittest.TestCase):
                         enemy = session.enemies.find(monster)
                         spot = combat.weak_spots(enemy.prefab_id)[session.acts.open]
                         session.damage(monster, {combat.KEY_HIT_PART: spot["activeBoneList"][0]}, 1e9)
-                    elif session.acts.wards and monster == session.fight[0]:
-                        session.damage(monster, {}, 1e9)
-                        self.assertTrue(session.acts.guards)
-                        for guard in list(session.acts.guards):
+                    elif monster == session.fight[0] and (session.acts.wards or session.acts.guards):
+                        for guard in list(session.acts.guards):  # a wave may already protect him at full health
                             session.damage(guard, {}, 1e9)
                         self.assertFalse(session.acts.guards)
+                        for _ in range(len(session.acts.wards)):
+                            session.damage(monster, {}, 1e9)
+                            self.assertTrue(session.acts.guards)
+                            for guard in list(session.acts.guards):
+                                session.damage(guard, {}, 1e9)
+                            self.assertFalse(session.acts.guards)
                         session.damage(monster, {}, 1e9)
                     elif "swords" in step and duel.holds(monster):
                         self.clashes(session, duel, monster)
@@ -1489,7 +1589,8 @@ class Routes(unittest.TestCase):
                         duel.strike(monster, {}, 2101, session)
                     else:
                         session.damage(monster, {}, 1e9)
-                self.assertEqual(session.later.call_args.args[-1], session.held)
+                # A skiff can schedule drops after the phase transition.
+                self.assertEqual(sum(call.args[1:] == (index, session.held) for call in session.later.call_args_list), 1)
                 session.held()
                 if "oversoul" in step:
                     self.assertIsNone(soul.eid)
@@ -1601,6 +1702,10 @@ class Routes(unittest.TestCase):
             self.assertTrue(pvp.hit(eid, {}, False, None))
             self.assertLess(bot.combat.life["shield"], bot.combat.full["shield"])
             self.assertGreater(bot.combat.life["shield"], 0)
+            before = sum(bot.combat.life.values())
+            bot.others.pvp.ails.add(session, lasting.FLAMES)  # what goes on hurting works on them, too
+            bot.others.pvp.ails.tick(lasting.time.monotonic() + 1.05)
+            self.assertAlmostEqual(before - sum(bot.combat.life.values()), 8.0)
             pvp.deal(bot, 10000, False, "", {})
             self.assertTrue(bot.combat.dead)
             self.assertIsNone(pvp.rival(eid))
@@ -1807,6 +1912,8 @@ class Routes(unittest.TestCase):
             simfight.clock[0] += crota.FREE + 1
             duel.wake(duel.clashes)
             self.assertEqual(duel.left, remaining)
+            self.assertEqual(session.triumphs.count(12802), 1)
+            self.assertEqual(session.triumphs.count(12804), int(not remaining))
 
     def test_crota(self):
         self.addCleanup(simfight.clock.__setitem__, 0, simfight.clock[0])
@@ -1822,6 +1929,7 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("oversoul" in step for step in session.story), 1)
                 asyncio.run(self.clear_course(session))
                 self.assertIsNone(session.acts.soul)
+                self.assertEqual(session.triumphs.count(17031), 1)
 
     def choir(self, session):
         import crota
@@ -1859,6 +1967,7 @@ class Routes(unittest.TestCase):
                 run.arrive()
                 self.assertEqual(sum("song" in step for step in session.story), int(number != 1050203))
                 asyncio.run(self.clear_course(session))
+                self.assertEqual(session.triumphs.count(12803), int(number != 1050203))
 
     def test_abyss(self):
         for number in (1050201, 1050101, 1050105):
@@ -1873,6 +1982,7 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("take" in step for step in session.story), 1)
                 asyncio.run(self.clear_course(session))
                 self.assertEqual(session.acts.lamps, 5)
+                self.assertEqual(session.triumphs.count(12801), 1)
                 self.assertIsNone(session.acts.altar)
 
     def test_bridge(self):

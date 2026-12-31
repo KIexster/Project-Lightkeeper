@@ -24,6 +24,7 @@ AHEAD = 1.2  # the bots get under way so many seconds before the start
 STOP = 1.0  # and stop so many seconds after the finish
 LEAVE = 120  # seconds until the result closes by itself
 BACK, INTO, OUT = "复活点", "入弯", "出弯"  # how the points on the track are called in the level script
+MOST = 60  # the client cannot report more than this at once: the Triumphs ask for 3 units and 15 seconds
 MISSED = 4  # so many checkpoints on, one still counts. That is ours
 AIR = 1.55  # so many seconds in the air fill the nitro
 NITRO = {"perfectStart": 20, "pickBottle": 23, "perfectTurn": 25, "stayAir": 20, "killMonster": 18}  # percent: VehicleParams, those of v1020
@@ -122,7 +123,7 @@ class Race:
         self.corner = self.clean = False  # he is in a corner, and has made no mistake yet
         self.snow, self.slowed = {}, {}  # pickup -> position and kind; bot -> speed attribute
         self.mines, self.effects = {}, {}  # armed mines by entity; speed changes by buff instance
-        self.did, self.pushed = collections.Counter(), 0.0  # what he has done in this race, as the quests call it; until when a belt pushes him
+        self.did = collections.Counter()  # what he has done in this race, as the quests call it
         self.taken, self.later = {}, []  # group of bottles -> those that are gone; (when, what, its arguments)
 
     def tracks(self, gameplay):
@@ -376,10 +377,18 @@ class Race:
             self.did[name] += 1
             self.session.season.happened("CustomEnumTrigger", 1, **{name: 1})
 
-    def speeds_up(self):
-        """He is faster from now on: with his nitro, if it is not a belt. How much nitro he has only the client knows."""
-        if self.data and time.monotonic() > self.pushed:
-            self.deed("sparrowRacingBoostNum")
+    def reported(self, name, value):
+        """What only the client knows. It says so up to three seconds late, so also after the finish."""
+        me = self.racers.get(self.session.avatar_id)
+        if not self.data or not me or self.stage < RACING or not isinstance(value, int) or not 0 < value <= MOST:
+            return
+        if name == "sparrowRacingBoostNum":
+            self.did[name] += value
+            for _ in range(value):
+                self.session.season.happened("CustomEnumTrigger", 1, **{name: 1})
+        elif name == "sparrowRacingMaxSpeedTime" or name == "sparrowRacingBoostTimeWithFirst" and me.seconds and me.seconds == min(
+                racer.seconds for racer in self.racers.values() if racer.seconds):
+            self.session.season.happened("CustomEnumTrigger", value, **{name: value})
 
     def fill(self, why):
         """His nitro. How much there is for what depends on the Sparrow."""
@@ -394,7 +403,6 @@ class Race:
 
     def boost(self, key):
         """He drives over a belt."""
-        self.pushed = time.monotonic() + BOOST_SECONDS
         self.speed(BOOST_BUFF, BOOST, BOOST_SECONDS)
 
     def arm(self, key):
@@ -655,6 +663,12 @@ class Handlers:
         """The player drives through a checkpoint."""
         if (key := self.race.things.get(eid)) in self.race.points:
             self.race.passes(self.race.racers[self.avatar_id], self.race.points[key])
+
+    def cs_TargetListen__TriggerCustomEnumDict(self, eid, counts=None, *rest):
+        """In a race (SparrowRaceAchiManager): how often he has used his nitro, how much is left when he is the first at the finish, and for how many
+        seconds he was at full speed."""
+        for name, value in counts.items() if isinstance(counts, dict) else ():
+            self.race.reported(name, value)
 
     def cs_SparrowRace__UpdateRobotRebornPoint(self, eid, number, *rest):
         if eid in self.race.racers and self.race.level:

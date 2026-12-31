@@ -4,6 +4,7 @@
 #   no NAME          lists the tables with their number of entries
 #   NAME ...         prints these tables as JSON (SpaceData, Ets2Data/TroveMapIconData, ...); * and ? work
 #   --out DIR        writes NAME.json files to DIR instead
+#   --library ZIP    also keeps all tables of the dump there, as they are in the game (8 MB). Such a file can stand in the place of DUMP.json
 #
 # JSON turns keys that are numbers into text. Texts for the player are ids (digits) of the localisation files.
 # The output is the game's own data: it belongs in runtime/ and is never committed.
@@ -21,7 +22,7 @@
 #     86, 96, d6 record: offset of its layout, a bit mask of the optional fields it has (d6: the offset of the mask), then
 #        the values. Layout: number of fields, number of optional ones (they come first), then for each field the string
 #        number of its name and its type
-import fnmatch, json, os, struct, sys
+import fnmatch, json, os, struct, sys, zipfile, zlib
 
 
 class Table:
@@ -104,14 +105,41 @@ def text_keys(v):
     return v
 
 
-def main():
-    args = sys.argv[1:]
-    out = None
-    if '--out' in args: i = args.index('--out'); out = args[i + 1]; del args[i:i + 2]
-    if not args: sys.exit('usage: tables.py DUMP.json [NAME ...] [--out DIR]')
-    sys.stdout.reconfigure(encoding='utf-8')
+def decode(blob):
+    """The table, or None if it is not whole."""
+    try: t = Table(blob).root()
+    except (ValueError, IndexError, struct.error, RecursionError): return None
+    return t if whole(t) else None
+
+
+def save(t, out, name):
+    path = os.path.join(out, name + '.json')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8', newline='\n') as f: f.write(json.dumps(text_keys(t), ensure_ascii=False, indent=1) + '\n')
+
+
+def read_library(path):
+    """{name: its bytes}. Empty if there is none, or it is damaged."""
+    try:
+        with zipfile.ZipFile(path) as z: return {name: z.read(name) for name in z.namelist()}
+    except (OSError, zipfile.BadZipFile, zlib.error): return {}
+
+
+def write_library(path, blobs):
+    """Those that are there already stay, if this dump lacks them or has them changed."""
+    old = read_library(path)
+    new = {**old, **{name: blob for name, blob in blobs.items() if old.get(name) != blob and decode(blob) is not None}}
+    with zipfile.ZipFile(path + '.tmp', 'w', zipfile.ZIP_DEFLATED) as z:
+        for name in sorted(new): z.writestr(zipfile.ZipInfo(name), new[name], zipfile.ZIP_DEFLATED)
+    os.replace(path + '.tmp', path)
+    return len(new)
+
+
+def read_dump(path):
+    """({name: its bytes}, the names of those that are too large for this dump)"""
+    if zipfile.is_zipfile(path): return read_library(path), []
     blobs, short = {}, []
-    with open(args[0], encoding='utf-8') as f:
+    with open(path, encoding='utf-8') as f:
         for c in json.load(f):
             name = c['filename'] or ''
             if c['qualname'] != '<module>' or not name.startswith('Client/Data/'): continue
@@ -119,24 +147,31 @@ def main():
                 if 'bytes' not in const: continue
                 if const['bytes'] is None: short.append(name[12:-3])
                 elif len(const['bytes']) > 16: blobs.setdefault(name[12:-3], bytes.fromhex(const['bytes']))
+    return blobs, short
+
+
+def main():
+    args = sys.argv[1:]
+    out = library = None
+    if '--library' in args: i = args.index('--library'); library = args[i + 1]; del args[i:i + 2]
+    if '--out' in args: i = args.index('--out'); out = args[i + 1]; del args[i:i + 2]
+    if not args: sys.exit('usage: tables.py DUMP.json [NAME ...] [--out DIR]')
+    sys.stdout.reconfigure(encoding='utf-8')
+    blobs, short = read_dump(args[0])
     wanted = [n for n in sorted(blobs) if len(args) == 1 or any(fnmatch.fnmatchcase(n, a) for a in args[1:])]
     for a in args[1:]:
         if fnmatch.filter(blobs, a): continue
         why = 'too large for this dump, make a new one' if a in short else 'not in the dump (the game loads some tables late)'
         print(f'{a}: {why}', file=sys.stderr)
     for n in wanted:
-        try: t = Table(blobs[n]).root()
-        except (ValueError, IndexError, struct.error): t = None
-        if t is None or not whole(t):
+        t = decode(blobs[n])
+        if t is None:
             print(f'{n}: not whole, the client has it changed', file=sys.stderr)
             continue
         if len(args) == 1 and not out: print(f'{len(t):7}  {n}'); continue
-        text = json.dumps(text_keys(t), ensure_ascii=False, indent=1)
-        if out:
-            path = os.path.join(out, n + '.json')
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, 'w', encoding='utf-8', newline='\n') as f: f.write(text + '\n')
-        else: print(text)
+        if out: save(t, out, n)
+        else: print(json.dumps(text_keys(t), ensure_ascii=False, indent=1))
+    if library: print(f'{write_library(library, blobs)} tables of the game -> {library}')
     if out: print(f'{len(wanted)} tables -> {out}')
     if len(args) == 1 and short:  # dumps made before this tool existed
         print(f'{len(short)} more are too large for this dump, make a new one: {" ".join(sorted(short))}', file=sys.stderr)

@@ -48,6 +48,10 @@ HANDLERS = {
     # these two are known by step 1 when the client has loaded the right functions of the library
     0x5954: 'POP_JUMP_BACKWARD_IF_NOT_NONE',
     0xd026: 'UNARY_POSITIVE',
+    # and these three when the scripts come from the packs (staticdata.py), without the frozen modules in libGame.so
+    0xa57c: 'LOAD_ASSERTION_ERROR',
+    0x64fe: 'IMPORT_STAR',
+    0xa2b6: 'DELETE_NAME',
 }
 
 # --- 1. alignment (the compiling runs in CPython 3.11) ---

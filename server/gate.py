@@ -681,6 +681,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """Character creation (START). The reply is Account.OnCreateAvatarResult(erroCode, roleId);
         0 = UConst.CreateAvatarDefines.CREATE_AVATAR_SUCC (assumed). The character is kept in
         runtime/gate_db.json and listed by GameDBAvatarsRet at the next login."""
+        name = plain(name)
         # With isFullLogin, param["uid"] is the unfinished character the creation screen was opened for
         # (GateDb.offer_character): complete that one. Otherwise add a new one.
         param = dict(param)
@@ -1827,6 +1828,11 @@ def pb_float(v):
 
 MISSING = set()  # the tables that we have asked for
 READ = {}  # those that we have read: {path: (the time of the file, whether Osiris is in it, the table)}. A login asks for a hundred
+
+
+def plain(name):
+    """A name as it is kept, shown to others and written into the log: in one line, 40 characters at most (ours)."""
+    return " ".join("".join(c if c >= " " and c != "\x7f" else " " for c in str(name)).split())[:40]
 
 
 def game_table(name):

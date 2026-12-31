@@ -83,6 +83,13 @@ class PlayerCardTest(unittest.TestCase):
         self.assertEqual(self.session.avatar["name"], "New Name")
         self.assertEqual(self.card.state()["renamed"], 1)
 
+    def test_a_name_is_one_line(self):
+        """It is written into the log, where another line would look like one of the server's."""
+        self.session.rewards = types.SimpleNamespace(pay=lambda *args: True, tell=lambda: None)
+        for name, wanted in (("A\ncrew: forged", "A crew: forged"), ("  Zoë\t\x1b[2J  Müller\u2028", "Zoë [2J Müller"), ("狼" * 90, "狼" * 40), ("Fena", "Fena"), ("\n", "Fena")):
+            self.card.rename(name)
+            self.assertEqual(self.session.avatar["name"], wanted)
+
 
 if __name__ == "__main__":
     unittest.main()

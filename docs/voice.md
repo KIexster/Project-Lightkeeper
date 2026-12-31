@@ -79,7 +79,10 @@ Fireteam in Haven, with the test sound: nothing before the button, it plays in t
 (239) and the node. While he speaks, the other game shows the wave under his portrait; after "Off" it is gone. The voice-like sound arrives whole (made 73 % of the time, heard 72 to 76 %), somewhat louder than it was made. Of an even tone about half got through, so do not test with one.
 Without the game (`--voice-probe`) the engine's filters are set differently and take the soft edges (58 %).
 
+In Iron Bar, both on one side: both games are in two rooms at once. The middle choice (the client writes "Fireteam") opens both rooms, the right one with the green player only that of the fireteam,
+and "Off" shuts both. In a match the client shows no portraits, so no wave either.
+
 ## Not there yet
 
 - The microphone.
-- In a match (side and fireteam at once: two sessions) it has not been tried, nor with three players.
+- Three players at once, and an opponent in a match (that he hears nothing is tested without the game only).

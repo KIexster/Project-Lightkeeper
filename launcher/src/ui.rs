@@ -141,6 +141,8 @@ enum Dialog {
     Delete(String),
     Restore(usize),
     Note(String),
+    /// A note with something to keep
+    Code { text: String, code: String, copied: bool },
 }
 
 #[derive(Clone, Copy)]
@@ -1629,6 +1631,10 @@ impl<'a> Ui<'a> {
                 self.tr("CLOSE IT", "CERRARLO"),
             ),
             Dialog::Note(text) => (self.tr("Note", "Aviso"), String::new(), text.clone(), ""),
+            Dialog::Code { text, copied, .. } => {
+                let label = if *copied { self.tr("COPIED", "COPIADO") } else { self.tr("COPY IT", "COPIARLO") };
+                (self.tr("Your recovery code", "Tu código de recuperación"), String::new(), text.clone(), label)
+            }
         };
         let lines = wrap(c, &text, 480.0);
         let h = 122.0 + 24.0 * lines.len() as f32 + if name.is_empty() { 0.0 } else { 32.0 };
@@ -1651,7 +1657,7 @@ impl<'a> Ui<'a> {
             let (pressed, x) = self.corner_button(c, "yes", right, top, label, true);
             (yes, right) = (pressed, x - 10.0);
         }
-        let no = if label.is_empty() { self.tr("CLOSE", "CERRAR") } else { self.tr("CANCEL", "CANCELAR") };
+        let no = if label.is_empty() || matches!(dialog, Dialog::Code { .. }) { self.tr("CLOSE", "CERRAR") } else { self.tr("CANCEL", "CANCELAR") };
         let mut closed = self.corner_button(c, "no", right, top, no, true).0;
         // Enter closes a note. A question needs a button.
         closed |= self.enter && label.is_empty();
@@ -1660,6 +1666,9 @@ impl<'a> Ui<'a> {
         }
         if !yes {
             self.dialog = Some(dialog);
+        } else if let Dialog::Code { text, code, .. } = dialog {
+            let copied = crate::win::set_clipboard(&code);
+            self.dialog = Some(Dialog::Code { text, code, copied });
         } else if matches!(dialog, Dialog::CloseServer) {
             self.leaving = true;
         } else if self.closed_game() {
@@ -1672,7 +1681,7 @@ impl<'a> Ui<'a> {
                     self.settings.osiris &= self.model != Model::None;
                     self.report(result)
                 }
-                Dialog::Note(_) | Dialog::CloseServer => true,
+                Dialog::Note(_) | Dialog::Code { .. } | Dialog::CloseServer => true,
             };
         }
     }
@@ -2372,7 +2381,7 @@ mod tests {
         assert!(p.ui.servers.list.is_empty() && p.ui.settings.server.is_empty());
         answered(&mut p, &dir, r#"{"ready": true, "welcome": {"recovery": "ABCDEFGH12345678", "server": "Haven"}}"#);
         p.picture("online-recovery.bmp");
-        assert!(matches!(&p.ui.dialog, Some(Dialog::Note(text)) if text.contains("ABCDEFGH12345678")));
+        assert!(matches!(&p.ui.dialog, Some(Dialog::Code { text, .. }) if text.contains("ABCDEFGH12345678")));
         p.click("no");
         assert_eq!(p.ui.settings.server, PRINT);
         assert_eq!(p.ui.servers.list[0].account, "Traveler");

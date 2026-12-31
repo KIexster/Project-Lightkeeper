@@ -272,8 +272,12 @@ fn ended(server: &mut Option<&mut Child>) -> io::Result<Option<ExitStatus>> {
     server.as_mut().map_or(Ok(None), |s| s.try_wait())
 }
 
+/// `guest.py` ends with this when the other server does not want him any more, or is closed
+const PUT_OUT: i32 = 3;
+
 /// Waits for the game. If the server stops first, the game cannot go on for long: say so, but let the player close it.
-fn wait_for_game(game: &mut Child, mut server: Option<&mut Child>) -> io::Result<(ExitStatus, Option<ExitStatus>)> {
+/// `remote`: the server is somebody else's. When that one has put him out, the game would only say "Network unstable", so it ends and he reads why.
+fn wait_for_game(game: &mut Child, mut server: Option<&mut Child>, remote: bool) -> io::Result<(ExitStatus, Option<ExitStatus>)> {
     let mut server_end = None;
     loop {
         if let Some(status) = game.try_wait()? {
@@ -281,6 +285,9 @@ fn wait_for_game(game: &mut Child, mut server: Option<&mut Child>) -> io::Result
         }
         if server_end.is_none() {
             server_end = ended(&mut server)?;
+            if remote && server_end.is_some_and(|s| s.code() == Some(PUT_OUT)) {
+                game.kill()?;
+            }
         }
         sleep(Duration::from_millis(200));
     }
@@ -567,7 +574,7 @@ fn play(
         log.line(&format!("the game is not tied to this program: {e}"));
     }
     log.line(&format!("game: process {}, options {}", game.id(), options.join(" ")));
-    let (status, server_end) = wait_for_game(&mut game, server).map_err(|e| e.to_string())?;
+    let (status, server_end) = wait_for_game(&mut game, server, said.is_some()).map_err(|e| e.to_string())?;
     log.line(&format!("game: ended ({status})"));
     if let Some(end) = server_end {
         return Err(format!(
@@ -610,6 +617,20 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn who_is_put_out_does_not_stay_in_the_game() {
+        let run = |line: &str| Command::new("cmd").args(["/c", line]).stdout(Stdio::null()).spawn().unwrap();
+        let (mut game, mut server) = (run("ping -n 60 127.0.0.1"), run("exit 3"));
+        let start = Instant::now();
+        let (_, end) = wait_for_game(&mut game, Some(&mut server), true).unwrap();
+        assert!(end.unwrap().code() == Some(PUT_OUT) && start.elapsed().as_secs() < 20);
+        // The own server, or another end: he closes the game himself
+        for (line, remote) in [("exit 3", false), ("exit 1", true)] {
+            let (mut game, mut server) = (run("ping -n 3 127.0.0.1"), run(line));
+            assert!(wait_for_game(&mut game, Some(&mut server), remote).unwrap().0.success());
+        }
+    }
+
     use super::*;
 
     fn args(list: &[&str]) -> Result<Options, String> {

@@ -336,9 +336,9 @@ async def handle(reader, writer):
         req, headers, body = await read_http(rd, first)
         # drloader's own request (loader/src/own_body.c), again and again: which character the player is
         quiet = host == "drloader.local" and req.startswith("GET /player-role")
-        if not quiet:
+        private = host == "drloader.local" and req.startswith("POST /host")  # the launcher asks every few seconds
+        if not quiet and not private:
             log(f"[{host}:{port}] {scheme.upper()} {req}")
-        private = host == "drloader.local" and req.startswith("POST /host")
         for k, v in ({} if quiet or private else headers).items():
             log(f"    {k}: {v}")
         if body and not private:

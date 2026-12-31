@@ -106,6 +106,11 @@ December 31, 2026, all on one PC (guest at 127.0.0.1, host at 127.0.0.2), with r
 | no delay | sign up, Haven, chat |
 | 100 ms ping, 2 % of the packets lost | Haven, a strike, Haven, a PvP match with bots, Haven; 106 of 5,454 packets lost, nothing missing |
 | voice, two guests in one fireteam | 313 of 313 packets; with the same delay and loss 324 of 324; muted and out of the fireteam: silence |
+| a full server, 400 ms and 1 % loss | the second guest waits in the line and comes in by himself when the first one leaves |
+| the launcher, a newcomer with an empty folder | Prepare (80 s), invite, name and password, Play: the intro with his own character on the server of the host |
+| the server killed while both play | it is back after 3 s, the connection of the guest after 4 s; the game asks, RETRY once, and both are in again. What was not saved yet is lost (not looked at) |
+| put out and banned while he plays | the game ends and the launcher says why; let in again without a new login |
+| a new moderator | MODERATE is there after he has played once; the page works on the server of somebody else |
 
 `tools/test_door.py` tries the rest without a game: wrong fingerprint, wrong key, replayed and changed packets, floods, coming back.
 

@@ -32,7 +32,10 @@ impl Form {
         let name = server.as_ref().map(|s| s.account.clone()).unwrap_or_default();
         let at = if server.is_some() { 2 } else { 0 };
         // With room from the start: a text that grows leaves copies of itself behind
-        let fields = [String::new(), name, String::with_capacity(4 * LONGEST[2])];
+        let copied = if cfg!(test) || server.is_some() { String::new() } else { crate::win::clipboard().trim().to_string() };
+        let invite = if read_invite(&copied).is_some() { copied } else { String::new() }; // he comes from the message with it
+        let at = if invite.is_empty() { at } else { 1 };
+        let fields = [invite, name, String::with_capacity(4 * LONGEST[2])];
         Form { sign_up, fields, at: Some(at), knock: None, error: String::new(), server }
     }
 
@@ -90,7 +93,11 @@ impl Ui<'_> {
         self.section(c, &mut y, self.tr("WHERE YOU PLAY", "DÓNDE JUEGAS"));
         let alone = self.chosen_server().is_none();
         let heading = self.tr("Solo", "En solitario");
-        let detail = self.tr("On this PC, with your own saves. It needs no internet.", "En este PC, con tus partidas. No necesita internet.");
+        let detail = if self.host_state().is_some() {
+            self.tr("Your own server is open: Play goes there, and friends see you.", "Tu servidor está abierto: Jugar te lleva allí, con los demás.")
+        } else {
+            self.tr("On this PC, with your own saves. It needs no internet.", "En este PC, con tus partidas. No necesita internet.")
+        };
         let top = self.row(c, &mut y, true, alone, heading, detail, 160.0);
         if self.corner_button(c, "solo:", right, top, if alone { chosen } else { choose }, !alone).0 {
             self.settings.server.clear();
@@ -277,10 +284,11 @@ impl Ui<'_> {
                     return;
                 }
                 let mut text = news.join(" ");
+                let code = recovery.clone();
                 if !recovery.is_empty() {
                     let keep = self.tr(
-                        "Write this down. It is the only way back in if you forget your password:",
-                        "Apunta esto. Es la única forma de volver a entrar si olvidas la contraseña:",
+                        "Keep this code. It is the only way back in if you forget your password:",
+                        "Guarda este código. Es la única forma de volver a entrar si olvidas la contraseña:",
                     );
                     text = format!("{keep} {recovery}  {text}");
                 }
@@ -293,6 +301,8 @@ impl Ui<'_> {
                 }
                 if text.is_empty() {
                     self.page = Page::Play;
+                } else if !code.is_empty() {
+                    self.dialog = Some(Dialog::Code { text: text.trim().into(), code, copied: false });
                 } else {
                     self.dialog = Some(Dialog::Note(text.trim().into()));
                 }

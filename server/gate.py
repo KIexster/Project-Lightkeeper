@@ -2016,6 +2016,7 @@ class GateDb:
             self.data = json.load(open(path, encoding="utf-8"))
         self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
         self.due = None  # when what may wait is saved
+        self.told = 0  # when the next line about a failed save may come
         self.calm, self.cost = False, 0  # with players from outside every save waits a little (soon); seconds that the last one took
 
     @contextlib.contextmanager
@@ -2053,7 +2054,17 @@ class GateDb:
         finally:
             self.cost = time.monotonic() - start
 
+    def attempt(self):
+        """For the ticker, without which the server stands still for everybody, and for the end of the server: an error only goes into the log."""
+        try:
+            self.write()
+        except Exception as e:
+            if time.monotonic() >= self.told:
+                self.told = time.monotonic() + 60
+                LOGF(f"NOTHING WAS SAVED, the server tries it again every 5 s: {type(e).__name__}: {e}")
+
     def replace(self):
+        """Whatever goes wrong, the save before this one stays as it is."""
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(saved(self.data))
@@ -2275,10 +2286,7 @@ class GateUdp(asyncio.DatagramProtocol):
             if getattr(self, "heart", None):
                 self.heart.beat = t
             if DB.due and t > DB.due:
-                try:
-                    DB.write()
-                except Exception as e:  # without the ticker the server stands still for everybody
-                    LOGF(f"NOTHING WAS SAVED, again in 5 s: {type(e).__name__}: {e}")
+                DB.attempt()
             for key, s in list(self.sessions.items()):
                 try:
                     if s.crew.door:

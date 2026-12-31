@@ -1173,8 +1173,8 @@ class Gone(Players):
     def test_a_save_that_fails_stops_nobody(self):
         """A full disk: without the ticker the server would stand still for everybody."""
         self.arrive()
-        with patch.object(gate.DB, "due", 1), patch.object(gate.DB, "replace", side_effect=OSError(28, "full"), create=True) as save, \
-                patch.object(gate.DB, "write", lambda: gate.GateDb.write(gate.DB)), patch.object(gate.DB, "cost", 0, create=True), \
+        with patch.object(gate.DB, "due", 1), patch.object(gate.DB, "replace", side_effect=OSError(28, "full")) as save, \
+                patch.object(gate.DB, "write", lambda: gate.GateDb.write(gate.DB)), patch.object(gate.DB, "cost", 0), \
                 patch.object(self.c, "keepalive") as turn:
             self.real_ticker()
             self.assertEqual(turn.call_count, 3)

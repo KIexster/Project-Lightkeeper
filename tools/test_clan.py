@@ -626,6 +626,27 @@ class Saves(unittest.TestCase):
             db.write()
         self.assertIsNone(db.due)
 
+    def test_the_disk_is_full(self):
+        """The good save stays, half a new one does not harm it, and the log does not fill the rest of the disk."""
+        with tempfile.TemporaryDirectory() as folder, patch.object(gate, "LOGF") as log:
+            db = gate.GateDb(os.path.join(folder, "db.json"))
+            db.data["x"] = 1
+            db.save()
+            db.data["x"], real = 2, open
+
+            def full(path, *args, **more):
+                f = real(path, *args, **more)
+                f.write('{"avat')
+                f.write = lambda text: (_ for _ in ()).throw(OSError(28, "full"))
+                return f
+            with patch("builtins.open", full):
+                for _ in range(20):
+                    db.attempt()
+            self.assertEqual(log.call_count, 1)
+            self.assertEqual(gate.GateDb(db.path).data["x"], 1)
+            db.attempt()
+            self.assertEqual((gate.GateDb(db.path).data["x"], db.due), (2, None))
+
     def test_soon(self):
         """What may wait is saved together, and is not lost when something else is saved before."""
         db = gate.GateDb(os.devnull + "/none")

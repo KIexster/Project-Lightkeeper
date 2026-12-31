@@ -184,6 +184,7 @@ class Season:
         if event in ("ReceiveReward", "GamePlaySucceed"):
             blessing.count(self.session, event, number, **facts)
         self.events.happened(event, facts, number)
+        self.session.goals.happened(event, facts, number)
         self.session.battlepass.happened(event, number, **facts)
         if event not in ("KillMonster", "ReceiveReward"):  # those the Triumphs hear of with more to say about them (killed, rewarded)
             self.session.triumphs.happened(event, number, **facts)

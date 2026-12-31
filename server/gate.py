@@ -116,6 +116,7 @@ import talents
 import traits
 import training
 import den
+import goals
 import triumphs
 import trove
 import wardrobe
@@ -336,7 +337,7 @@ LINK = ("conv", "sid", "cookie", "cookie2", "rcv_nxt", "rcv_buf", "frags", "snd_
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, publicevents.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
-                  training.Handlers, den.Handlers, chase.Handlers, coliseum.Handlers,
+                  training.Handlers, den.Handlers, goals.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, ironbar.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers, clan.Handlers, hunt.Handlers, wish.Handlers,
@@ -389,6 +390,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.training = training.Training(self)
         self.den = den.Den(self)
+        self.goals = goals.Goals(self)
         self.exotics = exotics.Exotics(self)  # before the perks, which reset it
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
         self.fittings, self.handling = fittings.Fittings(self), handling.Handling(self)
@@ -783,6 +785,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.draws.open()
             if not mission:
                 self.clan.open()
+                self.goals.arrive()
             if there:
                 return
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))

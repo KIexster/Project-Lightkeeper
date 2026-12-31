@@ -7,6 +7,7 @@ import math
 import time
 
 import gate
+import goals
 import hangar
 import haven
 import strikes
@@ -179,6 +180,7 @@ class Den:
             self.home = None
             his = self.session.clan.state()
             return self.enter() if his else self.out()
+        self.session.goals.did(goals.VISIT)
         self.data = self.session.create_in_space(ENTITY, {"createTime": time.time(), "gameTime": -1.0, "guildId": clan["id"], **self.about(clan)}, self.session.position)
         self.show()
         self.fill()

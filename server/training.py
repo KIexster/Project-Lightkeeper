@@ -9,6 +9,7 @@ import time
 import abilities
 import combat
 import gate
+import goals
 import haven
 import prologue
 import strikes
@@ -68,6 +69,7 @@ class Training:
         self.leave()
         if self.session.spaceno != SPACE:
             return
+        self.session.goals.did(goals.RANGE)
         self.data = self.session.create_in_space(ENTITY, {
             "createTime": time.time(), "gameTime": -1.0, "avatar2level": {}, "damStatistics": {},
             "roleData": {rank: {"ownerID": "", "ownerUID": 0, "roleData": "", "score": 0.0} for rank in RANKS}}, self.session.position)

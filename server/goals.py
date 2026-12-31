@@ -13,12 +13,14 @@ import combat
 import gate
 import handbook
 import hunt
+import mail
 import nine
 import rewards
 
 EXP = 2300001  # UConst.VirtualItemID.GUILD_EXP
 VISIT, SHOP, LOGIN, RANGE, PLAY, TOGETHER, HUNT = 220101, 220104, 220108, 220103, 220109, 220304, 220307
 COMPONENT = "GuildChallenge"
+LEFT, STAGE_LEFT = "selfMailId", "mailID"  # the columns with the letter (MailTemplateData) for what somebody has not taken, or for a new level
 OWN, STAGES, SHARED = "Guild_Self_Challenge", "Guild_Challenge_Exp", "Guild_Challenge"  # RewardSourceData: with these the client opens its window for them
 STRONGHOLD = 5  # the actionType of the goals "Occupy large strongholds in Pack Hunt"
 LARGE = range(700, 800)  # GuildTreasurePointData: UConst.GuildTreasurePointType 70 and 71
@@ -62,6 +64,9 @@ def grow(clan, count):
             return
         clan["exp"] -= need
         clan[name] = now + 1
+        for roleid in clan["members"]:
+            if avatar := gate.DB.avatars().get(roleid):
+                mail.send(avatar, f"{clan['id']} {name} {now + 1}", rows[str(now + 1)].get(LEFT))
         bag(clan, rows[str(now + 1)].get("items", {}))
 
 
@@ -86,25 +91,75 @@ def contributed(roleid):
     return one.get("exp", 0) if one.get("week") == hunt.week() else 0
 
 
+def own(avatar):
+    """A member's part of this week, in his own save: it stays when he goes to another clan, so that nobody is paid twice."""
+    now = hunt.week()
+    one = avatar.setdefault("packGoals", {"week": now, "exp": 0, "got": [], "done": {}, "season": []})
+    if one["week"] != now:
+        one.update(before={name: one[name] for name in ("week", "exp", "got", "done")}, week=now, exp=0, got=[], done={})
+    return one
+
+
+def state(avatar, key):
+    """How often he has done one of his goals: this week, today, and how often he has not taken the reward."""
+    one = own(avatar)["done"].setdefault(str(key), {"all": 0, "day": [0, 0], "wait": 0})
+    if one["day"][0] != rewards.today():
+        one["day"] = [rewards.today(), 0]
+    return one
+
+
+def did(avatar, key):
+    """He has done one of his own goals, once more. For somebody in a clan, whether he plays or not."""
+    row = combat.table("ClanSelfChallengeData").get(str(key))
+    if not row:
+        return
+    one = state(avatar, key)
+    if one["all"] < row["loopCount"] and one["day"][1] < row["dayCount"]:
+        one["all"] += 1
+        one["day"][1] += 1
+        one["wait"] += 1
+        gate.DB.save()
+
+
+def parts(items):
+    """What a stage of the contribution gives: (the clan's, his)."""
+    clans = {item: count for item, count in items.items() if int(item) in hunt.THINGS or int(item) == EXP}
+    return clans, {item: count for item, count in items.items() if item not in clans}
+
+
 class Goals:
     """The part of a session's player."""
     def __init__(self, session):
         self.session, self.bits = session, set()
 
     def mine(self):
-        """His part of this week, in his own save: it stays when he goes to another clan, so that nobody is paid twice."""
-        avatar, now = self.session.avatar, hunt.week()
-        one = avatar.setdefault("packGoals", {"week": now, "exp": 0, "got": [], "done": {}, "season": []})
-        if one["week"] != now:
-            one.update(week=now, exp=0, got=[], done={})
-        return one
+        return own(self.session.avatar)
 
     def state(self, key):
-        """How often he has done one of his goals: this week, today, and how often he has not taken the reward."""
-        one = self.mine()["done"].setdefault(str(key), {"all": 0, "day": [0, 0], "wait": 0})
-        if one["day"][0] != rewards.today():
-            one["day"] = [rewards.today(), 0]
-        return one
+        return state(self.session.avatar, key)
+
+    def left_behind(self):
+        """What he had not taken when the week ended comes by mail, and the clan gets its part. The client's tables name the letters. That the contribution
+        of goals not taken still opens rewards is ours."""
+        if not (before := self.mine().pop("before", None)):
+            return
+        clan, exp = self.session.clan.state(), before["exp"]
+        with gate.DB.whole():
+            for key, one in before["done"].items():
+                if (row := combat.table("ClanSelfChallengeData").get(key)) and (times := one["wait"]):
+                    exp += row["contiValue"] * times
+                    mail.send(self.session.avatar, f"pack {before['week']} {key}", row.get(LEFT), {item: count * times for item, count in row["selfItems"].items()},
+                              {"name": row.get("title", "")})
+                    if clan:
+                        bag(clan, {item: count * times for item, count in row["items"].items()})
+            for stage, row in combat.table("ClanChallengeExpData").items():
+                if exp >= row["exp"] and int(stage) not in before["got"]:
+                    clans, his = parts(row["items"])
+                    if his:
+                        mail.send(self.session.avatar, f"pack {before['week']} stage {stage}", row.get(STAGE_LEFT), his)
+                    if clan:
+                        bag(clan, clans)
+            gate.DB.save()
 
     def props(self):
         """The player's."""
@@ -121,6 +176,7 @@ class Goals:
 
     def tick(self):
         """A bit for each reward that he has had. They go out again in a new week."""
+        self.left_behind()
         if not self.session.clan.state():
             return
         self.did(LOGIN)  # once a day, also for somebody who plays past the end of a day or has just joined
@@ -134,15 +190,8 @@ class Goals:
 
     def did(self, key):
         """He has done one of his own goals, once more."""
-        row = combat.table("ClanSelfChallengeData").get(str(key))
-        if not row or not self.session.clan.state():
-            return
-        one = self.state(key)
-        if one["all"] < row["loopCount"] and one["day"][1] < row["dayCount"]:
-            one["all"] += 1
-            one["day"][1] += 1
-            one["wait"] += 1
-            gate.DB.save()
+        if self.session.clan.state():
+            did(self.session.avatar, key)
 
     def take(self, key):
         """The reward of one of his own goals, for each time that he has done it."""
@@ -168,11 +217,10 @@ class Goals:
         with gate.DB.whole():
             for stage in new:
                 mine["got"].append(stage)
-                for item, count in combat.table("ClanChallengeExpData")[str(stage)]["items"].items():
-                    if int(item) in hunt.THINGS or int(item) == EXP:
-                        bag(clan, {item: count})
-                    else:
-                        his[item] = his.get(item, 0) + count
+                clans, own_ = parts(combat.table("ClanChallengeExpData")[str(stage)]["items"])
+                bag(clan, clans)
+                for item, count in own_.items():
+                    his[item] = his.get(item, 0) + count
             self.give(STAGES, his)
         self.tick()
         self.session.clan.tell_all()

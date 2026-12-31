@@ -224,6 +224,8 @@ def work(clan, hunt, roleid, mine, way):
     cell, times, when = way["cell"], way["times"], way["since"] + way["far"] + way["work"]
     number = point_of(hunt, cell)
     point, way["did"] = POINTS[number], True
+    if avatar := gate.DB.avatars().get(roleid):  # not when he sets out: he can call it off, and has his action points again
+        goals.did(avatar, goals.HUNT)
     mine["finished"] = True  # first completed action, independent of collecting the reward
     if way["what"] == "explore":
         hunt["explored"][cell] = {"who": int(roleid), "time": when}
@@ -483,7 +485,6 @@ class Hunt:
             mine["action"] -= times
             mine["way"] = {"what": what, "cell": cell, "since": time.time(), "far": far, "work": seconds, "times": times, "state": GOING, "did": False,
                            "found": None, "round": seconds / times}
-            self.session.goals.did(goals.HUNT)
             self.told()
 
     def explore(self, cell):

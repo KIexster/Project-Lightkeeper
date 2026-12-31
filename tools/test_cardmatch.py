@@ -42,7 +42,7 @@ class Pair(unittest.TestCase):
         self.channel = dict(members=dict.fromkeys(self.sessions), type=chat.WHISPER, messages=[])
         self.blocked = self.enterContext(patch.object(friends, "has_blocked", return_value=False))
         self.enterContext(patch.object(friends, "STORE", MagicMock()))
-        self.enterContext(patch.object(gate, "DB", MagicMock()))
+        self.enterContext(patch.object(gate, "DB", MagicMock(data={}, avatars=lambda: {})))
 
     def say(self, sender):
         talk = chat.Chat(self.social, sender)

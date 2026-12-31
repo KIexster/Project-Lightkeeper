@@ -171,6 +171,7 @@ class Abilities:
         if corruption.PASSIVE in self.own:
             self.corruption.loadout(self.known)
         self.inborn.loadout(self.known)
+        self.session.arms.loadout()
         return self.known
 
     def become(self, role, weapon):
@@ -197,6 +198,7 @@ class Abilities:
             self.corruption.loadout(new)
         self.inborn.loadout(new)
         self.session.research.quicken(new)
+        self.session.arms.loadout()
         self.hone(new)
         maps = [(name, new.get(name, {}), self.known.get(name, {})) for name in ("SkillLite_skillData", "Slot_slotData")]
         for name, now, before in maps:
@@ -411,6 +413,8 @@ class Abilities:
         if skill in osiris_fight.SKILLS and not self.osiris.cast(skill, effect) or skill == corruption.PASSIVE:
             return
         self.corruption.cast(skill, self.place(skill))
+        if self.place(skill):
+            self.session.arms.ability()
         conf = info(skill)
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)

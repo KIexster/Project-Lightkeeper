@@ -54,10 +54,12 @@ class Solo(unittest.TestCase):
                 self.assertEqual(solo.points(None, most), most // 3)
 
     def test_shield_of_a_rapid_fire_shinka(self):
+        mine = Mock()
+        mine.session.arms.pierces.return_value = 1  # no exotic weapon
         for number, left in ((1, 27), (2, 28.5), (3, 29)):
             shield = Mock(kind=shields.RAPID, now=30.0, full=30.0, spots={})
             with team(number), patch.object(shields.weaponry, "role", lambda weapon: None):
-                shields.Shields.chip(Mock(), b"foe", shield, 100.0, "w1", {})
+                shields.Shields.chip(mine, b"foe", shield, 100.0, "w1", {})
             self.assertAlmostEqual(shield.now, left)
 
     def test_mutated_shield(self):

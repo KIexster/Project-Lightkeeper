@@ -46,8 +46,8 @@ class Exotics:
     def known(self, weapon):
         """{perk: its numbers}: what every such weapon has, and the talent if its slot is open."""
         perk, found = own(weapon), {}
-        if perk and ((n := perks.numbers(perk) or TOLD.get(perk)) or perk in TOLD):
-            found[perk] = n
+        if perk:
+            found[perk] = perks.numbers(perk) or TOLD.get(perk, {})
         row = combat.table("WeaponExoticResonanceData").get(weapon, {})
         level = self.session.resonance.talent(weapon)
         if level and (talent := row.get("TalentId")):

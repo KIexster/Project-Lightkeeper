@@ -574,8 +574,7 @@ The text of some perks has another number than the server calculates with (all s
 other. Not there: that a defeated player counts for several kills (All Comers Welcome and others; no number found), fire that goes on burning on a player (`aw07s02`), what a
 perk does to somebody who stands near the one who was hit, and the more stacks that 217 has against players (8, not 6).
 
-**Not there yet:** what exotic weapons do besides (see below).
-What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), charged damage (2197)
+**Not there yet:** what the client shows while a perk is active. What mods do besides ("reload faster after a kill"), charged damage (2197)
 and the least damage of an explosion (2172) of their lines.
 Forging and inheriting are switched off in this client.
 
@@ -616,8 +615,7 @@ locked, so it does not count from there.
 | the explosion of a shield, health | 10s01_02; 11s02 |
 
 (All begin with `ctaw`.) Ours: that three enemies near him surround him (04s02); that 16s05 is at its most after ten hits, and 11s02 for two kills in three seconds;
-that 05s03 fills the whole magazine; and that the time without a shot counts from half a second on (03s02). Not there: the three bullets that 03s02 gives each
-second, the shorter charge time of 04s02 and 11s02. Tested with simulated fights, not in the game yet.
+that 05s03 fills the whole magazine; and that the time without a shot counts from half a second on (03s02). Tested with simulated fights, not in the game yet.
 
 **What exotic weapons do by themselves** (`server/exotics.py`, tested by `tools/test_exotics.py`). `WeaponData.fixPerkPropID` names the perk that is the
 weapon itself, `perkList` may have a second one. With them the nodes of the catalyst that change them, and the talent of the third resonance slot
@@ -638,9 +636,24 @@ weapon itself, `perkList` may have a second one. With them the nodes of the cata
 Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several";
 that the shares of e189 are those of the first weapon; that half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
 
-**Not there, because the texts have no number for it:** the lightning of 08s05, 10s04 and 16s06, the void projectiles of 02s01, the poison of 11s02, the chains of
-05s01, 06s01 and 11s01, the explosions of 03s01 and 08s03, and what the reload of 07s02 sets off
-(e217 has numbers for the blast in `PerkProData`, `ratio` 6 and less with more bullets left, but not of what). **Because the server does not know it:** the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.
+**What makes each exotic weapon its own** (`server/arms.py`, tested by `tools/test_arms.py`): its two ways to shoot, the part of its perks that the client does, the nodes
+of its catalyst and the three tiers of its talent.
+
+*The client's part.* `PerkProData` names a passive skill for many perks (`funcName` "WeaponPassive", the skill in `customParam`). The client has its code, but runs it only if the
+skill is in `SkillLite_skillData` with a number (`cid`). `Arms.loadout` puts those of the weapon in his hands there. They give the bursts, the rates and the shots that explode;
+the damage is the server's. `arms.DONE` has the perks whose effect the server gives in another way, so that nothing counts twice.
+
+*Two ways to shoot.* Holding the reload button makes the client play the change and tell it with `cs_State__Handle` (264, 268, 266). The server says which way the weapon is
+in: with another perk in its record (`WeaponData.switchFireModePerk`), or with a buff (`switchFireModeBuff`).
+
+| | |
+|---|---|
+| Royal Contravene (05s01) | a800: one hard shot whose lightning goes over to others. a801: a burst of three for one bullet, 72 % each; a burst that hits three times makes the next ones stronger |
+| 03s04, 06s03, 09s01, 09s03, 10s02, 13s02 | their second way to shoot, what charges it, and how many rounds it has |
+| 03s01, 03s02, 03s03, 04s02, 06s01, 11s01, 16s01, 16s05, 16s06 | explosions, flames, chains, lightning, grenades and shields that their perks set off |
+
+Ours, because no text and no table has a number: see the constants at the top of `arms.py`, each marked OURS.
+Tested with simulated fights; 05s01, 03s01, 03s02, 03s04, 04s02, 10s02, 13s02 and 16s01 also in the game, on 0.1.1.
 
 **Not there yet:** how one gets a catalyst (the wish list, the kills that
 its task counts): they come from Synthesis and from rewards that have them.

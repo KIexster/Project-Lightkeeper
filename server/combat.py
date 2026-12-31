@@ -805,7 +805,8 @@ class Combat:
         if enemy:
             damage *= self.session.feats.braced(element(skill), math.dist(self.session.position, enemy.pos))
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
-            damage = self.session.traits.absorb(damage)
+            damage = self.session.traits.absorb(damage * self.session.arms.attacked(element(skill)))
+            damage = self.session.arms.suffers(damage)
         self.session.feats.covered, whole = self.session.overshield.now > 0, damage
         damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
         if damage < whole:
@@ -882,6 +883,7 @@ class Combat:
         self.session.emanare.tick(now)
         self.session.handling.tick(now)
         self.session.exotics.tick(now)
+        self.session.arms.tick(now)
         self.session.upgrades.tick(now)
         self.session.feats.tick(now)
         self.session.overshield.tick(now)

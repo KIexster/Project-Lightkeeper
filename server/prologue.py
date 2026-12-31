@@ -1491,6 +1491,7 @@ class Prologue:
         A bullet that lands is CMD_HIT with the list of what it hit; the sword and the fist name nobody (strike).
         The bullets of the enemies are here too (combat.py). An event without an owner has that of the one before."""
         self.others.casts(events)
+        self.arms.seen(events)
         owner = None
         for *who, command, data in events:
             owner = who[0] if who else owner
@@ -1529,8 +1530,9 @@ class Prologue:
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)
-                self.perks.fire(self.slot)
-                self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                self.perks.fire(self.slot, data)
+                if not self.arms.free(self.ammo[self.slot][0], data):
+                    self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.abilities.osiris.fired()
                 self.show_ammo(self.slot)
                 self.crew.lead.acts.fired(self)
@@ -1565,6 +1567,8 @@ class Prologue:
                     elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
                             self.shoot(monster, hit, grenade)
+                    elif self.arms.lands(self.abilities.spells.get(data.get(KEY_ID)), monster, hit):
+                        pass
                     else:
                         share = self.abilities.hit(data.get(KEY_ID), monster, hit)
                         if share:
@@ -1613,6 +1617,7 @@ class Prologue:
             if not weak and not grenade and self.traits.usable and self.traits.kit.torso(monster):
                 amount, weak = amount * combat.weapon(weapon)[1].get("hitRatio", 1.0), True
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
+            amount = self.arms.instead(uid, grenade, amount, lambda: self.combat.strength(mine, False, enemy.prefab_id, {}, share)[0])
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away, monster)
             amount *= self.traits.gun(monster, weapon, weak) * self.abilities.osiris.gun(weak, monster)
             if self.characters.role == cn_tarik.ROLE:

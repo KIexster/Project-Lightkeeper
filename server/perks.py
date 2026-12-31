@@ -195,6 +195,7 @@ class Perks:
         self.stored, self.power, self.blows = collections.Counter(), 0, collections.Counter()  # uid -> light hits; those in this blow; charged ones
         self.open = {}  # enemy -> (until when everything hurts it more, by how much)
         self.session.exotics.reset()
+        self.session.arms.reset()
         self.session.upgrades.reset()
         self.session.blades.fires = []
 
@@ -431,6 +432,7 @@ class Perks:
         if p := n("126"):  # Box Breathing
             more += p["num_2"] * (weak and load["calm"])
         more += session.exotics.stronger(uid, known, load, monster, weak, bool(load["shot lower"]))
+        more += session.arms.stronger(uid, known, load, monster, weak, blast, away, tier, self.many)
         # swords
         blow = self.heavy and self.charged
         if (p := n("287")) and self.heavy:
@@ -535,7 +537,7 @@ class Perks:
         return types.SimpleNamespace(eid=who.avatar_id, pos=who.position, prefab_id=None, player=who)
 
     # ---- what happens ----
-    def fire(self, slot):
+    def fire(self, slot, data=None):
         """A shot. The magazine still has the bullet."""
         now, (uid, _, left, _) = time.monotonic(), self.session.ammo[slot]
         known, load = self.of(uid), self.loads[uid]
@@ -562,6 +564,7 @@ class Perks:
         load["shots"] += 1
         load["shot lower"] = int(left <= self.size(uid) / 2)
         self.session.exotics.fire(uid, known, load, now, before)
+        self.session.arms.fire(slot, uid, known, load, now, before)
         load["shot follows"], load["follows"] = load["follows"], 0
         load["shot unstable"] = int(left - 1 < self.size(uid) / 2 and load["energy"] > 0)
         load["energy"] -= load["shot unstable"]
@@ -641,6 +644,7 @@ class Perks:
                 self.load(slot, p["num_0"])
             ups.struck(slot, uid, known, load, monster, tier, weak, blast,
                        self.health(monster, getattr(enemy, "player", None)))
+        self.session.arms.struck(slot, uid, known, load, monster, enemy, weak, blast, away, amount, first)
         if known.keys() & {"286", "629"} and not self.heavy:
             self.stored[uid] = min(self.stored[uid] + 1, 5)
         if self.heavy and self.charged:
@@ -686,6 +690,7 @@ class Perks:
             self.load(self.session.slot, 1.0, free=same)
         if p := known.get("e211"):
             self.open[monster] = time.monotonic() + p["num_0"], p["num_1"]
+        self.session.arms.cracked(self.hand, known, monster, same)
 
     def exposed(self, monster):
         """How much more everything hurts this enemy."""
@@ -747,6 +752,7 @@ class Perks:
             self.kills[uid] = [when for when in self.kills[uid] if now - when < 8.0] + [now]
             quick = sum(now - when < 3.0 for when in self.kills[uid])
             session.exotics.killed(slot, uid, known, load, weak, bool(load["shot lower"]))
+            session.arms.killed(slot, uid, known, load, monster, enemy, weak, tier, quick)
             if (p := known.get("212")) and now - self.loaded.get(uid, NEVER) < 3.0:  # Quick Reflexes
                 self.gifts[uid, "212"] = p["num_0"]
             if (p := known.get("306")) and weak:
@@ -796,6 +802,7 @@ class Perks:
                 session.nine.gifts.blast(tuple(enemy.pos), 4.0, shot * p["num_1"], monster)
         ups.gone(monster)
         session.exotics.gone(monster, tuple(enemy.pos))
+        session.arms.gone(monster)
         self.marks.pop(monster, None)
         self.targets.pop(monster, None)
         self.open.pop(monster, None)
@@ -851,6 +858,7 @@ class Perks:
         if p := known.get("199"):  # Clown Cartridge
             more += random.uniform(p["num_0"], p["num_1"])
         kept = self.session.exotics.reloaded(slot, uid, known, load, 1 - min(1.0, self.left(uid) / size))
+        kept |= self.session.arms.reloaded(slot, uid, known, load, 1 - min(1.0, self.left(uid) / size))
         self.loads[uid] = collections.Counter({"reloaded kills": recent, **kept})
         self.loaded[uid] = now
         return round(size * more)

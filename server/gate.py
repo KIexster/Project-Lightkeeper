@@ -39,6 +39,7 @@ from compression import zstd
 import abilities
 import archetypes
 import archive
+import arms
 import artifacts
 import battlepass
 import blades
@@ -399,6 +400,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.goals, self.banner = goals.Goals(self), banner.Banner(self)
         self.buffs, self.blades = buffs.Buffs(self), blades.Blades(self)
         self.exotics = exotics.Exotics(self)  # before the perks, which reset it
+        self.arms = arms.Arms(self)
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
         self.fittings, self.handling = fittings.Fittings(self), handling.Handling(self)
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)

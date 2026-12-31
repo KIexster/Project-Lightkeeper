@@ -36,9 +36,9 @@ seconds, as after a restart of the server, the last one waits for 13 seconds. So
 ## When the server stands still
 
 Everything in the gate runs in one thread. While it reads tables from a slow disk (the first time after a start, or when games read from the same disk) it
-answers nobody. On 2026-12-31 it stood still for about ten and for seven and a half seconds, and both times the client hung up: it does so after some five
-seconds without a word ([port.md](port.md), link keepalive), says nothing any more, and stays on its loading screen. The server closed those sessions 120
-seconds later, which looked like the cause and was not.
+answers nobody. On 2026-12-31 it stood still for about ten seconds in two runs, and both times the client hung up: it says nothing any more and stays on its
+loading screen. The server closed those sessions 120 seconds later, which looked like the cause and was not. Tried with a server that was blocked on purpose
+and a real game in Haven: after 3 and 8 seconds the client is still there, after 15 it is not. ([port.md](port.md), link keepalive, says about five.)
 
 `gate.Heart` is a second thread. If the ticker has had no turn for 1.5 seconds, it sends every client the same keepalive (the last ack again) each half
 second, until the ticker is back. It changes nothing in the sessions. The player still waits as long as the server needs. The numbers are **ours**.

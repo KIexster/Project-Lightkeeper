@@ -2005,7 +2005,7 @@ async def who_plays(was, wait=5):
 
 class Heart(threading.Thread):
     """Keeps the links alive while the server stands still. Everything here runs in one thread; if that reads tables from a slow disk, nobody hears
-    from it, and after some five seconds the client hangs up and stays on its loading screen for good (docs/load.md). This thread sends the same
+    from it, and after eight to ten seconds the client hangs up and stays on its loading screen for good (docs/load.md). This thread sends the same
     keepalive meanwhile, and nothing else. It only reads what belongs to the sessions."""
 
     def __init__(self, proto, sock):

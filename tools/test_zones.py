@@ -23,6 +23,16 @@ class ZoneTest(unittest.TestCase):
         with patch.object(zones.missions, "script", return_value=script):
             self.assertEqual(zones.points(1), ["p3", "p20"])
 
+    def test_the_counter_names_its_target(self):
+        """The client changes its "0/3" only if it gets both numbers (seen in the game)."""
+        sent, zone = {}, zones.Zone.__new__(zones.Zone)
+        zone.node, zone.number = "zone00", 3
+        zone.session = types.SimpleNamespace(avatar_id=b"me", set_attr=lambda eid, path, value: sent.update({path[-1]: value}))
+        zone.count(1)
+        self.assertEqual(sent, {"bbValueList": [1.0], "targetValueList": [3], "finishList": [0]})
+        zone.count(3)
+        self.assertEqual(sent, {"bbValueList": [3.0], "targetValueList": [3], "finishList": [1]})
+
     def test_elite_name_pattern(self):
         self.assertIsNotNone(zones.ELITES.search("Fallen_Vandal_Elite"))
         self.assertIsNotNone(zones.ELITES.search("Fallen_Knight_Boss"))

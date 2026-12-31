@@ -2,9 +2,12 @@
 
 Needs your own runtime/tables, see simfight.py, and runtime/opmap.json (Prepare makes both)."""
 import os
+import re
 import sys
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
@@ -16,6 +19,7 @@ import prologue  # noqa: E402
 import pvp  # noqa: E402
 import rewards  # noqa: E402
 import telesto  # noqa: E402
+import telesto_icon  # noqa: E402
 
 M = b"M" * 16
 common = next(k for k, v in combat.table("BasePrefab/MonsterPrefab").items() if v.get("numericTier", 1) == 1 and v.get("DifficultyTemplate"))
@@ -255,6 +259,19 @@ class Telesto(unittest.TestCase):
         self.assertEqual({row["descLore"] for name in ("ItemData", "WeaponItemData") for _, key, row in telesto.ROWS[name] if key == telesto.ITEM}, {telesto.STORY})
         for story in (telesto.STORY, *telesto.STORIES.values()):
             self.assertFalse({*story} & {*"{}<>#\n"})  # signs that mean something to the client
+
+    def test_the_icon_of_the_catalyst(self):
+        """The player's own, if he has one: the tool that writes it, the loader that reads it and the row of the item agree."""
+        def icon():
+            return next(row for _, key, row in telesto.rows()["ItemData"] if key == telesto.CHIP).get("icon")
+        with tempfile.TemporaryDirectory() as folder, patch.object(telesto, "ICON", os.path.join(folder, "icon.dat")):
+            self.assertIsNone(icon())  # that of Jotunn's
+            with open(telesto.ICON, "wb"):
+                self.assertEqual(icon(), telesto.ICON_PLACE)
+        source = (Path(__file__).resolve().parent.parent / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
+        line = next(line for line in source.splitlines() if telesto.ICON_PLACE in line)
+        self.assertIn('"telesto\\\\icon.dat", "TIC1"', line)
+        self.assertEqual(tuple(map(int, re.findall(r", (\d+) }", line))), telesto_icon.SIZES)
 
     def test_what_the_client_gets(self):
         self.assertEqual(len(telesto.for_client()), 22)  # 17 rows, its list of the weapons once more, and the texts in four languages

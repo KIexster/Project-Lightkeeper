@@ -247,14 +247,18 @@ class World:
 
 
 def save(path, count):
-    """Characters who have the prologue behind them, with nothing."""
-    those = {}
+    """Characters who have the prologue behind them, with nothing. In a save that is there already, they come in addition."""
+    whole = {"avatars": {}}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            whole = json.load(f)
+    those = whole["avatars"]
     for number in range(count):
         one = str(FIRST + number)
         those[one] = {"roleid": one, "name": f"Sim{number + 1}", "prefabID": 1, "login_step": gate.LOGIN_STEP_DONE, "tutorial_complete": True,
                       "first_game": False, "createTime": int(time.time()), "teamLevel": 60, "role": "h308"}
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"avatars": those}, f)
+        json.dump(whole, f)
 
 
 def middle(those, part=0.5):
@@ -289,7 +293,8 @@ async def play(a, folder):
             for one in players:
                 one.pings.clear()
                 one.seen = 0
-            open(os.path.join(folder, "all_in"), "w").close()
+            if a.profile:
+                open(os.path.join(folder, "all_in"), "w").close()
             print(f"all {a.count} in, {whole:.1f} s after the last one came")
         await asyncio.sleep(max(0.0, 0.1 - (time.monotonic() - at)))
     inside = [one for one in players if one.inside]
@@ -298,7 +303,7 @@ async def play(a, folder):
     if whole is None:
         return print("NOT ALL OF THEM CAME IN")
     lost = [one.number for one in players if time.monotonic() - one.last > 5]
-    rows = [list(map(float, line.split())) for line in open(os.path.join(folder, "lag.txt")) if line.count(" ") == 2]
+    rows = [] if a.join else [list(map(float, line.split())) for line in open(os.path.join(folder, "lag.txt")) if line.count(" ") == 2]
     late, work = [row[1] for row in rows if row[0] > mark + 1], [row[2] for row in rows if row[0] > mark + 1]
     pings = [ping for one in players for ping in one.pings]
     took = time.time() - mark
@@ -319,12 +324,14 @@ def main():
     ap.add_argument("--still", action="store_true", help="nobody moves")
     ap.add_argument("--body", type=int, default=0, help="bytes of animation with each step, as the client sends them")
     ap.add_argument("--listen", type=int, default=2, help="how many of them read everything that comes")
+    ap.add_argument("--fill", metavar="SAVE", help="only put their characters into this copy of a save, for a server that starts later")
+    ap.add_argument("--join", metavar="FOLDER", help="go to the server that runs already, with real games on it: the folder of its log")
     ap.add_argument("--spot", type=float, nargs=3, default=(-31.0, 5.7, 110.0))
     ap.add_argument("--profile", choices=("logins", "play"), help="where the server's time goes at that: profile.txt (it is slower with it)")
     ap.add_argument("--serve", help=argparse.SUPPRESS)
     a = ap.parse_args()
-    folder = a.serve or os.path.join(ROOT, "runtime", "load", time.strftime("%m%d-%H%M%S"))
-    if not a.serve:
+    folder = a.serve or a.join or os.path.join(ROOT, "runtime", "load", time.strftime("%m%d-%H%M%S"))
+    if not (a.serve or a.join or a.fill):
         os.makedirs(folder)
     os.environ["DRGATE_DB"] = os.path.join(folder, "gate_db.json")
     if a.profile:
@@ -335,6 +342,10 @@ def main():
         return serve(a.port, folder)
     NAMES = {index: name for name, index in gate.CLIENT.items()}
     ALLOW, ROLES, PONG = map(gate.rpc_index, ("AllowLoginNow", "GameDBAvatarsRet", "PlayerSystem.ClientPong"))
+    if a.fill:
+        return save(a.fill, a.count)
+    if a.join:
+        return asyncio.run(play(a, folder))
     save(os.environ["DRGATE_DB"], a.count)
     with open(os.path.join(folder, "server.out"), "w", encoding="utf-8") as out:
         server = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--serve", folder, "--port", str(a.port)], stdout=out, stderr=out,

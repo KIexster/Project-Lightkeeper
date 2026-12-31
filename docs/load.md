@@ -45,12 +45,17 @@ One real game in Haven, the server with real animation data in the steps (`--bod
 | 60 | 60 fps, one frame of 183 ms | **96 %, a ping takes 0.9 s** | 28 Mbit/s |
 
 His game does not suffer (it was limited to 60 fps; how much room was left is not known). The server did: the same at normal priority without a game, 96 % and 0.83 s. So it is **not the low
-priority**, but the work. What helped, again with 60 (normal priority, no game):
+priority**, but the work. After the changes below, without a game and with nothing else running (e2027a6b, 20 s each; "before" is one run only):
 
-| | processor | ping | sent again by the players | upload |
-|---|---|---|---|---|
-| before | 96 % | 830 ms | 30,508 | 22 Mbit/s |
-| now | 64 % | 62 ms | 1,632 | 12 Mbit/s |
+| Players | processor | middle ping | one ping in twenty is over | sent again by the players | upload |
+|---|---|---|---|---|---|
+| 60, before | 96 % | 830 ms | 3.2 s | 30,508 | 22 Mbit/s |
+| 60, three runs | 69 to 72 % | 46 to 93 ms | **1.8 to 4.4 s** | 3,813 to 17,525 | 10 to 13 Mbit/s |
+| 30, two runs | 28 to 33 % | 8 ms | 39 to 55 ms | 11 and 809 | 5 Mbit/s |
+| 20, two runs | 17 to 20 % | 5 to 20 ms | 26 to 32 ms | 12 and 21 | 3 Mbit/s |
+
+So 20 and 30 in one place are fine. **60 are not**: most pings are good, but some take seconds, and in one of the three runs the server stood still for 0.9 s. Beside suites and other games (runs of
+67116ab2) it broke down altogether, with pings of 5 and 12 s. Not measured with these changes: a real game beside it; missions; 60 players spread over several places.
 
 - A packet without an answer was sent again after 300 ms, whatever the line needs. When somebody was late, he got everything twice. Now it goes by the measured time, and waits longer
   each time, [as KCP does](https://github.com/skywind3000/kcp); a lost one goes at once when three later ones have come.

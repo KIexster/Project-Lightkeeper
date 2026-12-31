@@ -2411,7 +2411,7 @@ mod tests {
                         r#"{"players": [{"id": "a1", "name": "Nova", "role": "player", "online": true, "banned": 0, "muted": 0},
                             {"id": "b2", "name": "Traveler", "role": "moderator", "online": false, "banned": -1, "muted": 0}]}"#
                     }
-                    _ if wish.contains("reports") => r#"{"reports": [{"who": "Wolf", "by": "Nova", "why": "rude in the chat"}]}"#,
+                    _ if wish.contains("reports") => r#"{"reports": [{"who": "Wolf", "account": "Traveler", "by": "Nova", "why": "rude in the chat", "lines": ["one", "two words"]}]}"#,
                     _ if wish.contains("kick") => r#"{"error": "Only somebody above may do that."}"#,
                     _ => r#"{"done": true}"#,
                 };
@@ -2515,6 +2515,9 @@ mod tests {
         }
         p.picture("tend.bmp");
         assert!(!p.can("role:a1") && !p.can("unban:b2") && !p.can("mute:b2"), "not his to do");
+        p.click("ban:a1");
+        p.picture("tend-sure.bmp");
+        assert!(!asked.lock().unwrap().iter().any(|w| w.contains("\"ban\"")), "one click does not ban");
         p.click("ban:a1");
         for _ in 0..500 {
             p.draw(&[]);

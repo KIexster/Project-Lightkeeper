@@ -7,6 +7,8 @@ use crate::settings::HOST_MOST;
 
 /// How often the list of players is asked for, in seconds
 const EVERY: f32 = 3.0;
+/// How long the second click of a ban is waited for, in seconds
+const SURE: f32 = 5.0;
 const LONGEST: [usize; 2] = [40, 200];
 
 #[derive(Default)]
@@ -17,7 +19,10 @@ pub struct HostView {
     /// The field that is written in: the name, or the address for friends
     at: Option<usize>,
     players: Vec<Player>,
-    reports: Vec<String>,
+    /// Who and why, then what he has written last
+    reports: Vec<(String, Vec<String>)>,
+    /// Who is to be banned if there is a second click, and when the first one was
+    sure: Option<(String, f32)>,
     asked: f32,
     list: Option<Question>,
     told: Option<Question>,
@@ -129,8 +134,13 @@ impl Ui<'_> {
             *y += 8.0;
             self.section(c, y, self.tr("REPORTS", "DENUNCIAS"));
             for report in self.host.reports.clone() {
-                c.text_in(Font::Body, 15.0, rect(LIST.x, *y - 4.0, LIST.w - 20.0, 24.0), MUTED, &report);
-                *y += 26.0;
+                c.text_in(Font::Body, 15.0, rect(LIST.x, *y - 4.0, LIST.w - 20.0, 24.0), TEXT, &report.0);
+                *y += 24.0;
+                for said in &report.1 {
+                    c.text_in(Font::Body, 14.0, rect(LIST.x + 18.0, *y - 4.0, LIST.w - 38.0, 22.0), MUTED, said);
+                    *y += 21.0;
+                }
+                *y += 6.0;
             }
         }
         ask
@@ -171,7 +181,16 @@ impl Ui<'_> {
             self.host.told = None;
             if let Some(Json::List(list)) = answer.as_ref().and_then(|a| a.get("reports")) {
                 let text = |j: &Json, key: &str| if let Some(Json::Text(t)) = j.get(key) { t.clone() } else { String::new() };
-                self.host.reports = list.iter().rev().take(20).map(|r| format!("{}  ←  {}: {}", text(r, "who"), text(r, "by"), text(r, "why"))).collect();
+                let account = self.tr("account", "cuenta");
+                let one = |r: &Json| {
+                    let said = match r.get("lines") {
+                        Some(Json::List(lines)) => lines.iter().filter_map(|l| if let Json::Text(t) = l { Some(format!("“{t}”")) } else { None }).collect(),
+                        _ => Vec::new(),
+                    };
+                    // The list above has the names of the accounts, and he was reported as a character
+                    (format!("{} ({account} {})  ←  {}: {}", text(r, "who"), text(r, "account"), text(r, "by"), text(r, "why")), said)
+                };
+                self.host.reports = list.iter().rev().take(20).map(one).collect();
             }
         }
         if let Some(answer) = self.host.act.as_ref().and_then(Question::answer) {
@@ -366,7 +385,8 @@ impl Ui<'_> {
             "moderator" => ("admin", self.tr("MAKE ADMIN", "QUE ADMINISTRE")),
             _ => ("player", self.tr("TAKE THE ROLE", "QUITAR EL ROL")),
         };
-        let ban = if p.banned { ("unban", self.tr("UNBAN", "READMITIR")) } else { ("ban", self.tr("BAN", "EXPULSAR")) };
+        let sure = self.host.sure.as_ref().is_some_and(|(id, at)| *id == p.id && self.time - at < SURE);
+        let ban = if sure && !p.banned { ("ban", self.tr("SURE?", "¿SEGURO?")) } else if p.banned { ("unban", self.tr("UNBAN", "READMITIR")) } else { ("ban", self.tr("BAN", "EXPULSAR")) };
         let mute = if p.muted { ("unmute", self.tr("UNMUTE", "DAR VOZ")) } else { ("mute", self.tr("MUTE", "SILENCIAR")) };
         let buttons = [
             // A moderator may ban for a day, and cannot take a ban back
@@ -379,7 +399,10 @@ impl Ui<'_> {
         let (mut x, mut ask) = (LIST.right() - 12.0, None);
         for (id, label, wish, can) in buttons.into_iter().take(count) {
             let (pressed, left) = self.corner_button(c, &format!("{id}:{}", p.id), x, top, label, can);
-            if pressed {
+            if pressed && id == "ban" && !sure {
+                self.host.sure = Some((p.id.clone(), self.time));
+            } else if pressed {
+                self.host.sure = None;
                 ask = Some(wish);
             }
             x = left - 8.0;

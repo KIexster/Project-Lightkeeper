@@ -99,6 +99,8 @@ pub struct Checks {
     pub frame_generation: bool,
     /// The loader has `--no-vsync`
     pub no_vsync: bool,
+    /// There can be voice chat
+    pub voice: bool,
     /// The loader can draw the body of a mod
     pub bodies: bool,
     /// Of the monitor, in Hz; 0 if not known
@@ -1191,6 +1193,26 @@ impl<'a> Ui<'a> {
         self.end(c, y);
     }
 
+    fn voice(&mut self, c: &mut Canvas, y: &mut f32) {
+        let there = self.checks.voice;
+        let on = self.settings.voice && there;
+        let detail = if !there {
+            self.tr("The loader or this copy of the game does not have it.", "El loader o esta copia del juego no lo tiene.")
+        } else if on {
+            self.tr(
+                "The microphone is open only while the voice button of the game is on.",
+                "El micrófono solo está abierto mientras el botón de voz del juego está activado.",
+            )
+        } else {
+            self.tr("Off: the game never opens the microphone.", "Desactivado: el juego nunca abre el micrófono.")
+        };
+        let heading = self.tr("Talk with your fireteam", "Habla con tu escuadra");
+        let top = self.row(c, y, true, false, heading, detail, 80.0);
+        if self.switch(c, "voice", LIST.right() - 12.0, top + 6.0, on, there) {
+            self.settings.voice = !on;
+        }
+    }
+
     fn vsync(&mut self, c: &mut Canvas, y: &mut f32) {
         let there = self.checks.no_vsync;
         let fsr3 = self.upscaler().is_some_and(|u| u.0 == "fsr3");
@@ -1471,6 +1493,10 @@ impl<'a> Ui<'a> {
             }
         }
 
+        y += 10.0;
+        self.section(c, &mut y, self.tr("VOICE CHAT", "CHAT DE VOZ"));
+        self.voice(c, &mut y);
+
         // Only a link is changed here, never a real folder in dump
         let link = self.game.linked_data();
         let can_prepare = self.checks.preparer.is_some() && self.checks.loader && self.has_game();
@@ -1679,6 +1705,7 @@ mod tests {
                 draw_size: false,
                 frame_generation: false,
                 no_vsync: true,
+                voice: true,
                 bodies: true,
                 refresh: 120,
                 preparer: None,
@@ -1918,6 +1945,21 @@ mod tests {
         p.click("size:-1");
         assert_eq!((p.ui.settings.width, p.ui.settings.height), (3840, 2160));
         p.picture("window-4k.bmp");
+    }
+
+    #[test]
+    fn voice_is_off_until_one_turns_it_on() {
+        let (_, saves) = folder("voice");
+        let mut p = Player::new(&saves, &|| false);
+        p.click("page Settings");
+        assert!(!p.ui.settings.voice);
+        p.picture("voice-off.bmp");
+        p.click("voice");
+        assert!(p.ui.settings.voice);
+        p.picture("voice.bmp");
+        p.ui.checks.voice = false; // an older loader: the choice stays
+        p.draw(&[]);
+        assert!(!p.can("voice") && p.ui.settings.voice);
     }
 
     #[test]
@@ -2161,6 +2203,7 @@ mod tests {
             draw_size: false,
             frame_generation: false,
             no_vsync: false,
+            voice: false,
             bodies: false,
             refresh: 0,
             preparer: None,

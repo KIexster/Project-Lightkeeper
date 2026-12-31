@@ -36,6 +36,7 @@ READY = 5.0  # seconds before it begins, on a map without a film: PVP_READY_EXTR
 SAFE = 25.0  # metres: nobody comes back with an enemy so near, if there is another place. Ours
 GONE = 10.0  # seconds until a team wins if nobody is left of the other one. Ours
 LEAVE = 30.0  # seconds that the result stays
+SUCCESS, FAIL, DRAW = 1, 2, 3  # UConst.PVPResult: what quests and Triumphs call the result
 
 
 def rule(gameplay):
@@ -575,6 +576,11 @@ class Match:
                 "allScore": dict(self.game.points), "winnerCamp": winner or 0, "avatarInfo": info}, eid=one.avatar_id)
             one.strikes.ended()
             one.strikes.over = one.others.pvp.over = True
+        for one in people:
+            if one not in self.squad.here:
+                result = DRAW if winner is None else SUCCESS if winner == self.side(one) else FAIL
+                one.season.won(self.gameplay, self.seconds, [other for other in people if self.side(other) == self.side(one) and other not in self.squad.here],
+                               pvpResult=result, mvp=int(best[self.side(one)] == one.avatar_id.decode()))
         self.tell(isFinish=1)
         if self.squad.here:
             pvpbots.keep(self.place, self.squad.ground)

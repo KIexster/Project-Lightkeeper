@@ -424,6 +424,21 @@ class Abilities:
         self.charge(parry, 0.0)
 
     @property
+    def sharp(self):
+        """Whether a sword is in his hands and has all its energy."""
+        slot = self.known.get("Slot_slotData", {}).get(PARRY)
+        return bool(slot) and time.monotonic() - self.swung > number(info(slot["skillID"])["cd"])
+
+    def sharpen(self, points=None):
+        """The sword gets so much of its energy back, or all."""
+        if slot := self.known.get("Slot_slotData", {}).get(PARRY):
+            parry, now = info(slot["skillID"]), time.monotonic()
+            seconds, most = number(parry["cd"]), float(slot["maxEnergy"])
+            has = most if points is None else min(most, most * min(1.0, (now - self.swung) / seconds) + points)
+            self.swung = now - seconds * has / most - (0.01 if has >= most else 0.0)
+            self.charge(parry, has)
+
+    @property
     def guard(self):
         """How much of a hit gets through to the player."""
         return (SUPER_GUARD if self.form else 1.0) * self.osiris.guard

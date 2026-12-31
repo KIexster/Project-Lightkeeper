@@ -12,6 +12,7 @@ import re
 import time
 
 import combat
+import upgrades
 
 NEVER, FOREVER = -math.inf, math.inf
 KILL, PRECISE_KILL, ANY_KILL, CLOSE_KILL, SAME_KILL = "kill", "precise kill", "any kill", "close kill", "kill of who was hit"
@@ -72,15 +73,19 @@ SUFFIX = re.compile(r"(et1|resonance\d*)$")
 RENAMED = {"132et1": {"num_2": "num_0"}, "136et1": {"num_2": "num_0"}, "163et1": {"num_2": "num_0"}, "609et1": {"num_3": "num_1", "num_4": "num_2"}}
 
 
+# OURS: here descParam (75 %, 25 %, 50) and the text do not agree; with descParam the enhanced perk hurts less than the plain one
+TEXTS = {"396et1": {"num_0": "60%", "num_1": "36%", "num_2": "25"}}
+
+
 def read(texts):
     """{num_0: 0.25} for {num_0: "25%"}."""
-    return {name: float(match[1]) / (100 if match[2] else 1) for name, text in texts.items() if (match := re.fullmatch(r"([\d.]+)(%?)", str(text)))}
+    return {name: float(match[1]) / (100 if match[2] else 1) for name, text in texts.items() if (match := re.fullmatch(r"\+?([\d.]+)(%?)", str(text)))}
 
 
 def numbers(perk):
     """Those of its text."""
     return {RENAMED.get(perk, {}).get(name, name): value
-            for name, value in read(combat.table("PerkItemData").get(perk, {}).get("descParam") or {}).items()}
+            for name, value in read(TEXTS.get(perk) or combat.table("PerkItemData").get(perk, {}).get("descParam") or {}).items()}
 
 
 def names(weapon):
@@ -98,13 +103,14 @@ def names(weapon):
 
 def perks(weapon):
     """{perk: its numbers} of a weapon of the backpack."""
-    return {SUFFIX.sub("", perk): numbers(perk) for perk in names(weapon)}
+    return {**{SUFFIX.sub("", perk): numbers(perk) for perk in names(weapon)}, **{name: numbers(name) for name in upgrades.known(weapon)}}
 
 
 class Perks:
     """Those of the weapons that a session's player has with him."""
     def __init__(self, session):
         self.session = session
+        self.target = None  # the health of a target in the range, while he hits one
         self.known = {}  # uid -> (what it was made from, its perks)
         self.reset()
 
@@ -127,6 +133,7 @@ class Perks:
         self.stored, self.power, self.blows = collections.Counter(), 0, collections.Counter()  # uid -> light hits; those in this blow; charged ones
         self.open = {}  # enemy -> (until when everything hurts it more, by how much)
         self.session.exotics.reset()
+        self.session.upgrades.reset()
 
     # ---- which there are ----
     def of(self, uid):
@@ -134,7 +141,8 @@ class Perks:
         if not weapon:
             return {}
         nodes = self.session.catalysts.perks(weapon["weaponID"])
-        made = repr((weapon.get("perkList"), weapon.get("perkLevel"), weapon.get("masterWorkPerk"), weapon.get("fixPerk"), nodes,
+        made = repr((weapon.get("perkList"), weapon.get("perkLevel"), weapon.get("masterWorkPerk"), weapon.get("fixPerk"),
+                     weapon.get("resonancePerk"), nodes,
                      self.session.resonance.talent(weapon["weaponID"])))
         if self.known.get(uid, ("",))[0] != made:
             self.known[uid] = made, {**perks(weapon), **{node: numbers(node) for node in nodes},
@@ -163,8 +171,10 @@ class Perks:
         _, _, most, lasts, _ = GROWS[perk]
         stacks, until = self.grown.get((uid, perk), (0, NEVER))
         lasts = n.get(lasts, SHORT) if lasts not in (RELOAD, LIFE) and isinstance(lasts, str) else lasts
-        self.grown[uid, perk] = [min(int(n.get(most, 1) if isinstance(most, str) else most), (stacks if until > now else 0) + by),
-                                 now + lasts if not isinstance(lasts, str) else FOREVER]
+        count, seconds = self.session.upgrades.stacks(uid, self.of(uid), perk, stacks if until > now else 0, by,
+                                                      int(n.get(most, 1) if isinstance(most, str) else most),
+                                                      FOREVER if isinstance(lasts, str) else lasts)
+        self.grown[uid, perk] = [count, now + seconds]
         return self.grown[uid, perk][0]
 
     def happened(self, what, uid=None):
@@ -174,12 +184,28 @@ class Perks:
                 if perk in GROWS and GROWS[perk][0] == what and uid in (None, one):
                     self.grow(one, perk)
 
+    def health(self, monster):
+        """Which share of its health an enemy has left."""
+        if self.target is not None:
+            return self.target
+        return self.session.monsters.get(monster, 0.0) / max(1.0, self.session.full.get(monster, 1.0))
+
+    def stacks(self, uid, perk, now):
+        count, until = self.grown.get((uid, perk), (0, NEVER))
+        return count if until > now else 0
+
+    @staticmethod
+    def clock():
+        return time.monotonic()
+
     def life(self):
         combat_ = self.session.combat
         return combat_.life.get("hp", 0.0) / max(1.0, combat_.full.get("hp", 1.0))
 
     def size(self, uid):
-        return next((max(1, combat.magazine(ammo[1])[0]) for ammo in self.session.ammo.values() if ammo[0] == uid), 1)
+        """How many bullets its magazine holds."""
+        size = next((max(1, combat.magazine(ammo[1])[0]) for ammo in self.session.ammo.values() if ammo[0] == uid), 1)
+        return math.ceil(size * (1 + self.session.upgrades.larger(uid)) - 1e-6)  # like the client
 
     def left(self, uid):
         """How many bullets are in it."""
@@ -191,9 +217,9 @@ class Perks:
         uid, now = self.hand, time.monotonic()
         known = self.of(uid)
         if not known:
-            return 1.0
+            return 1.0 + self.session.upgrades.lent(uid, self.loads[uid])
         session, more, n = self.session, 0.0, known.get
-        health = session.monsters.get(monster, 0.0) / max(1.0, session.full.get(monster, 1.0))
+        health = self.health(monster)
         size, left, load = self.size(uid), self.left(uid), self.loads[uid]
         top, tier = left >= size / 2, combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("numericTier", 1)
         lower = 1.0 - min(1.0, left / max(1.0, size / 2))  # 0 at half of the magazine, 1 with the last bullet
@@ -360,8 +386,10 @@ class Perks:
             if (p := theirs.get("617")) and other != uid:
                 ammo = next(ammo for ammo in session.ammo.values() if ammo[0] == other)
                 more += p["num_0"] * (1.0 - min(1.0, (ammo[2] + ammo[3]) / max(1, sum(combat.magazine(ammo[1])))))
+        more += session.upgrades.stronger(uid, known, load, monster, tier, weak, blast, away, health, size, left)
+        more += session.upgrades.lent(uid, load)
         # Voodoo Doll, and one that makes a body shot the more like a precise one the emptier the magazine is
-        like = 1.0 if (p := n("616")) and health < p["num_0"] else 1.0 - min(1.0, left / size) if "628" in known else 0.0
+        like = 1.0 if (p := n("616")) and health < p["num_0"] or session.upgrades.precise(known) else 1.0 - min(1.0, left / size) if "628" in known else 0.0
         if like and not weak and not blast:
             more += like * (1.0 + more) * (combat.weapon(session.weapons[uid]["weaponID"])[1].get("hitRatio", 1.0) - 1.0)
         return max(0.0, 1.0 + more)
@@ -401,6 +429,7 @@ class Perks:
         if (p := known.get("609")) and left > p["num_1"] and random.random() < p["num_0"]:
             load["double"] = 1
             self.session.ammo[slot][2] -= int(p["num_1"]) - 1
+        self.session.upgrades.fire(slot, uid, known, load)
 
     def struck(self, monster, enemy, weak, blast, away, amount):
         """A hit of the weapon in his hands, after its damage."""
@@ -411,7 +440,10 @@ class Perks:
             return
         self.shot = True
         self.marks.setdefault(monster, {})[uid] = now
-        slot, size = self.session.slot, self.size(uid)
+        slot, size, ups = self.session.slot, self.size(uid), self.session.upgrades
+        ups.met.add((uid, monster))
+        tier = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("numericTier", 1)
+        ups.telling, ups.weak, ups.tier, ups.away = "hit", weak, tier, away
         if first:
             load["hits"] += 1
             load["precise"] += weak
@@ -466,6 +498,8 @@ class Perks:
                 self.load(slot, int(p["num_1"]), free=True)
             if (p := known.get("289")) and weak and random.random() < REBATE[0]:  # Bullseye Rebate
                 self.load(slot, p["num_0"])
+            ups.struck(slot, uid, known, load, monster, tier, weak, blast,
+                       self.health(monster))
         if known.keys() & {"286", "629"} and not self.heavy:
             self.stored[uid] = min(self.stored[uid] + 1, 5)
         if self.heavy and self.charged:
@@ -487,6 +521,7 @@ class Perks:
         self.charged, self.landed, self.power = charged, False, 0
         if charged:
             self.power = self.stored.pop(self.hand, 0)
+        self.session.upgrades.swing(self.hand, charged)
 
     def matches(self, monster):
         """Whether the enemy has a shield of the element of the weapon in his hands."""
@@ -539,6 +574,9 @@ class Perks:
         now, hand, session = time.monotonic(), self.hand, self.session
         gun, near = isinstance(how, str), math.dist(session.position, enemy.pos)
         blow = isinstance(how, int) and session.abilities.place(how) == "activeSkill_3"
+        tier = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("numericTier", 1)
+        ups = session.upgrades
+        ups.telling, ups.weak, ups.tier, ups.away = "kill", weak, tier, near
         for slot, ammo in list(session.ammo.items()):
             uid, known = ammo[0], self.of(ammo[0])
             mine, load, size = gun and uid == hand, self.loads[uid], self.size(uid)
@@ -555,6 +593,8 @@ class Perks:
                 self.load(slot, p["num_0"])
             if (p := known.get("ot107")) and gun and not mine:  # Sequential Activation
                 self.load(slot, p["num_0"])
+            if gun:
+                ups.killed(slot, uid, known, load, weak, tier, size, self.life(), mine)
             if not mine:
                 continue
             load["kills"] += 1
@@ -582,7 +622,6 @@ class Perks:
                 self.load(slot, 1.0)
             if (p := known.get("ctaw01s02")) and self.left(uid) >= size / 2:
                 load["energy"] += p["num_2"]
-            tier = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("numericTier", 1)
             if "ctaw11s02" in known and quick + (tier > 2) >= 2:  # a strong one counts for two
                 self.mend()
             if "e181" in known:
@@ -612,6 +651,7 @@ class Perks:
             if (p := known.get("193")) and load["shots"] <= 3:
                 shot = combat.weapon(how)[1].get("maxHitDamageMonster", 25.0) * combat.better(session.weapons[uid])
                 session.nine.gifts.blast(tuple(enemy.pos), 4.0, shot * p["num_1"], monster)
+        ups.gone(monster)
         session.exotics.gone(monster, tuple(enemy.pos))
         self.marks.pop(monster, None)
         self.targets.pop(monster, None)
@@ -624,11 +664,20 @@ class Perks:
     def load(self, slot, number, free=False):
         """Bullets come into the magazine by themselves: a share of it, or so many. free: not from the reserve."""
         ammo = self.session.ammo[slot]
-        size = combat.magazine(ammo[1])[0]
+        size = self.size(ammo[0])
         number = min(max(1, round(size * number)) if isinstance(number, float) else number, max(0, size - ammo[2]), 999 if free else ammo[3])
         if number > 0:
             ammo[2] += number
             ammo[3] -= 0 if free else number
+            self.session.show_ammo(slot, reloaded=True)
+
+    def overfill(self, slot, share, most):
+        """A share of the magazine more from the reserve, also above its size, up to so many magazines."""
+        ammo = self.session.ammo[slot]
+        size = self.size(ammo[0])
+        number = min(max(1, round(size * share)), round(size * most) - ammo[2], ammo[3])
+        if number > 0:
+            ammo[2:] = ammo[2] + number, ammo[3] - number
             self.session.show_ammo(slot, reloaded=True)
 
     def reloaded(self, slot):
@@ -653,7 +702,7 @@ class Perks:
             self.gifts[uid, "307"] = p["num_0"] * min(p["num_1"], load["precise kills"])
         if (p := known.get("195")) and self.kills[uid] and now - self.kills[uid][-1] < p["num_0"]:
             self.others(slot, 1.0)
-        more = 0.0
+        more = self.session.upgrades.reloaded(uid, known, load)
         if p := known.get("183"):  # Ambitious Assassin
             more += p["num_0"] * min(p["num_1"], recent)
         if p := known.get("199"):  # Clown Cartridge
@@ -672,6 +721,7 @@ class Perks:
                 if "165" in known:
                     self.grown.pop((one, "165"), None)
                 self.loads[one]["focus"] = 0
+        self.session.upgrades.swap(slot, uid, now)
         if (p := self.of(uid).get("121")) and now - self.stowed.get(uid, now) >= p["num_0"]:  # Auto-Loading Holster
             self.load(slot, 1.0)
         if self.stowed.pop(uid, None) is not None:

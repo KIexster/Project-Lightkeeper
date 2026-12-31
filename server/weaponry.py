@@ -26,10 +26,11 @@ PRICE = 0.8  # WEAPON_INFUSION_GLIMMER_RATIO: Glimmer for each point
 EVERY, BODY, PRECISE, EXPLOSION, LOW, HIGH, CLOSE, HALFWAY, FAR = 1410, 1428, 1427, 1409, 1439, 1440, 1433, 1443, 1434
 ELITE = 2  # MonsterPrefab.numericTier
 RACES = {"Fallen": 1113, "Cabal": 1111}  # and against these
+CAPACITY = 2004  # how much a magazine holds
 FARTHEST = 2171  # how much of the damage is left from far away
 # What they change of a weapon in his hands. That is the client's part, but it does it only for the numbers on the weapon's page
 HANDS = {"reloadTime", "switchInTime", "aimTime", "prepareTime", "aimFactor", "stabilityCoe", "addonOperationalCoe", "advPrecision", "addonHitRange",
-         "advWarheadSpeed", "advExplosionRange", "advSwingSpeed", "advSwordHitRange", "advDefenseResistance", "advDefenseLasts", "incFireSpeed"}
+         "advWarheadSpeed", "advExplosionRange", "advSwingSpeed", "advSwordHitRange", "advDefenseResistance", "advDefenseLasts", "incFireSpeed", "capacity"}
 HOW = {"ValueExtra": "add", "ValueMultiply": "multi"}  # attrFunc -> as Attribute_attrSyncValueDict has it
 
 
@@ -246,6 +247,11 @@ class Weaponry:
                 if name in HANDS and how:
                     found[f"{name}@{how}@Mods@{slot}"] += value
         return {key: round(value, 4) for key, value in found.items() if value}
+
+    def larger(self, weapon):
+        """How much more its magazine holds."""
+        return sum(value for attribute, how, value in parts(self.fitted(weapon).values())
+                   if attribute == CAPACITY and how == "multi")
 
     def fits(self, weapon, slot, mod):
         """Whether the mod belongs into this slot of this kind of weapon."""

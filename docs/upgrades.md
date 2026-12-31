@@ -424,6 +424,15 @@ Ours: how long "for a short time" is, and that 346 looks at 15 metres around him
 The enhanced forms of 132, 136, 163 and 609 number their values in another way than the plain ones (`perks.RENAMED`); a hit with one of
 these used to raise a KeyError in the server.
 
+**Perk upgrades** (`server/upgrades.py`, tested by `tools/test_upgrades.py`). A mythic weapon that is adept has them in `resonancePerk`,
+`{"395et1": ["395resonance", "395resonance02"]}`: rows of `PerkItemData` like the perks themselves. `perks.py` puts them with the other perks of the weapon and
+tells `Upgrades` of every shot, hit, kill, reload and change of weapon. It also has the perks 198, 312, 618, 622, 625 and 630, which some upgrades build on.
+396, 390resonance02 and 609resonance02 make the magazine larger (`capacity`, `multi`), and so do the lines of mods and of the resonance with 2004: the client
+and the server have to agree on the number (`Upgrades.larger`, rounded up). The targets of the range take the damage with the perks, too (`practise`).
+Ours: three precise hits in a row wake 312; 804resonance02 counts without aiming; the enhanced 396 has the numbers of its text, because those of `descParam`
+make it weaker than the plain one; what an upgrade adds is added up with everything else.
+Not there: 633 and its upgrades (allies), 803 and 803resonance02 (a perfect draw).
+
 **Parts and what perks always do** (`server/fittings.py`). Barrels, sights, magazines, grips and the nodes of a catalyst have `perkProperty`: its
 entries lead over `PerkProData.customParam` to a row of `ParamReviseData`, with so much more of an attribute (`AttrsModify`), or with other numbers of
 the gun or its bullet (rockets that track: 155, 272, 378; bullets that bounce or go through: b105, b106, b113; zoom of a sight: `aimFactor`). The
@@ -436,7 +445,7 @@ Not there yet: `capacityAdv`, the size of the magazine. No script of the client 
 what more range means for the damage from afar; and `weaponStateIncDamage`.
 
 **Not there yet:** perks for hip fire and aiming (the server does not know when he aims), those that need allies, and what exotic weapons do besides (see below).
-What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), the size of the magazine (2004), charged damage (2197)
+What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), charged damage (2197)
 and the least damage of an explosion (2172) of their lines.
 Forging and inheriting are switched off in this client.
 

@@ -90,7 +90,7 @@ class Handling:
     def wanted(self, now):
         session, perks = self.session, self.session.perks
         found = {**session.fittings.hands(), **session.weaponry.hands(), **session.feats.hands(now), **session.traits.hands(),
-                 **session.research.hands(), **session.exotics.hands()}
+                 **session.research.hands(), **session.exotics.hands(), **session.upgrades.hands(now)}
         for slot, ammo in list(self.session.ammo.items()):
             for perk, p in perks.of(ammo[0]).items():
                 for what, number, way in TURNS.get(perk, (None, ()))[1]:

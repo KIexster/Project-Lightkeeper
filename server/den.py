@@ -139,7 +139,7 @@ class Den:
             session.entity_call("GuildHome.RespVisitGuildHome", there["id"], answer, eid=session.avatar_id)
             if answer != WELCOME:
                 return False
-        if session.spaceno == SPACE and self.home == there["id"] and session.arrived:
+        if getattr(session, "spaceno", None) == SPACE and self.home == there["id"] and session.arrived:
             return True
         session.enter_space(SPACE, *SPAWN, {}, copy=there["uid"])
         self.home = there["id"]

@@ -104,6 +104,24 @@ class Telesto(unittest.TestCase):
         self.assertEqual((how, whose, blast, burst), (telesto.WEAPON, telesto.WEAPON, False, True))
         self.assertAlmostEqual(explosion / direct, 177.84 / 4.56, places=3)
 
+    def fires(self, s, volley, first, shots):
+        for n in range(shots):
+            self.does(s, prologue.CMD_SKILL, {prologue.KEY_SHOT: first + n, 57: 3, prologue.KEY_ID: volley, **({prologue.KEY_LAST: 1} if n == shots - 1 else {})})
+
+    def test_a_volley_is_one_bullet(self):
+        """As the client counts it (decBulletOnecePerTime), for every fusion rifle; not for the burst of a pulse rifle."""
+        for weapon, shots, left in ((telesto.WEAPON, 7, 8), ("aw04c01", 6, 8), ("aw04s02", 1, 8), ("aw02c01", 3, 4)):
+            s = self.armed(weapon=weapon)
+            self.fires(s, 31, 1, shots)
+            self.fires(s, 61, 1 + shots, shots)
+            self.assertEqual(s.ammo["kinetic"][2], left, weapon)
+
+    def test_a_volley_that_was_broken_off(self):
+        s = self.armed()
+        self.does(s, prologue.CMD_SKILL, {prologue.KEY_SHOT: 1, 57: 3, prologue.KEY_ID: 31})
+        self.fires(s, 61, 2, 7)
+        self.assertEqual(s.ammo["kinetic"][2], 8)
+
     def test_the_same_spell_of_another_weapon(self):
         s = self.armed(weapon="aw04s02")
         self.goes_off(s, 22)

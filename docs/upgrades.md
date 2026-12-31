@@ -596,10 +596,15 @@ its explosion (`FixPerkData`; against players 2.75 and 107.25). A hit of that sp
 |---|---|
 | Nobody could get it | It is in the same engrams and drops as Jotunn (04s02), as often. The client's preview of what an engram may hold does not name it |
 | It was not published and has no story | published; the description is that of its perk |
-| It would have had a catalyst (`ctaw04s01`) | none: the perk of it is not in the game |
+| It would have had a catalyst (`ctaw04s01`) | none: the perk of it is not in the game. The client shows the tab Exotic Refinement for every exotic weapon (`WeaponHasCatalystFunc`), from team level 65 on; here it is empty and says "Loading" |
 
-Gwynn, Xuan Wei and Tariq can carry it, as they can have fusion rifles. Tested with simulated fights, not in the game yet. Without `runtime/opmap.json` the client
-cannot be told about it, and then the server does not have it either.
+Gwynn, Xuan Wei and Tariq can carry it, as they can have fusion rifles. Tested in the game with Gwynn, in the Training Ground: the inventory and the pages of the
+weapon, aiming, reloading, what it fires on an enemy and on a wall, and changing weapons. Not tested there: Xuan Wei and Tariq, other players, and the drops.
+Without `runtime/opmap.json` the client cannot be told about it, and then the server does not have it either.
+
+**What a volley costs.** All that one pull of the trigger fires is one bullet of the magazine where `FixPerkData` says `decBulletOnecePerTime`: that is so for
+every fusion rifle, 05a02, 15s01 and 15s03. The client counts like that. The server used to take one for each projectile, so that one volley of the Telesto left
+3 of 10. The projectiles of a volley have the same number (key 1 of their `CMD_SKILL`), and the last one has key 247.
 
 **Not there yet:** how one gets a catalyst (the wish list, the kills that
 its task counts): they come from Synthesis and from rewards that have them.

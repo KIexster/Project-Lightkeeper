@@ -45,6 +45,10 @@ server in that run; Finnala's and Helhest's own abilities, and the barriers, hav
 The level scripts have three zones each (`OccupyPointPVP`), a beginning for each team (`BornPoint`) and nine to twelve places to come back
 (`RebornPoint`). Which map comes is drawn with the weights of `dungeonQueue`, 10 for each. The match runs in the session of the host, as other missions with several players do ([crew.md](crew.md)).
 
+**The beginning.** `readyTime` is the moment when the film begins, not when it ends. `DungeonPvpDataEntity._DungeonReadyToStart` plays it for `movieTime`, and then
+`_EnterBlock` lays a black screen (`BlackScreenProxy`) over everything until `readyTime` + `movieTime` + `UConst.PVP_READY_EXTRA_TIME` (5, read from the running game), or until
+`startTime` comes. With the end of the film as `readyTime`, as it was here at first, the screen stays black for a whole film longer: the page of the weapons was open below it.
+
 The client's `DungeonPvpDataEntity` wants `readyTime`, `startTime`, `endTime`, `extraTime`, the score in `camp2Score` (`{camp: points}`) and
 `avatarInfo`; its result (`Dungeon.Succeed`) wants `allScore`, `winnerCamp`, `finishTime`, `mvp` (a list: the best player of each team, and each team sees its own) and `avatarInfo`.
 The client shows the result when `Gameplay_activityState` becomes 0 after `Dungeon.Succeed`, and at every further 0 the MVP once more (`DungeonDataEntity._OnActivityStateChanged`), so it is sent only once.
@@ -120,10 +124,9 @@ It is Control on the maps 400120 and 400220, which have the zones, places and bo
 
 - **Everybody is the character of the day.** `ScheduleMultipleData` 401005 says who that was (`pvp308` is `h308`, Wolf). `Characters.lend` gives him to the players for the
   match and takes him back afterwards. Nobody can switch.
-- **Weapons at the beginning: not here yet.** `PvpCloneOccupyDataEntity` waits for `Gameplay.pvpWeaponChoseEndTime` and opens the page of the weapons until then
-  (`JumpToPanelTools.OpenPvpCloneChangeWeaponUI`, `CharacterUIManager.Open`). Set after the film, the page opens and closes in time (`State.Handle` 203 and 204), but the
-  screen stays black all the time, in both games and without a report, also 5 seconds later. Why is not known. So the server does not set the property. After a
-  death "Switch Weapon" opens the same page; that has not been tried.
+- **Weapons at the beginning.** `PvpCloneOccupyDataEntity` waits for `Gameplay.pvpWeaponChoseEndTime` and opens the page of the weapons until then
+  (`JumpToPanelTools.OpenPvpCloneChangeWeaponUI`, `CharacterUIManager.Open`), once in a match. The server sets it for everybody when the film is over and the screen is
+  no longer black, 15 seconds ahead (ours); then the match begins. After a death "Switch Weapon" opens the same page.
 - **Momentum.** Zones and kills fill it. Then there is an overshield, and the abilities come back faster. The client has a bar for it (`PVPStrengthUI`), which shows
   two buffs of the player: 2600 with 0 to 100 stacks, and 2766 with the time that is left. The numbers of the two are globals of that module, read from the running game with `tools/livetable.py`.
 
@@ -184,8 +187,8 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Coming into a match that runs: The Clone Warriors, Tag-Team Rumble and Arsenal Unleashed allow it (`joinAfterStart`), the others do not. Whether the live server filled places by itself is not known | The same modes. Who is invited by somebody in it, or looks for the same mode while one of his fireteam is in it, goes into it at once; somebody alone also into one of strangers with bots (`Strikes.running`). He is in the team of his fireteam, else in the one with fewer players, a bot makes room, and who comes back has his numbers (`Match.welcome`) | The client has nothing for coming back. On the loading screen he sees the players, not the bots |
 | The Clone Warriors: each day of the event had its character  | The five entries of the schedule go round, one a day | So that it can be played |
 | How fast Momentum fills, how long it lasts and what it gives: not known | A zone 50, a kill 34 of 100; 10 seconds with 30% of health and shield as overshield, and 5% of the energy each second | **Ours** |
-| How long a match waits before it begins: not known | As long as the film of its map takes, 11 or 14.5 seconds (`TimelineMovieData.movieTime`) and 1.5 more, in all modes; 5 on a map without one | **Ours** |
-| Everybody chooses his weapons at the beginning | He has those that he wears; the match begins after the film | The page stays black, see above |
+| How long a match waits before it begins: not known | As long as the film of its map takes, 11 or 14.5 seconds (`TimelineMovieData.movieTime`), and the 5 that the client keeps the screen black, in all modes; 5 on a map without one | The client's own numbers; that the server took the same ones is **ours** |
+| Everybody chooses his weapons at the beginning; for how long is not known | 15 seconds after the film | **Ours** |
 | Tag-Team Rumble: how much the wanted one gets, and who defeats him: not known | 30% of health and shield as overshield, 15% faster; 2 points more | **Ours** |
 | Sparks of Light: when they come, how many, and how much they give: not known | Two at once, the next one 15 seconds after one is taken; 1 point, one heavy magazine, half of the energy without the Super | **Ours** |
 | Several with the most points: not known | Nobody is wanted until one is ahead | **Ours** |

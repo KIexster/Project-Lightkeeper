@@ -1152,7 +1152,7 @@ class Handlers:
             if isinstance(work, trackers.Follow):
                 work.arrived(eid)
 
-    def launch(self, eid, interact, panel, *rest):
+    def cs_Interact__ClientTeleportEntrance(self, eid, interact, panel, *rest):
         """LAUNCH on the screen of a mission."""
         self.quests.launch(panel)
 
@@ -1217,6 +1217,3 @@ class Handlers:
 
     def cs_Movie__PlayVideoOver(self, eid, video, *rest):
         self.quests.film_over(video)
-
-
-setattr(Handlers, "cs_#1773534942", Handlers.launch)  # we have no name for it: method id 1773534942

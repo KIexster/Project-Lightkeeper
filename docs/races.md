@@ -27,7 +27,7 @@ All five are built alike:
 | `BornPoint` | the six places at the start |
 | `MonsterAIPath` | six ways for the bots |
 | `SparrowRaceCheckPoint` | 29 or 21, numbered by their names (as in `Ets2Data/SparrowRaceCheckPointData`) |
-| `NitrogenBottleGroup` | nitro. It only has one place for each group. Where the bottles of a group stand the live server sent: in the server are those of the recorded track, elsewhere a row of four across the track is ours |
+| `NitrogenBottleGroup` | nitro. It only has one place for each group. Where the bottles of a group stand the live server sent: in the server are those of the recorded track, elsewhere a row of four across the track is ours, 0.8 m above the lower of two heights: that of the way of the bots, and that of the group in the level script. At some groups the way is one to three metres higher, and with 1.2 m above it nobody could reach the bottles |
 | `LaserEntity` | fans with beams. How fast they turn was the live server's: 45° a second |
 | `SparrowLauncher` | throws a Sparrow over a gap |
 | `OfflineSRFuncPoint` | the points where one comes back (`复活点`), and the beginning and the end of a corner (`入弯口`, `出弯口`). The client creates them by itself, as the belts that make one faster (`OfflineAccelerateBelt`) |
@@ -43,7 +43,7 @@ All five are built alike:
 | found | `Match.MatchSuccess()`, state 12. The live server looked for others for 50 s before it took bots; this one takes three |
 | state 3 | `Match_matchDungeonNo`: the client draws the track (`SRRandomMapUI`, only the first time). Then he chooses his Sparrow (`MatchMainUI`): `Match_isMatchStart`, `Match_roleDict` with all six (in one camp, as long as they choose), `Match_avatarState` (1: ready). After 50 s the client says by itself that he is ready. The screen fails without the talents of the Great Expedition that every player has (`Trove_cardPages`) |
 | `Vehicle.PutOnRoleVehicle(item, role, everybody)` | he takes this one. `Role_roleData[role].dresses.vehicle`, `Dress_dressData.vehicle`, `Vehicle.OnRoleVehicleChanged(item, role)`. The name is worked out: it fits the number that the client sent, 1567368857 (`tools/rpcguess.py`) |
-| call 1471176202 `(1)` | he is ready: state 4, and three seconds later he travels, with everybody in `matchData`, `reason` "matchstub" |
+| `Gameplay.ChoseRoleOperate(1)` | READY (0: he is not after all): state 4, and three seconds later he travels, with everybody in `matchData`, `reason` "matchstub" |
 | `Match.SyncMatchLoadingProgress` | how far each one is. `Match.MatchLoaded()` closes the loading screen |
 
 ## The race

@@ -2475,6 +2475,8 @@ mod tests {
         assert!(!p.click("close").close);
         p.picture("host-leave.bmp");
         p.click("no");
+        p.draw(&[Event::Wheel(20.0)]);
+        p.draw(&[]);
         p.click("host close");
         assert!(hosting.now.borrow().is_none());
         assert_eq!(asked.lock().unwrap().last().unwrap(), r#"{"do": "close"}"#);

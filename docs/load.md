@@ -33,6 +33,33 @@ What it was:
 A login still stops the server for about 0.2 s, because the first arrival in Haven goes through all quests, Triumphs and diaries. When 60 come within six
 seconds, as after a restart of the server, the last one waits for 13 seconds. So 100 is the end for this server, and 60 is comfortable.
 
+## With the game of the host on the same PC (December 31, 2026)
+
+One real game in Haven, the server with real animation data in the steps (`--body 120`, which the table above does not have), below normal priority.
+
+| Players besides him | his game | server | upload, all together |
+|---|---|---|---|
+| 0 | 60 fps, 99 % of the frames under 19 ms | 1 % of a processor | |
+| 10 | the same, one frame of 233 ms in 45 s | 8 % | 1 Mbit/s |
+| 30 | 60 fps, for five seconds up to 39 ms a frame | 39 %, some pings over 2 s | 7 Mbit/s |
+| 60 | 60 fps, one frame of 183 ms | **96 %, a ping takes 0.9 s** | 28 Mbit/s |
+
+His game does not suffer (it was limited to 60 fps; how much room was left is not known). The server did: the same at normal priority without a game, 96 % and 0.83 s. So it is **not the low
+priority**, but the work. What helped, again with 60 (normal priority, no game):
+
+| | processor | ping | sent again by the players | upload |
+|---|---|---|---|---|
+| before | 96 % | 830 ms | 30,508 | 22 Mbit/s |
+| now | 64 % | 62 ms | 1,632 | 12 Mbit/s |
+
+- A packet without an answer was sent again after 300 ms, whatever the line needs. When somebody was late, he got everything twice. Now it goes by the measured time, and waits longer
+  each time, [as KCP does](https://github.com/skywind3000/kcp); a lost one goes at once when three later ones have come.
+- Every datagram made the server look through all packets on their way. Now only when one can be due.
+- Each step was put together anew for each of the 59 who see it. Now once.
+- From the 16th nearest player on, the steps go out with every third tick. Ours.
+
+The launcher lets 20 in as long as the host does not choose otherwise. One player in a full Haven is about 0.2 Mbit/s of the host's upload; in a mission it is far less (not measured).
+
 ## When the server stands still
 
 Everything in the gate runs in one thread. While it reads tables from a slow disk (the first time after a start, or when games read from the same disk) it

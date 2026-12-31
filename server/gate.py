@@ -115,6 +115,7 @@ import sparrow
 import strikes
 import synthesis
 import talents
+import telesto
 import traits
 import training
 import den
@@ -1531,6 +1532,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if osiris.on():
             hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
         hotfix.send(self, hotfix.rows(archetypes.for_client()), self.entity_id)
+        hotfix.send(self, telesto.for_client(), self.entity_id)
         if event := hardprey.opened(bounties.week()):
             hotfix.send(self, hotfix.rows(event), self.entity_id)
         if os.environ.get("DRGATE_LEVELS") == "1":
@@ -1852,7 +1854,7 @@ def game_table(name):
         return {}
     if READ.get(path, ())[:2] != mark:
         with open(path, encoding="utf-8") as f:
-            READ[path] = *mark, archetypes.add(name, osiris.add(name, json.load(f)))
+            READ[path] = *mark, telesto.add(name, archetypes.add(name, osiris.add(name, json.load(f))))
     return READ[path][2]
 
 

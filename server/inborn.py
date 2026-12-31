@@ -38,17 +38,21 @@ class Inborn:
     """Those of the character that a session's player is."""
     def __init__(self, session):
         self.session, self.cids = session, {}  # skill -> its number, once it runs
+        self.gun = ()  # and those that come with the weapon in his hands (telesto.passive)
         self.guid = None  # what the client calls the player: another one if he was made again
 
     @property
     def wanted(self):
         s = self.session
-        return () if s.beginner or s.characters.role in APART or s.bulwark.data else of(s, s.characters.role)
+        return [*self.gun, *(() if s.beginner or s.characters.role in APART or s.bulwark.data else of(s, s.characters.role))]
 
     def loadout(self, made):
         """The skills that he gets with a weapon (prologue.skills): these, too, as they are now."""
         if made:
-            for skill in self.wanted:
+            wanted = self.wanted
+            for skill in [skill for skill in self.cids if skill not in wanted]:  # of the weapon that he had
+                del self.cids[skill]
+            for skill in wanted:
                 made["SkillLite_skillData"].setdefault(skill, self.record(skill))
             self.energies(made["Slot_slotData"])
             if self.session.traits.kit.role == self.session.characters.role:

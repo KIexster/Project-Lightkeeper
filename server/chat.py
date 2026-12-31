@@ -421,6 +421,19 @@ class Chat:
             self.changed(JOINED if before else CREATED, list(channel["members"]), name, channel, before, fresh)
         return channel
 
+    def answered(self, channel, one, text):
+        """The server's own words under what he wrote (one). ChatComponent.on_channel_message_received drops all that has himself as the sender, since it has shown his text
+        already, and SaveChatMessage writes "admin" for one without a sender. A whisper needs a number there (ShowP2PMsg), so for that it comes in Nearby."""
+        name = one["channelId"]
+        try:
+            kind = friends.number(json.loads(one["extra"]["ex"])["channel_type"])  # ChatChannelType: the client names it with every message
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+            kind = PLACE
+        if channel["type"] == WHISPER and self.aid in self.social.sessions:
+            name, kind = place(self.social.sessions[self.aid]), PLACE
+        self.push(self.aid, SAID, {"message": {**one, "messageId": secrets.token_hex(12), "poster": "", "channelId": name, "messageType": 0, "message": text,
+                                               "extra": {"ex": json.dumps({"canTranslate": 0, "channel_type": kind})}}})
+
     def say(self, name, channel, wish):
         extra = wish.get("extra", "")
         if len(str(wish.get("message") or "")) + len(json.dumps(extra)) > LONG:
@@ -429,9 +442,10 @@ class Chat:
                "channelId": name, "messageType": friends.number(wish.get("messageType")), "at_all": bool(wish.get("at_all")),
                "at_aids": [str(aid) for aid in wish.get("at_aids") or ()][:MANY], "extra": extra}
         everybody = list(channel["members"])
-        if reason := players.muted(self.aid):  # only he sees it, and what the matter is
+        # Only he sees it, and what the matter is
+        if reason := players.spoken(one["message"], getattr(self.social.connections.get(self.aid), "guest", None)) or players.muted(self.aid):
             self.push(self.aid, SAID, {"message": one})
-            self.push(self.aid, SAID, {"message": {**one, "messageId": secrets.token_hex(12), "message": reason}})
+            self.answered(channel, one, reason)
             return one["messageId"]
         if channel["type"] in HALLS:
             if channel["type"] == PACK:

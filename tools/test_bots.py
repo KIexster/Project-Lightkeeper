@@ -9,14 +9,27 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_crew  # noqa: E402
+import botposes  # noqa: E402
 import bots  # noqa: E402
 import botthrows  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
-import others  # noqa: E402
 import revive  # noqa: E402
 
 TICK = 0.1
+
+
+def shape(body):
+    """The parameters of the nodes and the variables in what is said of his body."""
+    found = []
+    for packed, in map(gate.pb_parse(body).get, (1, 2)):
+        numbers = [0]
+        for index, byte in enumerate(packed):
+            shift = 0 if not index or packed[index - 1] < 128 else shift + 7
+            numbers += [0] if not shift else []
+            numbers[-1] |= (byte & 127) << shift
+        found.append([gate.unzigzag(one) for one in numbers[1:]])
+    return found
 
 
 class Walkers(test_crew.Players):
@@ -87,21 +100,23 @@ class Following(Walkers):
         self.goes(*[(500.2, 6.6, 500.0 + step) for step in range(12)])
         self.assertEqual([round(bot.position[1], 3) for bot in self.bots.here], [6.6])
 
-    def test_he_moves_as_a_player_did(self):
+    def test_he_moves_by_himself(self):
+        """Whatever the player does: the bots used to copy it, also his aiming, his jumps and how he changes weapons."""
         self.bots.fill(1)
         bot, = self.bots.here
-        with patch.object(others.time, "monotonic", lambda: self.now):
-            for speed, name in (0.0, b"stand"), (6.5, b"run"):
-                for step in range(40):
-                    self.now += TICK
-                    self.b.position = (self.b.position[0] + speed * TICK, *self.b.position[1:])
-                    self.b.others.moved(0.0, name + b"%d" % step)  # the guest shows it, too
-        self.a.position = self.b.position = (test_crew.SPOT[0] + 3, *test_crew.SPOT[1:])
-        self.tick(3)
-        self.goes(*[(test_crew.SPOT[0] + 3 + step * 0.6, *test_crew.SPOT[1:]) for step in range(1, 12)])
-        self.assertTrue(bot.others.body.startswith(b"run"), bot.others.body)
+        with patch.object(self.b.others, "body", b""):
+            self.b.others.moved(0.0, b"anything")
+            self.assertEqual(self.b.others.body, b"anything")
+        self.a.position = (test_crew.SPOT[0] + 3, *test_crew.SPOT[1:])
+        self.tick(30)
+        self.assertEqual(bot.others.body, botposes.stands(bot.role))
+        seen = []
+        for step in range(1, 40):
+            self.goes((test_crew.SPOT[0] + 3 + step * 0.7, *test_crew.SPOT[1:]))
+            seen.append(shape(bot.others.body)[1])
+        self.assertEqual({(one[2], one[11]) for one in seen[-10:]}, {(36000, 1)})  # he sprints as fast as the player
         self.tick(40)
-        self.assertTrue(bot.others.body.startswith(b"stand"), bot.others.body)
+        self.assertEqual(bot.others.body, botposes.stands(bot.role))
 
     def test_all_see_the_same_one_once(self):
         self.bots.fill(1)
@@ -269,20 +284,21 @@ class Shooting(Foes):
         heard = {one: [] for one in (self.a, self.b, self.c)}
         for one, calls in heard.items():
             one.entity_call = lambda name, *args, eid=None, calls=calls: calls.append((name, args, eid))
-        self.shoots(4)
+        self.shoots(15)
         for one in self.a, self.b:
             calls = [(name, args) for name, args, eid in heard[one] if eid == self.bot.avatar_id]
             begun = [args for name, args in calls if name == "State.HandleFromRPC" and args[0] == bots.FIRE]
             ended = [args for name, args in calls if name == "State.HandleFromRPC" and args[0] == bots.FIRED]
             self.assertGreater(len(begun), 4)
             self.assertLessEqual(len(begun) - len(ended), 1)
-            shots = [args[0][0][2][1] for name, args in calls if name.startswith("SkillLite") and args[0][0][1] == 1]
+            shots = [args[0][0][2][1] for name, args in calls if name.startswith("SkillLite.HandleTotal") and args[0][0][1] == 1]
             self.assertEqual(shots, sorted({*shots}))  # each has a number of its own
         self.assertEqual(heard[self.c], [])
 
     def throws(self, role, seconds, right=1.0):
         """What each of the two enemies has lost by one throw at the nearer one, and nothing else."""
         self.bot.characters.role, self.bot.charged, self.bot.again, self.bot.shots = role, 0.0, 0.0, 0
+        self.bot.whom = self.near  # he has seen it already
         with patch.object(botthrows, "AIMS", right), patch.object(self.bots, "shows", lambda *args: None), patch.object(bots, "HITS", 0.0):
             self.tick(round(seconds / TICK))
         self.bot.again = math.inf  # no shots after it
@@ -335,6 +351,7 @@ class Shooting(Foes):
         self.goes(*((x, y, z + step) for step in range(1, 6)))
         self.assertLess(self.now, self.bot.throwing)
         self.assertEqual(self.bot.position, before)
+        self.a.monsters.clear()
         self.tick(40)
         self.assertGreater(math.dist(self.bot.position, before), 1.0)
 
@@ -345,15 +362,59 @@ class Shooting(Foes):
         self.assertEqual((self.lost(self.near), self.bots.throws.later), (0, []))
 
     def test_he_aims_while_he_shoots(self):
-        self.bots.moves.known = {bots.STANDS: [(0.0, b"stand")]}
         self.shoots(3)
-        self.assertEqual(self.bot.others.body, b"stand")  # nobody has shown him yet how to
-        self.bots.moves.known[bots.AIMS] = [(0.0, b"aim")]
+        variables = shape(self.bot.others.body)[1]
+        self.assertEqual((variables[2], variables[14]), (0, 5000))
+        self.near.pos[1] += 3.0  # up there
         self.shoots(3)
-        self.assertEqual(self.bot.others.body, b"aim")
+        self.assertLess(shape(self.bot.others.body)[1][12], variables[12])
         self.group.members.clear()
         self.shoots(3)
-        self.assertEqual(self.bot.others.body, b"stand")
+        self.tick(round(bots.LOWERS / TICK) + 1)
+        self.assertEqual(self.bot.others.body, botposes.stands(self.bot.role))
+
+    def test_he_stops_to_shoot(self):
+        """And looks at whom he shoots at. Who has to catch up runs, and does not shoot."""
+        x, y, z = self.a.position
+        shot = []
+
+        def shows(bot, spot, eid=None):
+            shot.append((bot.speed, bot.behind()))
+            wanted = math.atan2(spot[0] - bot.position[0], spot[2] - bot.position[2])
+            self.assertAlmostEqual(bot.yaw, wanted)
+        with patch.object(self.bots, "shows", shows):
+            for step in range(1, 60):
+                self.a.position = (x, y, z + step * 0.6)
+                for enemy in self.near, self.far:
+                    enemy.pos[2] = self.a.position[2]
+                self.tick()
+            ran = len(shot)
+            self.tick(60)
+        self.assertGreater(ran, 0)
+        self.assertGreater(len(shot), ran)
+        self.assertEqual({speed for speed, _ in shot}, {0.0})
+        self.assertLessEqual(max(behind for _, behind in shot), bots.BEHIND)
+        self.assertLess(self.bot.behind(), bots.BEHIND)
+
+    def test_a_burst_begins_and_ends_once(self):
+        """Else the flash and the sound begin anew with each shot."""
+        told, self.bot.charged = [], math.inf
+        with patch.object(self.bots, "tells", lambda bot, name, *args: told.append((name, *args))), patch.object(bots, "HITS", 1.0):
+            self.tick(100)
+        states = [args[0] for name, *args in told if name == "State.HandleFromRPC"]
+        self.assertEqual(states, ([bots.FIRE, bots.FIRED] * 99)[:len(states)])
+        events = [event for name, *args in told if name.startswith("SkillLite.HandleTotal") for event in args[0]]
+        shots = [event[2] for event in events if event[1] == 5 and event[2][57] == 3]
+        self.assertGreater(len(shots), 3 * len(states) / 2)
+        self.assertEqual([shot[210] for shot in shots], list(range(1, len(shots) + 1)))
+        flown = [args for name, *args in told if name.endswith("SPCreate")]
+        hit = [args for name, *args in told if name.endswith("HIT")]
+        self.assertEqual([one[0] for one in flown], [one[0] for one in hit])
+        self.assertEqual({(len(one[1])) for one in flown}, {11})  # the client takes them apart by their number
+        self.assertEqual({(len(one[1])) for one in hit}, {9})
+        for _, (_, muzzle, _, way, *_) in flown:
+            self.assertLess(math.dist(muzzle, self.bot.position), 1.8)
+            self.assertAlmostEqual(math.hypot(*way), 1.0)
 
     def test_whom_he_leaves_alone(self):
         self.group.members.remove(self.far)
@@ -483,61 +544,47 @@ class Suffering(Foes):
 
 
 class Moving(unittest.TestCase):
-    """How a bot moves his body: as a player has done before."""
-    def setUp(self):
-        self.moves, self.x, self.now = bots.Moves(), 0.0, 100.0
+    """How a bot moves his body (botposes.py)."""
+    def test_as_in_the_recording(self):
+        """Every number of a frame that the client of a player has sent, of his run."""
+        nodes, variables = shape(botposes.JOG.body(0.5))
+        self.assertEqual(nodes[:6], [3, 1970526, -50, 7, -106, 300])
+        self.assertEqual(variables, [1, 3, 23750, 0, 0, 0, 0, 0, 5000, 23750, 23750, 0, 0, 0, 1, 0, 0, 1, 1])
 
-    def shows(self, speed, seconds, name, fires=False):
-        for step in range(round(seconds / TICK)):
-            self.now += TICK
-            self.x += speed * TICK
-            self.moves.learn((self.x, 0.0, 0.0), b"%s%d" % (name, step), self.now, self.now if fires else -9.0)
+    def test_each_has_nodes_of_her_own(self):
+        """As the client of each sent them. Added up, both come to the same node."""
+        for body, wolf, ikora in ((botposes.stands, 1970395, 1970353), (lambda role: botposes.aims(0.0, 0.0, role), 1970392, 1970350),
+                                  (lambda role: botposes.JOG.body(0.5, role), 1970526, 1970488), (lambda role: botposes.SPRINT.body(0.5, role), 1970526, 1970488)):
+            for role, first in (("h308", wolf), ("h102", ikora)):
+                nodes = shape(body(role))[0]
+                self.assertEqual(nodes[1], first)
+                at, total = 0, 0
+                while total != botposes.BASE:  # each: a number that says how long it is, the distance to the node before, the rest
+                    total += nodes[at + 1]
+                    at += (nodes[at] + 3) // 2
+                    self.assertLess(at, len(nodes))
 
-    def test_nobody_has_shown_it(self):
-        self.assertEqual(self.moves.body(bots.RUNS, 5.0), b"")
+    def test_the_seam_of_his_steps(self):
+        bot = types.SimpleNamespace(role="h308", speed=7.2, stepped=-9.0, posed=0.0, pace=0.0, sprints=False, steps=0.0, others=types.SimpleNamespace())
+        at = []
+        for step in range(1, 60):
+            bots.Bot.pose(bot, 100.0 + step * TICK)
+            at.append(shape(bot.others.body)[0][5])
+        steps = [(b - a) % botposes.SPRINT.length for a, b in zip(at, at[1:])]
+        self.assertLessEqual(max(steps) - min(steps), 2)
 
-    def test_a_stretch_of_running_again_and_again(self):
-        self.shows(6.5, 4, b"run")
-        length = self.moves.known[bots.RUNS][-1][0]
-        self.assertAlmostEqual(length, bots.STRETCH, delta=2 * TICK)
-        seen = [self.moves.body(bots.RUNS, 0.05 + step * TICK) for step in range(round(length / TICK))]
-        self.assertEqual(len({*seen}), len(seen))  # one after the other, no moment twice
-        self.assertEqual(seen[0], self.moves.body(bots.RUNS, 0.05 + 3 * length))
+    def test_he_does_not_change_his_gait_all_the_time(self):
+        bot = types.SimpleNamespace(role="h308", speed=0, stepped=-9.0, posed=0.0, pace=0.0, sprints=False, steps=0.0, others=types.SimpleNamespace())
+        seen = []
+        for step, bot.speed in enumerate((4.0, 5.5, 6.5, 5.5, 5.2, 4.9, 5.5)):
+            bots.Bot.pose(bot, 100.0 + step * TICK)
+            seen.append(bot.sprints)
+        self.assertEqual(seen, [False, False, True, True, True, False, False])
 
-    def test_standing_is_how_it_ends(self):
-        self.shows(6.5, 1, b"run")
-        self.shows(0.0, 2, b"stand")
-        self.now += 5  # his client says nothing more
-        self.shows(0.0, TICK, b"still")
-        self.assertEqual({self.moves.body(bots.STANDS, at) for at in (0.0, 0.7, 33.3)}, {b"still0"})
-        self.shows(6.5, 0.3, b"off")
-        self.assertEqual(self.moves.body(bots.STANDS, 0.0), b"still0")
-
-    def test_who_shoots_shows_how_to_aim(self):
-        """The weapon goes up in the first moment after a shot, and down again after the last one: only in between it is right."""
-        self.shows(0.0, 2, b"stand")
-        shot = self.now
-        for after, name in (0.02, b"low"), (0.1, b"rises"), (0.2, b"up"), (0.3, b"sinks"), (0.8, b"lower"):
-            self.moves.learn((self.x, 0.0, 0.0), name, shot + after, shot)
-        self.assertEqual(self.moves.body(bots.AIMS, 0.0), b"up")
-        self.assertEqual(self.moves.body(bots.STANDS, 0.0)[:5], b"stand")
-        for step in range(8):  # he holds the trigger: never more than a tenth of a second since the last shot
-            self.moves.learn((self.x, 0.0, 0.0), b"burst%d" % step, shot + 3.05 + step * 0.1, shot + 3.0 + step * 0.1)
-        self.assertEqual(self.moves.body(bots.AIMS, 0.0), b"burst7")
-
-    def test_a_run_with_the_weapon_up_is_none(self):
-        self.shows(6.5, 5, b"run", True)
-        self.assertEqual(self.moves.body(bots.RUNS, 0.0), b"")
-
-    def test_too_short_or_not_on_his_feet(self):
-        self.shows(6.5, 2, b"run")
-        self.shows(2.0, 1, b"slow")
-        self.shows(6.5, 2, b"run")
-        self.moves.learn(None, b"jump", self.now + TICK)
-        self.shows(6.5, 2, b"run")
-        self.now += 5
-        self.shows(6.5, 2, b"run")
-        self.assertEqual(self.moves.known, {})
+    def test_he_looks_up_and_down(self):
+        nodes, variables = shape(botposes.aims(0.0, -0.1376))
+        self.assertEqual((nodes[-2], variables[12]), (-31, -688))  # recorded
+        self.assertEqual(shape(botposes.aims(0.0, 3.0))[0][-2], 100)
 
 
 if __name__ == "__main__":

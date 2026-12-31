@@ -14,6 +14,7 @@ import types
 
 import combat
 import finder
+import telesto
 
 NEVER, FOREVER = -math.inf, math.inf
 KILL, PRECISE_KILL, ANY_KILL, CLOSE_KILL, SAME_KILL = "kill", "precise kill", "any kill", "close kill", "kill of who was hit"
@@ -360,6 +361,8 @@ class Perks:
         if p := n("605"):  # En Garde
             more += p["num_1"] * (now - self.drawn < p["num_0"])
         # catalysts of exotic weapons
+        if (p := n(telesto.CATALYST)) and blast and not who:  # OURS: not against players
+            more += p["num_1"] * session.exotics.bonds.last(monster, session.abilities.osiris.bullet)
         if p := n("ctaw04s02"):
             more += p["num_1"] * (len(session.nine.gifts.near(session.position, combat.NEAR)) >= CROWD)
         if p := n("ctaw04s03_01"):
@@ -535,6 +538,8 @@ class Perks:
         self.shot = True
         self.marks.setdefault(monster, {})[uid] = now
         slot, size = self.session.slot, self.size(uid)
+        if (p := known.get(telesto.CATALYST)) and self.session.exotics.bonds.struck(monster, self.session.abilities.osiris.bullet, blast):
+            self.load(slot, int(p["num_0"]), free=True)
         if first:
             load["hits"] += 1
             load["precise"] += weak
@@ -731,6 +736,8 @@ class Perks:
                 self.mend()
             if (p := known.get("200")) and quick >= 2:  # Unrelenting
                 session.combat.heal(p["num_0"])
+            if telesto.AGAIN in known:
+                telesto.chain(session, session.weapons[uid], tuple(enemy.pos), known, monster)
             if (p := known.get("116")) and weak:  # Dragonfly
                 shot = combat.weapon(how)[1].get("maxHitDamageMonster", 25.0) * combat.better(session.weapons[uid])
                 session.nine.gifts.blast(tuple(enemy.pos), p["num_0"], shot * p["num_1"], monster)

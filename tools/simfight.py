@@ -46,6 +46,7 @@ def session(role="h104"):
     """Somebody who plays, without weapons, artifacts or talents."""
     protocol = types.SimpleNamespace(transport=types.SimpleNamespace(sendto=lambda *args: None))
     made = gate.GateSession(protocol, ("127.0.0.1", 1), bytes([127, 0, 0, 1, 0, 1]))
+    made.guest = gate.players.HOST
     for name in ("entity_call", "set_props", "set_attr", "show_ammo"):
         setattr(made, name, lambda *args, **kwargs: None)
     made.avatar = {"teamLevel": 60, "roleid": "1", "roles": {role: {}}}

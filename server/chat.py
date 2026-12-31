@@ -16,6 +16,7 @@ import time
 import friends
 import gate
 import mentor
+import players
 import voice as nodes
 
 ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
@@ -250,9 +251,9 @@ class Chat:
                 self.voice_news(NEW_MIC, voice(text), before)
 
     def together(self, name, one, other):
-        """Both are (still) in that channel, and neither has blocked the other."""
+        """Both are (still) in that channel, neither has blocked the other, and the speaker (one) is not muted by a moderator."""
         sessions = self.social.sessions
-        return all(aid in sessions and aid in self.social.connections and name in rooms(sessions[aid]) for aid in (one, other)) and not (
+        return not players.muted(one) and all(aid in sessions and aid in self.social.connections and name in rooms(sessions[aid]) for aid in (one, other)) and not (
             friends.has_blocked(one, other) or friends.has_blocked(other, one))
 
     def row(self, name, channel):
@@ -427,6 +428,10 @@ class Chat:
                "channelId": name, "messageType": friends.number(wish.get("messageType")), "at_all": bool(wish.get("at_all")),
                "at_aids": [str(aid) for aid in wish.get("at_aids") or ()][:MANY], "extra": extra}
         everybody = list(channel["members"])
+        if reason := players.muted(self.aid):  # only he sees it, and what the matter is
+            self.push(self.aid, SAID, {"message": one})
+            self.push(self.aid, SAID, {"message": {**one, "messageId": secrets.token_hex(12), "message": reason}})
+            return one["messageId"]
         if channel["type"] in HALLS:
             if channel["type"] == PACK:
                 # The wire timestamps can run ahead in a burst. Compare actual send time with membership instead.

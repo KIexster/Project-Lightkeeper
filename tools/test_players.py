@@ -1,0 +1,427 @@
+"""Players from other computers (server/players.py) without the game and without a network: python -I tools/test_players.py [folder with the tables].
+All names, passwords and codes in here are made up."""
+import asyncio
+import base64
+import json
+import os
+import struct
+import sys
+import types
+import unittest
+from unittest import mock
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
+from simfight import clock, gate, session  # noqa: E402
+
+import passkey  # noqa: E402
+import players  # noqa: E402
+import social  # noqa: E402
+
+A, B, C, PASS, OTHER = ("%064x" % n for n in (10, 11, 12, 20, 21))
+
+
+def hello(key=A, **more):
+    return {"version": 1, "key": key, **more}
+
+
+def admit(*args):
+    return asyncio.run(players.admit(*args))
+
+
+def sign_up(name="Ana", key=A, address="1", secret=PASS, code=None):
+    return admit(hello(key, invite=code or players.new_invite(), account={"do": "sign up", "name": name, "pass": secret}), address)
+
+
+def log_in(name="Ana", key=B, address="1", secret=PASS):
+    return admit(hello(key, account={"do": "log in", "name": name, "pass": secret}), address)
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        gate.DB.data = {"avatars": {"1": {"roleid": "1", "name": "Host"}}}
+        players.here.clear()
+        players.failed.clear()
+        social.sessions.clear()
+        self.dropped = []
+        self.door = types.SimpleNamespace(drop=lambda who, text: self.dropped.append((who, text)))
+        patch = mock.patch.dict(sys.modules, door=self.door)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def refused(self, why, ask, *args, **more):
+        with self.assertRaises(players.Refused) as caught:
+            ask(*args, **more)
+        self.assertEqual(caught.exception.why, why)
+        return str(caught.exception)
+
+    def playing(self, guest):
+        """A session that has just come in, and what it calls."""
+        one = session()
+        del one.avatar
+        one.proto.sessions, one.guest, one.avatar_id, one.entity_id = {}, guest, None, b"account"
+        one.calls = []
+        one.entity_call = lambda name, *args, eid=None: one.calls.append((name, *args))
+        one.avatar_login = lambda roleid, there=None: one.calls.append(("in", roleid))
+        return one
+
+
+class Accounts(Case):
+    def test_sign_up_then_only_the_key(self):
+        one = sign_up()
+        self.assertEqual((one.name, len(one.welcome["recovery"])), ("Ana", 16))
+        players.gone(one)
+        again = admit(hello())
+        self.assertEqual((again.id, again.welcome), (one.id, {}))
+
+    def test_cross_save(self):
+        """The same account from another computer, which is then known too."""
+        one = sign_up()
+        other = log_in()
+        self.assertEqual(other.id, one.id)
+        self.assertEqual(self.dropped, [(one, "You are connected from somewhere else now.")])
+        self.assertIs(players.here[one.id], other)
+        players.gone(one)  # late: it must not throw out the new one
+        self.assertIs(players.here[one.id], other)
+        self.assertEqual(admit(hello(B)).id, one.id)
+
+    def test_nothing_secret_is_kept(self):
+        one = sign_up()
+        saved = json.dumps(gate.DB.data)
+        for secret in A, PASS, one.welcome["recovery"]:
+            self.assertNotIn(secret, saved)
+        sign_up("Ben", B)
+        self.assertEqual(len({who["pass"] for who in players.known().values()}), 2)  # the same password, but a salt for each
+
+    def test_unknown(self):
+        self.refused("login", admit, hello())
+        self.refused("version", admit, {"version": 2, "key": A})
+        for bad in None, [], "x", 5, {}, {"version": 1}, hello("x"), hello(5), hello(A + "\n"), hello(A.replace("a", "A")):
+            self.refused("version", admit, bad)
+        for name in "ab", "a" * 17, "Аna", "a b", "", None, 5, "-ab", "ana\n":
+            self.refused("name", sign_up, name)
+        for bad in {}, 5, [], {"do": "x", "name": "Ana"}, {"do": "log in", "name": "Ana"}, {"do": "log in", "name": "Ana", "pass": 5}:
+            with self.assertRaises(players.Refused):
+                admit(hello(account=bad))
+
+    def test_names(self):
+        sign_up()
+        self.refused("taken", sign_up, "ANA", B)
+
+    def test_the_same_answer_for_a_wrong_name(self):
+        sign_up()
+        self.assertEqual(self.refused("wrong", log_in, secret=OTHER), self.refused("wrong", log_in, "Nobody"))
+
+    def test_guessing(self):
+        one = sign_up()
+        for _ in range(5):
+            self.refused("wrong", log_in, secret=OTHER, address="6")
+        self.refused("wait", log_in, address="6")          # even with the right one
+        self.assertEqual(log_in(address="7").id, one.id)   # but nobody can lock him out
+        self.assertEqual(admit(hello(), "6").id, one.id)
+        clock[0] += players.PAUSE + 1
+        self.assertEqual(log_in(address="6").id, one.id)
+
+    def test_guessing_many_names(self):
+        for n in range(20):
+            self.refused("wrong", log_in, f"name{n}", address="6")
+        self.refused("wait", log_in, "another", address="6")
+
+    def test_guessing_invites(self):
+        for _ in range(20):
+            self.refused("invite", sign_up, code="A" * 16)
+        self.refused("wait", sign_up)
+
+    def test_another_password(self):
+        one = sign_up()
+        log_in()
+        changed = admit(hello(C, account={"do": "change", "name": "ana", "pass": PASS, "new": OTHER}))
+        self.assertEqual(changed.id, one.id)
+        self.refused("login", admit, hello(A))
+        self.refused("login", admit, hello(B))
+        self.refused("wrong", log_in)
+        self.assertEqual(log_in(secret=OTHER).id, one.id)
+
+    def test_forgotten(self):
+        one = sign_up()
+        code = one.welcome["recovery"]
+        self.refused("wrong", admit, hello(B, account={"do": "recover", "name": "Ana", "code": "A" * 16, "new": OTHER}))
+        back = admit(hello(B, account={"do": "recover", "name": "Ana", "code": " ".join(code.lower()), "new": OTHER}))
+        self.assertEqual(back.id, one.id)
+        self.refused("wrong", admit, hello(B, account={"do": "recover", "name": "Ana", "code": code, "new": OTHER}))  # it counts once
+
+    def test_logged_out_everywhere(self):
+        players.log_out(sign_up())
+        self.refused("login", admit, hello())
+        self.assertFalse(players.here)
+
+    def test_a_computer_belongs_to_the_last_one(self):
+        sign_up()
+        ben = sign_up("Ben", A)
+        self.assertEqual(admit(hello()).id, ben.id)
+
+    def test_full(self):
+        one = sign_up()
+        with mock.patch.object(players, "MOST", 1):
+            self.refused("full", sign_up, "Ben", B)
+            self.assertEqual(admit(hello()).id, one.id)  # he has a place already
+
+
+class Invites(Case):
+    def test_for_one(self):
+        code = players.new_invite()
+        sign_up(code=code)
+        self.refused("invite", sign_up, "Ben", B, code=code)
+
+    def test_a_taken_name_does_not_use_it_up(self):
+        sign_up()
+        code = players.new_invite()
+        self.refused("taken", sign_up, "ana", B, code=code)
+        sign_up("Ben", B, code=code)
+
+    def test_a_week(self):
+        code, many = players.new_invite(), players.new_invite(True)
+        for about in players.invites().values():
+            about["made"] -= players.LASTS + 1
+        self.refused("invite", sign_up, code=code)
+        sign_up(code=many)
+
+    def test_a_ban_ends_it(self):
+        code = players.new_invite(True)
+        sign_up(code=code)
+        sign_up("Ben", B, code=code)
+        players.command({"do": "ban", "who": "ben"}, players.HOST)
+        self.refused("invite", sign_up, "Carl", C, code=code)
+        self.refused("banned", admit, hello(B))
+        self.refused("banned", log_in, "Ben", C)
+
+    def test_everybody(self):
+        self.refused("invite", sign_up, code="no")
+        players.command({"do": "everybody", "on": True}, players.HOST)
+        sign_up(code="no")
+
+
+class Moderators(Case):
+    def setUp(self):
+        super().setUp()
+        self.ana, self.ben, self.carl = sign_up(), sign_up("Ben", B), sign_up("Carl", C)
+
+    def role(self, who, role):
+        self.assertEqual(players.command({"do": "role", "who": who, "role": role}, players.HOST), {"done": True})
+
+    def test_nobody_and_players(self):
+        for do in sorted(players.HOSTS) + ["x", None, 5]:
+            for by in None, self.ana, "host", 0, types.SimpleNamespace(id=None), types.SimpleNamespace(id=self.ana.id):
+                self.assertIn("error", players.command({"do": do, "who": "Ben", "role": "admin"}, by))
+        self.assertNotIn("role", players.known()[self.ben.id])
+
+    def test_what_each_may(self):
+        self.role("Ana", "moderator")
+        for do in players.HOSTS - players.MODERATORS:
+            self.assertIn("error", players.command({"do": do, "who": "Ben", "role": "admin"}, self.ana))
+        self.role("Ana", "admin")
+        for do in players.HOSTS - players.ADMINS:
+            self.assertIn("error", players.command({"do": do, "who": "Ben", "role": "admin"}, self.ana))
+
+    def test_not_the_same_or_above(self):
+        self.role("Ana", "admin")
+        self.role("Ben", "admin")
+        self.role("Carl", "moderator")
+        for do in "kick", "ban", "mute", "reset", "unban", "unmute":
+            self.assertIn("error", players.command({"do": do, "who": "Ben"}, self.ana), do)
+            self.assertIn("error", players.command({"do": do, "who": "Ana"}, self.ana), do)
+            self.assertIn("error", players.command({"do": do, "who": "Ana", "hours": 1}, self.carl), do)
+        self.assertEqual(self.dropped, [])
+
+    def test_a_role_ends_at_once(self):
+        self.role("Ana", "admin")
+        self.assertIn("players", players.command({"do": "list"}, self.ana))
+        self.role("Ana", "player")
+        self.assertIn("error", players.command({"do": "list"}, self.ana))
+        self.role("Ana", "admin")
+        players.command({"do": "ban", "who": "Ana"}, players.HOST)
+        self.assertIn("error", players.command({"do": "list"}, self.ana))  # the connection that he had
+
+    def test_a_connection_that_was_replaced(self):
+        self.role("Ana", "admin")
+        log_in(key=C, address="2")
+        self.assertIn("error", players.command({"do": "list"}, self.ana))
+
+    def test_a_ban(self):
+        players.command({"do": "ban", "who": "Ben", "why": "cheats\n\x1b[31m", "hours": 2}, players.HOST)
+        self.assertEqual(self.dropped[0][0], self.ben)
+        self.assertRegex(self.dropped[0][1], r"until .* UTC\. Reason: cheats \[31m$")
+        self.assertIn("cheats", self.refused("banned", admit, hello(B)))
+        players.known()[self.ben.id]["banned"] = 1  # two hours later
+        self.assertEqual(admit(hello(B)).id, self.ben.id)
+
+    def test_a_moderator_bans_for_a_day(self):
+        self.role("Ana", "moderator")
+        for hours in None, 25, 0, -1, True, float("nan"), float("inf"), "5":
+            self.assertIn("error", players.command({"do": "ban", "who": "Ben", "hours": hours}, self.ana), hours)
+        self.assertEqual(players.command({"do": "ban", "who": "Ben", "hours": 24}, self.ana), {"done": True})
+        players.command({"do": "ban", "who": "Ben"}, players.HOST)
+        self.assertIn("error", players.command({"do": "ban", "who": "Ben", "hours": 1}, self.ana))  # that would make it shorter
+        self.assertEqual(players.known()[self.ben.id]["banned"], -1)
+
+    def test_a_reset(self):
+        self.role("Ana", "admin")
+        code = players.command({"do": "reset", "who": "Ben"}, self.ana)["recovery"]
+        self.refused("login", admit, hello(B))
+        self.assertEqual([who for who, _ in self.dropped], [self.ben])
+        back = admit(hello(B, account={"do": "recover", "name": "Ben", "code": code, "new": OTHER}))
+        self.assertIn("Ana has reset your login", back.welcome["news"][0])
+        players.gone(back)
+        self.assertEqual(admit(hello(B)).welcome, {})  # told once
+
+    def test_what_was_done(self):
+        self.role("Ana", "moderator")
+        players.command({"do": "kick", "who": "Ben", "why": "rude"}, self.ana)
+        acts = players.command({"do": "acts"}, players.HOST)["acts"]
+        self.assertEqual([(one["by"], one["do"], one["who"], one["why"]) for one in acts], [("host", "role", "Ana", "moderator"), ("Ana", "kick", "Ben", "rude")])
+        self.assertIn("error", players.command({"do": "acts"}, self.ana))
+
+    def test_the_list_has_no_secrets(self):
+        self.role("Ana", "moderator")
+        rows = players.command({"do": "list"}, self.ana)["players"]
+        self.assertFalse({"pass", "salt", "keys", "recovery", "invite"} & {key for row in rows for key in row})
+
+    def test_a_report(self):
+        gate.DB.data["avatars"].update({"5": {"roleid": "5", "name": "Bee", "owner": self.ben.id}})
+        who = types.SimpleNamespace(avatar={"roleid": "1", "name": "Host"})
+        self.assertFalse(players.report(who, "1", "me", []))
+        self.assertFalse(players.report(who, "77", "nobody", []))
+        self.assertEqual([players.report(who, "5", "rude", ["x"] * 30) for _ in range(6)], [True] * 5 + [False])
+        one = players.command({"do": "reports"}, players.HOST)["reports"][0]
+        self.assertEqual((one["account"], one["who"], len(one["lines"])), ("Ben", "Bee", 10))
+
+    def test_mute(self):
+        gate.DB.data["avatars"].update({"5": {"roleid": "5", "name": "Bee", "owner": self.ben.id}})
+        self.assertIsNone(players.muted("5"))
+        players.command({"do": "mute", "who": "Ben", "hours": 1, "why": "loud"}, players.HOST)
+        self.assertIn("loud", players.muted("5"))
+        self.assertIsNone(players.muted("1"))
+        players.command({"do": "unmute", "who": "Ben"}, players.HOST)
+        self.assertIsNone(players.muted("5"))
+
+
+class Characters(Case):
+    def setUp(self):
+        super().setUp()
+        self.ana, self.ben = sign_up(), sign_up("Ben", B)
+        gate.DB.data["avatars"].update({"5": {"roleid": "5", "name": "Aya", "owner": self.ana.id, "hunt": {"x": 1}}, "6": {"roleid": "6", "name": "Bee", "owner": self.ben.id}})
+
+    def test_each_sees_his_own(self):
+        for guest, mine in (self.ana, ["5"]), (self.ben, ["6"]), (players.HOST, ["1"]):
+            self.assertEqual([*self.playing(guest).free_characters()], mine)
+
+    def test_only_with_his_own(self):
+        for guest, mine in (self.ana, 5), (self.ben, 6), (players.HOST, 1):
+            for uid in 1, 5, 6:
+                one = self.playing(guest)
+                one.cs_ReqAvatarLogin(b"", uid)
+                self.assertEqual(("in", uid) in one.calls, uid == mine, (guest.name, uid))
+
+    def test_somebody_new(self):
+        carl = sign_up("Carl", C)
+        gate.DB.offer_character(carl.id)
+        (roleid, one), = gate.DB.of(carl.id).items()
+        self.assertEqual((one["owner"], [*gate.DB.of(None)]), (carl.id, ["1"]))
+        one["login_step"] = gate.LOGIN_STEP_M2DONE
+        me = self.playing(carl)
+        me.cs_ReqCreateAvatar(b"", "a803", "Cee", {"uid": int(roleid), "faceId": "fh02", "bodyType": 1, "items": {"1": 10 ** 9}, "owner": self.ana.id, "roleid": "5"})
+        self.assertEqual(me.calls, [("OnCreateAvatarResult", 0, int(roleid)), ("in", int(roleid))])
+        made = gate.DB.of(carl.id)[roleid]
+        self.assertEqual((made["name"], made["faceId"], "items" in made, made["owner"]), ("Cee", "fh02", False, carl.id))
+
+    def test_not_over_somebody_elses(self):
+        gate.DB.data["avatars"]["6"]["login_step"] = gate.LOGIN_STEP_M2DONE
+        one = self.playing(self.ana)
+        one.cs_ReqCreateAvatar(b"", "a803", "Mine", {"uid": 6})
+        self.assertEqual(gate.DB.avatars()["6"]["name"], "Bee")
+
+    def test_not_too_many_and_no_nonsense(self):
+        one = self.playing(self.ana)
+        for prefab, param in ("../x", {}), (5, {}), ("a803", {"bodyType": 99}), ("a803", {"faceCreateData": {"a": float("nan")}}), ("a803", {"faceId": "x" * 999}):
+            one.cs_ReqCreateAvatar(b"", prefab, "N", param)
+        self.assertEqual({call[:2] for call in one.calls}, {("OnCreateAvatarResult", 1)})
+        for _ in range(9):
+            one.cs_ReqCreateAvatar(b"", "a803", "N", {})
+        self.assertEqual(len(gate.DB.of(self.ana.id)), players.CHARACTERS)
+
+    def called(self, one, name, *args):
+        one.on_game_entity_method({1: [b"x"], 3: [gate.pb_field(1, name.encode())], 11: [gate.mpack.pack(list(args))]})
+
+    def test_nobody_may_do_nothing(self):
+        one = self.playing(None)
+        self.called(one, "LoginSAuth", "", "", "", {}, True)
+        self.called(one, "ReqAvatarLogin", 1)
+        self.assertEqual(one.calls, [])
+        with self.assertRaises(AttributeError):  # and what goes on all the same finds no owner
+            one.login_reply()
+
+    def test_nothing_before_he_has_a_character(self):
+        one = self.playing(self.ana)
+        done = []
+        one.cs_Item__UseItem = lambda *args: done.append(args)
+        self.called(one, "Item.UseItem", 1, 1)
+        self.assertEqual(done, [])
+        one.avatar_id = b"P" * 16
+        self.called(one, "Item.UseItem", 1, float("nan"))
+        self.assertEqual(done, [])
+        self.called(one, "Item.UseItem", 1, 1)
+        self.assertEqual(done, [(b"x", 1, 1)])
+
+    def test_too_much_at_once(self):
+        one = self.playing(self.ana)
+        for _ in range(players.CALLS + 1):
+            self.called(one, "AccountName.Nothing")
+        self.assertEqual([who for who, _ in self.dropped], [self.ana])
+
+    def test_big_messages(self):
+        for n, sent in enumerate((struct.pack("<IH", players.LONGEST + 1, 5), gate.zstd.compress(bytes(50 << 20)))):
+            one = self.playing(self.ana)
+            one.zd = gate.zstd.ZstdDecompressor() if n else None
+            one.message(sent)
+            self.assertTrue(one.over)
+            self.assertLess(len(one.inbuf), 100)
+        with self.assertRaises(ValueError):
+            gate.pb_parse(b"\x08" + b"\xff" * 1000)
+
+    def test_the_chat_in_his_name_only(self):
+        sent = []
+        wire = types.SimpleNamespace(write=sent.append)
+
+        def ask(guest, aid):
+            social.Connection(wire, guest).receive(social.MODULES["svc-user"], 1, {"header": {"rpcid": 1, "aid": aid}, "body": {}})
+        ask(self.ana, "5")
+        ask(players.HOST, "1")
+        self.assertEqual(len(sent), 2)
+        for guest, aid in (self.ana, "6"), (self.ana, "1"), (self.ana, "77"), (None, "1"), (None, "5"):
+            with self.assertRaises(ConnectionError):
+                ask(guest, aid)
+        self.assertEqual(len(sent), 2)
+
+    def test_a_character_goes_home(self):
+        self.assertEqual(json.loads(players.home(self.ana, "5"))["name"], "Aya")
+        self.assertFalse({"owner", "hunt"} & {*json.loads(players.home(self.ana, "5"))})
+        self.assertIsNone(players.home(self.ana, "6"))
+        self.assertIsNone(players.home(self.ana, "1"))
+
+
+class Passwords(unittest.TestCase):
+    def test_make(self):
+        with mock.patch.dict(passkey.COST, n=2):
+            one = passkey.make("Ana", "correct horse", "f1")
+            self.assertRegex(one, "^[0-9a-f]{64}$")
+            self.assertEqual(one, passkey.make("ANA", "correct horse", "f1"))
+            self.assertEqual(len({one, passkey.make("Ben", "correct horse", "f1"), passkey.make("Ana", "correct horse", "f2"), passkey.make("Ana", "Correct horse", "f1")}), 4)
+
+    def test_too_easy(self):
+        for bad in "short", "aaaaaaaaaaaa", "ana1234567":
+            self.assertTrue(passkey.wrong("ana12345", bad), bad)
+        self.assertIsNone(passkey.wrong("Ana", "correct horse"))
+
+
+if __name__ == "__main__":
+    del sys.argv[1:]
+    unittest.main()

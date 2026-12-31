@@ -1863,6 +1863,13 @@ RPC_NAMES.update({rpc_index(n[3:].replace("__", ".")): n[3:].replace("__", ".")
                   for n in dir(GateSession) if n.startswith("cs_")})  # dir: with those of Prologue
 
 
+def saved(data):
+    """The text of the save. A value that JSON does not know (bytes that a broken message has brought in) must not keep everybody's from being saved."""
+    def lost(value):
+        LOGF(f"the save has a value that cannot be saved: {value!r}")
+    return json.dumps(data, indent=1, skipkeys=True, default=lost)  # the same as json.dump, in a ninth of the time: that one goes piece by piece
+
+
 class GateDb:
     """The emulator's saved state (characters), a JSON file in runtime/."""
     def __init__(self, path):
@@ -1900,7 +1907,7 @@ class GateDb:
         self.due = None
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            f.write(json.dumps(self.data, indent=1))  # the same as json.dump, in a ninth of the time: that one goes piece by piece
+            f.write(saved(self.data))
         for _ in range(20):
             try:
                 return os.replace(tmp, self.path)

@@ -35,7 +35,7 @@ real = combat.table
 
 def armed(*names, enhanced=False):
     s = simfight.session()
-    s.weapons = {"U": {"uid": "U", "weaponID": "gun", "perkList": list(names), "perkLevel": [int(enhanced)] * len(names)}, "V": {"uid": "V", "weaponID": "gun"}}
+    s.weapons = {"U": {"uid": "U", "weaponID": "gun", "perkList": list(names), "perkLevel": [5 * int(enhanced)] * len(names)}, "V": {"uid": "V", "weaponID": "gun"}}
     s.ammo = {"kinetic": ["U", "gun", 5, 5], "energy": ["V", "gun", 5, 5]}
     s.client = {fittings.ATTR: {}, handling.ATTR: {}}
 

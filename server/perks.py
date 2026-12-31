@@ -153,7 +153,18 @@ def perks(weapon, rival=False):
     """{perk: its numbers} of a weapon of the backpack, with its upgrades. rival: those against another player."""
     found = {base: name for name in names(weapon) if (base := SUFFIX.sub("", name)) not in WITH_ALLIES or "resonance" not in name}
     found.update({name: name for name in upgrades.known(weapon)})
-    return {base: against(name, numbers(name)) if rival else numbers(name) for base, name in found.items()}
+    levels = dict(zip([SUFFIX.sub("", name) for name in weapon.get("perkList", ())], weapon.get("perkLevel") or []))
+    return {base: against(name, graded(name, levels.get(base))) if rival else graded(name, levels.get(base)) for base, name in found.items()}
+
+
+def graded(perk, level):
+    """The numbers of a perk that has been raised to a level from 1 to 5: the last one is the enhanced form, those before are on the way to it, all
+    steps alike (Buff1053.OnStart and others of the client: 0.05 + level * 0.002, where the enhanced one has 0.06)."""
+    best = numbers(perk)
+    if not perk.endswith("et1") or not level or not 0 < level < 5:
+        return best
+    plain = numbers(perk[:-3])
+    return {name: plain.get(name, value) + (value - plain.get(name, value)) * level / 5 for name, value in best.items()}
 
 
 class Perks:

@@ -19,7 +19,7 @@ def armed(*names, enhanced=False):
     s = simfight.session()
     s.combat.props()
     s.combat.life = dict(s.combat.full)
-    s.weapons = {"U": {"weaponID": GUN, "perkList": list(names), "perkLevel": [int(enhanced)] * len(names), "level": 1},
+    s.weapons = {"U": {"weaponID": GUN, "perkList": list(names), "perkLevel": [5 * int(enhanced)] * len(names), "level": 1},
                  "V": {"weaponID": GUN, "perkList": [], "level": 1}}
     size = combat.magazine(GUN)[0]
     s.slot, s.ammo = "kinetic", {"kinetic": ["U", GUN, size, 100], "energy": ["V", GUN, size, 100]}

@@ -25,6 +25,7 @@ static void usage(void) {
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
             "         [--width W] [--height H] [--draw-size WxH] [--fullscreen | --hidden] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
             "         [--upscale MODE] [--upscale-next MODE (repeatable)] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--frame-generation] [--no-vsync] [--dump-frame SEC] [lib.so ...]\n"
+            "         [--voice [--voice-mic | --voice-file WAV | --voice-tone HZ]]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
 
@@ -139,6 +140,8 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "--voice")) { extern bool g_voice; g_voice = true; }
         else if (!strcmp(argv[i], "--voice-tone") && i + 1 < argc) { extern int g_voice_tone; g_voice_tone = atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--voice-mic")) { extern bool g_voice_mic; g_voice_mic = true; }
+        else if (!strcmp(argv[i], "--voice-file") && i + 1 < argc) { extern const char *g_voice_file; g_voice_file = argv[++i]; }
         else if (!strcmp(argv[i], "--voice-probe") && i + 1 < argc) voice_file = argv[++i];
         else if (!strcmp(argv[i], "--log-level") && i + 1 < argc) g_log_level = atoi(argv[++i]);
         else if (argv[i][0] != '-' && nlibs < 16) libs[nlibs++] = argv[i];

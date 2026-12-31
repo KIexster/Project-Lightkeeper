@@ -7,8 +7,14 @@ has the node that they talk to. Nothing of them is in this repository.
 **Off by default.** Both sides need it: `drserver.py --voice` and `drloader --voice`. A server with it and a game without it do not go together: the server
 says "CC", the client's script calls the engine that is not there, and the game crashes.
 
-**There is no microphone.** The loader has no code that opens one. `--voice` alone is silence, `--voice-tone 440` a test sound in its place, like a voice of that pitch. Only with that sound does the game get a
-yes when it asks whether it may record (`MessiahNativeActivity.queryPermission("RECORD")`).
+**The easy way:** the launcher, Settings, "Talk with your fireteam". It passes `--voice` to both and `--voice-mic` to the game.
+
+**The microphone** is open only with `drloader --voice --voice-mic`, and then only while the voice button of the game is on: the engine asks for sound (`WebRtcAudioRecord.startRecording`) when one
+presses it, and stops at "Off", when one leaves the room and when the connection is lost. The log says "the microphone is open" and "closed" each time. The sound goes to the engine and from there to the
+node; nothing writes it anywhere (`audio_in.c`). Without `--voice-mic` one hears the others and says nothing. A hidden window (`--hidden`) never opens it.
+
+For tests there is a sound in its place: `--voice-file FILE.wav` (48000 Hz, 16 bits, one channel, again and again) or `--voice-tone 140`, like a voice of that pitch. When the game asks whether it may record
+(`MessiahNativeActivity.queryPermission("RECORD")`), the answer is yes with one of these three.
 
 ## Why the game's own engine
 
@@ -77,6 +83,8 @@ what was said and heard is, and for how much of the time.
 
 Fireteam in Haven, with the test sound: nothing before the button, it plays in the other game after "Fireteam", stops after "Off", comes back, and when the fireteam ends both leave the room
 (239) and the node. While he speaks, the other game shows the wave under his portrait; after "Off" it is gone. The voice-like sound arrives whole (made 73 % of the time, heard 72 to 76 %), somewhat louder than it was made. Of an even tone about half got through, so do not test with one.
+With somebody talking (a sound file with English speech) it arrives as made: 48 to 75 % of the time on one side, 38 to 74 % on the other, two seconds by two seconds. When the connection was cut, the
+recording stopped at once and began again 3 seconds later, when he was back.
 Without the game (`--voice-probe`) the engine's filters are set differently and take the soft edges (58 %).
 
 In Iron Bar, both on one side: both games are in two rooms at once. The middle choice (the client writes "Fireteam") opens both rooms, the right one with the green player only that of the fireteam,
@@ -84,5 +92,5 @@ and "Off" shuts both. In a match the client shows no portraits, so no wave eithe
 
 ## Not there yet
 
-- The microphone.
-- Three players at once, and an opponent in a match (that he hears nothing is tested without the game only).
+- A real microphone tried in the game: so far only the sound file went this way, with everything but `audio_in.c`.
+- Three players at once in the game, and an opponent in a match. Without the game (four engines at the node): two who talk at the same time are both heard by the third, and the one in another room hears nothing.

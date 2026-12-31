@@ -121,22 +121,30 @@ class Pvp:
         who = self.rival(eid)
         if not who or me.combat.dead or not me.arrived or not who.arrived:
             return True
+        alive, weak, how = not who.combat.dead, False, None
         if spell is not None:
             self.aims = True
             try:
                 amount, skill = me.abilities.against(spell, eid)
             finally:
                 self.aims = False
+            how = me.ammo.get(me.slot, (None, ""))[1] if skill is None else skill
             if amount > 0:
                 self.deal(who, amount, False, me.ammo.get(me.slot, (None, ""))[1] if skill is None else "", hit, skill)
                 if skill is not None and not who.combat.dead:
                     lasting.struck(me, who, me.abilities.spells.get(spell), skill)
         elif me.slot in me.ammo:
-            weapon = me.ammo[me.slot][1]
+            how = weapon = me.ammo[me.slot][1]
             # From where the server has them, not from where the shooter says he has hit
-            amount, weak = costs(weapon, hit, math.dist(me.position, who.position), explosion)
+            away = math.dist(me.position, who.position)
+            amount, weak = costs(weapon, hit, away, explosion)
             if amount > 0:
+                amount *= me.perks.against(who, weak, explosion, away)
                 self.deal(who, amount, weak, weapon, hit)
+                me.perks.struck(eid, me.perks.target(who), weak, explosion, away, amount)
+        if alive and who.combat.dead:
+            me.perks.killed(eid, me.perks.target(who), weak, how)
+            me.perks.share()
         return True
 
     def wears(self, who, amount, skill):
@@ -170,7 +178,11 @@ class Pvp:
         killer = types.SimpleNamespace(eid=by.avatar_id, pos=by.position, prefab_id=None)
         if rest and not lasts:  # first this: the client compares it with what he has left
             fight.feel(killer, caught + lost or 1.0)
+        broken = 0 < fight.life["shield"] <= caught
         fight.show(shield=fight.life["shield"] - caught, hp=rest)
+        if broken:
+            me.perks.broken()
+        me.perks.hurt((caught + lost) / max(1.0, sum(fight.full.values())))
         if not rest:
             fight.die((killer, None), self.birth(me) if self.birth else me.back or (me.position, me.yaw))
             if self.killed:

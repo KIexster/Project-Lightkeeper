@@ -10,6 +10,7 @@ import math
 import random
 import re
 import time
+import types
 
 import combat
 import finder
@@ -75,6 +76,12 @@ GROWS = {
     "208": (KILL, None, "num_2", "num_3", ALL),
     "e213": (KILL, None, 1, RELOAD, ALL),
 }
+# Where the text has another number than the server calculates with, all steps together (SUMS) or with the hit itself (TIMES: 280 % is 1.8 more): see against
+SUMS = {"114": ("num_0",), "134": ("num_0",), "137": ("num_0",), "296": ("num_0",), "310": ("num_3",), "344": ("num_0",), "374": ("num_0",), "387": ("num_0",), "396": ("num_1",), "617": ("num_0",),
+        "623": ("num_0",), "804": ("num_0", "num_1"), "aw08s04": ("num_1", "num_4"), "ctaw01s01_02": ("num_3",), "ctaw03s02": ("num_1",), "e218": ("num_0",)}
+TIMES = {"213": ("num_0",), "283": ("num_0",), "311": ("num_3", "num_4")}
+OTHERS = {"331": "num_0", "649": "num_0", "e209": "num_1"}  # that only looks like the damage: how fast he swings, how much less a precise hit does, how weak the enemy has to be
+VIVID = "ctaw07s01", "ctaw07s01_02"  # they only change the number of aw21s01, whose row has theirs, too
 SUFFIX = re.compile(r"(et1|resonance\d*)$")
 # The enhanced forms of these name their numbers in another way than the plain ones: theirs -> that of the plain one
 RENAMED = {"132et1": {"num_2": "num_0"}, "136et1": {"num_2": "num_0"}, "163et1": {"num_2": "num_0"}, "609et1": {"num_3": "num_1", "num_4": "num_2"}}
@@ -85,10 +92,10 @@ def read(texts):
     return {name: float(match[1]) / (100 if match[2] else 1) for name, text in texts.items() if (match := re.fullmatch(r"([\d.]+)(%?)", str(text)))}
 
 
-def params(perk):
+def params(perk, which="perkProParams"):
     """What the real server calculates with, by name: {"levelRatio": 0.025}. Without the table there are none."""
     row = combat.table("PerkItemData").get(perk, {})
-    return next((found for name in row.get("perkProperty") or () if (found := combat.table("PerkProData").get(name, {}).get("perkProParams"))), {})
+    return next((found for name in row.get("perkProperty") or () if (found := combat.table("PerkProData").get(name, {}).get(which))), {})
 
 
 def numbers(perk):
@@ -96,6 +103,31 @@ def numbers(perk):
     return {**{name: value for name, value in params(perk).items() if isinstance(value, (int, float))},
             **{RENAMED.get(perk, {}).get(name, name): value
                for name, value in read(combat.table("PerkItemData").get(perk, {}).get("descParam") or {}).items()}}
+
+
+def against(perk, mine):
+    """The numbers of a perk, as numbers() has them, against another player: most of what makes a hit stronger is only 30 % of that."""
+    plain, theirs = params(perk), params(perk, "perkProParamsPvP")
+    other = {name: (value, theirs[name]) for name, value in plain.items() if isinstance(value, (int, float)) and isinstance(theirs.get(name), (int, float))
+             and value and theirs[name] != value}
+    if perk in VIVID and "num_1" in mine:
+        return {**mine, "num_1": mine["num_1"] * params("aw21s01", "perkProParamsPvP").get("dmgRatio", 1.0) / params("aw21s01").get("dmgRatio", 1.0)}
+    if not other:
+        return mine
+    found = {**mine, **{name: new for name, (_, new) in other.items()}}
+    share = min(new / old for old, new in other.values())
+    for name, value in mine.items():
+        if name.startswith("num_"):
+            new = next((new for old, new in other.values() if math.isclose(old, value) and new < old), None)
+            if name == OTHERS.get(SUFFIX.sub("", perk)):
+                continue
+            if new is not None:
+                found[name] = new
+            elif name in SUMS.get(SUFFIX.sub("", perk), ()):
+                found[name] = value * share
+            elif name in TIMES.get(SUFFIX.sub("", perk), ()):
+                found[name] = 1.0 + (value - 1.0) * share
+    return found
 
 
 def names(weapon):
@@ -111,9 +143,9 @@ def names(weapon):
     return found
 
 
-def perks(weapon):
-    """{perk: its numbers} of a weapon of the backpack."""
-    return {base: numbers(perk) for perk in names(weapon) if (base := SUFFIX.sub("", perk)) not in WITH_ALLIES or "resonance" not in perk}
+def perks(weapon, rival=False):
+    """{perk: its numbers} of a weapon of the backpack. rival: those against another player."""
+    return {base: against(perk, numbers(perk)) if rival else numbers(perk) for perk in names(weapon) if (base := SUFFIX.sub("", perk)) not in WITH_ALLIES or "resonance" not in perk}
 
 
 class Perks:
@@ -145,7 +177,8 @@ class Perks:
         self.session.exotics.reset()
 
     # ---- which there are ----
-    def of(self, uid):
+    def of(self, uid, rival=False):
+        """{perk: its numbers}. rival: against another player."""
         weapon = self.session.weapons.get(uid) if self.usable else None
         if not weapon:
             return {}
@@ -153,9 +186,10 @@ class Perks:
         made = repr((weapon.get("perkList"), weapon.get("perkLevel"), weapon.get("masterWorkPerk"), weapon.get("fixPerk"), nodes,
                      self.session.resonance.talent(weapon["weaponID"])))
         if self.known.get(uid, ("",))[0] != made:
-            self.known[uid] = made, {**perks(weapon), **{node: numbers(node) for node in nodes},
-                                     **self.session.exotics.known(weapon["weaponID"])}
-        return self.known[uid][1]
+            mine = {**perks(weapon), **{node: numbers(node) for node in nodes}, **self.session.exotics.known(weapon["weaponID"])}
+            theirs = {perk: against(perk, found) for perk, found in mine.items()} | perks(weapon, rival=True)
+            self.known[uid] = made, mine, theirs
+        return self.known[uid][1 + rival]
 
     @property
     def usable(self):
@@ -246,16 +280,18 @@ class Perks:
         return next((ammo[2] for ammo in self.session.ammo.values() if ammo[0] == uid), 0)
 
     # ---- how much harder a hit is ----
-    def stronger(self, monster, enemy, weak, blast, away):
-        """away: how far the hit is from him, in metres."""
+    def stronger(self, monster, enemy, weak, blast, away, who=None):
+        """away: how far the hit is from him, in metres. who: the player whom it hits, instead of an enemy."""
         uid, now = self.hand, time.monotonic()
-        known = self.of(uid)
+        known = self.of(uid, bool(who))
         if not known:
             return 1.0
         session, more, n = self.session, 0.0, known.get
-        health = session.monsters.get(monster, 0.0) / max(1.0, session.full.get(monster, 1.0))
+        health = (who.combat.life.get("hp", 0.0) / max(1.0, who.combat.full.get("hp", 1.0)) if who else
+                  session.monsters.get(monster, 0.0) / max(1.0, session.full.get(monster, 1.0)))
         size, left, load = self.size(uid), self.left(uid), self.loads[uid]
         top, tier = left >= size / 2, combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("numericTier", 1)
+        tier = 3 if who and getattr(who.abilities, "form", None) else tier  # Vorpal Weapon: "Lightbearers in their Super"
         lower = 1.0 - min(1.0, left / max(1.0, size / 2))  # 0 at half of the magazine, 1 with the last bullet
         for perk in known.keys() & GROWS.keys():
             stacks, until = self.grown.get((uid, perk), (0, NEVER))
@@ -263,7 +299,8 @@ class Perks:
             if until > now and (kind == ALL or kind == (BLAST if blast else DIRECT) or kind == PRECISE and weak):
                 more += stacks * (known["ctaw06s02_01"]["num_1"] if perk == "e214" and "ctaw06s02_01" in known else known[perk].get(share, 0.0))
         for perk in known:
-            more += self.gifts.get((uid, perk), 0.0)
+            if gift := self.gifts.get((uid, perk), 0.0):  # against a player as much less as the number of its text
+                more += gift * known[perk].get("num_0", 1.0) / (self.of(uid)[perk].get("num_0") or 1.0)
         # what the enemy is like
         if p := n("643"):  # Hound the Broken
             more += p["num_0"] * (health < 0.5)
@@ -441,6 +478,15 @@ class Perks:
         if like and not weak and not blast:
             more += like * (1.0 + more) * (combat.weapon(session.weapons[uid]["weaponID"])[1].get("hitRatio", 1.0) - 1.0)
         return max(0.0, 1.0 + more)
+
+    def against(self, who, weak, blast, away):
+        """How much harder a hit on another player is."""
+        return self.stronger(who.avatar_id, self.target(who), weak, blast, away, who)
+
+    @staticmethod
+    def target(who):
+        """Another player, as far as the perks ask for an enemy."""
+        return types.SimpleNamespace(eid=who.avatar_id, pos=who.position, prefab_id=None)
 
     # ---- what happens ----
     def fire(self, slot):

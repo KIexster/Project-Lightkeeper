@@ -491,6 +491,14 @@ Not there: the zoom of 120, what goes through an enemy (`ctaw20s01`, `aw20s01_ta
 192 has `baseRatio` and `levelRatio` 0.025, so a kill gives 2.5 % of his health and as much again for each ally. (That "level" is the number of allies is our reading.)
 `perks.numbers` has them besides those of the text. `perkProParamsPvP` are the ones against other players. Look there before guessing a number.
 
+**Against other players** (`perks.against`, `Pvp.hit`). `perkProParamsPvP` has other numbers for that: nearly every bonus to damage is about 30 % of what it is against enemies
+(Yin & Yang 3.6 % and not 12 %), how long something lasts or how often it counts is the same. That is what "Damage to Lightbearers is greatly reduced" in the
+descriptions means (quoted in the guide of Theria Games, link above). Perks without a second set of numbers work as always. A defeated player is a kill for them, also for
+those of a teammate near, and a hit of a player counts as one for what helps the one who was hit.
+The text of some perks has another number than the server calculates with (all steps together, or the hit itself with it): `SUMS` and `TIMES` say how to get from one to the
+other. Not there: that a defeated player counts for several kills (All Comers Welcome and others; no number found), fire that goes on burning on a player (`aw07s02`), what a
+perk does to somebody who stands near the one who was hit, and the more stacks that 217 has against players (8, not 6).
+
 **Not there yet:** what exotic weapons do besides (see below).
 What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.

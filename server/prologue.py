@@ -1509,7 +1509,7 @@ class Prologue:
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
                     self.explain(RELOAD)
             if command == CMD_HIT:
-                grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
+                grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1 or data.get(KEY_ID) in self.abilities.blasts
                 self.abilities.osiris.bullet = data.get(KEY_ID)
                 if self.characters.role == cn_tarik.ROLE:
                     self.feats.volley = data.get(KEY_ID, self.shot)

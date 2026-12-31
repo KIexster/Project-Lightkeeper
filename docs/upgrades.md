@@ -582,6 +582,25 @@ half a second without a shot stops a barrel; and that the numbers are added to t
 05s01, 06s01 and 11s01, the explosions of 03s01 and 08s03, and what the reload of 07s02 sets off. **Because the server does not know it:** hip fire or aiming
 (08s04, 20s01, e209), and the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.
 
+**Telesto (04s01)**, an exotic fusion rifle that live never gave out (`server/telesto.py`, tested by `tools/test_telesto.py`). The game has all of it (model,
+animations, sounds, icons, `BulletData` 1304, `FixPerkData`, its perk Unplanned Reprieve and the name in every language) except the two rows that make a
+weapon out of it, in `WeaponData` and `ItemData`. `Client/BeforeCullData` still has them, and the server adds them to its own tables and, at the login, to those
+of the client (`hotfix.rows`), which then has to make its list of which item is which weapon again (`ItemUtil.InitAllWeaponData`).
+
+Its perk is a `WeaponPassive`, skill 542, and nothing in the client starts those of weapons. The server gives it to the player while he has the rifle in his
+hands, in the same way as the passive skills of a character. The skill makes what he fires stick: 0.3 s after it has hit an enemy it begins spell 356, which
+hurts within 5 m. On a wall or the ground it waits for up to 8 s for somebody within 3 m. Each of the seven projectiles does 4.56 by itself and 177.84 with
+its explosion (`FixPerkData`; against players 2.75 and 107.25). A hit of that spell counts as an explosion of the weapon.
+
+| Different from live | |
+|---|---|
+| Nobody could get it | It is in the same engrams and drops as Jotunn (04s02), as often. The client's preview of what an engram may hold does not name it |
+| It was not published and has no story | published; the description is that of its perk |
+| It would have had a catalyst (`ctaw04s01`) | none: the perk of it is not in the game |
+
+Gwynn, Xuan Wei and Tariq can carry it, as they can have fusion rifles. Tested with simulated fights, not in the game yet. Without `runtime/opmap.json` the client
+cannot be told about it, and then the server does not have it either.
+
 **Not there yet:** how one gets a catalyst (the wish list, the kills that
 its task counts): they come from Synthesis and from rewards that have them.
 

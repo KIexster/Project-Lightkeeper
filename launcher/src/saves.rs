@@ -236,13 +236,19 @@ impl Saves {
             let old = self.backup_path(&backup.save)?;
             self.keep_key(&backup.save, &old)?;
             fs::rename(&path, &old)?;
-            return fs::rename(&part, &path).and_then(|_| self.bring_key(&backup.path)).and_then(|_| self.bring_social(&backup.save, &backup.path)).inspect_err(|_| {
+            return fs::rename(&part, &path).and_then(|_| self.bring_rest(backup)).inspect_err(|_| {
                 let _ = fs::rename(&old, &path);
+                let _ = self.bring_social(&backup.save, &old);
             });
         }
         fs::rename(part, path)?;
-        self.bring_key(&backup.path)?;
-        self.bring_social(&backup.save, &backup.path)
+        self.bring_rest(backup)
+    }
+
+    /// The key last: with one that does not belong to the save, every password in it is void.
+    fn bring_rest(&self, backup: &Backup) -> io::Result<()> {
+        self.bring_social(&backup.save, &backup.path)?;
+        self.bring_key(&backup.path)
     }
 }
 
@@ -358,6 +364,31 @@ mod tests {
             s.restore(&find("A")).unwrap();
             assert_eq!(now(), "then");
         }
+    }
+
+    #[test]
+    fn a_restore_that_fails_leaves_the_key_of_the_save() {
+        let s = folder("half");
+        let there = || (read(&s.path("")), fs::read_to_string(s.door("door.key")).unwrap());
+        for dir in ["server_pki", "social"] {
+            fs::create_dir_all(s.runtime.join(dir)).unwrap();
+        }
+        write(&s, "", "old");
+        fs::write(s.door("door.key"), "first").unwrap();
+        fs::write(s.social(""), "then").unwrap();
+        s.back_up("").unwrap();
+        write(&s, "", "new");
+        fs::write(s.door("door.key"), "second").unwrap();
+        fs::write(s.social(""), "now").unwrap();
+        let old = s.backups().pop().unwrap();
+        fs::create_dir_all(s.door("door.key.tmp")).unwrap(); // the key cannot be written
+        assert!(s.restore(&old).is_err());
+        assert_eq!(there(), (character("new"), "second".into()));
+        assert_eq!(fs::read_to_string(s.social("")).unwrap(), "now");
+        fs::remove_dir(s.door("door.key.tmp")).unwrap();
+        fs::create_dir_all(s.social("").with_extension("restore.tmp")).unwrap(); // the friends cannot
+        assert!(s.restore(&old).is_err());
+        assert_eq!(there(), (character("new"), "second".into()));
     }
 
     #[test]

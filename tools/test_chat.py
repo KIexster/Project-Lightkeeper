@@ -522,8 +522,15 @@ async def main():
         same("it is tried again", friends.STORE.due is not None, True)
     friends.STORE.write()
     made = [await a.ask(IGC, chat.ENSURE, {"targets": ["3"], "p2p": False, "channelName": f"g{n}"}) for n in range(chat.GROUPS + 1)]
-    mine = [one for one in friends.STORE.get("channels").values() if one["type"] == chat.GROUP and "1" in (one.get("by"), one["owner"])]
+    mine = [one for one in friends.STORE.get("channels").values() if one["type"] == chat.GROUP and one.get("by") == "1"]
     same("not more groups than that", (made[-1], len(mine)), (friends.FULL, chat.GROUPS))
+    for one in made[:-1]:
+        await a.ask(IGC, chat.OWNER, {"channelId": one["channelInfo"]["channelId"], "toAid": "3"})
+    same("giving them away does not help", await a.ask(IGC, chat.ENSURE, {"targets": ["3"], "p2p": False, "channelName": "x"}), friends.FULL)
+    same("and takes nothing from the other one", isinstance(await c.ask(IGC, chat.ENSURE, {"targets": ["1"], "p2p": False, "channelName": "x"}), dict), True)
+    for n in range(40):
+        await say(a, whisper, chr(0x1F600) * 1000, at_aids=["9" * 500] * 100)
+    same("what counts is what the file gets", len(json.dumps(channel["messages"])) < chat.MUCH + 2000, True)
 
     same("mail is still mail", (await a.ask(IGC, 323, {"before_time": 0, "limit": 50, "excludeStates": ["deleted"]}))["data"], [])
     for who in a, b, c:

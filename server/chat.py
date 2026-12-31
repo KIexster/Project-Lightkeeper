@@ -33,7 +33,7 @@ LETTERS = {WHISPER: "P", GROUP: "U"}  # that an id begins with: ChatComponent go
 NOT_IN = 40032  # no such channel, or not his. The client goes on with the id that it has
 CONTACTS = 50  # whispers on the list of a player, the newest ones. Ours
 KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group, characters of a message with its extra; ours
-MUCH, GROUPS = 200_000, 20  # characters of all messages of a channel that is saved, groups that one player can make; ours
+MUCH, GROUPS = 200_000, 20  # bytes of all messages of a channel that is saved, groups that one player can make; ours
 
 
 WORLD, PLACE, TUTOR = 12, 4, 15  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT, TUTOR_OFFICIAL_CHAT (the Mentor channel)
@@ -391,8 +391,8 @@ class Chat:
             if name in table():
                 return name, table()[name]
         else:
-            if sum(one["type"] == GROUP and self.aid in (one.get("by"), one["owner"]) for one in table().values()) >= GROUPS:
-                raise friends.Refused(friends.FULL)  # nobody may fill the disk with groups, also not by giving them away
+            if sum(one["type"] == GROUP and one.get("by", one["owner"]) == self.aid for one in table().values()) >= GROUPS:
+                raise friends.Refused(friends.FULL)  # nobody may fill the disk with groups. One that he gives away still counts for him, not for the other
             name = LETTERS[GROUP] + secrets.token_hex(12)
         extra = wish.get("extra") if len(json.dumps(wish.get("extra"))) <= LONG else None
         channel = {"type": WHISPER if wish.get("p2p") else GROUP, "name": friends.text(wish.get("channelName")), "owner": self.aid,
@@ -443,7 +443,7 @@ class Chat:
             raise friends.Refused(NOT_IN)
         one = {"messageId": secrets.token_hex(12), "message": str(wish.get("message") or ""), "poster": self.aid, "ts": now(channel),
                "channelId": name, "messageType": friends.number(wish.get("messageType")), "at_all": bool(wish.get("at_all")),
-               "at_aids": [str(aid) for aid in wish.get("at_aids") or ()][:MANY], "extra": extra}
+               "at_aids": [str(aid)[:32] for aid in list(wish.get("at_aids") or ())[:MANY]], "extra": extra}
         everybody = list(channel["members"])
         # Only he sees it, and what the matter is
         if reason := players.spoken(one["message"], getattr(self.social.connections.get(self.aid), "guest", None)) or players.muted(self.aid):
@@ -467,7 +467,7 @@ class Chat:
         else:
             kept, size = [], 0
             for old in reversed([*channel["messages"], one][-KEPT:]):  # the last ones, and not more text than MUCH
-                size += len(old["message"]) + len(str(old["extra"]))
+                size += len(json.dumps(old))  # as it stands in the file, where an emoji has twelve characters
                 if kept and size > MUCH:
                     break
                 kept.append(old)

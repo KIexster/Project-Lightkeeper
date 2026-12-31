@@ -60,5 +60,5 @@ than the pause should be).
 `runtime/social/NAME.json` (friends, groups, whispers; `friends.Store`) is a second file, and it had two faults:
 
 1. Each whisper copied all channels in memory and wrote the whole file at once, and nothing said how large it may become. Now a message copies nothing, an open server saves this file with
-   the same pause and in the same moment as the characters (`server/saving.py`), a saved channel keeps 200,000 characters at most, and nobody can make more than 20 groups (both ours).
+   the same pause and in the same moment as the characters (`server/saving.py`), a saved channel keeps 200 KB at most, and nobody can make more than 20 groups (both ours).
 2. It was in no copy. Now it is beside each one, as `.social` ([players.md](players.md), "Copies").

@@ -207,8 +207,6 @@ class Handlers:
         self.perks.aim(command, *rest[:1])
         if command in (SPEEDS_UP, SLOWS_DOWN):
             self.sparrow.fast = command == SPEEDS_UP
-            if self.sparrow.fast:
-                self.race.speeds_up()
 
     def cs_SyncByClient(self, eid, how=None, *rest):
         """How it leans and steers, for the other players."""

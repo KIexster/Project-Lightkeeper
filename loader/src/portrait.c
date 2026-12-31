@@ -2,6 +2,7 @@
 //
 // The game has none for him, and finds a picture only by the names in its own index. So the server gives him the names of pictures
 // that nothing in the game shows any more (server/osiris.py), and here they are recognised on their way to the GPU, as the logo is.
+// The icon of the Telesto's catalyst, telesto/icon.dat, goes the same way (server/telesto.py, tools/telesto_icon.py).
 #include "portrait.h"
 #include "common.h"
 #include "title_logo.h"
@@ -55,17 +56,18 @@ static bool ready(void) {
 // The mark on an enemy with the weak point of Burn: Reflection takes the place of the only texture of an effect that nothing in the game uses
 // (server/osiris.py: MARK), the signature on the page where he ascends that of an unused picture (SIGNATURE_PICTURE).
 static struct { const char *file, *letters; struct { uint64_t hash; uint32_t size; } in[8]; uint8_t *ours; } g_more[] = {
-    { "mark.dat", "OMK1", {
+    { "osiris\\mark.dat", "OMK1", {
         { 0xa05159c87f833e8a, 512 }, { 0x4d3d388cd2b4b0c6, 256 }, { 0x9ed34175cdfab886, 128 }, { 0xc4acb22867feb1b7, 64 },
         { 0x0e625b4ac8ebd048, 32 }, { 0x28f49e00c11b1c8e, 16 }, { 0x12dadbbeffba36ad, 8 }, { 0x49c3c55add59da98, 4 },
     } },
-    { "signature.dat", "OSG1", { { 0x0d44d6527373916d, 320 } } },
+    { "osiris\\signature.dat", "OSG1", { { 0x0d44d6527373916d, 320 } } },
+    { "telesto\\icon.dat", "TIC1", { { 0x22087cc74cd941ba, 252 }, { 0x3cb09944cc351b30, 140 } } },  // icon_estriction_gift01, _l and _s
 };
 enum { MORE = sizeof g_more / sizeof *g_more, SIZES = 8 };
 static BOOL CALLBACK start_more(PINIT_ONCE o, PVOID p, PVOID *c) {
     for (size_t m = 0; m < MORE; m++) {
         char path[MAX_PATH * 2];
-        snprintf(path, sizeof path, "%s\\osiris\\%s", g_opt.data_root, g_more[m].file);
+        snprintf(path, sizeof path, "%s\\%s", g_opt.data_root, g_more[m].file);
         FILE *f = fopen(path, "rb");
         if (!f) continue;
         size_t size = 4;
@@ -95,7 +97,7 @@ static bool more_draw(uint8_t *px, uint32_t w, uint32_t h) {
         for (size_t i = 0; g_more[m].ours && i < SIZES; from += (size_t)g_more[m].in[i].size * g_more[m].in[i].size, i++) {
             if (g_more[m].in[i].size != w || g_more[m].in[i].hash != have) continue;
             memcpy(px, from, n);
-            LOGI("portrait: Osiris' %s, %ux%u", g_more[m].file, w, h);
+            LOGI("portrait: %s, %ux%u", g_more[m].file, w, h);
             return true;
         }
     }

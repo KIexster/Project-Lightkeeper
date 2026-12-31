@@ -203,8 +203,7 @@ class Fighter(bots.Bot):
         self.combat.life = dict(self.combat.full)
         self.others.public.update(self.combat.full, maxhp=hp, maxshield=shield)
         self.others.pvp = Side(self)
-        self.squad, self.charged = None, None  # whom he plays with; when he can throw again (botthrows.py)
-        self.others.public["SkillLite_skillData"].update(botthrows.skills(role))
+        self.squad = None  # whom he plays with
         self.ammo = {"kinetic": (bots.WEAPONS["kinetic"], bots.WEAPONS["kinetic"])}
         self.weapons, self.back = {}, None
         self.characters = types.SimpleNamespace(role=role, lend=self.become)

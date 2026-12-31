@@ -167,6 +167,7 @@ class Legacy:
         self.boss, self.halved, self.inside = None, False, False
         self.guards = set()  # the guards still to defeat in the side room
         self.thieves = {}  # who steals -> [the area where, when he takes more (None: he is not there yet)]
+        self.robbed = False  # whether a thief of this raid has reached the Sentinel's Piece
         self.stolen, self.loot, self.quiet = 0, [], None  # loot: when a cluster comes; quiet: since when there are few enemies
 
     @property
@@ -362,7 +363,13 @@ class Legacy:
         _, spot, turn, prefab, _ = things(self.place)[name]
         self.boss, self.halved = session.enemies.come("legacy", [prefab], spot, math.radians(turn), None, {}).members[0], False
         self.wave(GUARDS, math.inf, room)
+        fought = False
         while self.stored < self.points[-1] and (any(one.inside for one in self.team()) or self.boss and time.monotonic() < until):
+            if not fought and self.boss is None and not session.enemies.alive():
+                fought, left = True, until - time.monotonic()
+                for one in self.team():
+                    if one.inside:
+                        one.session.triumphs.happened("CustomEnumTrigger", legacyFinshRoomRemain=left)
             for inside in (False, True):
                 if not inside and not self.boss:
                     continue
@@ -530,6 +537,8 @@ class Legacy:
             if element is None or element == gifts.element(player, weapon[1] if damage and weapon else None):
                 soldier = combat.health(prefab, player.combat.scene, player.combat.level)
                 player.nine.gifts.blast(spot, BLAST, SHARE * soldier)
+                if element is not None:
+                    player.triumphs.happened("CustomEnumTrigger", legacyExplodeCrystal=1)
         else:
             self.session.set_props(eid, {"hp": health})
         return True
@@ -545,6 +554,8 @@ class Legacy:
         found = [name for name, (_, _, _, prefab, around) in things(self.place).items()
                  if "偷块怪" in around and f"_{self.race}_" in (prefab or "")]
         areas = [name for name, (kind, *_) in things(self.place).items() if kind == "LegacyThiefArea"]
+        if not self.thieves:
+            self.robbed = False
         for name, area in zip(random.sample(found, min(THIEVES, len(found))), areas):
             _, spot, turn, prefab, _ = things(self.place)[name]
             thief = self.session.enemies.come("thief", [prefab], spot, math.radians(turn), None, {}).members[0]
@@ -568,7 +579,7 @@ class Legacy:
                 at = self.spot(area)
                 if math.dist(thief.pos, at) < 2.0:
                     session.set_props(session.strikes.things[area], {"Status_state": ACTIVE, "monsterID": thief.eid.decode()})
-                    state[1] = now + STEALS
+                    state[1], self.robbed = now + STEALS, True
                     self.tell(stealing=1)
                 elif not thief.way:  # he has just come, or has seen the player
                     session.enemies.walk(thief, session.enemies.ground.way(thief.pos, at) or [list(at)], enemies.RUN)
@@ -615,6 +626,8 @@ class Legacy:
             self.thief_gone(enemy)
             if not self.thieves:
                 self.notify(SAFE)
+                for one in () if self.robbed else self.team():
+                    one.session.triumphs.happened("CustomEnumTrigger", legacyKillSteal=1)
         else:
             self.leave_there(WORTH.get(prey.tier(enemy.prefab_id)[1], WORTH["Elite"]), enemy.pos, who)
 
@@ -631,6 +644,7 @@ class Legacy:
         number, one.carried = one.carried, 0
         self.stored += number
         one.show()
+        one.session.triumphs.happened("CustomEnumTrigger", number, legacyCollectOnce=number)
         self.tell(collect=self.stored, totalCollect=self.whole())
         self.session.entity_call("OnPlayerStore", one.session.avatar_id.decode(), number, eid=self.data)
 

@@ -41,6 +41,7 @@ SPECIAL = 1, 2, 3, 4, 5  # MutatorPlaySkillScoreData: in the air, precise, with 
 AIRBORNE, PRECISE, SIGNATURE, UNSCATHED, SUPER = SPECIAL
 UNHURT = 5.0  # seconds without a wound for an unscathed kill; ours
 AGAIN, OTHER = 1, 2  # Mutator.SelectRetry
+HEROIC = 2  # ActivityRuleData.difficulty
 EASY = 3  # MutatorsData.mutatorCatagory of those on the left; the harder ones are on the right
 STYLES = {"": 4, "近战": 2, "狙击": 2, "精英": 2, "飞行": 1}  # how the enemies of a round fight, and how often each is; ours
 
@@ -259,6 +260,7 @@ class Prey:
         self.gameplay, self.data, self.plan, self.until = None, None, None, 0.0
         self.round, self.score, self.most, self.chosen, self.offer = 0, 0, 0, [], []
         self.special, self.streak, self.last, self.running = AIRBORNE, 0, 0.0, False
+        self.specials = 0  # so many special kills all of them have had in this match
         self.at = None  # where this round is: position, yaw
         self.area = None
         self.supply, self.supplied = None, set()  # one magazine for each player per attempt
@@ -386,7 +388,28 @@ class Prey:
             yield 0.5
         self.together(*start(place))  # where the chest is
         yield 3.0
+        self.fulfilled()
         self.session.strikes.won()
+
+    def fulfilled(self):
+        """Morgran's Prey is cleared: the Triumphs for the mutators, which the texts call wishes, and for the special kills of all.
+        In the hardest form, too: it is Heroic by its table, and a run that gets its chest is a clear, even after two rounds."""
+        kinds = [combat.table("MutatorsData").get(str(one), {}).get("mutatorCatagory") for one in self.chosen]
+        heroic = combat.table("ActivityRuleData").get(str(self.gameplay), {}).get("difficulty") == HEROIC
+        names = {"finishLessWithThreeMutators": len(kinds) <= 3, "finishWithTwoChallengingMutators": heroic and len(kinds) - kinds.count(EASY) >= 2,
+                 "finishHardWithFiveMutators": heroic and len(kinds) == 5}
+        for one in self.session.crew.members():
+            for name, right in names.items():
+                if right:
+                    one.triumphs.happened("CustomEnumTrigger", **{name: 1})
+            for name in ("teamFinishPlaySkill30", "teamFinishPlaySkill40"):
+                one.triumphs.happened("CustomEnumTrigger", self.specials, **{name: self.specials})
+            wishes = one.avatar.setdefault("mutators", [])
+            for mutator in self.chosen:
+                one.triumphs.happened("CustomEnumTrigger", selectDifferentMutator=1)
+                if mutator not in wishes:
+                    wishes.append(mutator)
+                    one.triumphs.happened("CustomEnumTrigger", selectAllMutator=1)
 
     def choose(self):
         """He gets one of two mutators. If he does not say which, it is the first."""
@@ -546,6 +569,8 @@ class Prey:
         for enemy in self.session.enemies.alive():
             self.session.enemies.vanish(enemy)
         self.session.log(f"prey: round {self.round}: {self.score} of {self.most}")
+        for one in self.session.crew.members():
+            one.triumphs.happened("CustomEnumTrigger", self.score - self.before, finishSingleRoundScore=self.score - self.before)
         self.tell(roundEndTime=time.time())
         yield 3.0
 
@@ -865,6 +890,9 @@ class Prey:
             points += special["playKillScore"] * special["scoreRatios"][level]
             self.tell(curKillStreakLevel=level, killStreakTime=now)
             more = {"SkillScoreID": self.special}
+            self.specials += 1
+            mine = self.by.avatar["specialKills"] = self.by.avatar.get("specialKills", 0) + 1
+            self.by.triumphs.happened("CustomEnumTrigger", mine, finishPlaySkill=mine)
         self.score += int(points * (1 + sum(combat.table("MutatorsData")[str(one)].get("mutatorScore", 0.0) for one in self.chosen)))
         self.tell(curScore=self.score)
         self.by.entity_call("Mutator.SyncMutatorScoreInfo", {"InfoType": 0, "RankTier": number, **more}, eid=self.by.avatar_id)

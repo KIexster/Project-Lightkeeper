@@ -18,7 +18,8 @@ import gate
 import mentor
 
 ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
-COMMANDS = {ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
+VOICE = 237  # CmdJoinAudioChannel, seen in the game: `channelId`, `extra`, `ip`
+COMMANDS = {VOICE, ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
 SAID, NEWS, CHANGED = 132, 142, 146  # what we say without being asked: a message, the channels with new ones, a channel
 LEFT, RENAMED, KICKED, NEW_META, JOINED, CREATED, DELETED, NEW_OWNER = 0, 1, 2, 3, 4, 6, 9, 11  # kinds of CHANGED (ChannelChangeType)
 WHISPER, SYSTEM, GROUP = 0, 2, 3  # ChannelSummary.type. That 3 is a group is in ChatComponent, the others are from the notes
@@ -99,6 +100,11 @@ def rooms(session):
     return (*OFFICIAL, place(session), *([his.channel] if his else []), *([pack] if pack else []), *([side] if side else []))
 
 
+def voice(name):
+    """The voice room that belongs to the channel of a fireteam or of a side in a match. A: by that letter the client knows one (is_rtc_channel)."""
+    return "A" + name if name else ""
+
+
 def table():
     return friends.STORE.get("channels")
 
@@ -171,6 +177,19 @@ class Chat:
     def whisper(self, other):
         return LETTERS[WHISPER] + "_".join(sorted([self.aid, other]))
 
+    def speak(self, name):
+        """He joins a voice room: that of his fireteam or of his side, nobody else's. The sound itself is not there yet."""
+        text = name[1:]
+        channel = self.hall(text) if name == voice(text) else None
+        if not channel or channel["type"] not in (TEAM, CAMP):
+            raise friends.Refused(NOT_IN)
+        inside = channel.setdefault("inside", {})
+        inside[self.aid] = inside.get(self.aid) or now()
+        for gone in [aid for aid in inside if aid not in channel["members"]]:
+            del inside[gone]
+        return {"channelId": name, "uids": list(inside), "channelName": "", "extra": {}, "ownerAid": "", "isOwner": False, "joinTs": inside[self.aid],
+                "lastReadTs": 0, "ts": channel["made"], "audioMembers": {aid: {"joinTs": since} for aid, since in inside.items()}}
+
     def row(self, name, channel):
         """A channel as this player sees it (Channel)."""
         me = channel["members"][self.aid]
@@ -204,6 +223,8 @@ class Chat:
             self.push(self.aid, NEWS, {"fetchId": asked, "infos": rows, "isLast": True})
             return {"fetchId": asked, "ts": now()}
         name = str(wish.get("channelId") or "")
+        if command == VOICE:
+            return {"channelInfo": self.speak(name)}
         channel = self.mine(name)
         if command == SAY:
             return {"done": True, "messageId": self.say(name, channel, wish)}

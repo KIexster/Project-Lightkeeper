@@ -54,6 +54,8 @@ def join(session, friend):
     way somewhere, or it is full there. This is what a fireteam that travels together needs (#183)."""
     if friend is session or friend.over or friend.offline or session.offline or friend.dungeon or not friend.arrived or not friend.position:
         return False
+    if friend.den.home:  # the home of a clan decides itself who comes in
+        return session.den.enter(friend.den.home)
     if (copy := choose(session, friend.spaceno, number(friend))) is None:
         return False
     session.enter_space(friend.spaceno, tuple(friend.position), friend.yaw, copy=copy)

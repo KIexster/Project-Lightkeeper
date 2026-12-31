@@ -13,6 +13,8 @@ sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "
 
 import gate  # first: the others need it
 import clan
+import den
+import hangar
 import hunt
 import rewards
 import wish
@@ -98,7 +100,18 @@ class Clans(unittest.TestCase):
         who.set_attr = set_attr
         who.area_create = lambda cls, props, eid, player=True: who.known.__setitem__(eid, dict(props))
         who.handbook = types.SimpleNamespace(told={}, check=lambda: None)
-        who.clan, who.hunt, who.wish = clan.Clan(who), hunt.Hunt(who), wish.Wish(who)
+        who.clan, who.hunt, who.wish, who.den = clan.Clan(who), hunt.Hunt(who), wish.Wish(who), den.Den(who)
+        who.spaceno, who.dungeon, who.arrived, who.position, who.there = 100101, None, True, (0.0, 0.0, 0.0), {}
+
+        def enter_space(spaceno, position, yaw, more=None, copy=None):
+            who.den.leave()
+            who.spaceno, who.position, who.copy, who.there = spaceno, position, copy, {}
+
+        def create_in_space(cls, props, position):
+            who.there[eid := f"{cls} {len(who.there)} {roleid} {time.perf_counter_ns()}".encode()] = {**props, "at": position}
+            who.known[eid] = dict(props)
+            return eid
+        who.enter_space, who.create_in_space, who.remove_entity = enter_space, create_in_space, lambda eid: who.there.pop(eid)
         self.proto.sessions[roleid] = who
         return who
 
@@ -143,7 +156,7 @@ class Clans(unittest.TestCase):
     def test_full(self):
         first = self.two()[0]
         state = first.clan.state()
-        for number in range(100, 100 + clan.ROOM - 2):
+        for number in range(100, 100 + hangar.room(state) - 2):
             state["members"][str(number)] = {"name": "x", "level": 1, "post": clan.MEMBER, "joined": self.now}
         self.assertFalse(self.player(3).clan.join(state["id"]))
         self.assertFalse(self.player(4).clan.join("nothing"))
@@ -321,6 +334,174 @@ class Clans(unittest.TestCase):
         self.assertEqual((first.avatar["items"][str(CRYSTAL)], second.avatar["items"][str(CRYSTAL)]), (3, 1))
         self.assertEqual(second.wish.give(1, CRYSTAL), wish.NO_WISH)  # once
         self.assertEqual(second.rewards.given[2500011], 360)
+
+
+CHAIR, TABLE, SET, DRILL = 10, 11, 99, 30
+WOOD, STONE = hunt.WOOD, hunt.STONE
+TABLES = {  # made up, in the shape of the game's
+    "GuildPostData": {"1": {"level": 1, "levelLimits": [1]}, "2": {"level": 2, "levelLimits": [1]}, "3": {"level": 3, "levelLimits": [1, 1, 2]},
+                      "4": {"level": 4, "levelLimits": [0, 0, 1]}, "99": {"level": 6, "levelLimits": [30]}},
+    "GuildPrivilegeData": {"8": {"ownerPosts": [1, 2], "editPosts": [3]}, "7": {"ownerPosts": [1, 2, 3]}, "5": {"ownerPosts": [1]}, "12": {"ownerPosts": [1, 2]},
+                           "13": {"ownerPosts": [1, 2]}, "100": {"ownerPosts": [1], "editPosts": [2, 3], "initExtraPosts": [2]},
+                           "101": {"ownerPosts": [1], "editPosts": [2, 3], "initExtraPosts": [2]}, "2": {"ownerPosts": [1, 2]}},
+    "ClanHangarLevelData": {"2": {"memberLimit": 5, "upItems": {str(WOOD): 10}, "prosperValueLimit": 30}, "3": {"memberLimit": 8, "upItems": {}}},
+    "ClanMoneyExchangeData": {str(WOOD): {"exchangeUnit": 5, "otherItems": {str(STONE): 4}}},
+    "ClanHouseFurniture": {str(CHAIR): {"costItems": {str(WOOD): 20}, "prosperValue": 10, "unlockLevel": 1, "holdCountLimit": 4, "charid": "c"},
+                           str(TABLE): {"costItems": {str(WOOD): 50}, "prosperValue": 50, "unlockLevel": 3, "holdCountLimit": 4},
+                           str(SET): {"furnitureSet": {str(CHAIR): [{}, {}]}}, str(DRILL): {"defaultUnLock": 1, "unLockGiveCount": 1}},
+    "ClanHouseAppearance": {"1": {"type": 5, "defaultActive": 1}, "2": {"type": 5, "unlockLevel": 3}}}
+
+
+class Owned(Clans):
+    """Ranks, the hangar and the home."""
+    def setUp(self):
+        super().setUp()
+        table = gate.game_table
+        for one in (patch.object(gate, "game_table", lambda name: TABLES.get(name) or table(name)),):
+            one.start()
+            self.addCleanup(one.stop)
+
+    def three(self):
+        first, second = self.two()
+        third = self.player(3)
+        self.assertTrue(third.clan.join(first.clan.state()["id"]))
+        return first, second, third, first.clan.state()
+
+    def test_ranks(self):
+        first, second, third, state = self.three()
+        self.assertFalse(second.clan.appoint("id3", 3))  # no right to
+        self.assertTrue(first.clan.appoint("id2", 2))
+        self.assertFalse(first.clan.appoint("id3", 2))  # there is only one of these
+        self.assertFalse(second.clan.appoint("id3", 2))  # nobody gets as high as the one who appoints him
+        self.assertFalse(second.clan.appoint("id1", 99))
+        self.assertFalse(second.clan.appoint("id3", 1))
+        self.assertFalse(first.clan.appoint("id1", 99))  # the last leader stays it
+        for wrong in (0, 5, True, None, "2", [1]):
+            self.assertFalse(first.clan.appoint("id3", wrong))
+        self.assertTrue(second.clan.appoint(["id3", "nobody"], 3))
+        self.assertFalse(third.clan.dismiss("id2"))
+        self.assertFalse(first.clan.appoint("id3", 4))  # not at this level
+        self.assertTrue(first.clan.appoint("id3", 1))
+        self.assertEqual([one["post"] for one in state["members"].values()], [99, 2, 1])
+        self.assertEqual(second.known[state["id"].encode()]["leaderId"], "id3")
+
+    def test_rights(self):
+        first, second, third, state = self.three()
+        first.clan.appoint("id2", 2)
+        first.clan.appoint("id3", 3)
+        self.assertEqual(second.known[state["id"].encode()]["postPrivileges"], {2: {"privileges": [100, 101]}})
+        self.assertFalse(second.clan.grant(3, [8]))
+        self.assertTrue(first.clan.grant(3, [8, 5, 7, "x", None]))  # only what one can choose
+        self.assertEqual(hangar.extra(state)[3], [8])
+        self.assertFalse(third.clan.dismiss("id2"))  # he is higher
+        self.assertTrue(first.clan.grant(2, []))
+        self.assertFalse(hangar.may(state, "2", hangar.MAKE))
+
+    def test_sent_away(self):
+        first, second, third, state = self.three()
+        self.assertFalse(second.clan.dismiss("id3"))
+        self.assertFalse(first.clan.dismiss("id1"))
+        third.den.enter()
+        third.den.arrive()
+        self.assertTrue(first.clan.dismiss("id3"))
+        self.assertIsNone(third.clan.state())
+        self.assertNotIn("clan", third.avatar)
+        self.assertEqual((third.spaceno, third.known[b"id3"]["Guild_id"]), (100101, ""))
+        third.clan.sync()
+        third.clan.leave()
+        self.assertNotIn("id3", first.known[state["id"].encode()]["members"])
+        self.assertTrue(third.clan.create("Others", *NAMES[1:], None))  # at once
+        self.assertEqual(third.known[third.clan.state()["id"].encode()]["name"], "Others")
+        self.proto.sessions.pop(2)  # and somebody who is not playing
+        self.assertTrue(first.clan.dismiss(clan.away("2")))
+        self.assertNotIn("clan", second.avatar)
+
+    def test_who_follows(self):
+        first, second, third, state = self.three()
+        first.clan.appoint("id3", 2)
+        first.clan.leave()
+        self.assertEqual(clan.leader(state), "3")
+
+    def test_materials(self):
+        first, second, _, state = self.three()
+        state["bag"] = {str(WOOD): 99}
+        for wrong in (0, -1, True, 1.5, "1", None):
+            self.assertFalse(first.clan.trade(WOOD, wrong, STONE))
+        self.assertFalse(second.clan.trade(WOOD, 1, STONE))
+        self.assertFalse(first.clan.trade(WOOD, 20, STONE))  # too much
+        self.assertFalse(first.clan.trade(STONE, 1, WOOD))
+        self.assertTrue(first.clan.trade(WOOD, 3, STONE))
+        self.assertEqual(state["bag"], {str(WOOD): 84, str(STONE): 12})
+
+    def test_furniture_and_level(self):
+        first, second, _, state = self.three()
+        state["bag"] = {str(WOOD): 100}
+        self.assertFalse(first.clan.upgrade())  # it needs furniture first
+        for wrong in ({}, None, {CHAIR: 0}, {CHAIR: -1}, {CHAIR: True}, {TABLE: 1}, {DRILL: 1}, {12345: 1}, {CHAIR: 5}, {CHAIR: 1, TABLE: 1}):
+            self.assertFalse(first.clan.order(wrong), wrong)
+        self.assertEqual(state["bag"], {str(WOOD): 100})
+        self.assertFalse(second.clan.order({CHAIR: 1}))
+        self.assertTrue(first.clan.order({CHAIR: 1, SET: 1}))  # a set costs what is in it
+        self.assertEqual((state["made"], state["bag"]), ({str(CHAIR): 3}, {str(WOOD): 40}))
+        self.assertFalse(first.clan.order({SET: 1}))  # four at most
+        self.assertFalse(second.clan.upgrade())
+        self.assertTrue(first.clan.upgrade())
+        self.assertFalse(first.clan.upgrade())
+        known = second.known[state["id"].encode()]
+        self.assertEqual((known["GuildHangar_hangarLevel"], known["prosperValue"], hangar.room(state), state["bag"][str(WOOD)]), (3, 30, 8, 30))
+        self.assertTrue(known["GuildHome_furnitureBag"][TABLE]["unlock"])
+
+    def test_building(self):
+        first, second, third, state = self.three()
+        state["made"] = {str(CHAIR): 2}
+        first.clan.appoint("id2", 2)
+        for one in (first, second, third):
+            one.den.enter()
+            one.den.arrive()
+        self.assertEqual({one.copy for one in (first, second, third)}, {state["uid"]})
+        self.assertFalse(third.den.begin(den.OUTSIDE))
+        self.assertFalse(first.den.begin(7))
+        self.assertTrue(first.den.begin(den.OUTSIDE))
+        self.assertFalse(second.den.begin(den.OUTSIDE))  # one at a time
+        self.assertTrue(second.den.begin(den.INSIDE))
+        self.assertEqual(first.known[state["id"].encode()]["GuildHome_ugcContents"][0]["editingMemId"], "id1")
+        chair = {"AssetID": CHAIR, "translation": [1, 2, 3], "direction": 1.5}
+        wrong = {"a": {**chair, "translation": [1, float("nan"), 3]}, "b": {**chair, "AssetID": TABLE}, "c": 5, "d": {**chair, "translation": [1, 2, 1e9]}}
+        self.assertFalse(second.den.save(den.OUTSIDE, {"furnitureMap": {}}))
+        for nonsense in (None, [], {}, {"furnitureMap": 5}):
+            self.assertFalse(first.den.save(den.OUTSIDE, nonsense))
+        self.assertTrue(first.den.save(den.OUTSIDE, {"furnitureMap": {**wrong, "e": chair}}))
+        self.assertTrue(second.den.save(den.INSIDE, {"furnitureMap": {"f": chair, "g": chair}}))  # there are only two in all
+        self.assertEqual([list(there) for there in state["den"]["areas"].values()], [["e"], ["f"]])
+        seen = lambda one: sorted(thing["ugcUuid"] for thing in one.there.values() if "ugcUuid" in thing)
+        self.assertEqual([seen(one) for one in (first, second, third)], [["f"], ["e"], ["e", "f"]])
+        first.den.stop()
+        self.assertEqual(seen(first), ["e", "f"])
+        self.assertEqual(second.known[state["id"].encode()]["GuildHome_ugcContents"][0]["editingMemId"], "")
+        first.den.begin(den.OUTSIDE)
+        first.den.save(den.OUTSIDE, {"furnitureMap": {}})
+        first.den.out()  # away without a word
+        self.assertEqual(seen(third), ["f"])
+        self.assertTrue(first.den.building is None and "0" not in state["den"]["builders"])
+
+    def test_visitors(self):
+        first, _, _, state = self.three()
+        guest = self.player(4)
+        self.assertFalse(guest.den.enter())  # he has none
+        self.assertFalse(guest.den.enter(state["id"]))
+        self.assertEqual(guest.calls[-1], ("GuildHome.RespVisitGuildHome", state["id"], den.UNINVITED))
+        first.den.allow(den.FREE)
+        self.assertTrue(guest.den.enter(state["id"]))
+        guest.den.arrive()
+        self.assertFalse(guest.den.begin(den.OUTSIDE))
+        self.assertFalse(guest.den.save(den.OUTSIDE, {"furnitureMap": {}}))
+
+    def test_looks(self):
+        first, _, _, state = self.three()
+        self.assertFalse(first.den.dress(2))
+        state["hangar"] = 3
+        self.assertTrue(first.den.dress(2))
+        self.assertEqual(den.worn(state), {5: 2})
 
 
 class Saves(unittest.TestCase):

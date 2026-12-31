@@ -31,8 +31,8 @@ not a real folder in `dump\`. `tools\mumudump.py` is still the way for a game in
 ### People, enemies and shops
 
 The server reads them from the player's copy. While they are missing, the button of **Play** is **Prepare**: `tools\prepare.py`
-starts the game by itself, without a window or sound (`--hidden`, `window.md`), enters Haven with a save of its own (`runtime\prepare\save.json`), has `tools\gamedata.py` read them, and does
-it a second time with `DRGATE_LEVELS=1` for the places and the enemies. It takes about twenty minutes, the window shows how far it is, and
+reads them from the packs of the game in about a minute, without starting it. If those cannot be read, it starts the game by itself, without a window or sound (`--hidden`, `window.md`), enters Haven with a save of its own (`runtime\prepare\save.json`), has `tools\gamedata.py` read them, and does
+it a second time with `DRGATE_LEVELS=1` for the places and the enemies. That takes about twenty minutes. The window shows how far it is, and
 **Cancel** or closing the launcher ends its game and its server too. **Not now** plays without them: then Haven is empty and there is
 no first mission.
 

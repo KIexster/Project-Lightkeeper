@@ -477,9 +477,26 @@ async def main():
     first.cs_Accuse__ReportRecruitName(None, 99, 0, "", 2)
     reports = gate.DB.data["reports"]
     same("two reports", [(one["by"], one["who"], one["why"]) for one in reports],
-         [("Ana", "Bo", "reason 1: so rude"), ("Ana", "Bo", "reason 99: (the text of a fireteam search)")])
+         [("Ana", "Bo", "name: so rude"), ("Ana", "Bo", "reason 99: (the text of a fireteam search)")])
     same("with his own words", (reports[0]["lines"][-1:], "never wrote" in str(reports)), (words[-1:], False))
     same("nothing of that in the log", [line for line in log if "so rude" in line], [])
+
+    # a moderator's command: only he sees it, and what came of it
+    for who in a, b, c:
+        await who.told()
+    kept = len(friends.STORE.get("channels")[whisper]["messages"])
+    await say(a, whisper, "/kick Dora go away")
+    said_to = await heard(a)
+    here = chat.place(social.sessions["1"])
+    for wrong in "", {}, {"ex": 5}, {"ex": "x"}, {"ex": '{"channel_type": Infinity}'}:
+        await say(a, here, "/ban", extra=wrong)
+        same("the answer comes all the same", [text for who, text in await heard(a) if not who], [chat.players.HOW])
+    await say(a, here, "/kick Dora go away", extra={"ex": '{"channel_type": 3}'})
+    got = [said["message"] for command, said in await a.told() if command == chat.SAID][1]
+    same("an answer without a sender: the client drops what comes from himself", (got["poster"], json.loads(got["extra"]["ex"])["channel_type"], got["channelId"]), ("", 3, here))
+    same("he sees it and the answer", (len(said_to), said_to[0], said_to[1][1].startswith("Nobody has this name.")), (2, ("1", "/kick Dora go away"), True))
+    same("nobody else does, and nothing is kept", (await heard(b), len(friends.STORE.get("channels")[whisper]["messages"])), ([], kept))
+    same("nor in the log", [line for line in log if "go away" in line], [])
 
     same("mail is still mail", (await a.ask(IGC, 323, {"before_time": 0, "limit": 50, "excludeStates": ["deleted"]}))["data"], [])
     for who in a, b, c:

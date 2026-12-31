@@ -53,6 +53,26 @@ All in the save (`gate_db.json`), so that a copy of it always has the characters
 Nobody can do anything to somebody of his own rank or above. The player reads why and for how long. After a reset he reads at the next login who did it, because an admin
 could get into the account with the code. A muted player still sees his own message, with the reason under it; the others see and hear nothing.
 
+### From the chat
+
+Whoever plays need not leave the game for it: a moderator, an admin or the host writes one of these in any chat. Nobody else sees the line or the answer under it, and neither is kept
+or written into the log. For everybody else the answer is always "You may not do that."
+
+| | |
+|---|---|
+| `/kick NAME why` | |
+| `/mute NAME 30m why` | without a time: 1 hour |
+| `/ban NAME 2h why` | without a time: 24 hours. `3d` and `forever` only for admins and the host |
+| `/unmute NAME`, `/unban NAME` | |
+| `/reports` | the last five |
+
+The answer stands under the line as if from "admin", and so does the reason for somebody who is muted. It has no sender, because the client drops every message that has himself as the
+sender (`ChatComponent.on_channel_message_received`: it has shown his text already). In a whisper it needs a sender, so for a whisper the answer comes in Nearby.
+
+NAME is that of the character or of the account, `@NAME` only that of the account. If two players are called the same, nothing happens and the answer names both accounts: so nobody can bring
+a ban on somebody by calling his character like him. Ours; of moderators' commands in the live game we found nothing (searched 2026-12-31). The order name, time, reason is the
+[usual one on servers that players run](https://modrinth.com/plugin/bans).
+
 ## Limits for guests
 
 4 characters; 4,000 calls in ten seconds; a message of 1 MB, also unpacked; no numbers that are not numbers (nan), which pass every comparison. Who goes over one of the

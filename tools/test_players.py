@@ -6,6 +6,7 @@ import json
 import os
 import struct
 import sys
+import time
 import types
 import unittest
 from unittest import mock
@@ -330,6 +331,41 @@ class Moderators(Case):
         self.assertEqual([players.report(who, "5", "rude", ["x"] * 30) for _ in range(6)], [True] * 5 + [False])
         one = players.command({"do": "reports", "all": True}, players.HOST)["reports"][0]
         self.assertEqual((one["account"], one["who"], len(one["lines"])), ("Ben", "Bee", 10))
+
+    def test_from_the_chat(self):
+        self.role("Carl", "moderator")
+        gate.DB.data["avatars"].update({"5": {"roleid": "5", "name": "Bee Two", "owner": self.ben.id}, "6": {"roleid": "6", "name": "Ben", "owner": self.ana.id}})
+        ben, say = players.known()[self.ben.id], lambda line, by=self.carl: players.spoken(line, by)
+        for line in "hello", "/duel", "/hi", "kick Ben", "/kicks Ben", "":
+            self.assertIsNone(say(line))
+        self.assertEqual(say("/mute bee two 30m too loud"), "mute: @Ben, 30 min. Reason: too loud")
+        self.assertAlmostEqual(ben["muted"] - time.time(), 1800, delta=5)
+        self.assertEqual((ben["muted why"], say("/unmute Bee Two")), ("too loud", "unmute: @Ben"))
+        self.assertNotIn("muted", ben)
+        self.assertEqual(say("/mute @ben"), "mute: @Ben, 1 h")
+        self.assertIn("@Ana, @Ben", say("/ban Ben 2h rude"))  # Ana has called her character like Ben: nobody is banned
+        self.assertFalse(players.banned(ben) or players.banned(players.known()[self.ana.id]))
+        self.assertIn("24 hours", say("/ban @Ben 3d"))
+        self.assertIn("24 hours", say("/ban @Ben forever"))
+        self.assertIn("/kick NAME", say("/ban"))
+        self.assertIn("/kick NAME", say("/mute @Ben 0m"))
+        self.assertIn("Nobody", say("/kick Dora"))
+        self.assertIn("Nobody", say("/kick Be"))
+        self.assertEqual(self.dropped, [])
+        self.assertEqual(say("/kick  @Ben   be nice"), "kick: @Ben. Reason: be nice")
+        self.assertEqual([who for who, _ in self.dropped], [self.ben])
+        self.assertEqual(say("/ban @Ben 2h rude"), "ban: @Ben, 2 h. Reason: rude")
+        self.assertTrue(players.banned(ben))
+        self.assertIn("may not", say("/unban @Ben"))
+        self.assertEqual(say("/ban @Ben forever", players.HOST), "ban: @Ben, forever")
+        self.assertEqual(ben["banned"], -1)
+
+    def test_from_the_chat_not_for_everybody(self):
+        for by in self.ana, None:
+            for line in "/kick Ben", "/kick Nobody", "/reports", "/ban", "/mute @Ben 1h x":  # the same whether there is such a name
+                self.assertEqual(players.spoken(line, by), "You may not do that.")
+        self.assertEqual(self.dropped, [])
+        self.assertEqual(players.spoken("/reports", players.HOST), "No reports.")
 
     def test_the_reports_get_through(self):
         """All that there can be, in letters that JSON writes with six characters each, for somebody on another computer."""

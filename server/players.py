@@ -383,7 +383,60 @@ def command(wish, by):
     return answer
 
 
-REASONS = {}  # of ReportOptionsData
+# ---- the same from the chat, for who is playing ----
+SPOKEN = {"kick": 0, "mute": 1, "ban": 24, "unmute": 0, "unban": 0}  # and for how many hours if he does not say
+SPAN = re.compile(r"(\d{1,4})([mhd])")
+HOW = "/kick NAME why, /mute NAME 30m why, /ban NAME 2h why, /unmute NAME, /unban NAME, /reports. The time can also be 3d or forever."
+
+
+def meant(rest):
+    """([ids of accounts], what comes after the name). A name is that of an account or of a character, which can have spaces; with @ only that of an
+    account. Whoever has called his character like somebody else must not bring the ban on him: then there are two, and nothing is done."""
+    found, length = set(), 0
+    low = rest.lower()
+    only = low.startswith("@")
+    for who, one in known().items():
+        for name in ["@" + one["name"]] if only else [one["name"], *characters(who)]:
+            if (low + " ").startswith(name.lower() + " ") and len(name) >= length:
+                found = {*(found if len(name) == length else ()), who}
+                length = len(name)
+    return sorted(found), rest[length:].strip()
+
+
+def spoken(line, by):
+    """What a moderator, an admin or the host reads after such a line in the chat, or None if it is not one of these. Nobody else sees it or the line."""
+    do, _, rest = line.strip().partition(" ")
+    do, rest = do.lower(), " ".join(rest.split())
+    if do[:1] != "/" or do[1:] not in {*SPOKEN, "reports"}:
+        return None
+    do = do[1:]
+    if do == "reports":
+        answer = command({"do": do}, by)
+        return answer.get("error") or "\n".join(f"{one['who']} (@{one['account']}): {one['why']}" for one in answer["reports"][-5:]) or "No reports."
+    if by is not HOST and not (isinstance(by, Player) and rank(by.id)):  # before he learns who has which account
+        return "You may not do that."
+    who, more = meant(rest)
+    if not who:
+        return ("Nobody has this name. " if rest else "") + HOW
+    if len(who) > 1:
+        return "More than one player is called that. Use the account: " + ", ".join(sorted("@" + known()[one]["name"] for one in who))
+    wish = {"do": do, "who": who[0]}
+    if hours := SPOKEN[do]:
+        first, _, after = more.partition(" ")
+        if span := SPAN.fullmatch(first.lower()):
+            hours, more = int(span[1]) * {"m": 1 / 60, "h": 1, "d": 24}[span[2]], after
+        elif first.lower() == "forever":
+            hours, more = None, after
+        wish["hours"] = hours
+        if hours == 0:
+            return HOW
+    answer = command({**wish, "why": more}, by)
+    name = "@" + known()[who[0]]["name"]
+    return answer.get("error") or f"{do}: {name}" + (f", {f'{hours:g} h' if hours >= 1 else f'{hours * 60:g} min'}" if hours else ", forever" if hours is None else "") + (f". Reason: {text(more)}" if more else "")
+
+
+REASONS = {1: "name", 2: "behaviour or speech", 3: "fraud", 4: "cheating", 5: "illegal content", 6: "voice chat", 7: "does not play along", 8: "other", 14: "name of a channel",
+           15: "description of a channel", 17: "fireteam search", 20: "introduction", 21: "stickers", 22: "content", 23: "comments"}  # of ReportOptionsData: the order in ReportConfigData beside the texts of the game's windows. 9 to 13, 16, 18, 19 and 24 not seen yet
 
 
 def report(session, aid, why, lines):

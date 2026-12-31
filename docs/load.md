@@ -43,6 +43,10 @@ and a real game in Haven: after 3 and 8 seconds the client is still there, after
 `gate.Heart` is a second thread. If the ticker has had no turn for 1.5 seconds, it sends every client the same keepalive (the last ack again) each half
 second, until the ticker is back. It changes nothing in the sessions. The player still waits as long as the server needs. The numbers are **ours**.
 
+It helps, and it does not cure: with it a real game survives 12 seconds (twice in Haven, once at the beginning of a mission; without it the game is gone),
+but not 15. The first limit fits `connected_timeout` 10 in the client's settings. What the second one is, somewhere between 12 and 15 seconds, is open. The
+cure would be a server that does not stand still: tables read before anybody needs them.
+
 ## Several groups at the same time
 
 ```

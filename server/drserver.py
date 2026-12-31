@@ -33,17 +33,30 @@ import tunnel  # noqa: E402
 import voice  # noqa: E402
 
 LOG = None
+MUCH = 200 << 20  # bytes of the log; ours
+SAID = 0
 PKI = None  # set in main()
 HOST_KEY = secrets.token_hex(32)  # who shows it may do what the host may; new at each start, in runtime/host.key
 AWAY = None  # guest.py: the host on another computer who answers in our place
 
 
 def log(msg):
+    global LOG, SAID
     line = f"{datetime.datetime.now():%H:%M:%S.%f}"[:-3] + " " + msg
-    print(line, flush=True)
+    SAID += len(line)
+    if SAID < MUCH:  # the launcher keeps that in a file as well
+        print(line, flush=True)
     if LOG:
         LOG.write(line + "\n")
         LOG.flush()
+        if LOG.tell() > MUCH:  # the one before stays: a server that runs for weeks must not fill the disk
+            path = LOG.name
+            LOG.close()
+            try:
+                os.replace(path, path + ".1")
+            except OSError:  # somebody reads it: then it begins anew
+                pass
+            LOG = open(path, "w", encoding="utf-8")
 
 
 # ---- local PKI: our own CA, and one leaf certificate per host name the game asks for ----

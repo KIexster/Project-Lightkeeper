@@ -6,8 +6,8 @@ the running game (SocialFriendDataCmd): a push is the number there + 1.
 Saved in the folder social next to the characters, a file for each save and with its name: {"friends": {aid: {aid: {"ts", "note", "group"}}}, "blocked": {aid: [aid]}, "invitations": {id: …},
 "groups": {aid: {id: name}}, "cards": {aid: the last name card}}."""
 import contextlib
-import copy
 import json
+import marshal
 import os
 import secrets
 import time
@@ -24,6 +24,7 @@ PENDING, ACCEPTED, REJECTED = 0, 1, 2  # Invitation.status
 FULL, TOO_MANY, GONE = 40114, 40111, 40115  # errors that FriendComponent has a text for (GONE: it says nothing when he declines)
 MOST = {"Friends": 200, "BlackList": 200, "InvitationReceived": 100, "Group": 20}  # ours, as in the notes
 DAYS = 7  # that an invitation is kept
+ASKED = 100  # invitations of one player that wait for an answer; ours: nobody writes to everybody
 LONGEST = 2000  # of a text that the client gives us to keep
 
 
@@ -35,6 +36,11 @@ def path():
     """Not next to the characters themselves: the launcher takes every .json there for a save."""
     folder, name = os.path.split(os.path.abspath(gate.DB.path))
     return os.path.join(folder, "social", name)
+
+
+def copied(row):
+    """Of what is in the file, so of JSON's kinds only: copy.deepcopy takes three times as long."""
+    return marshal.loads(marshal.dumps(row))
 
 
 class Store(saving.Saving):
@@ -75,21 +81,25 @@ class Store(saving.Saving):
                 time.sleep(0.02)
 
     @contextlib.contextmanager
-    def change(self, *names, only=None):
-        """What happens to these tables in here (only: to this row of the table) is saved at the end, or has not happened: nobody may be told of something
-        that is gone after a restart. So whatever is pushed comes after it. An open server saves a moment later (saving.py), with the characters."""
-        before = {name: copy.deepcopy(self.get(name) if only is None else self.get(name).get(only)) for name in names}
+    def change(self, *names, only=()):
+        """What happens to these rows of these tables in here (only: one row, or several) is saved at the end, or has not happened: nobody may be told of
+        something that is gone after a restart. So whatever is pushed comes after it. An open server saves a moment later (saving.py), with the characters.
+        Not the whole table: with 300 accounts that took so long that one player who blocked somebody 150 times a second stopped the server for all."""
+        only = (only,) if isinstance(only, str) else only
+        before = {name: {key: copied(self.get(name).get(key)) for key in only} for name in names if name != "invitations"}
+        asked = dict(self.get("invitations")) if "invitations" in names else None  # they come and go, but none of them ever changes
         try:
             yield
             self.save()
         except BaseException:
-            for name, old in before.items():
-                if only is None:
-                    self.data[name] = old
-                elif old is None:
-                    self.data[name].pop(only, None)
-                else:
-                    self.data[name][only] = old
+            for name, rows in before.items():
+                for key, old in rows.items():
+                    if old is None:
+                        self.data[name].pop(key, None)
+                    else:
+                        self.data[name][key] = old
+            if asked is not None:
+                self.data["invitations"] = asked
             raise
 
     def put(self, row, key, value):
@@ -183,11 +193,11 @@ class Friends:
         elif command == STATUS:
             return {"status": wish.get("status")}
         elif command == NOTE and target in of(self.aid):
-            with STORE.change("friends"):
+            with STORE.change("friends", only=self.aid):
                 of(self.aid)[target]["note"] = text(wish.get("note"))
         elif command == SET_GROUP and target in of(self.aid):
             group = str(wish.get("groupId") or "")
-            with STORE.change("friends"):
+            with STORE.change("friends", only=self.aid):
                 of(self.aid)[target]["group"] = group if group in STORE.get("groups").get(self.aid, {}) else ""
         elif command in (NEW_GROUP, RENAME, DROP_GROUP, GROUPS):
             return self.group(command, str(wish.get("groupId") or ""), text(wish.get("name")))
@@ -208,7 +218,7 @@ class Friends:
                "intimate_relationship": number(wish.get("intimate_relationship")), "extra": text(wish.get("extra"))}
         if has_blocked(target, self.aid) or has_blocked(self.aid, target):
             return one  # it goes nowhere, and he is not told why
-        if len(pending(toAid=target)) >= MOST["InvitationReceived"]:
+        if len(pending(toAid=target)) >= MOST["InvitationReceived"] or len(pending(fromAid=self.aid)) >= ASKED:
             raise Refused(TOO_MANY)
         with STORE.change("invitations"):
             STORE.get("invitations")[one["id"]] = one
@@ -224,7 +234,7 @@ class Friends:
         other = one["fromAid"]
         if accept and max(len(of(self.aid)), len(of(other))) >= MOST["Friends"]:
             raise Refused(FULL)
-        with STORE.change("friends", "invitations"):
+        with STORE.change("friends", "invitations", only=(self.aid, other)):
             for a, b in ((self.aid, other), (other, self.aid)) if accept else ():
                 STORE.get("friends").setdefault(a, {})[b] = {"ts": int(time.time()), "note": "", "group": ""}
             forget(self.aid, other)
@@ -246,7 +256,7 @@ class Friends:
         were = target in of(self.aid)
         if not were and not blocked:
             return
-        with STORE.change("friends", "invitations", "blocked"):
+        with STORE.change("friends", "invitations", "blocked", only=(self.aid, target)):
             of(self.aid).pop(target, None)
             of(target).pop(self.aid, None)
             if blocked:
@@ -260,7 +270,7 @@ class Friends:
         rows = STORE.get("blocked").get(self.aid, [])
         if not on:
             if target in rows:
-                with STORE.change("blocked"):
+                with STORE.change("blocked", only=self.aid):
                     STORE.get("blocked")[self.aid].remove(target)
             return
         if target == self.aid or not self.social.exists(target):
@@ -281,7 +291,7 @@ class Friends:
             name = secrets.token_hex(4)
         elif name not in mine:
             return {}
-        with STORE.change("groups", "friends"):
+        with STORE.change("groups", "friends", only=self.aid):
             mine = STORE.get("groups").setdefault(self.aid, {})
             if command != DROP_GROUP:
                 mine[name] = title

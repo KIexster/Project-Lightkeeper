@@ -360,6 +360,8 @@ class Door:
             if size > WEB:
                 return
             asked = json.loads(await reader.readexactly(size))
+        if not guest.who.spend(1 + size // players.WEIGHT):
+            return
         service, path = str(asked["service"]), str(asked["path"])
         answer = social.web(service, path, asked["body"], guest.who)
         writer.write(struct.pack("<I", len(answer)) + answer)

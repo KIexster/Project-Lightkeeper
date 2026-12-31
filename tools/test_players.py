@@ -434,7 +434,11 @@ class Characters(Case):
         self.assertEqual(len(gate.DB.of(self.ana.id)), players.CHARACTERS)
 
     def called(self, one, name, *args):
-        one.on_game_entity_method({1: [b"x"], 3: [gate.pb_field(1, name.encode())], 11: [gate.mpack.pack(list(args))]})
+        one.game_message(self.call(name, gate.mpack.pack(list(args))))
+
+    def call(self, name, packed):
+        body = gate.pb_field(1, b"x") + gate.pb_field(3, gate.pb_field(1, name.encode())) + gate.pb_field(11, packed)
+        return struct.pack("<IH", 2 + len(body), gate.GAME_SERVICE.index("entity_method")) + body
 
     def test_nobody_may_do_nothing(self):
         one = self.playing(None)
@@ -460,6 +464,32 @@ class Characters(Case):
         one = self.playing(self.ana)
         for _ in range(players.CALLS + 1):
             self.called(one, "AccountName.Nothing")
+        self.assertEqual([who for who, _ in self.dropped], [self.ana])
+
+    def test_many_in_one_packet(self):
+        """Counted before they are read, whatever they are: a packet of some KB can hold thousands, and each one may cost an answer."""
+        ping = struct.pack("<IH", 4, gate.GAME_SERVICE.index("ping")) + b"\x18\x01"
+        for one_of_them, most in (ping, players.CALLS), (self.call("AccountName.Nothing", b"\xda\x7f\xff" + b"x" * 0x7fff), players.CALLS * players.WEIGHT // 0x7fff):
+            one, done = self.playing(self.ana), []
+            self.ana.sent = 0
+            self.dropped.clear()
+            one.on_game_ping = one.on_game_entity_method = done.append
+            for _ in range(30):
+                many = one_of_them * (60_000 // len(one_of_them))
+                one.message(struct.pack("<IH", 2 + len(many), gate.TO_GAME) + many)
+            self.assertLessEqual(len(done), most)
+            self.assertGreater(len(done), most * 0.9)
+            self.assertEqual(len(self.dropped), 1)
+            self.assertTrue(one.over)
+
+    def test_who_never_says_that_it_has_come(self):
+        one = self.playing(self.ana)
+        one.send_raw = lambda payload: None
+        for _ in range(players.UNREAD + 10):
+            gate.GateSession.send_piece(one, b"x")
+            if one.over:
+                break
+        self.assertTrue(one.over)
         self.assertEqual([who for who, _ in self.dropped], [self.ana])
 
     def test_big_messages(self):

@@ -75,6 +75,9 @@ class Known:
     def __init__(self, id):
         self.id, self.name, self.weighed = id, id, float("inf")
 
+    def spend(self, calls=1):
+        return True
+
 
 class Way(unittest.IsolatedAsyncioTestCase):
     """A host and a guest, with a game server that only repeats what it hears."""

@@ -443,7 +443,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.others = others.Others(self)
         self.crew = crew.Crew(self)
         self.camps = camps.Camps(self)
-        self.over = self.mute = False  # mute: Crew.step_out
+        self.over = self.mute = self.ended = False  # mute: Crew.step_out; ended: nothing comes from him any more (GateUdp.ticker)
         self.bounties = bounties.Bounties(self)
         self.reputation = reputation.Reputation(self)
         self.frontlines = frontlines.FrontLines(self)
@@ -468,7 +468,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     @property
     def patience(self):
-        return SILENT_NEW if self.avatar_id is None and getattr(self.addr, "guest", None) else SILENT
+        return SILENT_NEW if (self.avatar_id is None or self.over) and getattr(self.addr, "guest", None) else SILENT
 
     def log(self, msg):
         guest = getattr(self.addr, "guest", None)
@@ -668,6 +668,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.snd_nxt += 1
             self.snd_buf[sn] = [self.seg(PUSH, len(parts) - 1 - k, now_ms(), sn, p), None, 0, 0, 0]
             self.fresh.append(sn)
+        if len(self.snd_buf) > players.UNREAD and self.guest is not players.HOST:
+            return self.nonsense("nothing back for too long")
         self.flush()
 
     # ---- RPC ----
@@ -695,6 +697,16 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if self.guest:
             players.put_out(self.guest, "Your game has sent " + what + ".")
 
+    def allowed(self, size):
+        """Whether he may send one more message of so many bytes. Asked before it is read: a small packet can hold a great many, or one that takes long."""
+        if not self.guest or self.over:
+            return False
+        if self.guest.spend(1 + size // players.WEIGHT):
+            return True
+        self.inbuf = self.frags = b""  # he is put out: nothing more of his is read
+        self.over = True
+        return False
+
     def message(self, msg):
         if self.rx:
             msg = self.rx.crypt(msg)
@@ -721,15 +733,19 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.inbuf = self.inbuf[4 + n:]
             if idx == TO_GAME:
                 self.game_message(body)
-            else:
+            elif self.allowed(n):
                 self.rpc(idx, body)
+            if self.over:
+                return
 
     def game_message(self, data):
         i = 0
         while i + 6 <= len(data):
             n, m = struct.unpack_from("<IH", data, i)
             body = data[i + 6:i + 4 + n]
-            i += 4 + n
+            i += 4 + max(n, 2)
+            if not self.allowed(n):
+                return
             name = GAME_SERVICE[m] if m < len(GAME_SERVICE) else f"method {m}"
             handler = getattr(self, "on_game_" + name, None)
             if handler:
@@ -760,7 +776,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if name not in QUIET:
             self.log(f"<- {eid.decode(errors='replace')}.{name}({', '.join(repr(a)[:LOG_ARG] for a in args)})"
                      + (f" other fields {extra}" if extra else ""))
-        if not self.guest or not (self.guest.spend() and players.finite(args)):
+        if not players.finite(args):
             return
         if self.guest is not players.HOST and not self.avatar_id and name not in BEFORE:
             return self.log(f"{name}: he has no character yet")
@@ -2282,6 +2298,10 @@ class GateUdp(asyncio.DatagramProtocol):
                             s.camps.part()
                         finally:
                             del self.sessions[key]
+                            s.space_id = None  # he is nowhere: what comes back again and again as long as he is in a place ends (the birds of the Haven)
+                            s.ended = True
+                            if s.avatar_id:
+                                social.left(str(s.avatar["roleid"]))
                         continue
                     if s.over and not s.crew.empty:
                         continue

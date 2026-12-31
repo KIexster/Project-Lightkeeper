@@ -32,28 +32,27 @@ the honest guest's ping, and what each attack did.
   addresses.
 - Server alive, save whole, 0 tracebacks.
 
-## What it does NOT do live yet
+## Inside the game: `tools/attack_game.py`
 
-The honest ping is through the door, not the gate, and the inside-the-game attacks (a zstd packet that
-unpacks huge, entity calls with false types or very deep lists) and the whisper/social storm are not
-driven live: `tools/simplayers.py` logs a character in, but its avatars have no owner and a guest's
-avatar login is owner-pinned, so a sim cannot come in through the door tunnel without the real
-create-avatar path. Those inner bounds were read instead and are present on the guest path:
-frag cap `LONGEST` (`gate.py` ~584), zstd decompress bounded (~702/711), `finite(args)` (~762),
-pre-login method gate `BEFORE` (~764). The in-game load is covered by the two-guest real game and the
-30-simulated-player run.
+```
+python -I tools/attack_game.py                          # all of them, some 15 minutes
+python -I tools/attack_game.py --only blacklist busy
+python -I tools/attack_game.py --only nothing --again 12   # does the memory stay the same?
+```
 
-## tools/attack_game.py and tools/attack_social.py (handoff, not yet run live)
+An invited player with a changed client is the most likely attacker. He has a real account and a character, comes in through the door (`server/guest.py`), and each attack
+gets a login of its own: after most of them he is put out, and the rest would never arrive. Beside him an honest player is in Haven, in a process of his own; he asks ten
+times a second, and his ping goes through the game server. The save has 300 accounts with 50 friends each and 40 full groups, or the slow things do not show.
+The characters of `tools/simplayers.py` get the two accounts as owners while the server is down (claude-3's idea).
 
-`attack_game.py` (inside the game) and `attack_social.py` (the second service) were written but NOT yet
-run against a server (claude-3 ran out of weekly budget). They compile. What each still needs:
+What was found with it on `e6118153`, on 2026-12-31. Reading the code had found none of these:
 
-- `attack_game.py`: two throw-away accounts signed up through the door, `owner` written onto simplayers'
-  characters, then two `guest.py` tunnels (honest + attacker). First live run will likely need small
-  fixes around: the per-account single-avatar login (one honest + one attacker, separate accounts, is
-  the design), the `attacker_put_out` heuristic (replace with "seconds since each one's last packet"),
-  and the social-storm needing a pre-seeded full table (see `attack_social.full_table`).
-- `attack_social.py`: fuzz cases are written; the open TODO is the GUEST identity passed to
-  `social.serve` (test_chat passes `gate.players.HOST`; a guest must be a real `players.Player` bound to
-  the connection, as `door.serve` does). Run as HOST first to shake out parsing, then switch to a guest
-  identity to confirm the spoofed-`aid` case cannot act as another player.
+| Attack | Before | The reason, and what is done now |
+|---|---|---|
+| `wide`, `pings`: arguments of 1 MB; thousands of pings in a packet of some KB | nobody got an answer for more than 20 s | Only entity calls counted, and only after they had been read and written into the log. Now every message counts before it is read, a long one as several (`GateSession.allowed`, `players.WEIGHT`), and after he is put out nothing more of his is read |
+| `blacklist`, `busy`: 150 to 300 blocks and unblocks a second | honest ping 5 s | `friends.Store.change` copied the friends of all players for the case that the save fails. Now only the rows it is about |
+| `nothing`, again and again | 6.6 MB more with each login, for ever | The timer of the birds in Haven came back again and again after he had gone, and held his session. A session that ends is in no place now (`space_id`), which ends all of that kind. `social.sessions` kept the last session of each character: now until it has ended there and here (`social.left`) |
+| read, not run | | the greeting of the second service had no limit (4 GB); the log had no end (now 200 MB and the one before); one player could ask everybody to be his friend (now 100 open invitations); a client that never acknowledges anything was kept everything for (now 8,000 segments) |
+
+The limits against what a real game does (one guest through the door: Haven, a strike, PvP): 139 calls in 10 s at most (allowed: 2,000), 723 bytes in the longest message
+(64 KB), 176 segments not yet acknowledged (8,000).

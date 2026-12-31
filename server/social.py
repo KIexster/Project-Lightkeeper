@@ -22,7 +22,8 @@ SEARCH = {"name", "cursor", "limit"}  # what a search for players holds
 NOW = 19  # svc-user: what time it is
 BROKEN = 500  # an error of ours; the client has a text for it
 BIGGEST = 1 << 20  # bytes of a frame; ours
-sessions = {}  # {aid: the session on the game server}. It stays when he leaves
+HELLO = 1024       # bytes of the first thing the client says (it is 10); ours
+sessions = {}  # {aid: the session on the game server}. It stays when he leaves, until it has ended there and here (left)
 connections = {}  # {aid: his connection to this service}: those are online
 
 
@@ -44,11 +45,15 @@ async def serve(reader, writer, guest=None):
     writer.write(struct.pack("<IBBHHH", 12, 0, 0, 0, 0, 0))
     try:
         size, = struct.unpack("<I", await reader.readexactly(4))
+        if not 4 <= size <= HELLO:
+            raise ConnectionError(f"a greeting of {size} bytes")
         await reader.readexactly(size - 4)
         while True:
             size, part, command = HEAD.unpack(await reader.readexactly(HEAD.size))
             if not HEAD.size <= size <= BIGGEST:
                 raise ConnectionError(f"a frame of {size} bytes")
+            if guest and not guest.spend(size // players.WEIGHT):
+                raise ConnectionError("more than one player may send")
             data = await reader.readexactly(size - HEAD.size)
             connection.receive(part, command, json.loads(data or b"{}"))
             await writer.drain()
@@ -97,6 +102,18 @@ def keep(aid):
     if data := session.playercard.fields() if session else cards.get(aid):
         cards[aid] = {**json.loads(json.dumps(data)), "onlineState": int(time.time())}
         friends.STORE.save()
+
+
+def left(aid):
+    """His session is over and he is not connected here either: only his name card stays. The session holds some 6 MB, and a server that is there for weeks
+    sees many characters."""
+    session = sessions.get(aid)
+    if getattr(session, "ended", False) and aid not in connections:
+        try:
+            keep(aid)
+        except OSError as error:
+            gate.LOGF(f"social: {friends.path()} cannot be read or written: {error!r}")
+        del sessions[aid]
 
 
 def moved(aid, online):
@@ -162,6 +179,7 @@ class Connection:
             del connections[self.aid]
             chat.Chat(sys.modules[__name__], self.aid).hung_up()
             moved(self.aid, False)
+            left(self.aid)
         self.over = True
 
     def push(self, part, command, payload):

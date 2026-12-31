@@ -319,6 +319,9 @@ SERVER_ZONE = os.environ.get("DRGATE_ZONE", "UTC")  # pytz time zone name sent i
 # count the days from there; the raids open on the fourth
 OPENED = 1756339200
 KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silence before a keepalive
+# Seconds without a word from a client until its session is closed. While it loads a place it says nothing at all, and from a hard disk that others use,
+# too, that took more than 200 (2026-12-31): so it gets more time then. Both are ours
+SILENT, SILENT_LOADING = 120, 600
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
 PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
@@ -447,6 +450,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         to send, repeat the ack of the last segment received."""
         if self.rcv_nxt and time.monotonic() - self.last_tx > KEEPALIVE:
             self.send_raw(self.seg(ACK, 0, now_ms(), self.rcv_nxt - 1))
+
+    def gone(self, now):
+        """Whether his client has been silent for too long."""
+        loads = self.avatar_id and not (self.arrived and self.settled)
+        return now - self.last_seen > (SILENT_LOADING if loads else SILENT)
 
     # ---- datagrams from the client ----
     def datagram(self, b):
@@ -2046,8 +2054,8 @@ class GateUdp(asyncio.DatagramProtocol):
                         continue
                     if s.crew.silent(t):
                         s.crew.abandon()
-                    if s.crew.finished if s.crew.empty else t - s.last_seen > 120:
-                        s.log("the mission without its host is over" if s.crew.empty else "session idle for 120 s: dropped")
+                    if s.crew.finished if s.crew.empty else s.gone(t):
+                        s.log("the mission without its host is over" if s.crew.empty else f"session idle for {t - s.last_seen:.0f} s: dropped")
                         try:
                             s.strikes.stop_looking()
                             s.crew.leave()

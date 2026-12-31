@@ -60,6 +60,12 @@ client of the others reports `create weapon error, invalid weaponType:0, weaponI
 `State.SyncStateData` begins with the player it is for, and the client drops it when that is not its own one. Until 2026-12-27 we named the player who
 is shown: he was in no state at all.
 
+## A client that says nothing
+
+While the client loads a place it sends nothing at all, not even its keepalive. On 2026-12-31 that took more than 200 seconds, from a hard disk that two
+other games read from, and the server had closed the session after 120. So who is still loading now has 600 seconds (`gate.SILENT_LOADING`), everybody else
+120 as before. Both are **ours**. In a mission with others the host still counts as gone after 60 seconds of loading ([crew.md](crew.md)).
+
 ## Arriving in Haven and in the Den
 
 Until 2026-12-31 everybody arrived on the same point, and a fireteam that came back from a strike stood inside each other. Now the next one stands beside

@@ -537,7 +537,7 @@ class OsirisTests(unittest.TestCase):
         guns, roles = gate.game_table("WeaponData"), gate.game_table("RoleData")
         self.assertEqual([guns[roles[osiris.ROLE][slot]]["gunType"] for slot in ("Slot1Weapon", "Slot2Weapon")], [3, 5])
         self.assertEqual(roles[osiris.ROLE]["heavySlotGunType"], [5])
-        self.assertEqual(roles[osiris.LIKE]["heavySlotGunType"], [10])
+        self.assertEqual(roles[osiris.LIKE]["heavySlotGunType"], [10, 5])  # both of her archetype (server/archetypes.py)
         worn, _ = self.login()
         self.assertEqual(worn[osiris.ROLE], {"kinetic": "aw03c01", "energy": osiris.LINEAR})
         self.assertEqual(worn[osiris.LIKE]["energy"], "aw10c01")

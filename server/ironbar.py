@@ -533,6 +533,8 @@ class Match:
             for one in helpers:
                 if one in self.count:
                     self.count[one]["assist"] += 1
+                    if one not in self.squad.here:
+                        one.triumphs.happened("FinishAssist")
                     one.entity_call("Dungeon.SyncMyKillInfo", {**news, "killerID": mine["killerID"], "point": 0}, eid=one.avatar_id)
             if row >= killfeed.STREAK:
                 for one in self.everybody():

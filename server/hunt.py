@@ -419,7 +419,7 @@ class Hunt:
     def gain(self, which):
         """Action points for the chests that he has opened. More than MOST are lost: the client asks him before."""
         mine = self.mine()
-        if not self.session.clan.state() or which not in CHESTS or which in mine["claimed"] or mine["chests"] < CHESTS[which][0]:
+        if not self.session.clan.state() or type(which) is not int or which not in CHESTS or which in mine["claimed"] or mine["chests"] < CHESTS[which][0]:
             return self.refuse(f"no action points {which!r}")
         mine["claimed"].append(which)
         mine["action"] = min(MOST, mine["action"] + CHESTS[which][1])

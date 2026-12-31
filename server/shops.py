@@ -116,6 +116,8 @@ class Shops:
 
     def buy(self, shop, goods, times):
         """The player buys something, one or more times. The answer closes the dialog."""
+        if not type(shop) is type(goods) is type(times) is int:  # a broken message
+            return False
         session, data = self.session, rewards.entry("VendorItem", goods)
         name, most = RECORDS.get(data.get("refreshType")), data.get("purchaseLimit", 0)
         total = self.bought().get(name, {}).get(goods, 0) + times

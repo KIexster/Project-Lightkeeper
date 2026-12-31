@@ -305,7 +305,7 @@ class Den:
     def allow(self, state):
         """Who may visit."""
         clan = self.session.clan.state()
-        if clan and state in (FREE, INVITED, CLOSED) and hangar.may(clan, self.session.clan.roleid(), hangar.VISITS):
+        if clan and type(state) is int and state in (FREE, INVITED, CLOSED) and hangar.may(clan, self.session.clan.roleid(), hangar.VISITS):
             home(clan)["visits"] = state
             gate.DB.save()
             self.session.clan.tell_all()

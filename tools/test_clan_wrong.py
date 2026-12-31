@@ -1,7 +1,5 @@
-"""Malformed clan-family RPC arguments: server/clan.py, den.py, hunt.py, wish.py.
-
-This intentionally reports findings and exits nonzero; it does not change server code.
-"""
+"""Broken messages from a client to the clan, its home, its goals, the Pack Hunt and the Benediction: none may raise or change anything.
+python -I tools/test_clan_wrong.py"""
 import copy
 import inspect
 import os
@@ -13,11 +11,13 @@ import test_clan  # noqa: E402
 import gate  # noqa: E402
 import clan
 import den
+import goals
 import hunt
 import wish
 
 VALUES = (None, True, -1, 10 ** 12, "x", [], {}, [None], {"a": 1})
-MODULE_CLASSES = (clan.Handlers, den.Handlers, hunt.Handlers, wish.Handlers)
+MODULE_CLASSES = (clan.Handlers, den.Handlers, hunt.Handlers, wish.Handlers, goals.Handlers)
+ANY = "cs_GuildHome__ReqSetUseGuildHomeForLogin"  # a switch: whatever is not false is on
 
 
 class ClanWrong(unittest.TestCase):
@@ -82,7 +82,7 @@ class ClanWrong(unittest.TestCase):
                     findings.append((name, repr(value), f"{type(problem).__name__}: {problem}"))
                     continue
                 after = self.snapshot()
-                if before != after:
+                if before != after and name != ANY:
                     findings.append((name, repr(value), "state changed"))
 
         if findings:

@@ -31,6 +31,7 @@ add_executable(drloader
   src/shim_android.c
   src/shim_net.c
   src/window.c
+  src/cursor.S
   src/text_input.c
   src/vulkan.c
   src/driver_guard.c
@@ -61,6 +62,7 @@ add_executable(drloader
   src/gate_key.c
   src/audio_sl.c
   src/audio_out.c
+  src/audio_in.c
   src/cclive.c
   src/voice.c
   src/voice_device.c
@@ -70,6 +72,8 @@ add_executable(drloader
 
 set_source_files_properties(src/title_logo.S PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/assets"
   OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/title_logo.bin")
+set_source_files_properties(src/cursor.S PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+  OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/cursor.cur")
 target_compile_definitions(drloader PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
 target_compile_options(drloader PRIVATE
   $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-sign-compare -Wno-missing-field-initializers -fno-strict-aliasing -mcx16 -g -gcodeview>)
@@ -83,7 +87,7 @@ else()
 endif()
 message(STATUS "Vulkan headers: ${VK_INCLUDE}")
 target_include_directories(drloader PRIVATE "${VK_INCLUDE}")
-target_link_libraries(drloader PRIVATE synchronization bcrypt ws2_32 user32 gdi32 psapi winmm avrt ole32 mfuuid)
+target_link_libraries(drloader PRIVATE synchronization bcrypt ws2_32 user32 gdi32 psapi winmm avrt ole32 mfuuid advapi32)
 # Android main thread has an 8 MB stack; give ourselves room, fully committed (see shim_pthread.c).
 target_link_options(drloader PRIVATE "SHELL:-Xlinker /STACK:16777216,16777216" -g -Wl,/DEBUG)
 
@@ -95,6 +99,12 @@ foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LI
   get_target_property(VALUE drloader ${PROPERTY})
   set_target_properties(libc_test PROPERTIES ${PROPERTY} "${VALUE}")
 endforeach()
+
+# Other microphones while the game runs, with made-up ones (never the real one): cmake --build build/loader --target audio_in_test. See docs/voice.md.
+add_executable(audio_in_test EXCLUDE_FROM_ALL tests/audio_in_test.c)
+target_compile_definitions(audio_in_test PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
+target_compile_options(audio_in_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(audio_in_test PRIVATE ole32 avrt)
 
 # The guard around AMD's driver, with a stand-in for the driver: cmake --build build/loader --target driver_guard_test. See docs/driver_guard.md.
 add_executable(driver_guard_test EXCLUDE_FROM_ALL tests/driver_guard_test.c ${TEST_SOURCES})

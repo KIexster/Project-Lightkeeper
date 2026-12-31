@@ -1,7 +1,8 @@
 // Voice chat. The game's own voice engine (CCMini) is in the user's copy of the APK, in libAudioEngine.so and
 // the libraries it needs. It is not part of this repository: it is loaded from there, like libGame.so.
-// Off by default. What it says on the network obeys the rules of shim_net.c (nothing, or loopback only).
-//  --voice: the game may use it.
+// The game opens it when the server has voice chat. What it says on the network obeys the rules of shim_net.c (nothing, or loopback only).
+//  --no-voice: not even then. The game gets a stand-in that does nothing, as when the engine cannot be loaded: without one it crashes.
+//  What is said into the room is in voice_device.c (the microphone; --voice-file, --voice-tone).
 //  --voice-probe FILE: without the game; starts the engine, gives it the commands of a file (JSON, one per line;
 //    "wait MS" lets it work) and logs each of its answers. Details: docs/voice.md.
 #include "jni.h"
@@ -54,11 +55,19 @@ static bool voice_load(void) {
     return true;
 }
 
-// --voice: the game's engine opens the library itself (dlopen) and calls it directly; CCChat gives it the context.
-bool g_voice;
-elf_lib *voice_library(const char *name) {
-    if (!g_voice || strcmp(name, "libAudioEngine.so") || !voice_load()) return NULL;
-    return elf_find_by_name(name);
+// The game's engine opens the library itself (dlopen) and calls it directly; CCChat gives it the context.
+bool g_voice = true;
+#define NO_ENGINE ((void *)&g_engine)
+void *voice_library(const char *name) {
+    if (strcmp(name, "libAudioEngine.so")) return NULL;
+    return g_voice && voice_load() ? (void *)elf_find_by_name(name) : NO_ENGINE;
+}
+
+static SYSV int32_t not_started(void) { return -1; }
+static SYSV int32_t nothing(void) { return 0; }  // no answer, no event
+void *voice_stand_in(void *library, const char *symbol) {
+    if (library != NO_ENGINE) return NULL;
+    return !strcmp(symbol, "StartAudioSvc") ? (void *)not_started : (void *)nothing;
 }
 
 #define CCCHAT "com/netease/messiah/CCChat"
@@ -67,11 +76,10 @@ static jobj *g_context;
 static jval chat_instance(jmeth *m, jobj *self, const jval *a) { return (jval){ .l = android_singleton(CCCHAT) }; }
 static jval chat_context(jmeth *m, jobj *self, const jval *a) { return (jval){ .l = g_context }; }
 static jval chat_init(jmeth *m, jobj *self, const jval *a) {
-    if (voice_load()) LOGI("voice: LoadJNI -> %d", g_engine.load(g_jni_env, &jni_class(ENGINE)->obj, g_context));
+    if (g_voice && voice_load()) LOGI("voice: LoadJNI -> %d", g_engine.load(g_jni_env, &jni_class(ENGINE)->obj, g_context));
     return (jval){ 0 };
 }
 void voice_register(jobj *context) {
-    if (!g_voice) return;
     g_context = context;
     jni_register(CCCHAT, "getInstance", "*", chat_instance);
     jni_register(CCCHAT, "getContext", "*", chat_context);

@@ -42,10 +42,11 @@ What works in M5. Many missions and activities are worked out from their level s
 | Characters | 22, with most of their abilities; weapons and artifacts; all can be [upgraded](docs/upgrades.md). [Emanare](docs/emanare.md), [Relic Enchantment](docs/enchant.md), the [wardrobe](docs/wardrobe.md) |
 | Strikes and raids | strikes, operations, raids and the Legendary Campaign ([notes](docs/strikes.md)), [Showdown on the Leviathan](docs/leviathan.md), the [shields](docs/shields.md) of the enemies |
 | Activities | [Morgran's Prey](docs/prey.md), [Legacy](docs/legacy.md), [Realm of the Nine](docs/nine.md), [Operation Cordon](docs/cordon.md), [Mutated Shield](docs/mutated.md), [Shifting Gates](docs/shifting_gates.md) and [Bulwark Ops](docs/bulwark.md) for one player, [Iron Commander](docs/commander.md), [Training Ground](docs/training.md) |
+| Together | [fireteams](docs/fireteams.md), [PvP matches](docs/pvp.md) with bots in the empty places, [Packs](docs/clan.md) with their Wolf Den, [voice chat](docs/voice.md): so far between several games on one PC, the voice only with test sounds |
 | Side games | [Sparrow races](docs/races.md) against five bots, [card duels](docs/duels.md) against the characters |
 | Season and profile | the season and the Battle Pass ([notes](docs/season.md)), [Triumphs](docs/triumphs.md), the [reputation](docs/reputation.md) of the destinations, [rankings](docs/rankings.md); the profile, mail, friends and chat ([notes](docs/social.md)); shops and draws; the [Download center and the ranks of the Black Market](docs/bonuses.md) |
 
-**Not there yet:** fireteams, matches against other players, much of the clans, and what is special about many bosses.
+**Not there yet:** playing together from different PCs, parts of the raids Crota's End and Fall of the Great Spire, wars between Packs, and what is special about many bosses.
 
 Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/network.md`](docs/network.md).
 

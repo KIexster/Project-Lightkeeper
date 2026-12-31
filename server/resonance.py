@@ -116,7 +116,7 @@ class Resonance:
         if not one:
             return
         have = one["randomAffixList"]
-        locked = {index for index in locked if index < len(have)}
+        locked = {index for index in locked if type(index) is int and 0 <= index < len(have)}
         if len(locked) == MOST:
             return
         if not self.session.rewards.spend(relics.price(WASH + str(slot)) + collections.Counter({ANCHOR: ANCHORS[len(locked)]})):

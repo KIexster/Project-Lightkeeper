@@ -30,6 +30,7 @@ import random
 import socket
 import struct
 import sys
+import threading
 import time
 import traceback
 import json
@@ -115,6 +116,7 @@ import sparrow
 import strikes
 import synthesis
 import talents
+import telesto
 import traits
 import training
 import den
@@ -320,6 +322,7 @@ SERVER_ZONE = os.environ.get("DRGATE_ZONE", "UTC")  # pytz time zone name sent i
 # count the days from there; the raids open on the fourth
 OPENED = 1756339200
 KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silence before a keepalive
+STALLED = 1.5  # seconds without a turn of the ticker until Heart keeps the links alive in its place
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
 PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
@@ -683,6 +686,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """Character creation (START). The reply is Account.OnCreateAvatarResult(erroCode, roleId);
         0 = UConst.CreateAvatarDefines.CREATE_AVATAR_SUCC (assumed). The character is kept in
         runtime/gate_db.json and listed by GameDBAvatarsRet at the next login."""
+        name = plain(name)
         # With isFullLogin, param["uid"] is the unfinished character the creation screen was opened for
         # (GateDb.offer_character): complete that one. Otherwise add a new one.
         param = dict(param)
@@ -747,7 +751,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
             props["AvatarLogin_step"] = step
             if mission:  # as a later change, its listeners fail: there is no space yet
-                props["Dungeon_dgNo"] = PROLOGUE_M1
+                props["Dungeon_dgNo"] = self.has_number = PROLOGUE_M1
                 props.update(prologue.skills(later=[prologue.FLAMES_SKILL]), **prologue.HEALTH)
                 # the weapons he finds on the way are in the backpack already, in no slot (Prologue.give_weapon)
                 found = loadout(roleid, int(role[1:]), [prologue.RIFLE, prologue.LAUNCHER, prologue.SWORD])
@@ -822,6 +826,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.publicevents.leave()
         self.camps.part()
         self.copy = 1 if ex_data and ex_data.get("dungeon") else copy or copies.choose(self, spaceno)
+        if not (ex_data and ex_data.get("dungeon")) and tuple(position) in copies.arrivals():
+            position = type(position)(copies.apart(self, spaceno, position, direction))
         out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
         self.characters.lend(medley.hero(ex_data["dungeon"]) or self.quests.lead(ex_data["dungeon"]) if ex_data and ex_data.get("dungeon") else None)
         self.spaceno, self.space_id, self.arrived, self.settled = spaceno, space_id or base64.b64encode(object_id()).decode(), False, False
@@ -1529,6 +1535,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if osiris.on():
             hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
         hotfix.send(self, hotfix.rows(archetypes.for_client()), self.entity_id)
+        hotfix.send(self, telesto.for_client(), self.entity_id)
         if event := hardprey.opened(bounties.week()):
             hotfix.send(self, hotfix.rows(event), self.entity_id)
         if os.environ.get("DRGATE_LEVELS") == "1":
@@ -1832,6 +1839,11 @@ MISSING = set()  # the tables that we have asked for
 READ = {}  # those that we have read: {path: (the time of the file, whether Osiris is in it, the table)}. A login asks for a hundred
 
 
+def plain(name):
+    """A name as it is kept, shown to others and written into the log: in one line, 40 characters at most (ours)."""
+    return " ".join("".join(c if c >= " " and c != "\x7f" else " " for c in str(name)).split())[:40]
+
+
 def game_table(name):
     """A data table of the game, its keys as str; empty if the user has not made it. All get the same one: who wants to change something in it
     takes a copy."""
@@ -1845,7 +1857,7 @@ def game_table(name):
         return {}
     if READ.get(path, ())[:2] != mark:
         with open(path, encoding="utf-8") as f:
-            READ[path] = *mark, archetypes.add(name, osiris.add(name, json.load(f)))
+            READ[path] = *mark, telesto.add(name, archetypes.add(name, osiris.add(name, json.load(f))))
     return READ[path][2]
 
 
@@ -1996,8 +2008,34 @@ async def who_plays(was, wait=5):
         await asyncio.sleep(0.1)
 
 
+class Heart(threading.Thread):
+    """Keeps the links alive while the server stands still. Everything here runs in one thread; if that reads tables from a slow disk, nobody hears
+    from it, and after eight to ten seconds the client hangs up and stays on its loading screen for good (docs/load.md). This thread sends the same
+    keepalive meanwhile, and nothing else. It only reads what belongs to the sessions."""
+
+    def __init__(self, proto, sock):
+        super().__init__(name="gate-heart", daemon=True)
+        self.proto, self.sock, self.beat, self.stop = proto, sock, time.monotonic(), threading.Event()
+
+    def run(self):
+        while not self.stop.wait(0.5):
+            if time.monotonic() - self.beat > STALLED:
+                try:
+                    self.pump()
+                except Exception as e:  # or nobody would be protected any more
+                    LOGF(f"gate heart: {type(e).__name__}: {e}")
+
+    def pump(self):
+        for s in list(self.proto.sessions.values()):
+            if s.rcv_nxt and not s.over and not s.crew.empty:  # as the ticker does it
+                try:
+                    self.sock.sendto(s.prefix + s.seg(ACK, 0, now_ms(), s.rcv_nxt - 1), s.addr)
+                except OSError:  # the next one is half a second away
+                    pass
+
+
 class GateUdp(asyncio.DatagramProtocol):
-    here = None
+    here = heart = None
 
     def __init__(self):
         self.sessions = {}
@@ -2005,7 +2043,15 @@ class GateUdp(asyncio.DatagramProtocol):
 
     def connection_made(self, transport):
         self.transport = transport
+        sock = getattr(transport.get_extra_info("socket"), "_sock", None)  # the transport itself must not be used by another thread
+        if sock:
+            self.heart = Heart(self, sock)
+            self.heart.start()
         asyncio.get_running_loop().create_task(self.ticker())
+
+    def connection_lost(self, exc):
+        if self.heart:
+            self.heart.stop.set()
 
     def error_received(self, exc):
         LOGF(f"gate UDP: {type(exc).__name__}: {exc}")
@@ -2032,6 +2078,8 @@ class GateUdp(asyncio.DatagramProtocol):
         while True:
             await asyncio.sleep(0.1)
             t = time.monotonic()
+            if getattr(self, "heart", None):
+                self.heart.beat = t
             if DB.due and t > DB.due:
                 DB.save()
             for key, s in list(self.sessions.items()):

@@ -23,7 +23,7 @@ ROOT = tempfile.mkdtemp(prefix='prepare-')
 RUNTIME, WORK, DUMP = (os.path.join(ROOT, *name.split('/')) for name in ('runtime', 'runtime/prepare', 'dump'))
 SAVE = b'{"avatars": {"1000000001": {"name": "Mine", "teamLevel": 42}}}'
 real_tool = gamedata.tool
-plays, said = [], []  # the times that the game ran; the lines for the launcher
+plays, said, read = [], [], []  # the times that the game ran; the lines for the launcher; the times that the packs were read
 LATE = 'DestinyCardGroupData', 'MutatedShieldSkillItemData'  # only when the player has opened a page
 
 
@@ -65,12 +65,21 @@ def check(what, right):
     if not right: sys.exit(1)
 
 
-def run(version=1, play=client, fresh=False):
+def packs(args):
+    """What staticdata.py brings: all that the game does, and more."""
+    read.append(1)
+    of, there = json.dumps({'1': {'of': get(os.path.join(DUMP, 'apk', 'lib', 'x86_64', 'libGame.so')).decode()}}), prepare.MAKING
+    for path in generation.wanted(): put(os.path.join(there, path), of)
+    for n in range(130): put(os.path.join(there, 'levels', f'level_{args.version}_{n}.json'), of)
+    for n in range(70): put(os.path.join(there, 'tables', f'taskData_{n}.json'), of)
+
+
+def run(version=1, play=client, fresh=False, packs=lambda args: 'packed in another way', from_game=False):
     """(the last line, the kind, which times the game ran)"""
-    plays.clear(), said.clear()
-    prepare.play = play
+    plays.clear(), said.clear(), read.clear()
+    prepare.play, prepare.read_packs = play, packs
     try:
-        with prepare.alone(): end = prepare.prepare(SimpleNamespace(dump=DUMP, fresh=fresh, version=version))
+        with prepare.alone(): end = prepare.prepare(SimpleNamespace(dump=DUMP, fresh=fresh, version=version, from_game=from_game))
     except (prepare.Failed, OSError) as e: end = f'failed {e}'
     return end, next((line for line in said if ' ' not in line), ''), [*plays]
 
@@ -309,6 +318,50 @@ try:
     before = in_use()
     check('no copy of the game', run()[0].startswith('failed the copy of the game cannot be read') and in_use() == before)
     check('the saves are as they were', get(os.path.join(RUNTIME, 'gate_db.json')) == get(os.path.join(RUNTIME, 'saves', 'Second.json')) == SAVE)
+
+    # the packs of the game (staticdata.py): with them the game does not start
+    shutil.rmtree(RUNTIME)
+    make_dump(1)
+    check('from nothing, with the packs', run(packs=packs) == ('done', '', []) and read and whole() and generation.current(RUNTIME)['packs'] is True)
+    check('once more: nothing is read', run(packs=packs) == ('reused', '', []) and not read)
+    before = in_use()
+    os.remove(os.path.join(RUNTIME, 'levels', 'JSS2.json'))
+    check('a level script is gone: the packs bring it', run(packs=packs) == ('done', 'repaired', []) and in_use() == before)
+    os.remove(os.path.join(RUNTIME, 'levels', 'JSS2.json'))
+    check('they cannot be read: the game brings it', run() == ('done', 'repaired', [3]) and whole() and not generation.current(RUNTIME)['packs'])
+    check('they can be read again: the rest comes from them', run(packs=packs) == ('done', 'repaired', []) and generation.current(RUNTIME)['packs'])
+    generation.refresh(RUNTIME, DUMP)
+    check('gamedata.py by hand does not change that', generation.current(RUNTIME)['packs'] and run(packs=packs) == ('reused', '', []) and not read)
+
+    def little(args):
+        packs(args)
+        shutil.rmtree(os.path.join(prepare.MAKING, 'levels'))
+    make_dump(2)
+    check('too little comes from the packs: all of it from the game', run(2, packs=little) == ('done', '', [1, 3]) and whole() and not generation.current(RUNTIME)['packs'])
+    before = in_use()
+    check('files that the game made stay, if the packs cannot be read', run(2) == ('reused', '', []) and in_use() == before and not os.path.exists(prepare.NEXT))
+    check('and they do if the packs bring too little', run(2, packs=little) == ('reused', '', []) and in_use() == before)
+    check('--from-game does not look at them', run(2, packs=packs, from_game=True) == ('reused', '', []) and not read)
+    check('else they are used once', run(2, packs=packs) == ('done', 'repaired', []) and run(2, packs=packs) == ('reused', '', []))
+    make_dump(3)
+
+    def off(args):
+        packs(args)
+        raise KeyboardInterrupt
+    before = in_use()
+    with contextlib.suppress(KeyboardInterrupt): run(3, packs=off)
+    check('it is cancelled while the packs are read', in_use() == before and run(3, packs=packs) == ('done', '', []) and whole())
+    make_dump(4)
+
+    def update(args):
+        packs(args)
+        make_dump(5)
+    before = in_use()
+    check('the game is updated meanwhile', run(4, packs=update)[0] == 'failed the copy of the game has changed meanwhile' and in_use() == before)
+    generation.move = busy
+    check('a file is in use', run(5, packs=packs)[0].startswith('failed the new files are ready') and in_use() == before)
+    generation.move = real
+    check('the packs are not read again for that', run(5, packs=packs) == ('done', 'resumed', []) and not read and whole() and generation.current(RUNTIME)['packs'])
 
     # the game goes on while it is read
     reads = iter([None, None, 'whole', 'not read any more'])

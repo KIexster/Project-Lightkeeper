@@ -21,12 +21,14 @@ and one of them left. Not tried with two games.
 | | Live | Here | Why |
 |---|---|---|---|
 | How he moves | by the behavior tree of a live server | along the way of the player | the tree is not in the client |
+| His animations | those of his own behaviour, not known | standing, aiming, jogging and sprinting as a player's client sent them | read from a recording of a player |
 | Names, looks, weapons | not known for strikes | those of the bots in our races, under our names | they are complete, and known to work there |
 | What a bot's kill counts for | not known | the same as that of a real teammate | **Ours**: with bots it is worth the same as with people |
 | How he fights | each of 15 characters has a behaviour of its own (`RobotPrefab`: `BT_RobotCommonCombat_102` and others) | all alike: bursts at the nearest enemy who sees somebody of the team | the behaviours are not in the client |
 | How far he sees and shoots | he sees 80 m all around, and likes to be at most 30 m away, some of them at least 10 m (`RobotPrefab`) | he shoots up to 45 m, from where he stands | **Ours** |
 | How well he hits | not known | 4 of 10 shots, 5 to 9 shots in a burst, 0.8 to 1.8 s in between | **Ours** |
 | Whom enemies go for | not known | the player they see or a bot within 15 m of him: one of the nearest, chosen again every 4 to 8 seconds | **Ours** |
+| Abilities | most likely these: in `SkillLiteParamData` six numbers have a `RobotExtraRatio`, among them Twin Satellites (2.0) and Wolf's flames (1.5) and strike; `Robot` is the client's name for a bot | when he stands: Ikora throws her Twin Satellites (500 x 2 each, again after 30 seconds), Wolf his flames (230 x 1.5, then 18 a second for 8 seconds, again after 13); `botthrows.Hunts` | the numbers are those of `SkillLiteParamData` at the first level of the ability, and grow with the weapon of the player whom he follows. That, 5 to 22 metres, and that half of them are well aimed: **ours**. One does not see the enemy burn |
 | How often a bot is hit | not known | 35 of 100 shots at him; grenades, blasts and blows as they would reach a player | he has no client to report a hit. **Ours** |
 | His health | 250 and a shield of 500 for bots in races | the same; comes back as a player's does | not known for strikes |
 | Falling | not known | a player can help him up; if nobody does, he gets up by himself after 20 seconds, next to the player | **Ours** |
@@ -53,25 +55,42 @@ Looked up on 2026-12-30. The official patch notes name them four times:
 
 ## How he moves and shoots
 
-**The animation** (`bots.Moves`). The client takes that of another player from that player's client (`PositionInfo.sextra`, `AvatarBehavior.CanUseGraphSync`;
-docs/others.md), and a bot has none. So he does what a player of the team has done. Known from runs of 2026-12-30:
-- While a player runs, his client sends how his body moves ten times a second, and in it one number goes up evenly for about 2.1 seconds and then begins
-  anew: how far he is in his steps. So a stretch of that length is kept and repeated. The seam is not quite exact.
-- When he stands, it comes a few times and then no more: the last one is enough.
-- `PositionInfo` never says how fast he is (field 6 is not there). The speed comes from his places.
-- What an h308 has done fits an h102 as well (seen).
-- **Aiming**: after a shot one byte in it goes from 0 to 99 within 0.1 to 0.2 seconds, and down again after about 0.25: how far the weapon is up. The last moment
-  of a shot is therefore no good, and the bots held their rifles low. Kept is one from 0.13 s after the first shot to 0.25 s after the last one: in the recording
-  all 19 of those have 93 to 99. As long as nobody of the team has shot, a bot shoots with his weapon low.
-  Seen in six pictures of a fight: the h308 bot aims in all of them, the h102 bot in three; in the others his rifle is low. **Why is not known**: both get the
-  same pose, which came from an h308.
+**The animation** (`server/botposes.py`, `Bot.pose`). The client takes that of another player from that player's client (`PositionInfo.sextra`,
+`AvatarBehavior.CanUseGraphSync`; the format is in [docs/others.md](others.md)), and a bot has none. So the server writes it. Four poses, all with a rifle in
+the hand, read from a recording of the live game of 2026-12-30 (Wolf, auto rifle): standing, aiming, jogging, sprinting.
+- **Until 2026-12-31 a bot did what a player of the team had done last.** So he aimed when the player aimed, changed weapons with him, looked where he
+  looked, made the gestures of his abilities, and ran with whatever stretch of running the player had shown first, sideways or with another weapon.
+- One number says how far he is in his steps: it goes up evenly, to 600 in 2.08 s while he jogs (4.75 m/s) and to 533 in 1.75 s while he sprints (7.2 m/s),
+  and begins anew. We raise it by the way he has gone, so his feet fit the ground at any speed, and there is no seam.
+- He jogs up to 6 m/s and sprints above that, until he is below 5 again. **Ours**; a player has a button for it.
+- He looks up or down at the enemy: `PITCH`, and with it one of the numbers of the bones. Four recorded pairs fit `PITCH / 22`.
+- **Each character has nodes of her own.** Seen on 2026-12-31: Ikora (h102) with the numbers of Wolf (h308) ran, but shot with the barrel towards the ground
+  and without a flash. Her numbers were read from her own client with the same rifle (`aw01c02`). All other characters fall back to the numbers of Wolf (**ours**): bots
+  get them in PvP modes that give out characters (The Clone Warriors, Tag-Team Rumble; `Fighter.become`, and the pose follows the change). How that looks in the game
+  was not seen; as with Ikora, a barrel towards the ground and no flash are possible.
+- There are two ways to stand: weapon low, and still up for some seconds after a shot. The first version had taken the second for the first.
 - **Falling**: after a teleport the player falls the last metres, and his client does not say that he is in the air. A way that goes down more steeply than 45
   degrees is therefore none for the bots; one of them stayed in the air there.
+
+**When he shoots** he stands, turned to the enemy, with his weapon up for 0.3 s before. Before 2026-12-31 he shot while he ran after the player, without a look
+at the enemy. Who is more than 12 m of way behind runs and does not shoot until he is there. In Shifting Gates he stops for each burst. **Ours**.
 
 **The shots.** The server decides whom he shoots at: the nearest enemy who fights and sees somebody of the team. Whether there is a wall in between it does not
 know. The damage is that of his rifle at the level of the player's weapon, taken by `Bots.hit` and not by `Prologue.damage`: that is all about the player whose
 session it is, his perks, feats, bounties and ammunition. What both need when an enemy dies is in `Prologue.enemy_dies`. The client shows a shot
 (`State.HandleFromRPC` 316 and 317, `SkillLite.HandleTotalSkillLiteEventFromRPC`) only if the bot has the skill of the weapon, 100001, in `SkillLite_skillData`.
+- **A burst begins once and ends once**, as recorded: 316 and `57: 1`; for each shot `57: 3` with a number that goes on (`210`) and its bullet with the place of
+  the muzzle (`33`); `57: 4` and 317 after the last one. Until 2026-12-31 each shot was a burst of its own, so flash and sound began anew ten times a second.
+- **The bullet.** The client leaves out events with a bullet of somebody else. What it takes are calls of their own, on the one who shoots, with an id
+  for the bullet: `SkillLite.OnBulletEmitArgsChangedSPCreate(id, [burst, muzzle, bulletID, direction, fireRange, bulletSpeed, initSpeed, targetID, targetPosList,
+  isExtraBullet, trajectoryEffectID])`, then `...HIT(id, [place, normal, bone, hitVec, who, elementGroup, materialGroup, bounces, crossShields])` or, if it hits nothing,
+  `...State(id, 5)`. Read in the client; a client sends them only when it is not alone (`InSoloDungeon`), so the recordings have none.
+  The hit effect at the enemy comes from these calls: without them the flash at the muzzle stays, but the glow at the enemy and his flinching are gone. No line of
+  a tracer was seen, neither for the bots nor for the player's own shots.
+
+Seen in the game on 2026-12-31 (strike 1300201, one player, two bots, Wolf and Ikora): the bots did not copy the player's shots, aiming, change of weapon or ability;
+they jogged and sprinted facing their way, on a way given by a script; in a fight they stopped, turned, raised the weapon and fired bursts with a small flash, and the
+enemies showed the hits. **Not seen**: a second client, PvP, Shifting Gates, a sprint of 40 m behind a player. The sound was not judged.
 
 **The search** (`matches.Party.fill`). START MATCHING: bots for the places that are still empty if `enableAI` is set, and they are in the window with READY.
 LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon), except in PvP (below).
@@ -129,13 +148,14 @@ result with the MVP. No server error and, with `position` in the right place, no
 | In a PvP fight | not known | between two bursts he runs 2 to 4.5 metres aside, where a player has walked, or a bot in this match; else he stands (`Squad.dodge`) | ours; else he is a standing target |
 | Slopes | on the ground | can be in the air while running, until a player has walked there | the same |
 | Back after | unknown for bots | 5 s | ours |
-| Weapons | unknown | one rifle, no abilities or grenades | still to come |
+| Weapons | unknown | one rifle; in Arsenal Unleashed the cannon. Their ammunition is not counted | **Ours** |
+| Abilities | not known; most likely these, see `RobotExtraRatio` above; whether it counts against players is not known, here it does not | Ikora throws her Twin Satellites, Wolf his flames (`server/botthrows.py`), with the numbers against players: 225 for each satellite, 104 and 8 seconds of fire, again after 30 and 26 seconds | from 5 to 22 metres, half of them well aimed, not before 4 to 20 seconds after they have seen the first opponent: **ours** |
 | Names | not known | our own, with [Bot] | ours |
 
 ## Still to come
 
-**PvP**: bots are in every mode. They do not throw grenades, use
-abilities or take weapons from a station.
+**PvP**: bots are in every mode. They do not use
+Supers, their other ability, or weapons from a station, and in modes where they are somebody else they throw nothing.
 
 **The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the
 countdown is on the button for "yes" but the answer is "no".

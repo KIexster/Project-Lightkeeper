@@ -25,7 +25,7 @@ PARTS = 'tables', 'levels', 'rpc_names.json', 'opmap.json', LIBRARY
 RECORD = 'prepared.json'
 NAMES = 'rpc_names.json'
 JOURNAL = 'activate.json'  # in runtime/prepare: there while the parts are moved
-TOOLS = 'prepare.py', 'generation.py', 'gamedata.py', 'pydump.py', 'steady.py', 'tables.py', 'livetable.py', 'pages.py', 'rpcnames.py', 'opmap.py', 'cpython311.json.gz'
+TOOLS = 'prepare.py', 'generation.py', 'staticdata.py', 'gamefiles.py', 'gamedata.py', 'pydump.py', 'steady.py', 'tables.py', 'livetable.py', 'pages.py', 'rpcnames.py', 'opmap.py', 'cpython311.json.gz'
 PACKAGE = 'com.netease.g108na'
 FIRST, SECOND = 1, 3  # the two times that the game runs, by the number of their first step
 CORE = 'tables/SpaceData.json', 'tables/BasePrefab/NpcPrefab.json', 'tables/BasePrefab/MonsterPrefab.json', 'rpc_names.json', 'opmap.json'
@@ -142,15 +142,16 @@ def problems(folder, until=SECOND):
         f'{path} has a row that is not one' for path in CHANGED if path in there and not is_whole(os.path.join(folder, path))]
 
 
-def record(folder, copy, unchanged=True):
+def record(folder, copy, unchanged=True, packs=False):
     """What RECORD says of these files. `absent`: the names that this copy did not bring, so that nobody looks for them again and again.
-    unchanged: the client had its own tables (DRGATE_PREPARE), so what is absent is really not there."""
+    unchanged: the client had its own tables (DRGATE_PREPARE), so what is absent is really not there. packs: they come from the packs of the game
+    (staticdata.py), which have more than the client loads."""
     marks, groups = measure(folder), {}
     for path, group in wanted().items(): groups.setdefault(group, []).extend([] if path in marks else [path])
     groups.setdefault('scripts of the quests', [])
     return {'format': FORMAT, 'made': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'game': copy, 'tool': tool(),
             'groups': {group: 'complete' if not missing else 'without ' + ', '.join(missing) for group, missing in groups.items()},
-            'unchanged': unchanged,
+            'unchanged': unchanged, 'packs': packs,
             'absent': sorted(path for path in wanted() if path not in marks), 'files': marks}
 
 
@@ -222,7 +223,7 @@ def refresh(runtime, dump):
     if not made: return
     try: copy = game(dump)
     except (OSError, zipfile.BadZipFile): copy = None
-    if usable(made, copy) and all(is_json(os.path.join(runtime, path)) for path in files(runtime)): write(os.path.join(runtime, RECORD), record(runtime, copy, bool(made.get('unchanged'))))
+    if usable(made, copy) and all(is_json(os.path.join(runtime, path)) for path in files(runtime)): write(os.path.join(runtime, RECORD), record(runtime, copy, bool(made.get('unchanged')), bool(made.get('packs'))))
     else: os.remove(os.path.join(runtime, RECORD))  # of two games, or not whole: Prepare makes all of it again
 
 

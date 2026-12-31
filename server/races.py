@@ -3,6 +3,7 @@
 The client has the track (its level script) and drives everybody, the player's Sparrow and those of the bots, and says who comes past
 what. The server puts the racers and the things of the track there, gives the start, counts the checkpoints, fills the nitro of the
 player, tells the bots when they may use theirs, and knows who has won. What it does, and when, is that of a recorded race."""
+import collections
 import math
 import random
 import time
@@ -23,6 +24,7 @@ AHEAD = 1.2  # the bots get under way so many seconds before the start
 STOP = 1.0  # and stop so many seconds after the finish
 LEAVE = 120  # seconds until the result closes by itself
 BACK, INTO, OUT = "复活点", "入弯", "出弯"  # how the points on the track are called in the level script
+MOST = 60  # the client cannot report more than this at once: the Triumphs ask for 3 units and 15 seconds
 MISSED = 4  # so many checkpoints on, one still counts. That is ours
 AIR = 1.55  # so many seconds in the air fill the nitro
 NITRO = {"perfectStart": 20, "pickBottle": 23, "perfectTurn": 25, "stayAir": 20, "killMonster": 18}  # percent: VehicleParams, those of v1020
@@ -53,7 +55,7 @@ KNOWN, BOTTLES = "race_02", {
     "4": ((-309.4, 113.2, -204.9), (-309.5, 111.6, -201.4), (-309.7, 110.7, -196.6), (-309.9, 111.0, -192.6)),
     "5": ((9.7, 259.9, -83.5), (6.7, 259.7, -82.9), (3.2, 259.7, -83.2), (0.1, 259.7, -83.3)),
     "6": ((-511.8, 183.4, 44.4), (-508.2, 183.2, 42.5))}
-ROW, ABOVE, REFILL = (-4.8, -1.6, 1.6, 4.8), 1.2, 30.0  # metres across the track and above it; seconds until a bottle is back
+ROW, ABOVE, REFILL = (-4.8, -1.6, 1.6, 4.8), 0.8, 30.0  # metres across the track and above it; seconds until a bottle is back
 # The Vex beside the recorded track: the name of a group in the level script, and who stood there. On the other tracks all groups are GUARDS
 VEX = {"spawner1": ["Goblin_SlapRifle_Normal"] * 5, "spawner2": ["Harpy_SlapRifle_Normal"] * 3, "spawner3": ["Goblin_SlapRifle_Normal"] * 4,
        "spawner5": ["Harpy_SlapRifle_Normal"] * 4, "spawner6": ["Goblin_SlapRifle_Normal"] * 4, "spawner9": ["Minotaur_LaserRifle_Elite"] * 2,
@@ -121,6 +123,7 @@ class Race:
         self.corner = self.clean = False  # he is in a corner, and has made no mistake yet
         self.snow, self.slowed = {}, {}  # pickup -> position and kind; bot -> speed attribute
         self.mines, self.effects = {}, {}  # armed mines by entity; speed changes by buff instance
+        self.did = collections.Counter()  # what he has done in this race, as the quests call it
         self.taken, self.later = {}, []  # group of bottles -> those that are gone; (when, what, its arguments)
 
     def tracks(self, gameplay):
@@ -315,12 +318,19 @@ class Race:
         ways = [[node["Property"]["node"] for node in way["Property"]["nodeList"]] for way in self.all("MonsterAIPath").values()]
         return min(nearest(place, *pair) for way in ways for pair in zip(way, way[1:]))
 
+    def on_track(self, group):
+        """The spot of the track beside a group, and the direction there. At some groups the way of the bots is up to three metres above the
+        group, as over a jump. What stands there can only be caught from the lower of the two heights."""
+        place = self.level.place(group)
+        _, (x, y, z), yaw = self.beside(place)
+        return (x, min(y, place[1]), z), yaw
+
     def bottles(self, group):
         """Where the bottles of a group stand."""
         number = group["Edit"]["editName"].lstrip("氮气瓶组")
         if self.level.script.startswith(KNOWN) and number in BOTTLES:
             return BOTTLES[number]
-        _, (x, y, z), yaw = self.beside(self.level.place(group))
+        (x, y, z), yaw = self.on_track(group)
         return [(x + side * math.cos(yaw), y + ABOVE, z - side * math.sin(yaw)) for side in ROW]
 
     def tell_bot(self, bot, what, *args):
@@ -368,6 +378,25 @@ class Race:
         """His Sparrow is there from now on, and looks this way (radians)."""
         self.session.entity_call("FixedValidPosFromServer", {"position": list(place), "y": yaw}, eid=self.mine)
 
+    def deed(self, name):
+        """Something that the quests and Triumphs count, in one race (won) or in all of them."""
+        if self.stage in (RACING, FIRST) and not self.racers[self.session.avatar_id].seconds:
+            self.did[name] += 1
+            self.session.season.happened("CustomEnumTrigger", 1, **{name: 1})
+
+    def reported(self, name, value):
+        """What only the client knows. It says so up to three seconds late, so also after the finish."""
+        me = self.racers.get(self.session.avatar_id)
+        if not self.data or not me or self.stage < RACING or not isinstance(value, int) or not 0 < value <= MOST:
+            return
+        if name == "sparrowRacingBoostNum":
+            self.did[name] += value
+            for _ in range(value):
+                self.session.season.happened("CustomEnumTrigger", 1, **{name: 1})
+        elif name == "sparrowRacingMaxSpeedTime" or name == "sparrowRacingBoostTimeWithFirst" and me.seconds and me.seconds == min(
+                racer.seconds for racer in self.racers.values() if racer.seconds):
+            self.session.season.happened("CustomEnumTrigger", value, **{name: value})
+
     def fill(self, why):
         """His nitro. How much there is for what depends on the Sparrow."""
         params = combat.table("VehicleParams").get(self.racers[self.session.avatar_id].model, {})
@@ -377,6 +406,7 @@ class Race:
         """He has run over somebody beside the track."""
         if self.stage in (RACING, FIRST):
             self.fill("killMonster")
+            self.deed("sparrowRacingHitEnemy")
 
     def boost(self, key):
         """He drives over a belt."""
@@ -403,7 +433,7 @@ class Race:
                 kind = STUN if lap else FREEZE
             else:
                 continue
-            _, (x, y, z), _ = self.beside(self.level.place(group))
+            (x, y, z), _ = self.on_track(group)
             pos = (x, y + ABOVE, z)
             # The winter course has no other bottles. Use the normal race pickup in place of a broken SRItemGroup.
             eid = self.session.create_in_space("NitrogenBottleGroup", {
@@ -513,6 +543,7 @@ class Race:
             self.session.list_append(self.data, "connerAvatars", me.decode())
         elif self.corner and name.startswith(OUT):
             self.fill("perfectTurn")
+            self.deed("sparrowRacingFlawlessTurn")
             self.out()
 
     def out(self):
@@ -539,6 +570,7 @@ class Race:
             self.later.append((time.monotonic() + REFILL, self.refill, (group, number)))
             if who.encode() == self.session.avatar_id:
                 self.fill("pickBottle")
+                self.deed("sparrowRacingPickBottle")
 
     def refill(self, group, number):
         self.session.list_pop(group, "pickBottle", self.taken[group].index(number))
@@ -600,8 +632,8 @@ class Race:
             "totalTime": me.seconds or self.rule("totalTime"), "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False,
             "recordResultData": dict(best), "avatarInfo": {racer.eid.decode(): self.result(racer) for racer in self.racers.values()}}, eid=player)
         session.set_attr(player, ["Gameplay_finishGameplays", gameplay], done[str(gameplay)], gate.PROP_INT)
-        rank = {"sparrowRacingRank": order.index(me) + 1} if me.seconds else {}
-        session.season.won(gameplay, me.seconds or math.inf, **rank)
+        facts = {"sparrowRacingRank": order.index(me) + 1, "sparrowRacingFinishTime": me.seconds, **self.did} if me.seconds else {}
+        session.season.won(gameplay, me.seconds or math.inf, **facts)
         if 120161 in session.handbook.told:
             session.handbook.check()
         session.strikes.state(0, strikes.IDLE)
@@ -630,14 +662,21 @@ class Race:
 
 class Handlers:
     """The client's calls about a race, for GateSession."""
-    def race_ready(self, eid, *rest):
-        """The player has chosen his Sparrow."""
-        self.race.ready = True
+    def cs_Gameplay__ChoseRoleOperate(self, eid, state=1, *rest):
+        """READY, below the choice of the Sparrow. state: 1 he is, 0 he is not after all."""
+        if self.race.ready is not None:  # he is asked
+            self.race.ready = bool(state)
 
     def cs_AvatarTrigger(self, eid, *rest):
         """The player drives through a checkpoint."""
         if (key := self.race.things.get(eid)) in self.race.points:
             self.race.passes(self.race.racers[self.avatar_id], self.race.points[key])
+
+    def cs_TargetListen__TriggerCustomEnumDict(self, eid, counts=None, *rest):
+        """In a race (SparrowRaceAchiManager): how often he has used his nitro, how much is left when he is the first at the finish, and for how many
+        seconds he was at full speed."""
+        for name, value in counts.items() if isinstance(counts, dict) else ():
+            self.race.reported(name, value)
 
     def cs_SparrowRace__UpdateRobotRebornPoint(self, eid, number, *rest):
         if eid in self.race.racers and self.race.level:
@@ -682,6 +721,3 @@ class Handlers:
             self.race.pick_snow(eid, time.monotonic())
         elif (key := self.race.things.get(eid)) and self.race.level.things[key]["Type"] == "NitrogenBottleGroup":
             self.race.pick(eid, who, number)
-
-
-setattr(Handlers, "cs_#1471176202", Handlers.race_ready)  # we have no name for it: method id 1471176202

@@ -27,6 +27,23 @@ static bool g_fullscreen;
 static WINDOWPLACEMENT g_windowed_placement = { sizeof g_windowed_placement };
 static DWORD g_windowed_style;
 
+// Our own cursor (loader/assets/cursor.cur), at the size that cursors have on the screen of the window
+extern const BYTE cursor_data[], cursor_data_end[];  // cursor.S
+static HCURSOR own_cursor(UINT dpi) {
+    static HCURSOR cursor;
+    static UINT made_for;
+    if (cursor && dpi == made_for) return cursor;
+    HCURSOR made = (HCURSOR)CreateIconFromResourceEx((PBYTE)cursor_data, (DWORD)(cursor_data_end - cursor_data), FALSE, 0x30000,
+                                                     GetSystemMetricsForDpi(SM_CXCURSOR, dpi), GetSystemMetricsForDpi(SM_CYCURSOR, dpi), 0);
+    if (!made) {
+        LOGW("window: no cursor of our own (%lu)", GetLastError());
+        return cursor ? cursor : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    }
+    cursor = made;  // the one before stays: it may be on the screen
+    made_for = dpi;
+    return cursor;
+}
+
 static void set_fullscreen(HWND h, bool fullscreen) {
     if (fullscreen == g_fullscreen) return;
     if (fullscreen) {
@@ -165,7 +182,7 @@ static bool mouse_message(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res) 
         g_locked = !!wp;
         LOGI("window: cursor %s", g_locked ? "captured by the game" : "released");
         clip_cursor(h, g_locked && GetForegroundWindow() == h);
-        SetCursor(g_locked ? NULL : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW));
+        SetCursor(g_locked ? NULL : own_cursor(GetDpiForWindow(h)));
         return true;
     case WM_SETCURSOR:
         if (!g_locked || LOWORD(lp) != HTCLIENT || GetForegroundWindow() != h) return false;
@@ -224,6 +241,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         InterlockedExchange(&g_resize_pending, 1);
         return 0;
     case WM_DPICHANGED:
+        SetClassLongPtrW(h, GCLP_HCURSOR, (LONG_PTR)own_cursor(HIWORD(wp)));
         if (!g_fullscreen) {
             RECT *suggested = (RECT *)lp;
             SetWindowPos(h, NULL, suggested->left, suggested->top,
@@ -316,7 +334,7 @@ static DWORD WINAPI window_thread(void *p) {
     wc.style = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = wndproc;
     wc.hInstance = GetModuleHandleW(NULL);
-    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wc.hCursor = own_cursor(GetDpiForSystem());
     wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszClassName = L"DrLoaderWindow";
     RegisterClassExW(&wc);
@@ -326,6 +344,7 @@ static DWORD WINAPI window_thread(void *p) {
     g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Destiny Rising (drloader)", style, CW_USEDEFAULT, CW_USEDEFAULT,
                              r.right - r.left, r.bottom - r.top, NULL, NULL, wc.hInstance, NULL);
     if (g_hwnd) {
+        SetClassLongPtrW(g_hwnd, GCLP_HCURSOR, (LONG_PTR)own_cursor(GetDpiForWindow(g_hwnd)));
         RECT c;
         GetClientRect(g_hwnd, &c);
         g_cw = c.right; g_ch = c.bottom;

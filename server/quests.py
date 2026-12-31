@@ -1041,8 +1041,7 @@ class Quests:
             self.session.enter_dungeon(MISSIONS[panel])
 
     def pass_mission(self, quest, param):
-        for place in rules(param).get("dungeonList") or []:
-            missions.lacks(f"mission {place}, which quest {quest} counts as won", tuple(missions.names(place)))
+        missions.warn(self.session, f"quest {quest} counts as won: mission", rules(param).get("dungeonList"))
         if reward := reward_of(param):
             self.session.rewards.give(reward)
         self.finish(quest, self.active()[str(quest)]["node"])
@@ -1153,7 +1152,7 @@ class Handlers:
             if isinstance(work, trackers.Follow):
                 work.arrived(eid)
 
-    def launch(self, eid, interact, panel, *rest):
+    def cs_Interact__ClientTeleportEntrance(self, eid, interact, panel, *rest):
         """LAUNCH on the screen of a mission."""
         self.quests.launch(panel)
 
@@ -1218,6 +1217,3 @@ class Handlers:
 
     def cs_Movie__PlayVideoOver(self, eid, video, *rest):
         self.quests.film_over(video)
-
-
-setattr(Handlers, "cs_#1773534942", Handlers.launch)  # we have no name for it: method id 1773534942

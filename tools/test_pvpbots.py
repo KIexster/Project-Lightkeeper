@@ -10,7 +10,9 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_ironbar  # noqa: E402
+import botposes  # noqa: E402
 import bots  # noqa: E402
+import botthrows  # noqa: E402
 import characters  # noqa: E402
 import combat  # noqa: E402
 import crew  # noqa: E402
@@ -67,6 +69,27 @@ class Match(test_ironbar.IronBar):
         self.assertEqual(len(self.a.props[b"data"]["avatarInfo"]), 12)
         self.assertEqual({*self.a.others.there(self.now)}, {bot.avatar_id for bot in self.squad.here})  # the client gets them
 
+    def test_the_pose_follows_the_character(self):
+        """Who has no poses of her own gets those of Wolf."""
+        self.start()
+        bot = self.squad.here[0]
+        others = [role for role in sorted(characters.everybody()) if role not in ("h102", "h308")]
+        self.assertTrue(others)
+        for role in ("h102", "h308", "h102", *others):
+            bot.become(role)
+            self.assertEqual((bot.role, bot.characters.role), (role, role))
+            like = "h102" if role == "h102" else "h308"
+            bot.speed, bot.whom, bot.shots, bot.stands, bot.fired, bot.stepped = 0.0, None, 0, 0.0, -9.0, -9.0
+            bot.pose(self.now)
+            self.assertEqual(bot.others.body, botposes.stands(like))
+            bot.stands = self.now + 1.0
+            bot.pose(self.now)
+            self.assertEqual(bot.others.body, botposes.aims(self.now + bot.sway, bot.pitch, like))
+            for speed, run in ((4.0, botposes.JOG), (7.0, botposes.SPRINT)):
+                bot.speed, bot.sprints = speed, False
+                bot.pose(self.now)
+                self.assertEqual(bot.others.body, run.body(bot.steps, like))
+
     def test_which_activities_have_them(self):
         self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG, ARSENAL)], [12, 12, 6, 6, 12, 6, 12])
         party = matches.Party(self.a.strikes, [CONTROL])
@@ -87,7 +110,7 @@ class Match(test_ironbar.IronBar):
         with patch.object(pvpbots.Side, "hurt", autospec=True, side_effect=pvpbots.Side.hurt) as hurt:
             self.go(200)
         self.assertTrue(any(self.match.points.values()) or any(self.match.game.points.values()))
-        self.assertEqual({call.args[3] for call in hurt.call_args_list}, {cannon})
+        self.assertEqual({call.args[3] for call in hurt.call_args_list} - {""}, {cannon})  # "": a throw
         self.assertFalse(self.match.rules.held)
 
     def test_a_bot_burns(self):
@@ -538,6 +561,125 @@ class Match(test_ironbar.IronBar):
                 self.squad.aside(bot, number, 0.1)
         self.assertGreater(min(math.dist(a.position, b.position) for a in those for b in those if a is not b), 1.0)
         self.assertLess(max(math.dist(bot.position, spot) for bot in those), 5.0)
+
+    def throws(self, role, right=True):
+        """A bot of this character throws at the player, who stands ten metres away."""
+        self.enterContext(patch.object(lasting, "time", types.SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.now)))
+        self.enterContext(patch.object(botthrows, "AIMS", 1.0 if right else 0.0))
+        self.start()
+        self.go(1)
+        bot = next(bot for bot in self.squad.here if bot.others.pvp.camp != self.a.others.pvp.camp)
+        bot.characters.role, bot.position, self.a.position, bot.charged = role, (0.0, 0.0, 0.0), (0.0, 0.0, 10.0), 0.0
+        self.a.others.shown, bot.bullet = {bot.avatar_id: bot}, 1
+        self.a.combat.hurt = self.a.reads = 0.0
+        self.squad.opponents = lambda who: [self.a] if who is bot and not self.a.combat.dead else []
+        self.enterContext(patch.object(pvpbots.Squad, "fight", lambda *args: None))
+        self.enterContext(patch.object(pvpbots.Squad, "go", lambda *args: None))
+        self.enterContext(patch.object(pvpbots.Squad, "rise", lambda *args: None))
+        self.told = []
+        self.squad.voice.tells = lambda who, name, *what: self.told.append((name, *what)) if who is bot else None
+        self.before = sum(self.a.combat.life.values())
+        return bot
+
+    def lost(self):
+        return self.before - sum(self.a.combat.life.values())
+
+    def spells(self):
+        return [event[2][11] for name, what, *_ in self.told if name.startswith("SkillLite") for event in what if event[1] == 2]
+
+    def test_ikora_throws(self):
+        bot = self.throws("h102")
+        self.assertTrue(self.squad.throws.begins(bot, self.a, self.now))
+        self.assertGreater(bot.charged, self.now + 30)  # recharges as long as for a player
+        self.assertGreater(bot.again, self.now + 1)  # and does not shoot meanwhile
+        self.assertEqual(self.told[0], ("State.HandleFromRPC", 304, {"fireType": 51, "skillID": 42}))
+        self.go(0.3)
+        self.assertEqual((self.spells(), self.lost()), ([], 0))  # still in his hand
+        self.a.position = (8.0, 0.0, 10.0)  # they follow him
+        self.go(2)
+        self.assertEqual(self.spells(), [923, 927, 924, 928])
+        self.assertGreater(self.lost(), 225)
+        self.assertIn([15, {1: 3}], [event[1:] for name, what, *_ in self.told if name.startswith("SkillLite") for event in what])
+        self.assertEqual(self.squad.throws.later, [])
+        self.assertFalse(self.squad.throws.begins(bot, self.a, self.now))
+        numbers = [event[2][1] for name, what, *_ in self.told if name.startswith("SkillLite") for event in what if event[1] == 2]
+        self.assertEqual(len(set(numbers)), 4)
+        self.assertGreater(bot.bullet + 2, max(numbers))  # his next shot has another one
+
+    def test_wolf_throws(self):
+        bot = self.throws("h308")
+        self.assertTrue(self.squad.throws.begins(bot, self.a, self.now))
+        self.go(1.5)
+        self.assertEqual(self.spells(), [888, 2068, 1142, 1143])
+        first = self.lost()
+        self.assertGreater(first, 100)
+        for _ in range(100):  # Pvp.tick
+            self.go(0.1)
+            self.a.others.pvp.ails.tick(self.now)
+        self.assertAlmostEqual(self.lost() - first, 64.0, delta=20)  # burns for 8 seconds
+        self.assertEqual(self.a.others.pvp.ails.on, {})
+
+    def test_who_runs_out_of_the_flames(self):
+        bot = self.throws("h308")
+        self.squad.throws.begins(bot, self.a, self.now)
+        self.go(0.7)
+        self.a.position = (0.0, 0.0, 25.0)
+        self.go(1)
+        self.assertEqual((self.lost(), 1143 in self.spells()), (0, True))
+
+    def test_no_following_through_walls(self):
+        bot = self.throws("h102")
+        self.squad.throws.begins(bot, self.a, self.now)
+        self.go(0.5)
+        self.a.position, self.squad.sees = (12.0, 0.0, 10.0), lambda *args: False
+        self.go(2)
+        self.assertEqual((self.spells(), self.lost()), ([923, 927, 924, 928], 0))
+
+    def test_a_new_round_while_he_throws(self):
+        bot = self.throws("h308")
+        self.squad.throws.begins(bot, self.a, self.now)
+        self.go(0.8)
+        self.told.clear()
+        self.squad.gather()
+        self.assertEqual([what[0] for name, *what in self.told if name.startswith("State")], [305])
+        self.assertEqual(self.told[-1][1][0][1:], [15, {1: 3}])
+        self.go(3)
+        self.assertEqual((self.lost(), len(self.told)), (0, 3))
+
+    def test_who_leaves_before_it_flies(self):
+        for role in "h102", "h308":
+            with self.subTest(role):
+                bot = self.throws(role)
+                self.squad.throws.begins(bot, self.a, self.now)
+                self.squad.opponents, self.a.position = lambda who: [], None
+                self.squad.throws.tick(self.now + 5)
+                self.assertEqual((self.spells(), self.lost()), ([], 0))
+                self.a.position = (0.0, 0.0, 0.0)
+
+    def test_a_throw_goes_past(self):
+        for role in "h102", "h308":
+            with self.subTest(role):
+                bot = self.throws(role, right=False)
+                self.squad.throws.begins(bot, self.a, self.now)
+                self.go(3)
+                self.assertEqual(self.lost(), 0)
+
+    def test_no_throw(self):
+        bot = self.throws("h102")
+        begins = lambda: self.squad.throws.begins(bot, self.a, self.now)
+        for far in 3.0, 30.0:
+            self.a.position = (0.0, 0.0, far)
+            self.assertFalse(begins())
+        self.a.position, bot.characters.role = (0.0, 0.0, 10.0), "h204"  # somebody else, in other modes
+        self.assertFalse(begins())
+        bot.characters.role, bot.charged = "h102", None  # not at once
+        self.assertFalse(begins())
+        bot.charged = 0.0
+        self.assertTrue(begins())
+        bot.combat.life = {"hp": 0.0, "shield": 0.0}
+        bot.combat.lose(9999, "x", self.now)  # he falls before it leaves his hand
+        self.go(3)
+        self.assertEqual((self.spells(), self.lost()), ([], 0))
 
     def test_no_standing_target(self):
         """Between two bursts he runs aside, and is back in time for the next one."""

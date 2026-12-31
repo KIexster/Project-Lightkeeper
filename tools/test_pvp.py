@@ -166,6 +166,15 @@ class Perks(Players):
         self.assertAlmostEqual(self.shot(self.a, self.b) / plain, 1, 3)
         self.assertAlmostEqual(self.shot(self.a, self.b, "Bip001 Head") / head, 1.09, 3)
 
+    def test_only_a_hit_that_hurts_counts_for_perks(self):
+        self.gives(self.a, "130")  # Triple Tap: three precise hits give a bullet back
+        with patch.object(self.a.perks, "struck") as struck:
+            self.shot(self.a, self.b, "Bip001 Head")
+            self.assertEqual(struck.call_count, 1)
+            self.b.combat.dead = True
+            self.shot(self.a, self.b, "Bip001 Head")
+            self.assertEqual(struck.call_count, 1)
+
     def test_a_defeated_player_is_a_kill(self):
         self.gives(self.a, "640")
         self.gives(self.c, "640")  # his teammate

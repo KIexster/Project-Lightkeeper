@@ -202,7 +202,8 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
 - **Things to shoot** (`Script.smash`, the key `breaks` of a step): the lenses of the Nexus, the cores of the Fulminator, the Shield Cores and
   Stabilizers of the Foundry, the circuit breakers of Power Cut (in the first room eighteen, as in the video). They are `Destructible`,
   `DynamicPillar` and `RaidHopeCrystal` of the level script, with `Status_state` 2, and 3 when they break. The client reports the hits on them like
-  those on an enemy. How much they bear is ours. After four minutes he goes on in any case. The level script does not say which model they have:
+  those on an enemy. How much they bear is ours: as much as an enemy of the kind that `smash` names, but not more than `mechanismsHp` of
+  `MonsterLevelGrowthData` (3,935 at level 60, where an elite has 17,560). A hit shows its number. An ability breaks them at once. After four minutes he goes on in any case. The level script does not say which model they have:
   it is the one of `BaseModel` whose name in the table fits, the lens of the Vex for the Nexus for instance. A `DynamicPillar` has to be there
   closed (1) before it opens (2), or the client does not show it.
 - **Power cells** (`Script.fetch`, the keys `cell` and `brings`): the `InteractBuffTransportEntity` of the level script with the prefab
@@ -277,8 +278,10 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
     (`MS_Captain_Strike1_02`, `_05`) lightning strikes at places that the server makes as magic fields. The client did not show ours (20010,
     20009 and 501 as `MagicField`, 2026-12-29), and nobody can get out of the way of what he does not see, so Vanok does not use them.
   - **Marauders** appear out of the air (two workflows, `enemies.cloak`), and the **music** goes on with the steps.
-- **The control room of Fulminator** (`Script.capture`, the key `zone`): the `OccupyPointPVE` of the level script. He has to stand in its ring (5.5 m)
+- **The control room of Fulminator** (`Script.capture`, the key `zone`): the `OccupyPointPVE` of the level script. He has to stand in its ring
   for 55 s, as long as it took the three in the video. The client shows the bar. That what he has does not get less when he leaves is ours.
+  How wide a ring is comes from its effect and the scale of it in the level script (`contracts.reach`, `RINGS`): 9 m here, and 5.5 m, the
+  `effectRadius` of every such point, where the ring is no wider than that.
 - **Slag** (`orbs.Slag`, the key `slag`), the "bomb" of The Foundry. The Colossi and the Centurion whom the level script calls "掉球怪" leave it when
   they die: an `InteractMissileEntity` with the prefab `genakurongzha`. He carries it (`SkillLiteTransformData` 10012) and throws it, as the orbs of
   the Leviathan ([leviathan.md](leviathan.md)); at a Shield Core or a Stabilizer it breaks that. Ours: slag that hits nothing is back after 15 s, any

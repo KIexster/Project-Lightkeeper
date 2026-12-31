@@ -45,6 +45,7 @@ that the fish is gone. `Fish.ReqExitFishTransform()` puts the rod away; the clie
 As long as he can fish, the client offers it twice a second (`PlayerFishComponent.OnCanFishChanged`) in a way that hides all other offers
 (`customEntityInteracting`), so what lies or stands at the water could not be used or picked up. There is a second kind of offer, which gives
 way (`customEntityInteractingLowPriority`). The server makes the client take that one when the player logs in (`hotfix.fishing_last`).
+When there is nothing to offer any more, as when he holds his rod, it also has to take "Fish" off the screen: the client only does that for the first kind.
 
 ## The rest
 

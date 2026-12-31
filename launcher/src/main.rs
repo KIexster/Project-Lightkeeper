@@ -223,6 +223,11 @@ impl Log {
     }
 }
 
+/// Of the game's options, those that the server needs, too: without voice chat in the game, the server need not have it either.
+fn server_options(game: &[String]) -> Vec<String> {
+    game.iter().filter(|a| *a == "--no-voice").take(1).cloned().collect()
+}
+
 fn game_command(paths: &Paths, port: u16, extra: &[String]) -> Command {
     let mut c = Command::new(&paths.loader);
     c.arg("--lib-dir").arg(paths.dump.join(r"apk\lib\x86_64"));
@@ -349,6 +354,11 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     let out = File::create(&output).map_err(|e| format!("{}: {e}", output.display()))?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
     let job = win::Job::new().map_err(|e| format!("No job object: {e}"))?;
+    let game = {
+        let monitor = draw_size.then(window::monitor);
+        let given = options.game.clone();
+        settings.game_options(&given, options.touch, &upscalers, monitor, frame_generation, no_vsync)
+    };
     let mut command = Command::new(&python);
     // Osiris is in the game only while his mod is there and on, whatever the environment says
     let model = paths.game().mods().model();
@@ -363,6 +373,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         .arg(paths.root.join(r"server\drserver.py"))
         .args(["--port", &port.to_string(), "--log"])
         .arg(paths.runtime.join("server.log"))
+        .args(server_options(&game))
         .env("DRGATE_DB", &save)
         .current_dir(&paths.root)
         .creation_flags(CREATE_NO_WINDOW)
@@ -377,10 +388,6 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     }
     log.line(&format!("server: process {}, port {port}", server.id()));
 
-    let game = {
-        let monitor = draw_size.then(window::monitor);
-        settings.game_options(&options.game, options.touch, &upscalers, monitor, frame_generation, no_vsync)
-    };
     let result = play(&paths, port, &game, &job, &mut server, log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.
     let _ = server.kill();
@@ -447,6 +454,13 @@ mod tests {
 
     fn args(list: &[&str]) -> Result<Options, String> {
         parse(list.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn without_voice_in_the_game_the_server_has_none() {
+        let list = |given: &[&str]| server_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        assert_eq!(list(&["--mouse", "--no-voice"]), ["--no-voice"]);
+        assert!(list(&["--mouse"]).is_empty());
     }
 
     #[test]

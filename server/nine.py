@@ -53,6 +53,8 @@ HAS_GIFTS = 9  # UConst.InteractCondType.CHAOS_PERKNUMTEST: the client counts hi
 LIT = 2 << 16  # Status_state: the effect in the second one is on
 BOSS_ODDS = 0.5, 0.25, 0.5  # ConstData.DC_CHAOS_BOSS_*: at first, so much more each time that he is not there, so much less when he was
 CHOICES, BETTER = 3, 2  # perks to choose from: new ones, or after the rooms without a pool (-1) better forms of his own; both recorded
+START = "start"  # Nine.extra: the first gift of Chaos
+TIME_UP = 3  # UConst.DungeonFailReason.WIPE_OUT_TIMES
 REFRESHES = 1  # for one window; the client shows curPerkRollCnt as "REFRESH (1 LEFT)"
 TIME, RAGE = 1, 2  # taskArgs (UConst.DCTaskArgs): seconds until the enemies are enraged, and from then on until he dies
 FURY = 2.0  # so much harder they hit then. The client says it: "boosting combatant damage by 100%"
@@ -260,15 +262,17 @@ class Nine:
         self.total, self.deaths, self.revives = 0.0, 0, 0  # seconds in the rooms before, with those for each death
         self.data, self.portal, self.started, self.wait, self.done = None, None, 0.0, None, False
         self.late = False  # the time was up, and he is not back yet
+        self.lost = False  # it is over, and he cannot go on
         self.zone = None  # what he captures in this room (zones.Zone)
         # Chaos: he is in the hall after a room; the portal to the boss is there; he has begun again
         self.halt, self.boss, self.again = False, True, False
         self.credited = False
+        self.first = False  # Chaos: he still has to choose one of the perks of the day
         self.fresh = False
         self.chests, self.doors = {}, {}  # entity -> what is in it; entity -> its class
         self.trader, self.circle = None, None  # the entities in a hall of Chaos, as long as there is something to do with them
         self.used = {}  # what he has done there: TRADER, UPGRADE or CIRCLE -> the last hall
-        self.asked, self.extra = False, None  # the window with the kinds is open; what he chooses in the hall: UPGRADE, or one of KINDS
+        self.asked, self.extra = False, None  # the window with the kinds is open; what he chooses without a journey after it: UPGRADE, one of KINDS, or START
         self.gifts.reset()
 
     def saved(self, name):
@@ -282,7 +286,7 @@ class Nine:
         return {int(key): {"curLevel": one["level"]} for key, one in self.saved("progress").items()}
 
     def today(self):
-        """The perks that one has in Chaos from the start: two, as the page shows, from the pools 901 and 999 (startPerkpool). Others each day;
+        """The perks of the day in Chaos, of which he chooses one at the start: two, as the page shows, from the pools 901 and 999 (startPerkpool). Others each day;
         which ones is ours."""
         found, day = [], int(time.time() // 86400)
         for pool in "901", "999":
@@ -329,12 +333,13 @@ class Nine:
 
     # ---- from room to room ----
     def begin(self, gameplay, again=False):
-        """He goes into a tower. The perks of its first pool are his from the start. again: he goes on where he has left it."""
+        """He goes into a tower. The perks of its first pool are his from the start; in Chaos he
+        chooses one of those of the day. again: he goes on where he has left it."""
         self.leave()
         data = tower(gameplay)
         self.tower, self.rooms, self.revives = int(gameplay), draw(gameplay), data["reviveTime"]
         if chaos(gameplay):
-            self.perks = {root: root for root in self.today()}
+            self.first = True
         else:
             for pool in data.get("startPerkpool", []):
                 self.perks.update({root: root for root in combat.table("DungeonCrawlPerkData").get(str(pool), {})})
@@ -343,7 +348,7 @@ class Nine:
         if before:
             self.rooms, self.perks = [tuple(one) for one in before["rooms"]], dict(before["perks"])
             self.total, self.deaths, self.revives = before["total"], before["deaths"], before["revives"]
-            self.again = before.get("again", False)
+            self.again, self.first = before.get("again", False), before.get("first", False)
             self.credited = before.get("credited", False)
             self.used = dict(before.get("used", {TRADER: before.get("traded", 0)}))  # traded: saves from before the other two
         self.forget(gameplay)
@@ -352,10 +357,10 @@ class Nine:
 
     def keep(self):
         """He leaves, and wants to go on later, from the beginning of this room."""
-        if self.tower and self.level <= len(self.rooms):
+        if self.tower and self.level <= len(self.rooms) and not self.lost:
             self.saved("progress")[str(self.tower)] = {"level": self.level, "rooms": self.rooms, "perks": self.perks, "total": self.total,
                                                        "deaths": self.deaths, "revives": self.revives, "halt": self.halt, "again": self.again,
-                                                       "used": self.used, "credited": self.credited}
+                                                       "used": self.used, "credited": self.credited, "first": self.first}
             gate.DB.save()
             self.tell(syncProgress=self.progress())
 
@@ -369,6 +374,9 @@ class Nine:
         self.level, self.data, self.portal, self.started, self.wait, self.done = level, None, None, 0.0, None, False
         self.late, self.halt, self.chests, self.doors, self.zone, self.trader = False, halt, {}, {}, None, None
         self.circle, self.asked, self.extra = None, False, None
+        if self.choice:  # RESET STAGE while the window is open
+            self.choice = {}
+            self.tell(perkChoseTime=0.0, chosePerks={})
         self.gifts.reset()
         session.set_props(session.avatar_id, {"Dungeon_dgNo": self.room})
         session.enter_dungeon(self.room, entrance(self.room), gameplayID=self.tower, isMatchEnter=level == 1,
@@ -451,8 +459,16 @@ class Nine:
         """How much harder the enemies hit."""
         return FURY if self.started and not self.done and time.time() - self.started > self.limits().get(TIME, math.inf) else 1.0
 
+    def touched(self):
+        """He has touched the screen: the time runs. In Chaos he first chooses one of the perks of the day."""
+        if self.first and self.data and not self.started:
+            if not self.choice:
+                self.pick(START)
+            if self.choice:
+                return
+        self.start()
+
     def start(self):
-        """He has touched the screen: the time runs."""
         if self.data and not self.started:
             self.started, self.late = time.time(), False
             self.session.set_props(self.data, {"startTime": self.started, "levelStartTime": self.started})
@@ -493,17 +509,21 @@ class Nine:
         self.deaths += 1
         self.revives -= 1
         self.session.set_props(self.data, {"totalTime": self.total, "reviveTime": max(0, self.revives)})
-        if self.revives < 0:
+        late = self.late and chaos(self.tower)
+        if self.revives < 0 or late:
             self.session.log("realm of the nine: lost")
-            self.session.strikes.over = True
-            self.session.entity_call("Dungeon.Failed", self.session.strikes.result(self.total, False), eid=self.session.avatar_id)
+            self.lost = self.session.strikes.over = True
+            self.session.entity_call("Dungeon.Failed", {**self.session.strikes.result(self.total, False), **({"failReason": TIME_UP} if late else {})},
+                                     eid=self.session.avatar_id)
 
     # ---- the perks ----
     def offers(self, previous=()):
         """Three new ones of the perks of this level. After a room without a pool of its own, and after every third one of Chaos: two of his, one
-        step better.
+        step better, and new ones if he has no two of those.
         previous: those that he does not want, which only come again if there are not enough others."""
-        found, levels = {}, tower(self.tower).get("perkpool") or [[]]
+        if self.extra == START:
+            return {root: root for root in self.today()}
+        found, better, most, levels = {}, {}, CHOICES, tower(self.tower).get("perkpool") or [[]]
         if self.extra in KINDS:
             levels = [[self.extra]]
         if mode(self.tower) == ORDER:
@@ -512,7 +532,10 @@ class Nine:
             third = chaos(self.tower) and self.level % 3 == 0 and not self.again
         if self.extra == UPGRADE or third and not self.halt:
             better = {root: form for root, own in self.perks.items() if (form := grown(root, own))}
-            return {root: better[root] for root in sorted(better, key=lambda root: (root not in previous, random.random()))[-BETTER:]}
+            better = {root: better[root] for root in sorted(better, key=lambda root: (root not in previous, random.random()))[-BETTER:]}
+            most = BETTER - len(better)
+            if self.extra or not chaos(self.tower) or not most:
+                return better
         for pool in [] if self.again or self.halt and not self.extra else levels[:1] if chaos(self.tower) else levels[self.level - 1:self.level]:
             for one in pool:
                 for root, row in combat.table("DungeonCrawlPerkData").get(str(one), {}).items():
@@ -523,8 +546,8 @@ class Nine:
         # Prefer new options. A small pool can reuse old ones to fill the remaining slots.
         def priority(root):
             return root not in previous, random.random() ** (1 / max(1, found[root][1]))
-        roots = sorted(found, key=priority)[-CHOICES:]
-        return {root: found[root][0] for root in roots}
+        roots = sorted(found, key=priority)[-most:]
+        return {**better, **{root: found[root][0] for root in roots}}
 
     def free(self, what):
         """Whether he has not done this in this hall yet."""
@@ -555,13 +578,13 @@ class Nine:
             self.trader = self.trader if left else None
 
     def pick(self, extra):
-        """In a hall: the window with the gifts opens, and he stays there."""
+        """In a hall, or at the start: the window with the gifts opens, and he stays there."""
         self.extra, self.rolls = extra, REFRESHES if extra == UPGRADE else 0
         self.choice = self.offers()
         if not self.choice:
             self.extra = None
             return
-        self.tell(chosePerks=self.choice, curPerkRollCnt=self.rolls)
+        self.tell(chosePerks=self.choice, curPerkRollCnt=-1 if extra == START else self.rolls)  # -1: without the button REFRESH
         self.tell(perkChoseTime=time.time())
 
     def kind(self, kind):
@@ -593,7 +616,7 @@ class Nine:
             return
         if not (self.done or self.halt):  # a delayed portal call must not skip the next fight
             return
-        self.rolls, self.extra, self.asked = 0 if chaos(self.tower) else REFRESHES, None, False  # in Chaos only Xûr has one
+        self.rolls, self.extra, self.asked = REFRESHES, None, False
         self.choice = self.offers()
         if self.choice:
             self.tell(teleportState=CHOOSING, chosePerks=self.choice, curPerkRollCnt=self.rolls)
@@ -617,9 +640,13 @@ class Nine:
             self.perks[root] = self.choice[root]
             self.session.set_attr(self.session.avatar_id, ["DungeonCrawl_hasPerks", root], self.perks[root])
             if self.extra:
-                what, self.extra, self.choice = CIRCLE if self.extra in KINDS else str(UPGRADE), None, {}
+                what, self.extra, self.choice = self.extra, None, {}
                 self.tell(perkChoseTime=0.0, chosePerks={})
-                self.spent(what)
+                if what == START:
+                    self.first = False
+                    self.start()
+                else:
+                    self.spent(CIRCLE if what in KINDS else str(UPGRADE))
             else:
                 self.move()
 
@@ -647,7 +674,7 @@ class Nine:
             self.started, self.late = 0.0, True
             self.session.combat.show(hp=0.0, shield=0.0)
             self.session.combat.die(None, self.session.back or entrance(self.room))
-        elif self.late and not self.session.combat.dead:
+        elif self.late and not self.lost and not self.session.combat.dead:
             self.start()  # he is back, and so are the countdowns
 
     # ---- the end ----
@@ -725,7 +752,7 @@ class Nine:
 
     def reset(self):
         """RESET STAGE: this room from its beginning, with the time that he has used. Not when he has won: then he would get its perk twice."""
-        if self.tower and self.data and not self.done and self.level <= len(self.rooms):
+        if self.tower and self.data and not self.done and not self.lost and self.level <= len(self.rooms):
             if self.started:
                 self.total += time.time() - self.started
             self.go(self.level, self.halt)
@@ -784,7 +811,7 @@ class Nine:
 class Handlers:
     """The client's calls about the Realm of the Nine, for GateSession."""
     def cs_TimeStart(self, eid, *rest):
-        self.nine.start()
+        self.nine.touched()
 
     def cs_DungeonCrawl__StartPerkChose(self, eid, *rest):
         self.nine.choose()

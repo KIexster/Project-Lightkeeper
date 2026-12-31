@@ -206,9 +206,14 @@ def fishing_last():
                 return  # something else is offered; the timer asks again
             who.customEntityInteractingLowPriority = False
             old(self, before, pond)
-            if who.customEntityInteracting and timer.HasTimer("CheckCanFish"):
+            if not who.customEntityInteracting:
+                who.RefreshInteractUI(None)  # old has offered nothing: away with the button that is still there
+            elif timer.HasTimer("CheckCanFish"):
                 who.customEntityInteracting = False
-                who.customEntityInteractingLowPriority = True"""
+                who.customEntityInteractingLowPriority = True
+
+    The client takes its button away when customEntityInteracting goes from True to False. Here it is False already, so without that line "Fish"
+    stayed on the screen until something else was offered."""
     table = opnames()
     if not table:
         return []
@@ -225,9 +230,10 @@ def fishing_last():
         "ask", ("LOAD_CONST", False), who, ("STORE_ATTR", low),
         ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "before"), ("LOAD_FAST", "pond"),
         ("PRECALL", 3), ("CALL", 3), ("POP_TOP", 0),
-        who, ("LOAD_ATTR", "customEntityInteracting"), unless("end"), *waits, unless("end"),
+        who, ("LOAD_ATTR", "customEntityInteracting"), unless("away"), *waits, unless("end"),
         ("LOAD_CONST", False), who, ("STORE_ATTR", "customEntityInteracting"), ("LOAD_CONST", True), who, ("STORE_ATTR", low),
-        "end", *done, values=("who",))
+        "end", *done,
+        "away", who, *call("RefreshInteractUI", ("LOAD_CONST", None)), ("POP_TOP", 0), *done, values=("who",))
     return [replace(table, "PlayerFishComponent", "PlayerFishComponent", "OnCanFishChanged", offer, "Component.PlayerAvatarComponent")]
 
 
@@ -860,6 +866,15 @@ def rows(new):
         bodies.extend(osiris_draws(table, osiris.PICTURES["gachaImage"] if osiris.has_pictures() else "gacha_yx_" + osiris.LIKE))
     return bodies
 
+
+def weapons_again():
+    """The client finds the weapon of an item in a list that it has made at the start (ItemUtil.InitAllWeaponData): once more, after new weapons."""
+    table = opnames()
+    if not table or preparing():
+        return []
+    return [function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("ItemUtil",)), ("IMPORT_NAME", "Public.Utils"),
+                     ("IMPORT_FROM", "ItemUtil"), *call("InitAllWeaponData"), ("POP_TOP", 0), ("POP_TOP", 0), ("LOAD_CONST", None),
+                     ("RETURN_VALUE", 0))]
 
 
 def load(module):

@@ -207,19 +207,20 @@ def content_paths(root, dump=None):
 CONTENT_DIR, DUMP_PATCH_DIR = content_paths(ROOT)
 
 
+def inside(folder, *names):
+    """The file with these names in a folder, or None: also if the names, which somebody else has chosen, lead out of it ("..", "C:/...")."""
+    folder = os.path.abspath(folder)
+    f = os.path.abspath(os.path.join(folder, *names))
+    return f if f.startswith(folder + os.sep) and os.path.isfile(f) else None
+
+
 def cdn_file(host, path):
     """Local file for a CDN URL, or None. runtime/server_content/<host>/<path> wins; otherwise
     g108na.update.easebar.com/pl/Global_<name> is the copy the game saved as LocalData/Patch/<name>."""
-    rel = path.lstrip("/").replace("/", os.sep)
-    if ".." in rel.split(os.sep):
-        return None
-    f = os.path.join(CONTENT_DIR, host, rel)
-    if os.path.isfile(f):
+    if f := inside(CONTENT_DIR, host, path.lstrip("/")):
         return f
     if host.endswith(".update.easebar.com") and path.startswith("/pl/Global_"):
-        f = os.path.join(DUMP_PATCH_DIR, path[len("/pl/Global_"):])
-        if os.path.isfile(f):
-            return f
+        return inside(DUMP_PATCH_DIR, path[len("/pl/Global_"):])
     return None
 
 
@@ -370,7 +371,7 @@ async def main():
     ap.add_argument("--log", default="runtime/server.log")
     ap.add_argument("--root", help="the project's folder, for a copy of server/ that is elsewhere (tools/prepare.py)")
     ap.add_argument("--dump", help="where to find the local game copy for patch files")
-    ap.add_argument("--voice", action="store_true", help="voice in the fireteam; every game must run with --voice, too")
+    ap.add_argument("--voice", action=argparse.BooleanOptionalAction, default=True, help="voice chat (docs/voice.md); --no-voice: without")
     a = ap.parse_args()
     global PKI, CONTENT_DIR, DUMP_PATCH_DIR
     CONTENT_DIR, DUMP_PATCH_DIR = content_paths(a.root or ROOT, a.dump)

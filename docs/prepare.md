@@ -1,13 +1,41 @@
 # Prepare: how the data of the server is made, kept and exchanged
 
 The server reads people, enemies, shops, missions and more from files that are made from the player's own copy of the game. **Prepare** in the
-launcher (`launcher.md`) runs `tools/prepare.py`, which makes them: it starts the game twice, out of sight, with a server and a save of its own, and
-`tools/gamedata.py` reads the running game. This page says what is kept, what makes it useless and what happens when it is stopped.
+launcher (`launcher.md`) runs `tools/prepare.py`, which makes them: `tools/staticdata.py` reads the packs of the game, without starting it (next section). Only if
+that does not go well, it starts the game twice, out of sight, with a server and a save of its own, and `tools/gamedata.py` reads the running game. This page says what is kept, what makes it useless and what happens when it is stopped.
 
 For a game copy outside the checkout, use `python -I tools/prepare.py --dump "D:\Game Copy"`.
 Both the local patch server and the loader use that folder. Relative paths for `--dump` and
 `--loader` start at the directory from which you run the command. The checkout keeps its own
 server overrides, temporary save and generated data.
+
+## The packs are read first
+
+AntmanIV proposed it: what the client has in its memory in Haven is in its packs, too. `tools/gamefiles.py` reads them (its first lines say how they are built) and
+`tools/staticdata.py` makes the same files from them as `gamedata.py` does from the running game. No code of the game is run: the tables are bytes that `tables.py`
+knows, and the quests, dialogues and skills are modules that only build a dict, for which some 30 instructions are enough. What the scripts and level scripts are scrambled with
+follows from the player's own files; it is not in our repository.
+
+It gives all or nothing. Each file has to have the MD5 of the game's index, each script the checksum of zlib, each level script its size; an instruction, a
+type or a form that is not known is an error. Then `staticdata.py` ends with `unreadable TEXT` (in `runtime/prepare/packs.txt`), nothing of it is used, and the
+running game is asked as before. Two things that are easy to get wrong:
+
+- A file can be in several lists. The one with the highest id is in use, not that of the last pack or the last place.
+- `Patch.delete_mpkinfo` takes files away, and they stay in the other lists. Without it a level script that an update had removed came back.
+
+The numbers of the instructions come from `tools/opmap.py`. 19 of them are not in the library's code and are known by where the interpreter handles them, and that is
+another place in each client. Until 2026-12-31 it knew those of 1.3 and 1.4, and with 1.0.55905540 the packs ended with `19 instructions have no name`. Now it has a second set for
+that client, each read off the code of its handler. The order of the handlers is not the same there (`GET_LEN` and `MATCH_KEYS` have changed places), so a set is only used
+if it knows every one and gives no name twice. Compared the same day with what the running game had given (1.0.55905540): 935 tables and 837 level scripts, all the same;
+the packs were read in 25 seconds.
+
+Compared on 2026-12-31 with what the running game had given (1.3.61482375): with data 202612222252, 278 tables, 283 skills, 430 scripts of quests and 848 level
+scripts, and with data 202612152206, 137, 43, 2 and 55. All were the same, except that some quests now have the values of a `Vector3` where the running game gave less.
+The packs have more: 1,560 level scripts, the skills of enemies that nobody had met, and the two tables that need the player (below). `rpc_names.json` has 660,000 names instead of
+230,000, because all scripts are read and not only those that the client had loaded.
+
+The record says `packs: true`. Files that the running game made are replaced by those of the packs once, the next time that somebody presses **Check**. If the packs cannot be read, they
+stay. `--from-game` does not look at the packs.
 
 ## A generation and its record
 
@@ -23,6 +51,7 @@ A generation is `tables/`, `levels/`, `rpc_names.json`, `opmap.json` and `tables
 | `absent` | the names that this copy did not bring, so that nobody looks for them each time |
 | `files` | size and SHA-256 of each file |
 | `unchanged` | the client had its own tables when they were read, see below |
+| `packs` | they come from the packs, not from the running game |
 
 Not used: the times of the files, which change when one copies them (`half.txt` did, before 2026-12-29), and the `*.mpkinfo`, which the game itself writes
 again when it starts. A `Patch*.mpk` with other contents and exactly the same size would not be noticed; reading 20 GB each time would take too long.
@@ -171,6 +200,7 @@ What was begun with one version of the game is not used for another one, and not
 | Look at | For |
 |---|---|
 | `runtime/prepare.log`, `runtime/prepare/server.out.txt` | the server |
+| `runtime/prepare/packs.txt` | the packs: why they could not be read |
 | `runtime/prepare/gamedata1.txt`, `gamedata3.txt` | what each time has read, and what is missing |
 | `runtime/drloader.log` | the game. `prepare.py --show` shows its window |
 
@@ -208,8 +238,16 @@ On 2026-12-31, the same version, in a folder of its own. Without a record: `done
 Then the command above took them over, a wrong name was put in the place of `OnTeleportIn`, and `SpaceData.json` was deleted: `repaired`, only the first time, 5 minutes. No
 file and none of the 230,146 numbers was lost, and `OnTeleportIn` was back.
 
+`python -I tools/test_staticdata.py` makes up packs of its own and damages them: cut off, changed bytes, two versions, removed files, unknown instructions, wrong keys. Each has to end in an
+error.
+
+On 2026-12-31, the same version, with the packs: 44 seconds from nothing, 54 with files that the running game had made (none was lost), 2 when there was nothing to do. With these files
+the game entered Haven and Morgran's Prey, and six of seven enemies used an attack that had no data before. With `staticdata.py` made to fail and a level script and `opmap.json` gone, the
+running game brought both, in 10 minutes, the same as before.
+
 ## Still open
 
+- The packs are only tested with client 1.3.61482375. With another one that is built in another way, the running game is asked.
 - The repeated reads and the second dump are tested without the game only: in the runs of 2026-12-31 every read went well.
 - The launcher does not show `left`. Who uses only the launcher finds it in `runtime/prepare/left.txt`.
 - Tested with one real version of the game only. The change of version is tested with made-up copies.

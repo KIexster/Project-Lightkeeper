@@ -9,6 +9,7 @@ import time
 
 import battlepass
 import gate
+import journey
 import rewards
 
 # UConst.VendorRefreshTypeCls (VendorItem.refreshType): the property that counts what the player buys in a day, a week and so
@@ -56,7 +57,7 @@ def chosen(goods, schedule, week):
 class Shops:
     """The shops for a session's player."""
     def __init__(self, session):
-        self.session = session
+        self.session, self.journey = session, journey.Journey(session)
         self.changing = {}  # what the shops with changing goods sell, as the client has it: {shop: [goods]}
 
     def open(self):
@@ -84,12 +85,15 @@ class Shops:
     def props(self):
         """The properties for the login."""
         props = {"ShopVendor_" + name: counts for name, counts in self.bought().items()}
+        props.update(self.journey.props())
         if self.session.avatar.get("weeklyGift") == period(WEEK):
             props["ShopCenter_weekRecord"] = {GIFT: 1}
         return props
 
     def gift(self, product, times):
-        """The free weekly gift only. Check the installed offer before giving anything."""
+        """The free weekly gift, or a bundle of the Journey. Check the installed offer before giving anything."""
+        if self.journey.sells(product):
+            return self.journey.buy(product, times)
         session, week = self.session, period(WEEK)
         data = rewards.entry("ShopProductData", GIFT)
         valid = (product == GIFT and times == 1 and not data.get("deprecated") and data.get("refreshType") == WEEK

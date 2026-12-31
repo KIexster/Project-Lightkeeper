@@ -228,7 +228,7 @@ service, including stale channel ids. The client tab still needs a visual check.
 
 ### Voice
 
-The sound is in `docs/voice.md`, off unless server and games run with `--voice`. A fireteam has a room (`Chat_teamVoiceRoomId`) and so has a side in a match (`Chat_pvpCampVoiceRoomId`),
+The sound is in `docs/voice.md`. A fireteam has a room (`Chat_teamVoiceRoomId`) and so has a side in a match (`Chat_pvpCampVoiceRoomId`),
 never the enemies. We name them `A` and the id of the text channel: by the `A` the client knows a voice channel (`get_channel_type`, CHANNEL_AUDIO).
 As soon as one is set, the client asks for it by itself: 237 (`CmdJoinAudioChannel`: `channelId`, `ip`, `extra`) -> `channelInfo` with `audioMembers`. Only who
 has the text channel gets in. On the page of the fireteam the speaker and the microphone then open "Off" and "Fireteam".

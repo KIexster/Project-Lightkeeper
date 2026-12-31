@@ -16,6 +16,8 @@ import random
 import time
 import types
 
+import botposes
+import botthrows
 import combat
 import enemies
 import gate
@@ -27,13 +29,14 @@ STEP = 0.5  # metres that the player goes until his place is worth remembering
 JUMP = 8.0  # metres between two of his places: that was no walking, he has been taken somewhere
 LOST = 40.0  # metres of way that a bot may be behind. After that he is put next to the player
 HURRY, SLOWEST, EAGER = 9.0, 1.5, 4.0  # metres per second: faster than a player, to catch up, and the last steps. How much faster he is for each metre
-RUNS, STANDS, AIMS = "runs", "stands", "aims"
-RAISED, AIMING, DOWN = 0.13, 0.25, 1.0  # seconds after his first shot when a player has his weapon up; after the last one until he lowers it, and until it is down (recorded)
+BEHIND, NEXT = 12.0, 0.5  # metres of way that he may be behind while he stands and shoots; then he runs until he is so near to his place again
+RAISES = 0.3  # seconds from his last step, or from when he sees an enemy, to his first shot: the weapon has to come up
 LOWERS = 2.0  # seconds after which a bot takes his weapon down
 PACE = 0.3  # seconds without a step after which he stands
-SLOW, STILL = 4.0, 0.2  # metres per second: slower than the first is no run, and faster than the second no standing
-STRETCH, SETTLED = 2.1, 0.5  # seconds of running that are kept: in a recording the steps begin anew after so many. How long he has to have done it before that
-PAUSE = 0.5  # seconds without news from his client, after which a stretch begins anew
+STILL = 0.2  # metres per second: faster than that is no standing
+SPRINTS, JOGS = 6.0, 5.0  # metres per second: from the first on he sprints, and goes on with it down to the second
+EYES, CHEST = 1.6, 1.0  # metres above the ground: where his weapon is, and where he aims
+AHEAD = 0.5  # metres in front of him: the muzzle. Recorded: 1.5 to 1.8 metres from his feet
 HEALTH = {"hp": 250.0, "shield": 500.0}  # as the bots of the races
 BACK = {"hp": 50.0, "shield": 125.0}  # what comes back in a second, as for a player without anything (combat.py)
 CAMP = 2  # that of the players
@@ -43,6 +46,7 @@ SHOTS, REST = (5, 9), (0.8, 1.8)  # how many shots he fires one after the other,
 WEAPONS = {"emptyhand": "aw00000", "kinetic": "aw01c02", "energy": "aw15c01"}
 TRIGGER = 100001  # the skill of every weapon (WeaponData.weaponSkillLiteID): without it the client shows no shot of his
 FIRE, FIRED = 316, 317  # states of who shoots
+HIT_NOTHING = 5  # BulletStateEnum.HITEMPTY
 AT_HIM, SPEED = 0.35, 60.0  # the share of the shots at a bot that hit him, and metres per second that they fly
 BESIDE, PICKS = 15.0, (4.0, 8.0)  # metres from the player that an enemy sees: it can go for a bot there, too. Seconds until it chooses again
 RISES = 20.0  # seconds after which he gets up by himself, if nobody has helped him
@@ -58,59 +62,6 @@ def ready(name):
     """What the window with READY shows of one. He is ready at once."""
     return {"uid": 0, "name": name, "teamLevel": 1, "camp": CAMP, "confirmState": 1, "chapterLevel": 1, "season_level": 1, "plaqueID": 0, "curTitle": 0,
             "curRankTitle": {}, "guildBrief": "", "psRank": 0, "troveRank": 0}
-
-
-class Moves:
-    """How the body of a bot moves: he has no client to say it (PositionInfo.sextra, docs/others.md), so he does what a player of the team has done. While
-    somebody runs, his client says ten times a second how far he is in his steps: a single moment would freeze the bot, so a whole stretch is kept, and
-    he does it again and again at its pace. Who stands still says it a few times and then nothing more: of that the last one is enough."""
-    def __init__(self):
-        self.known = {}  # {RUNS or STANDS: [(seconds from its beginning, body)]}
-        self.spot, self.last = None, 0.0  # where that player was, and when
-        self.doing, self.since, self.now = None, 0.0, []
-        self.shot, self.first = -9.0, -9.0  # when he fired last, and the first of these shots
-
-    def learn(self, spot, body, now, fired=-9.0):
-        """The client of a player has said how his body moves. spot: where he is, or None if it is nothing for a bot, a jump for instance. The client
-        does not say how fast he is. fired: when he shot last. The body says how far the weapon is up, so not every moment will do."""
-        if fired != self.shot:
-            self.first = fired if fired - self.shot > AIMING else self.first
-            self.shot = fired
-        fires = now - fired < DOWN
-        known, seconds = self.spot, now - self.last
-        self.spot, self.last = spot and tuple(spot), now
-        if spot is None or known is None or seconds <= 0:
-            self.doing = None
-            return
-        speed = math.dist(known, spot) / seconds
-        doing = RUNS if speed >= SLOW else STANDS if speed <= STILL else None
-        if doing != self.doing or doing == RUNS and seconds > PAUSE:
-            self.doing, self.since, self.now = doing, now, []
-        if doing == STANDS and fires:
-            if now - self.first >= RAISED and now - fired < AIMING:
-                self.known[AIMS] = [(0.0, body)]
-            return
-        begins = self.since + SETTLED
-        if doing is None or now < begins:
-            return
-        if doing == STANDS:
-            self.known[doing] = [(0.0, body)]
-        elif doing not in self.known:
-            if fires:  # that is a run with the weapon up
-                self.doing = None
-                return
-            self.now.append((now - begins, body))
-            if now >= begins + STRETCH:
-                first = self.now[0][0]
-                self.known[doing] = [(at - first, one) for at, one in self.now]
-
-    def body(self, doing, seconds):
-        """What it is after so many seconds, or nothing as long as nobody has shown it."""
-        those = self.known.get(doing) or doing == AIMS and self.known.get(STANDS)
-        if not those:
-            return b""
-        at = seconds % (those[-1][0] or 1.0)
-        return next(one for when, one in reversed(those) if when <= at)
 
 
 class Body:
@@ -180,7 +131,7 @@ class Bot:
     snd_nxt, snd_buf = 0, ()  # who helps him waits until both have acknowledged it (revive.py): he has no connection
 
     def __init__(self, host, name, role, body, position, yaw):
-        self.host, self.crew = host, types.SimpleNamespace(lead=host)  # the session of the mission
+        self.host, self.crew, self.role = host, types.SimpleNamespace(lead=host), role  # host: the session of the mission
         self.avatar_id = base64.b64encode(gate.object_id())
         self.avatar = {"name": name, "roleid": self.avatar_id.decode()}
         self.position, self.yaw = tuple(position), yaw
@@ -190,7 +141,13 @@ class Bot:
         self.way, self.speed = collections.deque(), 0.0
         self.waits = True  # he has not walked since he was put somewhere
         self.whom, self.shots, self.again = None, 0, 0.0  # the enemy he shoots at, how many shots are left of these, and when he can fire again
-        self.stepped, self.fired, self.bullet, self.flies = -9.0, -9.0, 1, False  # when he took his last step and fired; the number of his last shot, and whether it is still to end
+        self.stepped, self.fired, self.bullet, self.flies = -9.0, -9.0, 1, False  # when he took his last step and fired; the number of his last shot, and whether something of it is still to end
+        self.burst, self.shown, self.flown = None, 0, []  # the number of the shots that belong together, how many he has fired at all, and the bullets in the air: (number, id if it hits nothing)
+        self.late, self.pitch = False, 0.0  # whether he has to catch up before he shoots again; how far down he looks
+        self.stands = 0.0  # until when he stands to shoot (raiders.py)
+        self.posed, self.pace, self.sprints = 0.0, 0.0, False
+        self.sway = sum(name.encode()) % 60 / 10.0
+        self.steps = self.sway / 6.0  # how far he is in his steps, and in his breath: not in step with the others
         self.others = types.SimpleNamespace(body=b"", revive=types.SimpleNamespace(by=None), pvp=types.SimpleNamespace(camp=host.others.pvp.camp), public={
             **HEALTH, "maxhp": HEALTH["hp"], "maxshield": HEALTH["shield"], "name": name, "uid": 0, "charid": body, "camp": CAMP, "level": 1,
             "Role_roleID": role, "Reliquary_nowReliquaryID": int(role[1:]), "Weapon_usingSlot": "kinetic",
@@ -198,7 +155,9 @@ class Bot:
             "Equip_weaponUid": {slot: f"{weapon}_{slot}" for slot, weapon in WEAPONS.items()},
             "Dress_dressData": {"vehicle": 0, "teleportEffect": 0, "ghost": 6110002, "helmet": 0, "roleDress": 0, "reliquary": 0},
             "Head_faceID": "fh01", "Head_faceCreateData": FACE,
-            "SkillLite_skillData": {TRIGGER: {"skillID": TRIGGER, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}}})
+            "SkillLite_skillData": {TRIGGER: {"skillID": TRIGGER, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}, **botthrows.skills(role)}})
+        self.characters, self.charged = types.SimpleNamespace(role=role), None  # when he can throw again (botthrows.py)
+        self.throwing = 0.0  # until when he stands because of a throw
 
     dungeon, offline, spaceno, space_id = (property(lambda self, name=name: getattr(self.host, name, None)) for name in ("dungeon", "offline", "spaceno", "space_id"))
 
@@ -219,6 +178,26 @@ class Bot:
 
     def teleport(self, position, yaw):
         self.put(position, yaw)
+
+    def face(self, spot):
+        x, y, z = self.position
+        self.yaw = math.atan2(spot[0] - x, spot[2] - z)
+        self.pitch = math.atan2(y + EYES - spot[1] - CHEST, max(1.0, math.hypot(spot[0] - x, spot[2] - z)))
+
+    def pose(self, now):
+        """How his body moves (botposes.py). He gets on in his steps as far as he gets on the ground."""
+        seconds, self.posed = min(PACE, now - self.posed), now
+        if self.speed > STILL:
+            self.stepped, self.pace = now, self.speed
+        if now - self.stepped < PACE:
+            self.sprints = self.pace > (JOGS if self.sprints else SPRINTS)
+            run = botposes.SPRINT if self.sprints else botposes.JOG
+            self.steps = (self.steps + self.pace * seconds / run.metres) % 1.0
+            self.others.body = run.body(self.steps, self.role)
+        elif self.whom or self.shots or now < self.stands or now - self.fired < LOWERS:
+            self.others.body = botposes.aims(now + self.sway, self.pitch, self.role)
+        else:
+            self.others.body = botposes.stands(self.role)
 
     def behind(self):
         """How much of the way he still has to go, in metres."""
@@ -244,7 +223,7 @@ class Bot:
     def put(self, position, yaw):
         self.position, self.yaw, self.speed = tuple(position), yaw, 0.0
         self.way.clear()
-        self.waits = True
+        self.waits, self.late = True, False
 
 
 class Bots:
@@ -255,7 +234,7 @@ class Bots:
         self.asked, self.wanted = False, 0  # whether those who were to come have come, and how many the search has found
         self.mind = None  # those of a PvP match, who play for themselves (pvpbots.Squad)
         self.flying = []  # shots at bots: when they arrive, the enemy, the bot, what it costs
-        self.moves = Moves()  # kept from one mission to the next
+        self.throws = botthrows.Hunts(self)
 
     def fill(self, count, size=SIZE):
         """So many bots come, but not more than there are empty places."""
@@ -270,15 +249,16 @@ class Bots:
     def leave(self):
         """The mission is over, or the host is on his way to another one."""
         self.mind = None
+        self.throws.later = []
         self.here, self.flying, self.leader, self.last, self.then, self.asked, self.wanted = [], [], None, None, None, False, 0
 
     def pass_on(self, new):
         """Somebody else is the host from now on (Crew.pass_on). new: his Bots."""
-        for name in "here", "size", "asked", "wanted", "mind", "moves":
+        self.throws.clear()  # what is in the air is gone
+        for name in "here", "size", "asked", "wanted", "mind":
             setattr(new, name, getattr(self, name))
         for bot in new.here:
             bot.host = bot.crew.lead = new.session
-        self.moves = Moves()
         self.leave()
 
     def beside(self, number):
@@ -400,14 +380,13 @@ class Bots:
                     continue
                 if bot.behind() > LOST:
                     bot.put(*self.beside(number + 1))
-                bot.walk(GAP + APART * number, seconds)
+                gap = GAP + APART * number
+                bot.late = bot.behind() > (gap + NEXT if bot.late else BEHIND)
+                bot.walk(gap, 0.0 if now < bot.throwing or bot.whom and not bot.late else seconds)  # he catches up afterwards
                 if bot.waits and leader.landed:  # the player was still in the air when the bot was put beside him, and the client leaves a bot there
                     bot.position = bot.position[0], leader.position[1], bot.position[2]
-        for number, bot in enumerate(self.here):  # not in step with each other
-            if bot.speed > STILL:
-                bot.stepped = now
-            doing = RUNS if now - bot.stepped < PACE else AIMS if bot.shots or now - bot.fired < LOWERS else STANDS
-            bot.others.body = self.moves.body(doing, now + number * STRETCH / 3)
+        for bot in self.here:
+            bot.pose(now)
         for one in there:
             for bot in self.here:
                 if one.others.shown.get(bot.avatar_id) is bot and not bot.combat.dead:  # else he would stand
@@ -428,24 +407,37 @@ class Bots:
                 and not (shinka and shinka.now > 0) and not me.guarded(enemy.eid) and not me.mutated.holds(enemy.eid))
 
     def fight(self, now):
+        self.throws.tick(now)
         for bot in self.here:
             if bot.flies:
                 self.lands(bot)
-            if bot.combat.dead or now < bot.again:
+            if bot.combat.dead or bot.late:  # who runs does not shoot
+                bot.whom, bot.shots = None, 0
                 continue
-            enemy = bot.whom = self.target(bot)
+            if bot.whom and not self.open(bot.whom):  # on to the next one, or else after the player again
+                bot.whom, bot.shots, bot.again = self.target(bot), 0, max(bot.again, now + RAISES)
+            if bot.whom and bot.speed < STILL:
+                bot.face(bot.whom.pos)
+            if now < bot.again:
+                continue
+            before, bot.whom = bot.whom, self.target(bot)
+            enemy = bot.whom
             if not enemy:
                 bot.shots = 0
                 continue
+            if bot.speed >= STILL or not before:  # he stops, turns to it and raises his weapon
+                bot.shots, bot.again = 0, now + RAISES
+                continue
+            bot.face(enemy.pos)
+            if not bot.shots and self.throws.begins(bot, enemy, now):
+                continue
             if not bot.shots:
                 bot.shots = random.randint(*SHOTS)
-            if bot.speed < STILL:
-                bot.yaw = math.atan2(enemy.pos[0] - bot.position[0], enemy.pos[2] - bot.position[2])
             bot.shots -= 1
             bot.fired = now
             bot.again = now + (combat.weapon(WEAPONS["kinetic"])[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
             hits = random.random() < HITS
-            self.shows(bot, enemy.pos if hits else [at + random.uniform(-MISS, MISS) for at in enemy.pos])
+            self.shows(bot, enemy.pos, enemy.eid if hits else None)
             if hits:
                 self.hit(bot, enemy, self.strength(bot, enemy))
 
@@ -454,34 +446,67 @@ class Bots:
             if one.others.shown.get(bot.avatar_id) is bot and one.arrived and one.settled:
                 one.entity_call(name, *args, eid=bot.avatar_id)
 
-    def shows(self, bot, spot):
-        """What the client of a player says of a shot, recorded on 2026-12-30: the flash, the sound and the bullet. The numbers are those of
-        USkillLiteContextKey: 1 the number of the shot, and the next one is that of the bullet; 33 where it goes."""
-        me, bot.bullet, bot.flies, gun = bot.avatar_id.decode(), bot.bullet + 2, True, combat.table("WeaponData").get(bot.gun, {})
-        shot, skill = bot.bullet, gun.get("weaponSkillLiteID", TRIGGER)
-        begins = {1: shot} if skill == TRIGGER else {10: skill, 1: shot, 202: True}  # recorded with the cannon of Arsenal Unleashed
-        self.tells(bot, "State.HandleFromRPC", FIRE, {"fireType": 0, "skillID": skill, "prepareTime": 0.0})
-        self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 1, begins], [5, {57: 1, 1: shot}]])
-        self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 5, {210: 2, 247: 1, 57: 3, 1: shot}], [
-            2, {14: gun.get("bulletID", 1003), 3: shot, 1: shot + 1, 207: {33: [spot[0], spot[1] + 1.0, spot[2]]}}]])
+    def shows(self, bot, spot, eid=None):
+        """What the client of a player says of a shot, recorded on 2026-12-30. The shots of one burst belong together: it begins once and ends once, or else
+        the flash and the sound begin anew with each. The numbers are those of USkillLiteContextKey: 1 the number of the burst and of the bullet, 210 how many
+        shots he has fired, 33 the muzzle. eid: whom it hits.
+
+        The bullet itself the others see only with calls of its own, OnBulletEmitArgsChanged...: they leave out the events with a bullet of somebody else."""
+        me, gun = bot.avatar_id.decode(), combat.table("WeaponData").get(bot.gun, {})
+        skill, bot.flies = gun.get("weaponSkillLiteID", TRIGGER), True
+        if bot.burst is None:
+            bot.bullet += 2
+            bot.burst = bot.bullet
+            begins = {1: bot.burst} if skill == TRIGGER else {10: skill, 1: bot.burst, 202: True}  # recorded with the cannon of Arsenal Unleashed
+            self.tells(bot, "State.HandleFromRPC", FIRE, {"fireType": 0, "skillID": skill, "prepareTime": 0.0})
+            self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 1, begins], [5, {57: 1, 1: bot.burst}]])
+        bot.bullet, bot.shown = bot.bullet + 2, bot.shown + 1
+        x, y, z = bot.position
+        to = [spot[0], spot[1] + CHEST, spot[2]]
+        if not eid:
+            to = [at + random.uniform(-MISS, MISS) for at in to]
+        muzzle = [x + math.sin(bot.yaw) * AHEAD, y + EYES, z + math.cos(bot.yaw) * AHEAD]
+        away = max(math.dist(muzzle, to), 0.1)
+        way = [(b - a) / away for a, b in zip(muzzle, to)]
+        kind = gun.get("bulletID", 1003)
+        self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 5, {210: bot.shown, 247: 1, 57: 3, 1: bot.burst}],
+                                                                       [2, {14: kind, 3: bot.burst, 1: bot.bullet, 207: {33: muzzle}}]])
+        flown = None
+        if skill == TRIGGER:
+            data, flown = combat.table("BulletData").get(str(kind), {}), base64.b64encode(gate.object_id()).decode()
+            self.tells(bot, "SkillLite.OnBulletEmitArgsChangedSPCreate", flown,
+                       [bot.burst, muzzle, kind, way, data.get("fireRange", 130.0), data.get("bulletSpeed", 900.0), 0, 0, 0, 0, 0])
+            if eid:  # b10: the bone that nearly all recorded hits name
+                self.tells(bot, "SkillLite.OnBulletEmitArgsChangedHIT", flown, [to, [-at for at in way], "b10", 0, eid.decode(), 0, 0, 0, 0])
+        bot.flown.append((bot.bullet, None if eid else flown))
 
     def lands(self, bot):
-        """The end of that shot, a moment later."""
-        me, shot, bot.flies = bot.avatar_id.decode(), bot.bullet, False
-        for events in [[me, 5, {57: 4, 1: shot}]], [[me, 5, {57: 5, 1: shot}]]:
-            self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", events)
+        """A moment later: the end of that shot, and after the last one that of the burst."""
+        me = bot.avatar_id.decode()
+        for number, flown in bot.flown:
+            self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 15, {1: number}]])
+            if flown:
+                self.tells(bot, "SkillLite.OnBulletEmitArgsChangedState", flown, HIT_NOTHING)
+        bot.flown = []
+        if bot.shots and not bot.combat.dead and combat.table("WeaponData").get(bot.gun, {}).get("weaponSkillLiteID", TRIGGER) == TRIGGER:
+            return
+        self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 5, {57: 4, 1: bot.burst}]])
         self.tells(bot, "State.HandleFromRPC", FIRED, {})
-        self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 15, {1: shot + 1}]])
+        bot.burst, bot.flies = None, False
+
+    def grown(self):
+        """How much harder he hits because of the level of the weapon that the player has whom he follows."""
+        one = self.leader or self.session
+        uid, *_ = one.ammo.get(one.slot) or (None,)
+        return combat.better({**one.weapons.get(uid, {}), "weaponID": WEAPONS["kinetic"]})
 
     def strength(self, bot, enemy):
         """What one shot of his costs: as much as with a rifle of the level that the weapon of the player has whom he follows."""
-        one = self.leader or self.session
-        uid, *_ = one.ammo.get(one.slot) or (None,)
-        gun, bullet = {**one.weapons.get(uid, {}), "weaponID": WEAPONS["kinetic"]}, combat.weapon(WEAPONS["kinetic"])[1]
+        bullet = combat.weapon(WEAPONS["kinetic"])[1]
         near, far, away = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0), math.dist(bot.position, enemy.pos)
         least = bullet.get("minDamageRatio", 1.0)
         fades = max(least, 1 - (away - near) * (1 - least) / (far - near)) if near < far and away > near else 1.0
-        return bullet.get("maxHitDamageMonster", 25.0) * combat.better(gun) * fades
+        return bullet.get("maxHitDamageMonster", 25.0) * self.grown() * fades
 
     def hit(self, bot, enemy, amount):
         """Of Prologue.damage only what is of the whole mission. What is of the one who shoots, his perks, bounties and ammunition, a bot does not have, and

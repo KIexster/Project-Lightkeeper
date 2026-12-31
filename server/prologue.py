@@ -46,8 +46,10 @@ KEY_ID, KEY_BULLET = 1, 14  # in a CMD_EFFECT: its number, which a CMD_HIT repea
 KEY_SOURCE = 3  # in a CMD_EFFECT: the number of the skill (CMD_START) or of the bullet that has made it
 KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a position and a unit vector
 KEY_SKILL = 10  # in a CMD_START
+KEY_ITEM_TYPE = 24  # in a CMD_START of a skill that picks something up or puts it in (KEY_PICKUP_ITEM_TYPE)
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
+KEY_LAST = 247  # and there, too: it is the last one of its volley
 KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
@@ -388,6 +390,8 @@ def target(position, reach):
 class Prologue:
     """Part of GateSession. Its state is made by prologue_init."""
 
+    has_number = None  # the Dungeon_dgNo that the client got with the player at the login
+
     def prologue_init(self):
         self.monsters = {}  # enemies: entity id -> hp
         self.parts = {}  # the turrets of a tank and the like: entity id -> (that of the enemy, prefab)
@@ -428,7 +432,8 @@ class Prologue:
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
         self.shells = {}  # slot -> how many bullets were left when he began to put in one cartridge after the other
         self.weapons = {}  # those the player owns: uid -> record
-        self.shot, self.fired = 0, 0.0  # the number of the player's last shot, and when that was
+        self.shot = 0  # the number of the player's last shot
+        self.volley = None  # the number of the volley that is not over yet
         self.equipped = {}  # slot -> (uid, weapon)
 
     @property
@@ -445,7 +450,8 @@ class Prologue:
         self.practice = missions.practice(dungeon) if dungeon and dungeon == self.next_practice else None
         self.next_practice = None
         before, self.mission, self.step = self.mission, dungeon if self.practice or story_of(dungeon) else None, -1
-        if self.mission or before and not dungeon:  # else the client goes on showing the quest, not the objectives of the mission
+        has, self.has_number = self.has_number, None  # it came with the player himself: a second time, before there is a space, is an error of the client
+        if (self.mission or before and not dungeon) and has != (self.mission or 0):  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
         self.end_node()  # he can leave in the middle. A step of the next mission with the same number would not be shown
         self.taking = self.back = None
@@ -1498,17 +1504,19 @@ class Prologue:
             if command == CMD_EFFECT:
                 self.publicevents.flies(data.get(KEY_SOURCE), data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
-                self.shot, self.fired = data[KEY_SHOT], time.monotonic()
+                self.shot = data[KEY_SHOT]
                 self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot)
-                self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                if not (self.volley == data.get(KEY_ID) and combat.volley(self.ammo[self.slot][1])):
+                    self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                self.volley = None if data.get(KEY_LAST) else data.get(KEY_ID)
                 self.abilities.osiris.fired()
                 self.show_ammo(self.slot)
                 self.crew.lead.acts.fired(self)
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
                     self.explain(RELOAD)
             if command == CMD_HIT:
-                grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
+                grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1 or data.get(KEY_ID) in self.abilities.blasts
                 self.abilities.osiris.bullet = data.get(KEY_ID)
                 if self.characters.role == cn_tarik.ROLE:
                     self.feats.volley = data.get(KEY_ID, self.shot)
@@ -1523,7 +1531,8 @@ class Prologue:
                     elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
-                            monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):
+                            monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self,
+                            hit.get(KEY_HIT_POS)):
                         pass
                     elif exploration.hit(self, monster):
                         pass

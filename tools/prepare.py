@@ -1,14 +1,16 @@
-# prepare.py [--loader DRLOADER.EXE] [--dump DIR] [--fresh] [--show]: makes all that the emulator reads from your own copy of the game,
+# prepare.py [--loader DRLOADER.EXE] [--dump DIR] [--fresh] [--show] [--from-game]: makes all that the emulator reads from your own copy of the game,
 # without anybody at the keyboard: people, enemies, shops and the first mission (tools/gamedata.py says what). The launcher runs it.
 #
-# It does twice what gamedata.py asks for: start the emulator and the game, log in, stand in Haven, take the files. The second
-# time the emulator has the client load the level scripts and the skills of the enemies (DRGATE_LEVELS=1). It plays with a save
+# First it reads the packs of the game (staticdata.py), which takes about a minute and does not start the game. Only if they cannot be read for
+# sure (runtime/prepare/packs.txt says why), or with --from-game, it does twice what gamedata.py asks for: start the emulator and the game, log in,
+# stand in Haven, take the files. The second time the emulator has the client load the level scripts and the skills of the enemies (DRGATE_LEVELS=1). It plays with a save
 # of its own, runtime/prepare/save.json, so those of the player stay as they are. It takes about twenty minutes. The game runs without a
 # window and without sound; --show shows it.
 #
 # All is made in runtime/prepare/next and takes the place of the files in use only when it is whole (generation.py, docs/prepare.md):
 #   - the files in use are whole and of this copy of the game: nothing to do, and the game does not start. --fresh makes them again
-#   - some of them are missing or changed: from tables.zip if they are there, else only the time that brings those
+#   - they are, but the running game brought them: once more from the packs, which have more. If those cannot be read, nothing changes
+#   - some of them are missing or changed: from tables.zip if they are there, else from the packs, else only the time that brings those
 #   - there are none, but another folder has them for this copy of the game: they are copied
 #   - it was stopped: what is done of it is not done again
 #
@@ -34,6 +36,7 @@ QUESTS = 'Universal.UData.TaskFlowData.*'  # as in gamedata.py
 QUIET = subprocess.CREATE_NO_WINDOW
 PORTS = range(47001, 49152)  # behind the one of the launcher, below those that Windows gives out
 TAPS = range(35, 180, 7)  # seconds: "Tap Anywhere to Start" comes sooner or later, as fast as the disk is
+PACKS, PACKS_LIMIT = 'packs.txt', 1200  # in runtime/prepare: what staticdata.py says; seconds
 LEFT = 'left.txt'  # in runtime/prepare: what the files before had and the new ones have not
 IN_HAVEN = 'Space.OnTeleportDoneSec('
 LOADED = 'DRGATE_LEVELS: the client has loaded everything'
@@ -153,10 +156,35 @@ def keep():
     generation.move(MAKING, GOOD)
 
 
-def save_state(copy, lacks, todo, finished, repair):
+def save_state(copy, lacks, todo, finished, repair, packs=False):
     generation.write(os.path.join(MAKING, STATE), {'game': copy, 'output': generation.OUTPUT, 'lacks': lacks, 'todo': todo, 'finished': finished, 'repair': repair,
+                                                   'packs': packs,
                                                    'files': generation.measure(MAKING)})
     keep()
+
+
+def read_packs(args):
+    """Why the packs of the game could not be read, or None: then all files are in MAKING."""
+    with open(os.path.join(WORK, PACKS), 'wb') as out:
+        try: code = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'staticdata.py'), '--dump', args.dump, '--out', MAKING], cwd=ROOT,
+                                   stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, creationflags=QUIET, timeout=PACKS_LIMIT).returncode
+        except subprocess.TimeoutExpired: return f'not within {PACKS_LIMIT} seconds'
+    return f'staticdata.py ended with {code}, see runtime/prepare/{PACKS}' if code else None
+
+
+def from_packs(copy, lacks, repair, args):
+    """Makes all of it from the packs, as the only thing that is left to do. False: it cannot be done, and all is as before."""
+    clear(MAKING)
+    os.makedirs(MAKING)
+    step(2, 'packs')  # the launcher shows it as reading
+    why = read_packs(args) or '; '.join(generation.problems(MAKING)[:3])
+    if not why and generation.game(args.dump) != copy: raise Failed('the copy of the game has changed meanwhile')
+    if why:
+        print(f'the packs cannot be used: {why}', file=sys.stderr, flush=True)
+        clear(MAKING)
+        return False
+    save_state(copy, lacks, [], [FIRST, SECOND], repair, True)
+    return True
 
 
 def take(state, copy, args):
@@ -203,9 +231,15 @@ def prepare(args):
         made, lacks = there[base], gone[base]
     if own and not lacks and not args.fresh:
         with contextlib.suppress(OSError): clear(NEXT)
-        return 'reused'
-    state = None if args.fresh or made and not lacks else begun(copy, lacks)
-    if state and state['finished']: print('resumed', flush=True)
+        # what the running game has shown is less than what is in the packs. If those cannot be read, it is good enough
+        if made.get('packs') or args.from_game or not from_packs(copy, lacks, True, args):
+            with contextlib.suppress(OSError): clear(NEXT)
+            return 'reused'
+        print('repaired', flush=True)
+        state = generation.read(os.path.join(GOOD, STATE))
+    else: state = None if args.fresh or made and not lacks else begun(copy, lacks)
+    if state and state['finished']:
+        if not own or lacks: print('resumed', flush=True)
     else:
         clear(NEXT)
         os.makedirs(MAKING)
@@ -221,14 +255,18 @@ def prepare(args):
                                                                   and generation.is_json(os.path.join(folder, generation.LIBRARY))), None)):
                 generation.copy_files(folder, MAKING, [generation.LIBRARY])
             todo = sorted({generation.time_of(path) for path in generation.from_library(MAKING, lacks, made['files'])})
-        save_state(copy, lacks, todo, [], bool(made and not args.fresh))
+        repair = bool(made and not args.fresh)
+        save_state(copy, lacks, todo, [], repair, bool(repair and made.get('packs') and not todo))
+    state = generation.read(os.path.join(GOOD, STATE))
+    if not state.get('packs') and (state['todo'] or not state['finished']) and not args.from_game:
+        from_packs(copy, lacks, bool(made and not args.fresh), args)
     while (state := generation.read(os.path.join(GOOD, STATE)))['todo']: take(state, copy, args)
     step(6, 'check')
     if made: generation.keep(base, GOOD, made['files'].keys() - {*lacks})
     if wrong := generation.problems(GOOD):
         clear(NEXT)  # it was right after the last time, so the disk or somebody has changed it
         raise Failed('; '.join(wrong[:3]))
-    generation.write(os.path.join(GOOD, generation.RECORD), generation.record(GOOD, copy))
+    generation.write(os.path.join(GOOD, generation.RECORD), generation.record(GOOD, copy, packs=bool(state.get('packs'))))
     ours = own or not generation.current(RUNTIME)  # that another version has other files is as it should be
     tell(*generation.lacking(RUNTIME, GOOD) if ours else ([], 0))
     try: generation.activate(RUNTIME, GOOD, WORK)
@@ -252,6 +290,7 @@ def main():
     ap.add_argument('--loader', default=os.path.join(ROOT, 'build', 'loader', 'drloader.exe'))
     ap.add_argument('--dump', default=os.path.join(ROOT, 'dump'))
     ap.add_argument('--fresh', action='store_true', help='make all of it again, even if the files in use are whole')
+    ap.add_argument('--from-game', action='store_true', help='take them from the running game, as before there was staticdata.py')
     ap.add_argument('--show', action='store_true', help='show the window of the game, to see where it stops')
     args = ap.parse_args()
     args.dump, args.loader = os.path.abspath(args.dump), os.path.abspath(args.loader)

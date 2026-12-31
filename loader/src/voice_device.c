@@ -1,11 +1,14 @@
 // The sound device of the voice engine (voice.c): stand-ins for the Java classes that it brings on Android
 // (org.webrtc.voiceengine under NetEase's name; what each method does is from the open WebRTC sources).
-// WebRtcAudioTrack plays through audio_out.c. WebRtcAudioRecord never opens a microphone: it is silent, or
-// with --voice-tone HZ it gives a test tone, so that voice can be tried without anybody speaking.
+// WebRtcAudioTrack plays through audio_out.c. WebRtcAudioRecord is silent, unless one says what it is to give:
+//  --voice-mic: the microphone of this computer (audio_in.c), while the mic button of the game is on;
+//  --voice-file WAV, --voice-tone HZ: a sound in its place, to try voice without anybody speaking.
 #include "jni.h"
 #include "audio_out.h"
+#include "audio_in.h"
 #include <timeapi.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,6 +16,8 @@
 enum { RATE = 48000, CHANNELS = 1, PARTS = 100 };  // PARTS: buffers a second, as in WebRTC
 
 int g_voice_tone;  // --voice-tone: how high its voice is (Hz), 0 is silence
+const char *g_voice_file;  // --voice-file: again and again
+bool g_voice_mic;  // --voice-mic
 
 typedef SYSV void (*cache_fn)(void *env, jobj *self, jobj *buffer, int64_t engine);
 typedef SYSV void (*data_fn)(void *env, jobj *self, int32_t bytes, int64_t engine);
@@ -121,28 +126,94 @@ static DWORD WINAPI play(void *arg) {
     return 0;
 }
 
+// ---- what he says ----
+// The engine starts this thread when the player presses the mic button and ends it when he turns it off, leaves the room or
+// loses the connection. The microphone is open only while it runs.
+static int16_t *g_file;  // --voice-file: its samples, one channel at 48000 Hz
+static int g_file_size;
+
+static void file_load(void) {
+    if (g_file || !g_voice_file) return;
+    FILE *f = fopen(g_voice_file, "rb");
+    uint8_t head[12], part[8], form[16] = { 0 };
+    bool ok = f && fread(head, 12, 1, f) && !memcmp(head, "RIFF", 4) && !memcmp(head + 8, "WAVE", 4);
+    while (ok && fread(part, 8, 1, f)) {
+        uint32_t size;
+        memcpy(&size, part + 4, 4);
+        if (!memcmp(part, "fmt ", 4) && size >= 16) {
+            if (!fread(form, 16, 1, f)) break;
+            size -= 16;
+        } else if (!memcmp(part, "data", 4)) {
+            static const uint8_t want[16] = { 1, 0, 1, 0, 0x80, 0xbb, 0, 0, 0, 0x77, 1, 0, 2, 0, 16, 0 };  // PCM, 1 channel, 48000, 16 bits
+            if (memcmp(form, want, 16) || size < 2 || size > 64u << 20 || !(g_file = malloc(size))) break;
+            g_file_size = (int)(fread(g_file, 2, size / 2, f));
+            break;
+        }
+        fseek(f, (long)(size + (size & 1)), SEEK_CUR);
+    }
+    if (f) fclose(f);
+    if (!g_file_size) LOGW("voice: %s is no WAV file with 48000 Hz, 16 bits and one channel", g_voice_file);
+}
+
+static bool speaks(void) { return g_voice_mic || g_voice_file || g_voice_tone; }
+
+// Of the test sounds. at: how many frames there were before.
+static int16_t made(uint64_t at, int rate, double *angle) {
+    if (g_voice_file) return g_file_size && rate == RATE ? g_file[at % (uint64_t)g_file_size] : 0;
+    if (!g_voice_tone) return 0;
+    // like a voice: overtones, a pitch that moves, syllables and pauses. The engine filters out an even tone as noise
+    double t = (double)at / rate, value = 0, loud = fmod(t, 2.0) < 1.6 ? 0.5 - 0.5 * cos(6.283185307179586 * 4 * t) : 0;
+    for (int k = 1; k <= 12; k++) value += sin(k * *angle) / k;
+    *angle += 6.283185307179586 * g_voice_tone * (1 + 0.15 * sin(6.283185307179586 * 0.7 * t)) / rate;
+    return (int16_t)(6000 * loud * value);
+}
+
 static DWORD WINAPI record(void *arg) {
     stream *s = arg;
     data_fn give = (data_fn)native(s->self, "nativeDataIsRecorded");
     int16_t *samples = s->buffer->buf;
     int frames = s->rate / PARTS;
     double angle = 0;
-    uint64_t count = 0;
+    uint64_t count = 0, again = 0, next = GetTickCount64(), last = next;
+    // a test never listens: neither with a sound of its own nor in a hidden window
+    bool listens = g_voice_mic && !g_voice_file && !g_voice_tone && !g_silent;
+    audio_in *mic = NULL;
     timeBeginPeriod(1);
-    for (uint64_t next = GetTickCount64(); s->runs && give;) {
+    while (s->runs && give) {
         uint64_t now = GetTickCount64();
-        if (now < next) { Sleep((DWORD)(next - now)); continue; }
-        next = (now - next > 200 ? now : next) + 1000 / PARTS;
-        for (int i = 0; i < frames; i++) {
-            // like a voice: overtones, a pitch that moves, syllables and pauses. The engine filters out an even tone as noise
-            double t = (double)count++ / s->rate, value = 0, loud = fmod(t, 2.0) < 1.6 ? 0.5 - 0.5 * cos(6.283185307179586 * 4 * t) : 0;
-            for (int k = 1; k <= 12; k++) value += sin(k * angle) / k;
-            angle += 6.283185307179586 * g_voice_tone * (1 + 0.15 * sin(6.283185307179586 * 0.7 * t)) / s->rate;
-            for (int c = 0; c < s->channels; c++) samples[i * s->channels + c] = g_voice_tone ? (int16_t)(6000 * loud * value) : 0;
+        if (listens && !mic && now >= again) {
+            mic = audio_in_open(s->rate, s->channels);
+            if (mic) LOGI("voice: the microphone is open");
+            else again = now + 2000;
+            next = last = now = GetTickCount64();
+        }
+        if (mic) {
+            int got = audio_in_read(mic, samples, frames);
+            if (got < 0 || (!got && now - last > 2000)) {  // unplugged, or it has gone quiet for good
+                audio_in_close(mic);
+                mic = NULL;
+                again = now + 500;
+                LOGW("voice: the microphone is gone, looking for another one");
+                continue;
+            }
+            if (!got) { Sleep(2); continue; }
+            last = now;
+        } else {
+            if (now < next) { Sleep((DWORD)(next - now)); continue; }
+            next = (now - next > 200 ? now : next) + 1000 / PARTS;
+            for (int i = 0; i < frames; i++, count++) {
+                int16_t value = made(count, s->rate, &angle);
+                for (int c = 0; c < s->channels; c++) samples[i * s->channels + c] = value;
+            }
         }
         watch("said", samples, frames * s->channels, s->channels, s->rate);
         give(g_jni_env, s->self, s->bytes, s->engine);
     }
+    if (mic) {
+        audio_in_close(mic);
+        LOGI("voice: the microphone is closed");
+    }
+    memset(samples, 0, (size_t)s->bytes);
     timeEndPeriod(1);
     return 0;
 }
@@ -159,18 +230,19 @@ H(h_volume) { return (jval){ .i = 15 }; }  // of 15, as on a phone. Windows has 
 
 H(h_record_new) { g_record.engine = a[1].j; NOTHING; }
 H(h_record_init) {
-    LOGI("voice: the microphone is %s, %d %d %d", g_voice_tone ? "a test tone" : "silent", a[0].i, a[1].i, a[2].i);
+    LOGI("voice: the microphone is %s, %d %d %d", g_voice_file ? "a sound file" : g_voice_tone ? "a test tone" : g_voice_mic && !g_silent ? "a real one" : "silent", a[0].i, a[1].i, a[2].i);
+    file_load();
     prepare(&g_record, self, a[0].i, a[1].i);
     return (jval){ .i = g_record.rate / PARTS };
 }
 H(h_record_start) { start(&g_record, record); return (jval){ .i = 0 }; }
 H(h_record_stop) { stop(&g_record); return (jval){ .z = 1 }; }
 
-// "RECORD" is the microphone. We have none, so the answer is no; the test tone needs nobody's permission.
+// "RECORD" is the microphone: yes if the player has started the game with it, or for a test sound. Otherwise the answer is no.
 H(h_query_permission) {
     const jobj *asked = a[0].l;
     const char *what = asked && asked->str ? asked->str : "";
-    return (jval){ .z = !strcmp(what, "RECORD") && g_voice_tone };
+    return (jval){ .z = !strcmp(what, "RECORD") && speaks() };
 }
 
 void voice_device_register(void) {

@@ -26,7 +26,7 @@ def sword(weapon):
 
 def price(weapon, skill):
     """How much ammunition a blow takes, with and without the energy of the sword: 1 for a light one, 6 for a heavy one with an exotic sword and 3 with any
-    other. CostBulletNum of the skill says the same, but 5 for the heavy one of most swords: there we follow a player of the live game."""
+    other. OURS: that 3, after what a player reports. CostBulletNum of the skill has it only for the lightweight sword, and 5 for the others."""
     conf = abilities.info(skill)
     if conf.get("FireType") == abilities.HEAVY:
         return HEAVY_EXOTIC if (combat.table("WeaponData").get(weapon) or {}).get("gunQualityType") == EXOTIC else HEAVY

@@ -335,6 +335,10 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         let (paths, saves, wanted) = (paths.clone(), Saves::new(&paths.runtime), options.port);
         Rc::new(Hosting::new(move |settings| open_server(&paths, &python, &saves.path(&settings.save), wanted, settings)))
     });
+    let remote = python.clone().map(|python| {
+        let (paths, wanted) = (paths.clone(), options.port);
+        Rc::new(Hosting::new(move |settings| tend_server(&paths, &python, wanted, settings)))
+    });
     if options.play {
         let python = python.ok_or(tr("Python 3.14 was not found.", "No se encuentra Python 3.14."))?;
         return run_game(options, &settings, &paths, &python, &saves, &known, None, log);
@@ -355,6 +359,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
             way: python.as_ref().map(|p| online::Way::new(p, &paths.root, &paths.runtime)),
             preparer: python.as_ref().map(|p| Preparer::new(p, &paths.root, &paths.runtime, &paths.loader, &paths.dump)),
             hosting: hosting.clone(),
+            remote: remote.clone(),
         };
         let open = || hosting.as_ref().is_some_and(|h| h.now.borrow().is_some());
         let in_use = || window::game_is_open() || open() || !port_is_free(port);
@@ -414,7 +419,24 @@ fn open_server(paths: &Paths, python: &Path, save: &Path, port: Option<u16>, set
         command.stderr(out.try_clone()?).stdout(out);
         Ok(command)
     };
-    Host::start(Box::new(make), port, &runtime, &chosen).map_err(|e| e.to_string())
+    Host::start(Box::new(make), port, &runtime.join("host.key"), &chosen).map_err(|e| e.to_string())
+}
+
+/// The connection to the server of somebody else without a game, to look after its players
+fn tend_server(paths: &Paths, python: &Path, port: Option<u16>, settings: &Settings) -> Result<Host, String> {
+    let servers = online::Servers::load(&paths.runtime);
+    let invite = servers.find(&settings.server).map(online::Server::invite).ok_or("?")?;
+    let port = choose_port(port)?;
+    let (paths, python) = (paths.clone(), python.to_path_buf());
+    let key = paths.runtime.join("guest.key");
+    let make = move || {
+        let mut c = Command::new(&python);
+        c.arg("-I").arg(paths.root.join(r"server\guest.py")).args(["--join", &invite, "--log"]).arg(paths.runtime.join("guest.log"));
+        c.args(["--port", &port.to_string()]).current_dir(&paths.root).creation_flags(CREATE_NO_WINDOW);
+        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        Ok(c)
+    };
+    Host::start(Box::new(make), port, &key, "").map_err(|e| e.to_string())
 }
 
 type Known = (Vec<String>, bool, bool, bool, bool);

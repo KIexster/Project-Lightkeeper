@@ -120,6 +120,8 @@ pub struct Checks {
     pub way: Option<Way>,
     /// The own server, open for others; None without Python
     pub hosting: Option<Rc<Hosting>>,
+    /// The way to look after the server of somebody else
+    pub remote: Option<Rc<Hosting>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -578,6 +580,9 @@ impl<'a> Ui<'a> {
                 });
             }
             self.skip_opening = self.down || self.enter;
+        }
+        if self.page != Page::Online || actions.close || actions.play {
+            self.end_tending();
         }
         if actions.close && self.host_state().is_some() {
             actions.close = false;
@@ -1771,6 +1776,7 @@ mod tests {
                 refresh: 120,
                 way: None,
                 hosting: None,
+                remote: None,
                 preparer: None,
             };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
@@ -2255,6 +2261,7 @@ mod tests {
             refresh: 0,
             way: None,
                 hosting: None,
+                remote: None,
                 preparer: None,
         };
         p.picture("missing.bmp");
@@ -2419,7 +2426,7 @@ mod tests {
                 c.args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null());
                 Ok(c)
             };
-            crate::host::Host::start(Box::new(make), port, &dir, &settings.save).map_err(|e| e.to_string())
+            crate::host::Host::start(Box::new(make), port, &dir.join("host.key"), &settings.save).map_err(|e| e.to_string())
         }))
     }
 
@@ -2454,6 +2461,7 @@ mod tests {
         p.click("host open");
         wait(&mut p, "it opens", &|p| p.can("ban:a1"));
         p.picture("host-open.bmp");
+        p.draw(&[Event::Wheel(-10.0)]);
         assert!(!p.can("host field:1"), "the address is fixed while it is open");
         p.click("kick:a1");
         wait(&mut p, "the answer", &|p| p.ui.host.said().contains("Only somebody above"));
@@ -2468,6 +2476,52 @@ mod tests {
         assert!(hosting.now.borrow().is_none());
         assert_eq!(asked.lock().unwrap().last().unwrap(), r#"{"do": "close"}"#);
         assert!(p.click("close").close);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+
+    #[test]
+    fn a_moderator_looks_after_the_server_of_somebody_else() {
+        let (dir, saves) = folder("tend");
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let remote = pretend_server(&dir, asked.clone());
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.settings.language = "en".into();
+        p.ui.checks.remote = Some(remote.clone());
+        let server = |role: &str| crate::online::Server {
+            address: "127.0.0.1:1".into(),
+            print: PRINT.into(),
+            name: "Haven".into(),
+            account: "Me".into(),
+            role: role.into(),
+        };
+        p.ui.servers.add(server("player")).unwrap();
+        p.click("page Online");
+        assert!(!p.can(&format!("tend:{PRINT}")), "only for who has a role");
+        p.ui.servers.add(server("moderator")).unwrap();
+        p.draw(&[]);
+        p.click(&format!("tend:{PRINT}"));
+        for _ in 0..500 {
+            p.draw(&[]);
+            if p.can("ban:a1") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        p.picture("tend.bmp");
+        assert!(!p.can("role:a1") && !p.can("unban:b2") && !p.can("mute:b2"), "not his to do");
+        p.click("ban:a1");
+        for _ in 0..500 {
+            p.draw(&[]);
+            if p.ui.host.said() == "Done." {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(asked.lock().unwrap().iter().any(|w| w == r#"{"do": "ban", "who": "a1", "hours": 24}"#));
+        // He leaves the server with the page: the game wants his place there
+        p.click("page Play");
+        assert!(remote.now.borrow().is_none());
         fs::remove_dir_all(dir).unwrap();
     }
 

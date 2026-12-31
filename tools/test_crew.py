@@ -959,7 +959,7 @@ class Gone(Players):
         team.add(b)
         b.strikes.fireteam.invites, b.strikes.fireteam.asks = {"x": (a, 30.0), "y": (b, 30.0)}, {"x": (a, 30.0, 1)}
         a.crew.sit()
-        a.snd_nxt, a.rcv_nxt, a.conv, a.snd_buf = 7, 5, b"conv", {6: [b"last", None, 0]}
+        a.snd_nxt, a.rcv_nxt, a.conv, a.snd_buf = 7, 5, b"conv", {6: [b"last", None, 0, 0, 0]}
         a.inbuf, a.entity_id, a.avatar["login_step"] = b"rest", b"account", gate.LOGIN_STEP_DONE
         a.walk_out()
         self.assertEqual((a.dungeon, b.dungeon, a.crew.door), (PIT, PIT, True))  # not in the middle of a message
@@ -971,7 +971,7 @@ class Gone(Players):
         new = self.proto.sessions["1"]
         self.assertIsNot(new, a)
         self.assertEqual((new.avatar_id, new.guids[new.avatar_id], new.dungeon, new.spaceno), (a.avatar_id, 1, None, HAVEN))
-        self.assertEqual((new.snd_nxt, new.rcv_nxt, new.conv, new.snd_buf, new.inbuf, new.entity_id), (7, 5, b"conv", {6: [b"last", None, 0]}, b"rest", b"account"))
+        self.assertEqual((new.snd_nxt, new.rcv_nxt, new.conv, new.snd_buf, new.inbuf, new.entity_id), (7, 5, b"conv", {6: [b"last", None, 0, 0, 0]}, b"rest", b"account"))
         self.assertTrue(all(one is new for one, *_ in said))
         self.assertNotIn("area_create_entity", [method for _, method, _ in said])
         self.assertNotIn(thing[0], new.guids)

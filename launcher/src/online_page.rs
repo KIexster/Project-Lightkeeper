@@ -95,7 +95,7 @@ impl Ui<'_> {
         if self.corner_button(c, "solo:", right, top, if alone { chosen } else { choose }, !alone).0 {
             self.settings.server.clear();
         }
-        let (mut again, mut forget) = (None, None);
+        let (mut again, mut forget, mut tend) = (None, None, None);
         for s in self.servers.list.clone() {
             let there = self.watch.there(&s.address);
             let state = match there {
@@ -105,7 +105,7 @@ impl Ui<'_> {
             };
             let detail = format!("{state}  ·  {} {}", self.tr("you are", "eres"), s.account);
             let here = self.settings.server == s.print;
-            let top = self.row(c, &mut y, there != Some(false), here, &s.name, &detail, 400.0);
+            let top = self.row(c, &mut y, there != Some(false), here, &s.name, &detail, 540.0);
             let (pressed, x) =
                 self.corner_button(c, &format!("forget:{}", s.print), right, top, self.tr("REMOVE", "QUITAR"), true);
             if pressed {
@@ -117,8 +117,13 @@ impl Ui<'_> {
                 again = Some(s.clone());
             }
             let label = if here { chosen } else { choose };
-            if self.corner_button(c, &format!("server:{}", s.print), x - 10.0, top, label, !here).0 {
-                self.settings.server = s.print;
+            let (pressed, left) = self.corner_button(c, &format!("server:{}", s.print), x - 10.0, top, label, !here);
+            if pressed {
+                self.settings.server = s.print.clone();
+            }
+            let has_role = matches!(s.role.as_str(), "moderator" | "admin");
+            if has_role && self.corner_button(c, &format!("tend:{}", s.print), left - 10.0, top, self.tr("MODERATE", "MODERAR"), true).0 {
+                tend = Some(s);
             }
         }
         y += 10.0;
@@ -134,7 +139,9 @@ impl Ui<'_> {
         self.host_row(c, &mut y);
         self.end(c, y);
 
-        if let Some(server) = again.filter(|_| can) {
+        if let Some(server) = tend {
+            self.tend(server);
+        } else if let Some(server) = again.filter(|_| can) {
             self.form = Some(Form::new(false, Some(server)));
         } else if log_in || sign_up {
             self.form = Some(Form::new(sign_up, None));
@@ -259,12 +266,12 @@ impl Ui<'_> {
                 form.error = if text.is_empty() { nothing.into() } else { text };
                 self.form = Some(form);
             }
-            Answer::In { server, recovery, news } => {
+            Answer::In { server, role, recovery, news } => {
                 let Some((address, print)) = read_invite(&form.invite()) else { return };
                 let name = if server.is_empty() { address.clone() } else { server };
                 let account = form.fields[1].trim().to_string();
                 self.settings.server = print.clone();
-                let result = self.servers.add(Server { address, print, name, account });
+                let result = self.servers.add(Server { address, print, name, account, role });
                 self.looked = None;
                 if !self.report(result) {
                     return;

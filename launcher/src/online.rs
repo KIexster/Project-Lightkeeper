@@ -26,6 +26,8 @@ pub struct Server {
     pub print: String,
     pub name: String,
     pub account: String,
+    /// player, moderator or admin, as the server has said the last time
+    pub role: String,
 }
 
 impl Server {
@@ -61,7 +63,7 @@ impl Servers {
             .lines()
             .filter_map(|line| {
                 let mut parts = line.split('\t').map(String::from);
-                Some(Server { address: parts.next()?, print: parts.next()?, name: parts.next()?, account: parts.next()? })
+                Some(Server { address: parts.next()?, print: parts.next()?, name: parts.next()?, account: parts.next()?, role: parts.next().unwrap_or_default() })
             })
             .collect();
         Servers { file, list }
@@ -87,7 +89,7 @@ impl Servers {
 
     fn store(&self) -> io::Result<()> {
         let clean = |t: &str| t.chars().filter(|c| !c.is_control()).collect::<String>();
-        let line = |s: &Server| [&s.address, &s.print, &s.name, &s.account].map(|t| clean(t)).join("\t") + "\n";
+        let line = |s: &Server| [&s.address, &s.print, &s.name, &s.account, &s.role].map(|t| clean(t)).join("\t") + "\n";
         let new = self.file.with_extension("new");
         fs::write(&new, self.list.iter().map(line).collect::<String>())?;
         fs::rename(new, &self.file)
@@ -119,7 +121,7 @@ pub fn request(invite: &str, account: Option<(&str, &str, &str)>) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     /// The name of the server, the recovery code of a new account, and what the host wants to tell him
-    In { server: String, recovery: String, news: Vec<String> },
+    In { server: String, role: String, recovery: String, news: Vec<String> },
     /// Why, for this program, and the text for the player
     No { why: String, text: String },
 }
@@ -140,7 +142,7 @@ pub fn hear(line: &str) -> Option<Answer> {
         Some(Json::List(list)) => list.iter().filter_map(|j| if let Json::Text(t) = j { Some(t.clone()) } else { None }).collect(),
         _ => Vec::new(),
     };
-    Some(Answer::In { server: text(welcome, "server"), recovery: text(welcome, "recovery"), news })
+    Some(Answer::In { server: text(welcome, "server"), role: text(welcome, "role"), recovery: text(welcome, "recovery"), news })
 }
 
 /// Knows how to start `guest.py`
@@ -263,8 +265,8 @@ mod tests {
 
     #[test]
     fn answers() {
-        let yes = hear(r#"{"ready": true, "welcome": {"recovery": "ABC", "news": ["one"], "server": "Home"}}"#);
-        assert_eq!(yes, Some(Answer::In { server: "Home".into(), recovery: "ABC".into(), news: vec!["one".into()] }));
+        let yes = hear(r#"{"ready": true, "welcome": {"recovery": "ABC", "news": ["one"], "server": "Home", "role": "admin"}}"#);
+        assert_eq!(yes, Some(Answer::In { server: "Home".into(), role: "admin".into(), recovery: "ABC".into(), news: vec!["one".into()] }));
         let no = hear(r#"{"error": "Wrong.", "why": "wrong"}"#);
         assert_eq!(no, Some(Answer::No { why: "wrong".into(), text: "Wrong.".into() }));
         assert_eq!(hear("Traceback"), None);
@@ -275,7 +277,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lightkeeper-online-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut s = Servers::load(&dir);
-        let server = |address: &str| Server { address: address.into(), print: PRINT.into(), name: "Ho\tme".into(), account: "Me".into() };
+        let server = |address: &str| Server { address: address.into(), print: PRINT.into(), name: "Ho\tme".into(), account: "Me".into(), role: "player".into() };
         s.add(server("a:1")).unwrap();
         s.add(server("b:2")).unwrap();
         let again = Servers::load(&dir);

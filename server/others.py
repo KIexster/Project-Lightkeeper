@@ -24,6 +24,7 @@ PUBLIC = ("name", "uid", "charid", "bodyType", "level", "pronoun", "voice", "hp"
 SILENT = 15  # seconds without a word: he is gone. The client says something every few seconds; ours
 EVERY = 1.0  # seconds
 CROWD = 8  # with more than so many who see him, where he is goes to them with the next tick, together with all the others who move. Ours
+NEAR, FAR = 15, 3  # in a large crowd the nearest go to him with each tick, the others with every third. Ours
 LONG = 4000  # characters of what a client says about one thing it does; more than that goes to nobody. Ours
 IDLE = {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {}, "suspendStateKeys": [], "suspendStateParams": {}}
 
@@ -42,6 +43,7 @@ class Others:
         self.body = b""  # how his body moves now, from his client (PositionInfo.sextra)
         self.revive, self.pvp = revive.Revive(session), pvp.Pvp(session)
         self.rides = {}  # entity id of a player: (that of his Sparrow, what this client knows of it)
+        self.step, self.turn = b"", 0
         self.walked = {}  # in a crowd: who has moved since the last tick, and how fast
 
     def login(self, props):
@@ -98,9 +100,10 @@ class Others:
                 me.entity_call("SyncLocationFromServer", {"forwardSpeed": 1.5, "sideSpeed": 0.0}, eid=self.ghost.sparrow.eid)
         if self.walked:
             here = chat.place(me)
-            moved = [gate.pb_field(1, self.where(one, speed)) for one, speed in self.walked.items()
-                     if self.shown.get(one.avatar_id) is one and one.arrived and chat.place(one) == here]  # he may have left since his last step
-            self.walked = {}
+            those = [one for one in self.walked if self.shown.get(one.avatar_id) is one and one.arrived and chat.place(one) == here]  # he may have left since his last step
+            wait = self.far(those)
+            moved = [gate.pb_field(1, self.where(one, self.walked[one], True)) for one in those if one not in wait]
+            self.walked = wait
             if moved:
                 me.call("update_aoi_info", b"".join(moved), quiet=True)
         if now < self.next:
@@ -145,11 +148,22 @@ class Others:
         """Where he is."""
         self.session.call("update_aoi_info", gate.pb_field(1, self.where(one, speed)), quiet=True)
 
-    def where(self, one, speed):
+    def far(self, those):
+        """In a large crowd, those who do not go out this time: {who: speed}. The nearest go with each tick, the others with every third."""
+        self.turn = (self.turn + 1) % FAR
+        if len(those) <= NEAR:
+            return {}
+        x, _, z = self.session.position
+        away = sorted(those, key=lambda one: (one.position[0] - x) ** 2 + (one.position[2] - z) ** 2)[NEAR:]
+        return {one: self.walked[one] for one in away if hash(one) // 16 % FAR != self.turn}
+
+    def where(self, one, speed, crowd=False):
         """While he rides, that is where his Sparrow is: the client has him sit on it."""
         import enemies  # it needs gate, which has this module
         sparrow, known = self.rides.get(one.avatar_id, (None, {}))
         eid = sparrow if known.get("driverID") else one.avatar_id
+        if crowd and eid == one.avatar_id and one.others.step:
+            return gate.pb_field(1, self.session.guids[eid]) + one.others.step
         info = enemies.position_info(self.session.guids[eid], one.position, one.yaw, speed)
         if eid == one.avatar_id and one.others.body:
             info += gate.pb_field(8, one.others.body)
@@ -229,6 +243,9 @@ class Others:
         if body and len(body) <= LONG:
             self.body = body
         those = self.watching()
+        if len(those) > CROWD:  # it is the same for all of them but for the number that each client has for him
+            import enemies
+            self.step = enemies.position_rest(self.session.position, self.session.yaw, speed) + (gate.pb_field(8, self.body) if self.body else b"")
         for one in those:
             if len(those) > CROWD:
                 one.others.walked[self.session] = speed

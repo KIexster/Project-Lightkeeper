@@ -36,7 +36,7 @@ class Revive(unittest.TestCase):
 
         def set_props(eid, props):
             """As gate.send_message: it stays there until the client has acknowledged it."""
-            one.snd_buf[one.snd_nxt] = [b"", None, 0]
+            one.snd_buf[one.snd_nxt] = [b"", None, 0, 0, 0]
             one.snd_nxt += 1
         one.set_props = set_props
         one.avatar.update(roleid=aid, name="P" + aid)

@@ -93,7 +93,7 @@ class Host:
             refused = tunnel.Refused(str(answer["error"])[:300])
             refused.why = str(answer.get("why", ""))[:20]
             raise refused
-        self.welcome = {**(answer.get("welcome") or {}), "server": str(answer.get("server", ""))[:40]}
+        self.welcome = {**(answer.get("welcome") or {}), "server": str(answer.get("server", ""))[:40], "role": str(answer.get("role", ""))[:20]}
         self.session, self.login_key = answer["session"], answer["login key"].encode()
         self.seal = tunnel.Seal(bytes.fromhex(answer["number"]), bytes.fromhex(answer["key"]), tunnel.TO_HOST, tunnel.TO_GUEST)
         where = writer.get_extra_info("peername")
@@ -163,28 +163,37 @@ class Host:
             return
         await asyncio.gather(tunnel.pour(reader, back), tunnel.pour(there, writer))
 
+    async def ask(self, kind, what):
+        """One question and one answer, on a connection of its own"""
+        reader, writer = await self.connect({"session": self.session, "kind": kind})
+        try:
+            asked = json.dumps(what).encode()
+            writer.write(struct.pack("<I", len(asked)) + asked)
+            async with asyncio.timeout(PATIENCE):
+                size, = struct.unpack("<I", await reader.readexactly(4))
+                if size > social.BIGGEST:
+                    raise ConnectionError(f"an answer of {size} bytes")
+                return await reader.readexactly(size)
+        finally:
+            writer.close()
+
     async def route(self, host, method, path, headers, body):
         """What drserver.route is for the host's own game"""
         p = path.split("?", 1)[0]
         if host == "drloader.local" and p == "/gate-login-key":
             return 200, "application/x-pem-file", self.login_key
-        if host == "drloader.local" and p in ("/player-role", "/host"):  # the first is for the mod of Osiris, which is the host's
+        if host == "drloader.local" and p == "/player-role":  # for the mod of Osiris, which is the host's
             return 200, "text/plain", b""
+        if host == "drloader.local" and p == "/host" and method == "POST":  # the launcher of an admin or a moderator. The host looks at his role each time
+            if not secrets.compare_digest(headers.get("x-host-key", "").encode(), drserver.HOST_KEY.encode()):
+                return 403, "text/plain", b""
+            wish = json.loads(body or b"{}")
+            return 200, "application/json", b"{}" if wish == {"do": "close"} else await self.ask("command", wish)
         if p == "/viper.txt":  # nobody plays alone here
             return 200, "text/plain", drserver.SERVER_LIST.split(b"\n")[0]
         if "/xyq_service/xyq-" in p:
             _, service, uri = p.rsplit("/", 2)
-            reader, writer = await self.connect({"session": self.session, "kind": "web"})
-            try:
-                asked = json.dumps({"service": service, "path": "/" + uri, "body": json.loads(body or b"{}")}).encode()
-                writer.write(struct.pack("<I", len(asked)) + asked)
-                async with asyncio.timeout(PATIENCE):
-                    size, = struct.unpack("<I", await reader.readexactly(4))
-                    if size > social.BIGGEST:
-                        raise ConnectionError(f"an answer of {size} bytes")
-                    return 200, "application/json", await reader.readexactly(size)
-            finally:
-                writer.close()
+            return 200, "application/json", await self.ask("web", {"service": service, "path": "/" + uri, "body": json.loads(body or b"{}")})
         return drserver.route(host, method, path, headers, body)
 
 
@@ -251,6 +260,8 @@ async def main():
         print(json.dumps({"error": "The server does not answer. It may be off right now.", "why": "away"}), flush=True)
         return REFUSED
     drserver.AWAY = host
+    with open(os.path.join(os.path.dirname(folder), "guest.key"), "w", encoding="ascii") as f:  # as host.key, for this computer only
+        f.write(drserver.HOST_KEY)
     server = await asyncio.start_server(drserver.handle, "127.0.0.1", a.port)
     drserver.log(f"=== guest of {host.address}:{host.port}, for the game on 127.0.0.1:{a.port} ===")
     print(json.dumps({"ready": True, "welcome": host.welcome}), flush=True)  # the launcher waits for it. A recovery code stands here once, never in the log

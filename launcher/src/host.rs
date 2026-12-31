@@ -55,7 +55,8 @@ impl Hosting {
 #[derive(Clone)]
 struct Place {
     port: u16,
-    runtime: PathBuf,
+    /// The file with the key that the server has written for this computer
+    key: PathBuf,
 }
 
 pub struct Host {
@@ -69,9 +70,9 @@ pub struct Host {
 
 impl Host {
     /// `make`: the server, ready to be started, each time anew
-    pub fn start(make: Box<dyn Fn() -> io::Result<Command> + Send>, port: u16, runtime: &Path, save: &str) -> io::Result<Host> {
+    pub fn start(make: Box<dyn Fn() -> io::Result<Command> + Send>, port: u16, key: &Path, save: &str) -> io::Result<Host> {
         let job = Job::new()?;
-        let place = Place { port, runtime: runtime.into() };
+        let place = Place { port, key: key.into() };
         let (state, stop) = (Arc::new(Mutex::new(State::Starting)), Arc::new(AtomicBool::new(false)));
         let (now, end, there) = (state.clone(), stop.clone(), place.clone());
         let work = thread::spawn(move || {
@@ -151,7 +152,7 @@ fn watch(server: &mut Child, place: &Place, state: &Mutex<State>, end: &AtomicBo
 
 impl Place {
     fn ask(&self, wish: &str) -> io::Result<String> {
-        let key = fs::read_to_string(self.runtime.join("host.key"))?;
+        let key = fs::read_to_string(&self.key)?;
         let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port))?;
         s.set_read_timeout(Some(Duration::from_secs(10)))?;
         // As the loader connects: a line with the name that is meant, then what would go there
@@ -185,6 +186,10 @@ impl Question {
 pub fn wish(todo: &str, who: &str, more: &[(&str, &str)]) -> String {
     let more: String = more.iter().map(|(k, v)| format!(", {}: {}", quoted(k), quoted(v))).collect();
     format!("{{\"do\": {}, \"who\": {}{more}}}", quoted(todo), quoted(who))
+}
+
+pub fn wish_for(todo: &str, who: &str, hours: u32) -> String {
+    format!("{{\"do\": {}, \"who\": {}, \"hours\": {hours}}}", quoted(todo), quoted(who))
 }
 
 /// A player, as the server lists him
@@ -227,7 +232,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("host.key"), "abc").unwrap();
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
-        let place = Place { port: server.local_addr().unwrap().port(), runtime: dir.clone() };
+        let place = Place { port: server.local_addr().unwrap().port(), key: dir.join("host.key") };
         let heard = thread::spawn(move || {
             let (mut s, _) = server.accept().unwrap();
             let mut all = [0; 4096];

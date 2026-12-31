@@ -90,5 +90,61 @@ class Pieces(unittest.TestCase):
         self.assertFalse(self.says(900, 3, lambda those: those[2:]))
 
 
+class Again(unittest.TestCase):
+    """What is sent again, and when: a slow line must not get everything twice, and a lost packet must not hold up the rest for long."""
+
+    def setUp(self):
+        self.one = gate.GateSession(types.SimpleNamespace(sessions={}), ("127.0.0.1", 1), bytes([127, 0, 0, 1, 0, 1]))
+        self.sent, self.time = [], 1000
+        self.one.send_raw, self.one.log = self.sent.append, lambda *args: None
+        kept, gate.now_ms = gate.now_ms, lambda: self.time
+        self.addCleanup(setattr, gate, "now_ms", kept)
+
+    def answer(self, *numbers):
+        self.one.segments(b"".join(CONV + struct.pack("<BBHIIII", gate.ACK, 0, 128, 0, number, 0, 0) for number in numbers))
+
+    def goes(self, after):
+        """What goes out so many ms later: the numbers"""
+        self.time += after
+        self.sent.clear()
+        self.one.flush()
+        out, numbers = b"".join(self.sent), []
+        while out:
+            number, _, length = struct.unpack_from("<III", out, 12)
+            numbers.append(number)
+            out = out[24 + length:]
+        return numbers
+
+    def test_a_slow_line_gets_nothing_twice(self):
+        for number in range(30):  # an answer takes 800 ms, as over a bad line; the first ones are sent again, before that is known
+            self.one.send_piece(b"x")
+            self.time += 800
+            self.answer(number)
+        self.one.send_piece(b"x")
+        self.assertEqual(self.goes(790), [])
+        self.assertEqual(self.goes(700), [30])
+
+    def test_it_waits_longer_each_time(self):
+        self.one.send_piece(b"x")
+        times = []
+        for ms in range(10, 20000, 10):
+            if self.goes(10):
+                times.append(ms)
+        gaps = [b - a for a, b in zip([0, *times], times)]
+        self.assertEqual(gaps, sorted(gaps))
+        self.assertLessEqual(len(times), 10)
+        self.assertLessEqual(max(gaps), gate.LATEST + 20)
+
+    def test_a_lost_one_goes_at_once(self):
+        for _ in range(5):
+            self.one.send_piece(b"x")
+            self.time += 10
+        self.answer(1, 2)
+        self.assertEqual(self.goes(10), [])  # two could have overtaken it
+        self.answer(3)
+        self.assertEqual(self.goes(10), [0])
+        self.assertEqual(self.goes(10), [])  # once
+
+
 if __name__ == "__main__":
     unittest.main()

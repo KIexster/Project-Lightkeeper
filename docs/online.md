@@ -20,6 +20,9 @@ a second computer: Online > *Log in* with the same invite (its code may be used 
 
 **Host:** Online > *Look after it* > *Open*. *Copy an invite* makes one for one friend. *Close* ends it for all. The server ends with the launcher's window.
 
+**Look after somebody else's server:** who has a role there finds *Moderate* beside it in the list: the players and the reports, with what his role allows. The host decides each time
+again whether he may; the launcher only shows it.
+
 **Friends in the same home** can come in at once, if Windows allows it. The first time Windows asks whether Python may accept connections: only the person at the computer
 should answer that. Allow *private networks*; never turn the firewall off.
 
@@ -40,13 +43,13 @@ An invite contains the host's internet address, and whoever joins sees it. Give 
 
 ## What must never be given away
 
-In `runtime/`: `door.key` (who the server is), `host.key` (may do all that the host may, new at each start), `player.key` (who this computer is on all servers), and the save.
+In `runtime/`: `door.key` (who the server is), `host.key` and `guest.key` (what programs on this computer show to do what the host, or this guest, may; new at each start), `player.key` (who this computer is on all servers), and the save.
 Never into git, a chat or a bug report. `door.key` and `door.crt` belong into the copies of the save: without them no guest knows the server any more, and every password is void.
 
 ## The host's options
 
 ```
-python -I server/drserver.py --open ADDRESS[:PORT] [--public ADDRESS[:PORT]] [--name NAME]
+python -I server/drserver.py --open ADDRESS[:PORT] [--public ADDRESS[:PORT]] [--name NAME] [--most N]
 python -I tools/players.py invite | list | ban NAME --hours 24 --why "..." | role NAME moderator     # while it runs
 python -I server/guest.py --join INVITE        # or --join - : one line of JSON on standard input
 ```
@@ -70,7 +73,7 @@ First connection:
 | | |
 |---|---|
 | guest | `{"version": 1, "key": HEX64, "voice": PORT, "invite": CODE, "account": {"do": "sign up" / "log in", "name", "pass", ...}}`; without `account` when the server knows the key. `voice`: where the guest's own voice node listens |
-| host | `{"session": TOKEN, "number": HEX16, "key": HEX64, "login key": PEM, "voice": bool, "welcome": {...}, "server": NAME}` or `{"error": TEXT, "why": WORD}` |
+| host | `{"session": TOKEN, "number": HEX16, "key": HEX64, "login key": PEM, "voice": bool, "welcome": {...}, "server": NAME, "role": ROLE}` or `{"error": TEXT, "why": WORD}` |
 | then | the guest says `{}` every few seconds and the host answers `{}`; `{"end": TEXT}` from the host: it is over; `{"bye": true}` from the guest: his place is free at once |
 
 `key`: HMAC-SHA256 of `"lightkeeper player key" + fingerprint` with a random secret of this computer, so no server learns what is valid on another one. `pass`: see players.md.
@@ -86,7 +89,7 @@ where the newest valid packet came from, so a guest may change his address. The 
 ## Limits
 
 32 connections that have not said who they are, 10 seconds for that, 40 new ones of one address in ten seconds, 12 connections and 6 sockets for one guest, 1,500 datagrams a
-second (3,000 at once), 4 MB that wait for somebody who does not read, 60 players. All numbers are ours.
+second (3,000 at once), 4 MB that wait for somebody who does not read, 60 players (the launcher: 20, and the host chooses). All numbers are ours.
 
 ## What was tried
 

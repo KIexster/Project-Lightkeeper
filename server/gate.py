@@ -385,7 +385,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.rcv_buf = {}         # sn -> (frg, data)
         self.frags = b""
         self.snd_nxt = 0
-        self.snd_buf = {}         # sn -> [segment bytes, last sent ms, times]
+        self.snd_buf = {}         # sn -> [segment bytes, last sent ms, times, how many later ones have come, ms until it is due again]
+        self.fresh, self.due, self.lost = [], now_ms(), False  # the new ones, when the next one is due, and whether one is lost
+        self.trip, self.sway, self.wait = None, 0, SOONEST  # ms to the client and back, how much that varies, and how long to wait for an answer
         self.fec = {}             # (group, length, that of a piece) -> {number: piece}
         self.inbuf = b""          # RPC stream from the client (decrypted)
         self.rx = self.tx = None  # RC4 states once the session key is set
@@ -568,7 +570,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 if self.rcv_nxt <= sn < self.rcv_nxt + AHEAD and sn not in self.rcv_buf:
                     self.rcv_buf[sn] = (frg, data)
             elif cmd in (ACK, ACK2):
-                self.snd_buf.pop(sn, None)
+                self.has_come(sn)
         while self.rcv_nxt in self.rcv_buf:
             frg, data = self.rcv_buf.pop(self.rcv_nxt)
             self.rcv_nxt += 1
@@ -578,6 +580,25 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if frg == 0:
                 msg, self.frags = self.frags, b""
                 self.message(msg)
+
+    def has_come(self, sn):
+        """As KCP does it (github.com/skywind3000/kcp): how long an answer takes says how long to wait for one, and what was sent before something that has come
+        already, and has not come, is lost and need not wait for that."""
+        ent = self.snd_buf.pop(sn, None)
+        if not ent or ent[1] is None:
+            return
+        if ent[2] == 1:  # else nobody knows which one was answered
+            took = (now_ms() - ent[1]) & 0xFFFFFFFF
+            if self.trip is None:
+                self.trip, self.sway = took, took / 2
+            else:
+                self.sway += (abs(took - self.trip) - self.sway) / 4
+                self.trip += (took - self.trip) / 8
+            self.wait = min(LATEST, max(SOONEST, self.trip + 4 * self.sway))
+        for other, one in self.snd_buf.items():
+            if other < sn and one[1] is not None and (ent[1] - one[1]) & 0x80000000 == 0:
+                one[3] += 1
+                self.lost |= one[3] >= PASSED
 
     def ack_upto(self, una):
         for sn in [s for s in self.snd_buf if s < una]:
@@ -593,15 +614,29 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             out += self.seg(ACK, 0, ts, sn)
         self.pending_acks = []
         t = now_ms()
-        for sn in sorted(self.snd_buf):
-            ent = self.snd_buf[sn]
-            if ent[1] is None or (t - ent[1]) & 0xFFFFFFFF > 300:
+        # Each datagram that comes leads here. All of them are looked at only when one can be due, else the new ones
+        if self.lost or (t - self.due) & 0x80000000 == 0:
+            these, self.lost, self.due = sorted(self.snd_buf), False, (t + LATEST) & 0xFFFFFFFF
+        else:
+            these = self.fresh
+        self.fresh = []
+        for sn in these:
+            ent = self.snd_buf.get(sn)
+            if ent is None:
+                continue
+            # Each time it waits longer: whoever is late has enough to do with what he has already
+            if ent[1] is None or (t - ent[1]) & 0xFFFFFFFF > ent[4] or ent[3] >= PASSED:
                 if len(out) + len(ent[0]) > 1200 and out:
                     self.send_raw(out)
                     out = b""
                 out += ent[0]
                 ent[1] = t
                 ent[2] += 1
+                ent[3] = 0
+                ent[4] = min(LATEST, self.wait * 1.5 ** (ent[2] - 1))
+            due = (ent[1] + int(ent[4]) + 1) & 0xFFFFFFFF
+            if (due - self.due) & 0x80000000:
+                self.due = due
         if out:
             self.send_raw(out)
 
@@ -616,7 +651,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for k, p in enumerate(parts):
             sn = self.snd_nxt
             self.snd_nxt += 1
-            self.snd_buf[sn] = [self.seg(PUSH, len(parts) - 1 - k, now_ms(), sn, p), None, 0]
+            self.snd_buf[sn] = [self.seg(PUSH, len(parts) - 1 - k, now_ms(), sn, p), None, 0, 0, 0]
+            self.fresh.append(sn)
         self.flush()
 
     # ---- RPC ----
@@ -2139,6 +2175,10 @@ def share(guest):
     if not hasattr(guest, "share"):
         guest.share = Share()
     return guest.share
+
+
+SOONEST, LATEST = 300, 3000  # ms until a packet without an answer is sent again
+PASSED = 3  # later packets that have come: then it is lost
 
 
 class GateUdp(asyncio.DatagramProtocol):

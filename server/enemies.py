@@ -901,7 +901,11 @@ def shorter(way, length):
 
 
 def position_info(guid, pos, yaw, speed):
+    return gate.pb_field(1, guid) + position_rest(pos, yaw, speed)
+
+
+def position_rest(pos, yaw, speed):
     """PositionInfo {guid, pos, dir, speed, stamp}. The stamp is a clock in ms, of which only 15 bits count."""
     floats = lambda *v: b"".join(struct.pack("<Bf", i << 3 | 5, x) for i, x in enumerate(v, 1))
-    return (gate.pb_field(1, guid) + gate.pb_field(4, floats(*pos)) + gate.pb_field(5, floats(yaw)) +
+    return (gate.pb_field(4, floats(*pos)) + gate.pb_field(5, floats(yaw)) +
             struct.pack("<Bf", 6 << 3 | 5, speed) + gate.pb_field(7, int(time.time() * 1000) % 0x8000))

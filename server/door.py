@@ -276,7 +276,8 @@ class Door:
         self.guests[guest.number] = guest
         self.log(f"door: guest {who.id} is here")
         writer.write(tunnel.pack({"session": guest.token, "number": guest.number.hex(), "key": guest.key.hex(), "login key": gate.LOGIN_KEY.pem.decode(),
-                                  "voice": bool(voice.NODE.address), "welcome": getattr(who, "welcome", {}), "server": self.name}))
+                                  "voice": bool(voice.NODE.address), "welcome": getattr(who, "welcome", {}), "server": self.name,
+                                  "role": players.known().get(who.id, {}).get("role", "player")}))
         await writer.drain()
         return guest
 

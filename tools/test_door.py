@@ -164,6 +164,22 @@ class Way(unittest.IsolatedAsyncioTestCase):
         stranger.close()
         self.assertEqual(len(self.heard), 1)
 
+    async def test_the_launcher_of_a_moderator(self):
+        """His launcher asks his own computer, with the key that only a program there can read; the answer is the host's"""
+        one, asked = await self.join(), []
+        before, players.command = players.command, lambda wish, by: asked.append((wish, by)) or {"error": "You may not do that."}
+        self.addCleanup(setattr, players, "command", before)
+        ask = lambda key, wish: one.route("drloader.local", "POST", "/host", {"x-host-key": key}, json.dumps(wish).encode())
+        self.assertEqual((await ask("wrong", {"do": "list"}))[0], 403)
+        self.assertEqual((await ask("", {"do": "list"}))[0], 403)
+        self.assertFalse(asked)
+        status, _, body = await ask(drserver.HOST_KEY, {"do": "list"})
+        self.assertEqual((status, json.loads(body)), (200, {"error": "You may not do that."}))
+        self.assertEqual(asked[0][0], {"do": "list"})
+        self.assertIs(asked[0][1], next(iter(self.door.guests.values())).who)  # never as the host
+        await ask(drserver.HOST_KEY, {"do": "close"})  # closes nothing there
+        self.assertTrue(door.DOOR and len(asked) == 1)
+
     async def test_offline_is_not_for_guests(self):
         one = await self.join()
         out, _ = await self.game(one)

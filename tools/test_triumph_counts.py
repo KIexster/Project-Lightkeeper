@@ -15,6 +15,7 @@ import prey  # noqa: E402
 import triumphs  # noqa: E402
 
 NORMAL, HEROIC = 3000201, 3000202
+HARDEST = 3001101
 
 
 def row(name, value=None):
@@ -131,6 +132,13 @@ class Prey(Counts):
         self.assertEqual(self.all(), [1, 0, 1])
         self.cleared(HEROIC, *self.easy[:3], *self.hard[:2])
         self.assertEqual(self.all(), [1, 1, 1])
+
+    def test_wishes_of_the_hardest_form(self):
+        self.cleared(HARDEST, 3208)
+        self.assertEqual(self.all(), [1, 0, 0])
+        self.cleared(HARDEST, 3208, 3007, 3106, 3213, 3206)
+        self.assertEqual(self.all()[2], 1)
+        self.assertEqual(self.of(self.a, "selectDifferentMutator"), 6)
 
     def test_different_wishes(self):
         self.cleared(NORMAL, *self.easy[:3])

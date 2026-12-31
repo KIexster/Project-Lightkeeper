@@ -392,8 +392,9 @@ class Prey:
         self.session.strikes.won()
 
     def fulfilled(self):
-        """Morgran's Prey is cleared: the Triumphs for the mutators, which the texts call wishes, and for the special kills of all."""
-        kinds = [combat.table("MutatorsData")[str(one)].get("mutatorCatagory") for one in self.chosen]
+        """Morgran's Prey is cleared: the Triumphs for the mutators, which the texts call wishes, and for the special kills of all.
+        In the hardest form, too: it is Heroic by its table, and a run that gets its chest is a clear, even after two rounds."""
+        kinds = [combat.table("MutatorsData").get(str(one), {}).get("mutatorCatagory") for one in self.chosen]
         heroic = combat.table("ActivityRuleData").get(str(self.gameplay), {}).get("difficulty") == HEROIC
         names = {"finishLessWithThreeMutators": len(kinds) <= 3, "finishWithTwoChallengingMutators": heroic and len(kinds) - kinds.count(EASY) >= 2,
                  "finishHardWithFiveMutators": heroic and len(kinds) == 5}

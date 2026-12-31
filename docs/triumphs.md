@@ -108,7 +108,11 @@ All of these are a `CustomEnumTrigger` with a name.
 
 A target that a Triumph wants several times (`isSubRepeat`) and that keeps the highest number (`cover`) counts how often it was enough.
 
-Not to be finished here yet: "3 wishes or less", because each of the five rounds gives one; "40 different wishes", because only 23 do something here
+The hardest form of Morgran's Prey counts like Heroic, which its rows in `ActivityRuleData` say (`difficulty` 2). A run that gets its chest is a clear, so one that
+ends early, with three mutators or less, is the way to "3 wishes or less": in the normal form each of the five rounds gives one. That is our reading. Special kills
+do not exist there (`banPlaySkill`), so none count.
+
+Not to be finished here yet: "40 different wishes", because only 23 do something here
 ([Morgran's Prey](prey.md)); 30,000 points alone, because the goal of a single player is lower and ends the round.
 
 For an activity victory the server reports the crew still present, including the player.

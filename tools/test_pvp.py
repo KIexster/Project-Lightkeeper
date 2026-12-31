@@ -175,6 +175,99 @@ class Perks(Players):
             self.shot(self.a, self.b, "Bip001 Head")
             self.assertEqual(struck.call_count, 1)
 
+    def exotic(self, weapon, *names):
+        """With this weapon at two opponents, three metres from each other. Returns what everything but the shots costs them, for a plain shot each."""
+        self.c.others.pvp.enter(102)
+        self.a.position, self.b.position, self.c.position = (0.0, 0.0, 0.0), (0.0, 0.0, 10.0), (0.0, 0.0, 12.5)
+        self.a.weapons = {"gun": {"weaponID": weapon, "perkList": list(names), "level": 1}}
+        self.a.ammo["kinetic"] = ["gun", weapon, 30, 30]
+        self.a.perks.reset()
+        self.costs = []
+        plain, deal = pvp.costs(weapon, {}, 0.0)[0], pvp.Pvp.deal.__get__(self.a.others.pvp)
+
+        def deals(who, amount, *rest, lasts=False, **more):
+            if lasts:
+                self.costs.append((who.avatar["name"], round(amount / plain, 3)))
+            who.combat.show(**who.combat.full)
+            who.combat.hurt = 0.0
+            return deal(who, amount, *rest, lasts=lasts, **more)
+        self.a.others.pvp.deal = deals
+        clock = simfight.clock
+
+        def wait(seconds):
+            for _ in range(round(seconds * 10)):
+                clock[0] += 0.1
+                self.a.exotics.tick(clock[0])
+            found = {}
+            for name, share in self.costs:
+                found[name] = round(found.get(name, 0) + share, 3)
+            self.costs.clear()
+            return found
+        return wait
+
+    def fires(self, part="Bip001 Spine"):
+        simfight.clock[0] += 0.2
+        self.a.perks.fire("kinetic")
+        self.shoots(self.a, self.b, part)
+
+    def test_lightning_and_the_like(self):
+        with self.subTest("Polaris Lance: half as strong as against enemies"):
+            wait = self.exotic("aw03s01", "e220")
+            for _ in range(5):
+                self.fires("Bip001 Head")
+            self.assertEqual(wait(7), {"P2": 2.5, "P3": 2.5})
+        with self.subTest("Le Monarque: a third"):
+            wait = self.exotic("aw11s02", "e222")
+            self.fires()
+            self.assertEqual(wait(4), {"P2": 0.4})
+            self.fires("Bip001 Head")
+            self.assertEqual(wait(4), {"P2": 0.4, "P3": 0.4})
+        with self.subTest("Cloudstrike"):
+            wait = self.exotic("aw10s04", "e203")
+            for _ in range(3):
+                self.fires("Bip001 Head")
+            self.assertEqual(wait(2), {"P2": 2.0, "P3": 1.0})
+        with self.subTest("Thunderlord: the twelfth hit"):
+            wait = self.exotic("aw16s06", "e204")
+            for _ in range(12):
+                self.fires()
+            self.assertEqual(wait(1), {"P2": 0.9, "P3": 0.9})
+        with self.subTest("teammates are safe"):
+            wait = self.exotic("aw16s06", "e204")
+            self.c.others.pvp.enter(101)
+            for _ in range(12):
+                self.fires()
+            self.assertEqual(wait(1), {"P2": 0.9})
+
+    def test_nobody_burns_on_in_a_new_life(self):
+        wait = self.exotic("aw11s02", "e222")
+        self.fires()
+        self.b.combat.dead = True
+        self.assertEqual(wait(1), {})
+        self.b.combat.dead = False
+        self.assertEqual(wait(2), {})
+
+    def test_lightning_can_defeat(self):
+        wait = self.exotic("aw16s06", "e204")
+        for _ in range(11):
+            self.fires()
+        self.a.others.pvp.deal = pvp.Pvp.deal.__get__(self.a.others.pvp)
+        self.b.combat.show(hp=60.0, shield=0.0)
+        self.b.combat.hurt = 0.0
+        with patch.object(self.a.perks, "killed", wraps=self.a.perks.killed) as killed:
+            self.fires()
+        self.assertTrue(self.b.combat.dead)
+        self.assertEqual((killed.call_count, len(self.kills)), (1, 1))
+
+    def test_riskrunner(self):
+        self.exotic("aw06s01", "e162")
+        self.assertAlmostEqual(self.a.perks.against(self.b, False, False, 5.0), 1.0)
+        self.b.weapons = {"gun": {"weaponID": "aw16s06", "perkList": [], "level": 1}}
+        self.b.ammo["kinetic"][1] = "aw16s06"  # Arc
+        first, second = self.shot(self.b, self.a), self.shot(self.b, self.a)
+        self.assertAlmostEqual(second / first, 0.8, 3)
+        self.assertAlmostEqual(self.a.perks.against(self.b, False, False, 5.0), 1.15)
+
     def test_a_defeated_player_is_a_kill(self):
         self.gives(self.a, "640")
         self.gives(self.c, "640")  # his teammate

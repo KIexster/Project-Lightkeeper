@@ -12,6 +12,7 @@ import types
 
 import chat
 import combat
+import gifts
 import lasting
 import prologue
 
@@ -152,6 +153,11 @@ class Pvp:
         x, y, z = who.position
         self.deal(who, amount, False, "", {combat.KEY_HIT_POS: [x, y + combat.CHEST, z]}, skill, lasts=True)
 
+    def strikes(self, who, amount, weapon):
+        """What a shot of his has set off, like lightning, costs another one so much."""
+        x, y, z = who.position
+        self.deal(who, amount, False, weapon, {combat.KEY_HIT_POS: [x, y + combat.CHEST, z]}, lasts=True)
+
     def deal(self, who, amount, weak, weapon, hit, skill=None, lasts=False):
         """Returns whether it did anything to him."""
         me, before = self.session, sum(who.combat.life.values())
@@ -173,6 +179,7 @@ class Pvp:
             self.hurts(me, by)
         if not self.fair:  # it takes as big a share of him as in a fair match. Ours
             amount *= sum(fight.full.values()) / sum(bare())
+        amount *= me.exotics.storms.braced(gifts.element(by, weapon) if weapon else None) if hasattr(me, "exotics") else 1.0
         amount = me.overshield.catch(amount * me.abilities.guard * combat.SHIELD_RATE) / combat.SHIELD_RATE
         caught = min(fight.life["shield"], amount * combat.SHIELD_RATE)
         lost = (amount - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE

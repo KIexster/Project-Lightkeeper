@@ -1,6 +1,8 @@
 """What some exotic weapons do besides their shots: lightning, storms, chains, explosions, fire and poison (docs/upgrades.md). Their texts have no number,
-so these are those of the real server: PerkProData.perkProParams, as shares of a plain shot. What none of the two says is ours, and stands here at the top."""
+so these are those of the real server: PerkProData.perkProParams, as shares of a plain shot, and perkProParamsPvP against other players. What none of
+the two says is ours, and stands here at the top."""
 import collections
+import math
 import random
 import time
 
@@ -17,6 +19,7 @@ CONDUCTS, CHAINS, JUMPS, LINKS = 5.0, 0.25, 8.0, 3  # Riskrunner: seconds; how o
 FLAMES = 5  # The Old Prefect: hits in a row until the fire is at its most and, with the catalyst, explodes
 STORM, REST = 3, 2.0  # Cloudstrike: quick precise hits for a storm; seconds until the next one
 STRIKE, HITS = 3.0, 12  # Thunderlord (16s06): metres of a lightning strike; hits for one, without the node that names 8
+WAITS = {"ctaw05s01", "aw03s01", "e162", "e184", "e203", "aw11s02", "e204"}  # those for which a hit does something
 RANKS = {1: "Normal", 2: "Elite", 3: "Shinka"}  # MonsterPrefab.numericTier -> as e220 calls them; the others are bosses
 
 
@@ -27,7 +30,63 @@ def tier(enemy):
 class Ill:
     """What goes on hurting an enemy."""
     def __init__(self, until, every, now):
+        self.side = None
         self.until, self.every, self.next, self.amount, self.stacks, self.worse = until, every, now + every, 0.0, 0, 0.0
+
+
+class Foes:
+    """The enemies: whom an effect can hit, and what it does to them."""
+    rivals = False
+
+    def __init__(self, storms, uid):
+        self.session, self.known, self.weapon = storms.session, storms.session.perks.of(uid, self.rivals), storms.session.weapons[uid]
+        self.plain = self.shot()  # what a plain shot does
+
+    def shot(self):
+        return combat.weapon(self.weapon["weaponID"])[1].get("maxHitDamageMonster", 25.0) * combat.better(self.weapon)
+
+    def near(self, place, radius, but=None):
+        return self.session.nine.gifts.near(place, radius, but)
+
+    def place(self, one):
+        return self.session.places.get(one) if self.lives(one) else None
+
+    def lives(self, one):
+        return self.session.monsters.get(one, 0) > 0
+
+    def hurt(self, one, amount):
+        self.session.nine.gifts.hurt(one, amount)
+
+    def blast(self, place, radius, amount, but=None):
+        for one in self.near(place, radius, but):
+            self.hurt(one, amount)
+
+
+class Rivals(Foes):
+    """The players of the other side."""
+    rivals = True
+
+    def shot(self):
+        return combat.weapon(self.weapon["weaponID"])[1].get("maxHitDamage") or 0.0
+
+    def who(self, one):
+        who = self.session.others.pvp.rival(one)
+        return who if who and who.arrived and who.position and not who.combat.dead and not who.others.pvp.over else None
+
+    def near(self, place, radius, but=None):
+        found = [(math.dist(place, who.position), one) for one in list(self.session.others.shown) if one != but and (who := self.who(one))]
+        return [one for away, one in sorted(found) if away <= radius]
+
+    def place(self, one):
+        who = self.who(one)
+        return who and tuple(who.position)
+
+    def lives(self, one):
+        return bool(self.who(one))
+
+    def hurt(self, one, amount):
+        if amount > 0 and (who := self.who(one)):
+            self.session.others.pvp.strikes(who, amount, self.weapon["weaponID"])
 
 
 class Storms:
@@ -45,29 +104,27 @@ class Storms:
         self.quick = []  # precise hits, one soon after the other
 
     # ---- helpers ----
-    def shot(self, uid):
-        """What a plain shot of the weapon does."""
-        weapon = self.session.weapons[uid]
-        return combat.weapon(weapon["weaponID"])[1].get("maxHitDamageMonster", 25.0) * combat.better(weapon)
+    def sides(self, uid):
+        """Whom something that goes off in a place can hit."""
+        return [Foes(self, uid)] + ([Rivals(self, uid)] if self.session.others.pvp.camp is not None or self.session.trove.lesson else [])
 
-    def place(self, monster):
-        return tuple(self.session.places[monster])
+    def side(self, uid, monster):
+        return (Rivals if self.session.others.pvp.rival(monster) else Foes)(self, uid)
 
     def later(self, seconds, what):
         self.soon.append((time.monotonic() + seconds, what))
 
-    def burn(self, monster, perk, amount, lasts, every):
+    def burn(self, side, one, perk, amount, lasts, every):
         """It goes on hurting, from now on for so long. A second one does not come on top."""
-        now, old = time.monotonic(), self.ills.get((monster, perk))
-        ill = old if old and old.until > now else Ill(now, every, now)
-        ill.until, ill.amount = now + lasts, amount
-        self.ills[monster, perk] = ill
+        now, old = time.monotonic(), self.ills.get((one, perk))
+        ill = self.ills[one, perk] = old if old and old.until > now else Ill(now, every, now)
+        ill.side, ill.until, ill.amount = side, now + lasts, amount
         return ill
 
-    def rank(self, known, monster):
-        """e220: the higher the rank of the enemy, the more his explosive rounds and their fire hurt."""
-        p = known.get("e220")
-        return p.get(RANKS.get(tier(self.session.enemies.find(monster)), "Boss"), 1.0) if p else 1.0
+    def rank(self, side, one):
+        """e220: the higher the rank of the enemy, the more the explosive rounds of Polaris Lance and their fire hurt."""
+        p = side.known.get("e220")
+        return p.get(RANKS.get(tier(self.session.enemies.find(one)), "Boss"), 1.0) if p and not side.rivals else 1.0
 
     # ---- what happens ----
     def stronger(self, uid, known):
@@ -100,12 +157,15 @@ class Storms:
 
     def struck(self, uid, known, slot, monster, weak, place):
         """The first hit of a shot. place: where that is; if it has killed him, places does not have him any more."""
-        session, now, plain = self.session, time.monotonic(), self.shot(uid)
+        if not known.keys() & WAITS:
+            return
+        session, now, side = self.session, time.monotonic(), self.side(uid, monster)
+        known = side.known
         self.count[uid, "hits"] += "ctaw05s01" in known
-        if p := known.get("aw03s01"):
+        if "aw03s01" in known:
             if self.count[uid, "explosive"]:
                 self.count[uid, "explosive"] = 0
-                self.later(FUSE, lambda: self.bang(uid, known, monster, plain))
+                self.later(FUSE, lambda: self.bang(uid, side, monster))
             if weak:
                 session.perks.load(slot, 1, free=True)
                 self.count[uid, "lance"] += 1
@@ -113,25 +173,26 @@ class Storms:
                     self.count[uid, "lance"], self.count[uid, "loaded"] = 0, 1
         if (p := known.get("e162")) and self.charged(uid) and random.random() < CHAINS:
             session.perks.load(slot, 1, free=True)
-            self.chain(monster, place, plain * (1 + known.get("ctaw06s01_02", {}).get("ratio", 0.0)), p["firstRatio"], p["ratio"])
-        if p := known.get("e184"):
-            self.scorch(known, p, monster, place, plain)
-        if (p := known.get("e203")) and weak:
+            self.chain(side, monster, place, 1 + known.get("ctaw06s01_02", {}).get("ratio", 0.0), p["firstRatio"], p["ratio"])
+        if "e184" in known:
+            self.scorch(uid, side, monster, place)
+        if "e203" in known and weak:
             self.quick = [when for when in self.quick if now - when < perks.RAPID * STORM] + [now]
             if len(self.quick) >= STORM and now - self.last.get((uid, "storm"), ALL) > REST:
                 self.quick, self.last[uid, "storm"] = [], now
                 self.bolted(uid, known, now)
-                self.storm(p, place, plain * (1 + known.get("ctaw10s04_02", {}).get("ratio", 0.0)))
+                self.storm(uid, place)
         if p := known.get("aw11s02"):
-            self.poison(known, p, monster, plain)
+            self.poison(side, monster)
             if weak:
-                for other in session.nine.gifts.near(place, known.get("ctaw11s02_01", {}).get("radius", p["range"]), monster):
-                    self.poison(known, p, other, plain)
+                for each in self.sides(uid):
+                    for other in each.near(place, known.get("ctaw11s02_01", {}).get("radius", p["range"]), monster):
+                        self.poison(each, other)
         if "e204" in known:
             self.count[uid, "strike"] += 1
             if self.count[uid, "strike"] >= known.get("ctaw16s06_01", {}).get("num", HITS):
                 self.count[uid, "strike"] = 0
-                self.strike(uid, known, slot, place)
+                self.strike(uid, slot, place)
 
     def bolted(self, uid, known, now):
         """Cloudstrike: for a while precise hits are stronger after lightning (exotics.stronger)."""
@@ -140,78 +201,83 @@ class Storms:
 
     def killed(self, uid, known, slot, monster, weak, place):
         """An enemy, by this weapon in his hands."""
-        gifts_, plain = self.session.nine.gifts, self.shot(uid)
-        if (p := known.get("ctaw03s01")) and weak:
-            best = known.get("ctaw03s01_02", {})
-            gifts_.blast(place, best.get("boomRange", p["boomRange"]), plain * best.get("damageRatio", p["damageRatio"]), monster)
         if "aw06s01" in known and self.charged(uid):
             self.conducts[uid] = time.monotonic() + CONDUCTS
-        if (p := known.get("aw10s04")) and weak:
-            gifts_.blast(place, p["range"], plain * (p["ratio"] + known.get("ctaw10s04_02", {}).get("ratio", 0.0)), monster)
         if "aw16s06" in known:
-            self.strike(uid, known, slot, place, monster)
+            self.strike(uid, slot, place, monster)
+        for side in self.sides(uid) if weak and known.keys() & {"ctaw03s01", "aw10s04"} else ():
+            if p := side.known.get("ctaw03s01"):
+                best = side.known.get("ctaw03s01_02", {})
+                side.blast(place, best.get("boomRange", p["boomRange"]), side.plain * best.get("damageRatio", p["damageRatio"]), monster)
+            if p := side.known.get("aw10s04"):
+                side.blast(place, p["range"], side.plain * p["ratio"] * (1 + side.known.get("ctaw10s04_02", {}).get("ratio", 0.0)), monster)
 
     def judged(self, uid, known, monster, before, now):
         """08s05: his marks have become so many. With the last one lightning strikes at once."""
-        if (p := known.get("e216")) and before < known["aw08s05"]["num_1"] <= now:
-            self.session.nine.gifts.hurt(monster, self.shot(uid) * p["ratio"])
+        if "e216" in known and before < known["aw08s05"]["num_1"] <= now:
+            side = self.side(uid, monster)
+            side.hurt(monster, side.plain * side.known["e216"]["ratio"])
 
     # ---- its effects ----
-    def bang(self, uid, known, monster, plain):
-        """The explosive round of Polaris Lance."""
-        p, session = known["aw03s01"], self.session
-        if monster not in session.places:
+    def bang(self, uid, side, monster):
+        """The explosive round of Polaris Lance. It sticks to whom it has hit; if he is gone by now, nothing happens."""
+        if not (place := side.place(monster)):
             return
-        best, dot = known.get("ctaw03s01_02", {}), known.get("ctaw03s01_01", {}).get("dotRatio", p["dotRatio"])
-        for other in session.nine.gifts.near(self.place(monster), best.get("boomRange", BLAST)):
-            share = self.rank(known, other)
-            self.burn(other, "aw03s01", plain * dot * share, *SCORCH)
-            session.nine.gifts.hurt(other, plain * best.get("boomRatio", p["dmgRatio"]) * share)
+        for each in self.sides(uid):
+            p, best = each.known["aw03s01"], each.known.get("ctaw03s01_02", {})
+            dot = each.known.get("ctaw03s01_01", {}).get("dotRatio", p["dotRatio"])
+            for other in each.near(place, best.get("boomRange", BLAST)):
+                share = each.plain * self.rank(each, other)
+                self.burn(each, other, "aw03s01", dot * share, *SCORCH)
+                each.hurt(other, best.get("boomRatio", p["dmgRatio"]) * share)
 
-    def chain(self, monster, place, plain, first, rest):
-        """Lightning that goes from one to the next."""
+    def chain(self, side, monster, place, more, first, rest):
+        """Lightning that goes from one to the next of his side."""
         hit = [monster]
         for _ in range(LINKS):
-            another = [one for one in self.session.nine.gifts.near(place, JUMPS) if one not in hit]
-            if not another:
+            another = next((one for one in side.near(place, JUMPS) if one not in hit), None)
+            if another is None:
                 break
-            hit.append(another[0])
-            place = self.place(another[0])
+            hit.append(another)
+            place = side.place(another)
         for number, one in enumerate(hit):
-            self.session.nine.gifts.hurt(one, plain * (first if number == 0 else rest))
+            side.hurt(one, side.plain * more * (first if number == 0 else rest))
 
-    def scorch(self, known, p, monster, place, plain):
+    def scorch(self, uid, side, monster, place):
         """The Old Prefect sets him on fire, hotter with each hit in a row."""
-        best = known.get("ctaw08s03_01", {})
-        ill = self.burn(monster, "e184", 0.0, *SCORCH)
+        p, best = side.known["e184"], 1 + side.known.get("ctaw08s03_01", {}).get("num_0", 0.0)
+        ill = self.burn(side, monster, "e184", 0.0, *SCORCH)
         before, ill.stacks = ill.stacks, min(FLAMES, ill.stacks + 1)
-        ill.worse, ill.amount = p["incdamage"] * (1 + best.get("num_0", 0.0)), plain * p["ratioinc"] * (1 + best.get("num_0", 0.0)) * ill.stacks
-        if (boom := known.get("ctaw08s03")) and before < FLAMES <= ill.stacks:
-            more = known.get("ctaw08s03_02", {})
+        ill.worse, ill.amount = p["incdamage"] * best, side.plain * p["ratioinc"] * best * ill.stacks
+        if "ctaw08s03" in side.known and before < FLAMES <= ill.stacks:
             del self.ills[monster, "e184"]  # and it begins again
-            self.session.nine.gifts.blast(place, boom["boomrange"] * (1 + more.get("boomRatio", 0.0)),
-                                          plain * boom["ratio"] * (1 + more.get("damageRatio", 0.0)))
+            for each in self.sides(uid):
+                boom, more = each.known["ctaw08s03"], each.known.get("ctaw08s03_02", {})
+                each.blast(place, boom["boomrange"] * (1 + more.get("boomRatio", 0.0)), each.plain * boom["ratio"] * (1 + more.get("damageRatio", 0.0)))
 
-    def storm(self, p, place, plain):
+    def storm(self, uid, place):
         """Cloudstrike: a big bolt, and small ones around. Nobody is hit by more than two of the small ones."""
-        gifts_ = self.session.nine.gifts
-        small = gifts_.near(place, p["smallhitrange"])
-        bolts = [one for _ in range(int(p["maxhit"])) for one in small][:int(p["sum"])]
-        gifts_.blast(place, p["bighitrange"], plain * p["bighit"])
-        for number, one in enumerate(bolts):
-            self.later(0.2 * (number + 1), lambda one=one: gifts_.hurt(one, plain * p["smallhit"]))
+        for side in self.sides(uid):
+            p, plain = side.known["e203"], side.plain * (1 + side.known.get("ctaw10s04_02", {}).get("ratio", 0.0))
+            small = side.near(place, p["smallhitrange"])
+            bolts = [one for _ in range(int(p["maxhit"])) for one in small][:int(p["sum"])]
+            side.blast(place, p["bighitrange"], plain * p["bighit"])
+            for number, one in enumerate(bolts):
+                self.later(0.2 * (number + 1), lambda side=side, one=one, amount=plain * p["smallhit"]: side.hurt(one, amount))
 
-    def poison(self, known, p, monster, plain):
+    def poison(self, side, one):
         """Ours: that every arrow is a poisoned one. How far he has drawn the bow the server does not know."""
-        more = 1 + known["e222"]["num_0"] if "e222" in known and tier(self.session.enemies.find(monster)) <= 2 else 1.0
-        self.burn(monster, "aw11s02", plain * known.get("ctaw11s02_02", {}).get("dotCof", p["dotCof"]) * more, p["buffTime"], p["buffGapTime"])
+        known, p = side.known, side.known["aw11s02"]
+        more = 1 + known["e222"]["num_0"] if "e222" in known and not side.rivals and tier(self.session.enemies.find(one)) <= 2 else 1.0
+        self.burn(side, one, "aw11s02", side.plain * known.get("ctaw11s02_02", {}).get("dotCof", p["dotCof"]) * more, p["buffTime"], p["buffGapTime"])
 
-    def strike(self, uid, known, slot, place, but=None):
+    def strike(self, uid, slot, place, but=None):
         """Lightning from the sky."""
-        if p := known.get("aw16s06"):
-            self.session.nine.gifts.blast(place, STRIKE, self.shot(uid) * p["ratio"] * (1 + known.get("ctaw16s06_01", {}).get("num_1", 0.0)), but)
-            if p := known.get("ctaw16s06"):
-                self.session.perks.load(slot, int(p["bullet"]))
+        for side in self.sides(uid):
+            if p := side.known.get("aw16s06"):
+                side.blast(place, STRIKE, side.plain * p["ratio"] * (1 + side.known.get("ctaw16s06_01", {}).get("ratio", 0.0)), but)
+        if p := self.session.perks.of(uid).get("ctaw16s06"):
+            self.session.perks.load(slot, int(p["bullet"]))
 
     # ---- Riskrunner ----
     def charged(self, uid):
@@ -260,7 +326,7 @@ class Storms:
         for _, what in due:
             what()
         for key, ill in list(self.ills.items()):
-            if self.session.monsters.get(key[0], 0) <= 0:
+            if not ill.side.lives(key[0]):
                 self.ills.pop(key, None)
                 continue
             times = 0
@@ -268,6 +334,6 @@ class Storms:
                 ill.next += ill.every
                 times += 1
             if times:
-                self.session.nine.gifts.hurt(key[0], ill.amount * times)
+                ill.side.hurt(key[0], ill.amount * times)
             if ill.until <= now and self.ills.get(key) is ill:
                 del self.ills[key]

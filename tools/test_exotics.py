@@ -8,6 +8,7 @@ import types
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
 import simfight  # noqa: E402
+import storms  # noqa: E402
 from simfight import check, clock, combat, done  # noqa: E402
 
 M, N, FAR = b"M" * 16, b"N" * 16, b"F" * 16
@@ -203,7 +204,7 @@ def same(what, got, want):
 
 def pays(s, monster=None):
     """What has been dealt since the last look by all that is not a shot, as so many shots: {enemy: how many}."""
-    plain, found = s.exotics.storms.shot("U"), {}
+    plain, found = storms.Foes(s.exotics.storms, "U").plain, {}
     for who, amount, how in s.dealt:
         if how is None:
             found[who] = round(found.get(who, 0) + amount / plain, 3)

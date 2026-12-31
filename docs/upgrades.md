@@ -596,8 +596,9 @@ Ours, all at the top of the file: how long the fire of 03s01 and 08s03 burns and
 0.8 seconds until 03s01 explodes and its 3 m; how long Riskrunner stays charged (5 seconds), how often it makes a chain (a quarter of the shots), and that this goes to three more within 8 m; that three quick hits
 are a storm, one every 2 seconds at most; that twelve hits of 16s06 bring lightning, 3 m wide; and that every arrow of 11s02 is a poisoned one (the server does not know how far the
 bow was drawn). A copy of VG247's list (https://vg247om.pages.dev/posts/destiny-rising-exotic-weapons-list) says the same about what they do, without numbers. One sees the damage, but not the lightning
-itself: which effects it has on the client is not known. Against other players none of this counts yet, but the damage that a charged Riskrunner adds.
-Tested with simulated fights (`tools/test_exotics.py`).
+itself: which effects it has on the client is not known. Against other players all of it counts, too, with the numbers of `perkProParamsPvP`
+(Polaris Lance half, lightning 0.9 and not 3, poison a third); who is in the way of an explosion may be an enemy or an opponent, but never a teammate. A row without such numbers counts as against enemies.
+Tested with simulated fights (`tools/test_exotics.py`, `tools/test_pvp.py`) and in the game, most of them with hits that we called precise.
 
 **Not there:** the chains of 05s01 and 11s01 (no number, only for what a node adds), the scopes of 05s01, 02s01 (this client does not have the weapon), and what the reload of 07s02 sets off. **Because the server does not know it:** hip fire or aiming
 (08s04, 20s01, e209), and the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.

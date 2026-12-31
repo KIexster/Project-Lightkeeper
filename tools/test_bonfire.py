@@ -6,6 +6,7 @@ import types
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
+import gate  # noqa: E402,F401 - first: the others need it
 import bonfire  # noqa: E402
 
 

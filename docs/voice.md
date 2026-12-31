@@ -93,4 +93,4 @@ and "Off" shuts both. In a match the client shows no portraits, so no wave eithe
 ## Not there yet
 
 - A real microphone tried in the game: so far only the sound file went this way, with everything but `audio_in.c`.
-- Three players at once, and an opponent in a match (that he hears nothing is tested without the game only).
+- Three players at once in the game, and an opponent in a match. Without the game (four engines at the node): two who talk at the same time are both heard by the third, and the one in another room hears nothing.

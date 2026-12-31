@@ -451,6 +451,18 @@ class Owned(Clans):
         self.assertEqual((known["GuildHangar_hangarLevel"], known["prosperValue"], hangar.room(state), state["bag"][str(WOOD)]), (3, 30, 8, 30))
         self.assertTrue(known["GuildHome_furnitureBag"][TABLE]["unlock"])
 
+    def test_swap(self):
+        """One material is missing, and the player has agreed to trade for it."""
+        first, _, _, state = self.three()
+        with patch.dict(TABLES["ClanHouseFurniture"][str(CHAIR)], costItems={str(STONE): 20, str(WOOD): 10}):
+            state["bag"] = {str(WOOD): 34}
+            self.assertFalse(first.clan.order({CHAIR: 1}))
+            self.assertFalse(first.clan.order({CHAIR: 1}, True))  # ten of the wood are needed too
+            self.assertEqual(state["bag"], {str(WOOD): 34})
+            state["bag"] = {str(WOOD): 35}
+            self.assertTrue(first.clan.order({CHAIR: 1}, True))
+        self.assertEqual(state["bag"], {str(WOOD): 0, str(STONE): 0})
+
     def test_building(self):
         first, second, third, state = self.three()
         state["made"] = {str(CHAIR): 2}

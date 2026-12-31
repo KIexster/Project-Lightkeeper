@@ -16,7 +16,7 @@ OUTSIDE, INSIDE, HOUSES = 0, 1, 2  # UConst.ClanHouseEditAreaEnum: the furniture
 AREAS = OUTSIDE, INSIDE, HOUSES
 FREE, INVITED, CLOSED = 1, 2, 3  # UConst.GuildVisitState
 WELCOME, FULL, UNINVITED, FAILED = 1, 2, 3, 4  # UConst.GuildVisitResult
-EDITING = 1  # UConst.GuildHomeEditingType: the real thing, not a preview
+EDITING, PREVIEW = 1, 2  # UConst.GuildHomeEditingType. The second is for those who may not build: they can only try, nothing is saved
 PIECES, FAR = 600, 300.0  # in one area, and metres from the middle. Ours: only against nonsense
 NAME = 14  # characters, as the name of a clan
 TEXTS, NUMBERS = ("furnitureSetID", "ugcUuid"), ("furnitureSetAssetID", "areaID")
@@ -203,6 +203,11 @@ class Den:
         self.session.clan.tell_all()
         return True
 
+    def preview(self, on):
+        clan = self.session.clan.state()
+        if clan and self.home == clan["id"] and self.building is None:
+            self.session.set_props(self.session.avatar_id, {"GuildHome_editingType": PREVIEW if on else 0})
+
     def stop(self):
         """He builds no more, or has gone."""
         if self.building is None:
@@ -276,6 +281,15 @@ class Handlers:
     def cs_GuildHome__ReqGiveUpEditGuildHomeUGCContent(self, eid, *rest):
         self.den.stop()
 
+    def cs_GuildHome__ReqEnterPreviewEditUGCContent(self, eid, *rest):
+        self.den.preview(True)
+
+    def cs_GuildHome__ReqExitPreviewEditUGCContent(self, eid, *rest):
+        self.den.preview(False)
+
+    def cs_GuildHome__ReqAgreeReloadingHome(self, eid, *rest):
+        self.den.show()  # what stands there is up to date always
+
     def cs_GuildHome__ReqSaveGuildHomeUGCContent(self, eid, area=0, content=None, *rest):
         self.den.save(area, content)
 
@@ -286,5 +300,5 @@ class Handlers:
         self.den.allow(state)
 
     def cs_GuildHome__ReqFurnitureMake(self, eid, wanted=None, *rest):
-        done = self.clan.order(wanted)
+        done = self.clan.order(wanted, bool(rest and rest[0]))
         self.entity_call("GuildHome.RespFurnitureMake", done, eid=eid)

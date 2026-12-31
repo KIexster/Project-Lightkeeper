@@ -149,8 +149,23 @@ def made(clan):
     return {**{key: about.get("unLockGiveCount") or 1 for key, about in furniture().items() if about.get("defaultUnLock")}, **clan.get("made", {})}
 
 
-def make(clan, who, wanted):
-    """Whether all of it was made: {piece: how many}."""
+def fill(clan, who, price):
+    """The player has agreed to trade for what is missing. Whether it is all there then; if not, nothing is traded."""
+    before = dict(clan.setdefault("bag", {}))
+    for item, count in price.items():
+        for given, offer in sorted(table("ClanMoneyExchangeData").items(), key=lambda one: one[1].get("showOrder", 0)):
+            lacks, each = count - clan["bag"].get(str(item), 0), offer.get("otherItems", {}).get(str(item))
+            spare = clan["bag"].get(str(given), 0) - price.get(str(given), 0)
+            if lacks > 0 and each and str(given) != str(item) and (times := min(-(-lacks // each), spare // offer["exchangeUnit"])) > 0:
+                trade(clan, who, int(given), times, int(item))
+    if any(clan["bag"].get(str(item), 0) < count for item, count in price.items()):
+        clan["bag"] = before
+        return False
+    return True
+
+
+def make(clan, who, wanted, swap=False):
+    """Whether all of it was made: {piece: how many}. swap: trade for the materials that are missing."""
     if not isinstance(wanted, dict) or not wanted or not may(clan, who, MAKE):
         return False
     price, have, order = {}, made(clan), {}
@@ -165,7 +180,7 @@ def make(clan, who, wanted):
             return False
         for item, each in about["costItems"].items():
             price[item] = price.get(item, 0) + each * count
-    if not pay(clan, price):
+    if swap and not fill(clan, who, price) or not pay(clan, price):
         return False
     for asset, count in order.items():
         clan.setdefault("made", {})[asset] = have.get(asset, 0) + count
@@ -173,5 +188,5 @@ def make(clan, who, wanted):
 
 
 def prosperity(clan):
-    """Every piece that the clan has made counts, wherever it stands. Ours: that only those that stand somewhere count is as likely."""
+    """Every piece that the clan has made counts, whether it stands somewhere or not: so says the game's own help (ClanHouse_Prosper.py3)."""
     return sum(furniture().get(asset, {}).get("prosperValue", 0) * count for asset, count in made(clan).items())

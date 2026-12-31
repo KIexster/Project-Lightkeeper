@@ -390,8 +390,8 @@ class Clan:
     def trade(self, given, times, wanted):
         return self.changed(bool(self.state()) and hangar.trade(self.state(), self.roleid(), given, times, wanted), f"{given} for {wanted}, {times} times")
 
-    def order(self, wanted):
-        return self.changed(bool(self.state()) and hangar.make(self.state(), self.roleid(), wanted), "furniture")
+    def order(self, wanted, swap=False):
+        return self.changed(bool(self.state()) and hangar.make(self.state(), self.roleid(), wanted, swap), "furniture")
 
     def list(self, name=None):
         """The clans for the page JOIN: all, or those with this in their name, with the most members first."""

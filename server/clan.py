@@ -14,6 +14,7 @@ import random
 import time
 
 import den
+import drill
 import gate
 import hangar
 import hunt
@@ -190,7 +191,9 @@ class Clan:
                 "postPrivileges": {post: {"privileges": rights} for post, rights in hangar.extra(clan).items()},
                 "GuildBuff_buffs": {buff: {"active": 0} for buff in BUFFS},
                 "GuildBag_items": {item: {"id": item, "count": clan.get("bag", {}).get(str(item), 0)} for item in hunt.THINGS},
-                **hunt.entity(clan), **wish.entity(clan), **den.props(clan, here)}
+                **hunt.entity(clan), **wish.entity(clan), **den.props(clan, here),
+                **drill.props(clan, {roleid: here[roleid].avatar_id.decode() if roleid in here else away(roleid) for roleid in clan["members"]}),
+                "GuildShopVendor_goodsBufInfo": {goods: {"id": goods, "count": times} for goods, times in self.session.shops.of(drill.SHOP).items()}}
 
     def open(self):
         """The player is there: now his clan."""
@@ -387,6 +390,24 @@ class Clan:
     def upgrade(self):
         return self.changed(bool(self.state()) and hangar.upgrade(self.state(), self.roleid()), "the next level of the hangar")
 
+    def fetch(self):
+        """The player takes his coins out of the drill."""
+        clan = self.state()
+        if not clan or drill.store(clan, self.roleid()) < 1:
+            return self.refuse("no coins in the drill")
+        with gate.DB.whole():
+            coins = drill.fetch(clan, self.roleid())
+            self.session.rewards.give(GuildTokenAcquire={(drill.COIN, None): coins})
+            gate.DB.save()
+        self.sync()
+        return True
+
+    def buy(self, goods, times):
+        """Something from the shop of the clan. The limits are those of the player, and not of all members together: ours."""
+        done = bool(self.state()) and self.session.shops.buy(drill.SHOP, goods, times)
+        self.sync()
+        return done
+
     def trade(self, given, times, wanted):
         return self.changed(bool(self.state()) and hangar.trade(self.state(), self.roleid(), given, times, wanted), f"{given} for {wanted}, {times} times")
 
@@ -459,6 +480,13 @@ class Handlers:
 
     def cs_Guild__ReqExchangeMoney(self, eid, given=0, times=0, wanted=0, *rest):
         self.clan.trade(given, times, wanted)
+
+    def cs_GuildShopVendor__ReqBuyGoods(self, eid, goods=0, times=0, *rest):
+        self.entity_call("GuildShopVendor.RespBuyGoods", goods, times, self.clan.buy(goods, times), eid=eid)
+
+    def cs_GuildShopVendor__ReqBuyGoodsByHomeVisit(self, eid, clan="", goods=0, times=0, *rest):
+        """In the home of another clan. It is the same shop."""
+        self.entity_call("GuildShopVendor.RespBuyGoodsByHomeVisit", goods, times, self.clan.buy(goods, times), eid=eid)
 
     def cs_Guild__ReqLeaveGuild(self, eid, *rest):
         self.clan.leave()

@@ -11,6 +11,7 @@ import hangar
 import haven
 
 SPACE, ENTITY, PIECE = 1015, "WorldGuildHomeDataEntity", "Furniture"
+BUILDING = "ClanBuilding"  # it knows its place itself, by its kind
 SPAWN = (-42.32, 1.6, 26.0), 1.8097  # SpaceData
 OUTSIDE, INSIDE, HOUSES = 0, 1, 2  # UConst.ClanHouseEditAreaEnum: the furniture, that of the hangar, and how the buildings look
 AREAS = OUTSIDE, INSIDE, HOUSES
@@ -111,6 +112,7 @@ class Den:
 
     def leave(self):
         self.stop()
+        self.houses = {}  # {kind: (its entity, which)}
         self.home, self.data, self.shown = None, None, {}  # which clan's; the entity that says so; {piece: its entity}
 
     @property
@@ -172,6 +174,12 @@ class Den:
         clan, session = self.clan, self.session
         if not clan or not self.data:
             return
+        for kind, which in worn(clan).items():
+            eid, now = self.houses.get(kind, (None, None))
+            if now != which:
+                if eid:
+                    session.remove_entity(eid)
+                self.houses[kind] = session.create_in_space(BUILDING, {"AssetID": which, "createTime": time.time()}, SPAWN[0]), which
         wanted = {(int(area), uuid): one for area, there in home(clan).get("areas", {}).items() if self.building != int(area) for uuid, one in there.items()}
         for key, (eid, one) in list(self.shown.items()):
             if wanted.get(key) != one:

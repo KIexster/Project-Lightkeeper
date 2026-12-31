@@ -2,6 +2,7 @@
 its members. The numbers are the game's own tables (ClanHangarLevelData, ClanMoneyExchangeData, ClanHouseFurniture, GuildPostData, GuildPrivilegeData);
 the materials come from the Pack Hunt (hunt.py). The client checks everything itself before it asks, and says why something is not possible, so the
 server only says no. The home of the clan, where the furniture stands, is in den.py."""
+import drill
 import gate
 
 FIRST, LAST = 2, 8  # levels of the hangar. A new clan begins with the second, which opens the Practice Range: ours, as here one can be alone in a clan
@@ -111,6 +112,7 @@ def upgrade(clan, who):
         return False
     if not pay(clan, now["upItems"]):
         return False
+    drill.settle(clan)
     clan["hangar"] = level(clan) + 1
     return True
 

@@ -14,9 +14,11 @@ sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "
 import gate  # first: the others need it
 import clan
 import den
+import drill
 import hangar
 import hunt
 import rewards
+import shops
 import wish
 
 NAMES = "Night Owls", "Welcome", "Owls", "We fly at night"
@@ -85,6 +87,7 @@ class Clans(unittest.TestCase):
         self.db.avatars()[str(roleid)] = avatar
         who = types.SimpleNamespace(avatar=avatar, proto=self.proto, over=False, avatar_id=f"id{roleid}".encode(), last_seen=time.monotonic(), known={},
                                     calls=[], log=lambda *a: None, relics=types.SimpleNamespace(team_level=10), rewards=Purse(avatar))
+        who.shops = shops.Shops(who)
         who.entity_call = lambda name, *args, eid=None: who.calls.append((name, *args))
         who.set_props = lambda eid, props: who.known.setdefault(eid, {}).update(props)
         who.list_append = lambda eid, name, value: None
@@ -462,6 +465,27 @@ class Owned(Clans):
             state["bag"] = {str(WOOD): 35}
             self.assertTrue(first.clan.order({CHAIR: 1}, True))
         self.assertEqual(state["bag"], {str(WOOD): 0, str(STONE): 0})
+
+    def test_drill(self):
+        first, second, _, state = self.three()
+        table = TABLES["ClanHangarLevelData"]
+        with patch.dict(table["2"], tokenAcquireSpeed=10, tokenAcquireLimit=720), patch.dict(table["3"], tokenAcquireSpeed=20, tokenAcquireLimit=1440):
+            for one in state["members"].values():
+                one["joined"] = 0.0
+            hour = drill.HOUR
+            self.assertEqual(drill.store(state, "1", hour * 1.55), 15.5)
+            self.assertEqual(drill.fetch(state, "1", hour * 1.55), 15)
+            self.assertEqual(drill.store(state, "1", hour * 1.55), 0.5)  # the rest stays in it
+            self.assertEqual(drill.store(state, "1", 0.5), 0.5)  # a clock that went back
+            self.assertEqual(drill.store(state, "2", hour * 1000), 720)
+            drill.settle(state, hour * 2)
+            state["hangar"] = 3
+            self.assertEqual(drill.store(state, "2", hour * 3), 40)  # 20 from before, then twice as fast
+            with patch.object(drill.time, "time", lambda: hour * 3):
+                self.assertTrue(second.clan.fetch())
+                self.assertFalse(second.clan.fetch())
+            self.assertEqual(second.rewards.given[drill.COIN], 40)
+            self.assertEqual(second.known[state["id"].encode()]["GuildTokenAcquire_memberTokenAcquires"]["id2"], 0)
 
     def test_building(self):
         first, second, third, state = self.three()

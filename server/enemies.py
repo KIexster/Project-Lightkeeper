@@ -27,6 +27,7 @@ import bootcamp
 import bulwark
 import camps
 import combat
+import den
 import exploration
 import frontlines
 import gate
@@ -260,7 +261,7 @@ class Enemies:
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
             self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *combat.bosses(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
-                *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
+                *scripts, *haven.THINGS, den.SCRIPT, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
                 # those of the quests that say which enemy stands at a certain spot

@@ -58,7 +58,7 @@ Space 1015. Each clan has its own copy (`copies.py`, the number of the clan). Th
   leader can change part of it. Nobody can do anything to somebody who is as high as himself. The last leader stays the leader.
 - Materials can be traded (`ClanMoneyExchangeData`), also while making furniture, if the player agrees.
 - **SPI Drill:** the coins come with every full hour of the clock: the page counts down to it ("+32 in 49:19"). The store of a member is full after 72 hours. This goes on while
-  he does not play. The shop is number 303 of `VendorType`, and its goods and prices are those of `VendorItem`.
+  he does not play. If the clock moves back, collecting coins or upgrading the hangar preserves the last counted hour. The shop is number 303 of `VendorType`, and its goods and prices are those of `VendorItem`.
 
 [Pack chat](social.md#chat) follows current membership. Ten messages count for the Chapter 6 Handbook.
 

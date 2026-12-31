@@ -467,6 +467,20 @@ class Owned(Clans):
             self.assertTrue(first.clan.order({CHAIR: 1}, True))
         self.assertEqual(state["bag"], {str(WOOD): 0, str(STONE): 0})
 
+    def test_drill_clock_rollback(self):
+        _, _, _, state = self.three()
+        hour = drill.HOUR
+        with patch.dict(TABLES["ClanHangarLevelData"]["2"], tokenAcquireSpeed=10, tokenAcquireLimit=720):
+            state["members"]["1"]["joined"] = hour
+            drill.settle(state, hour / 2)  # before joining
+            self.assertEqual(drill.fetch(state, "1", 3 * hour), 20)
+            drill.settle(state, 2 * hour)  # upgrade after a rollback
+            self.assertEqual(drill.store(state, "1", 3 * hour), 0)
+            drill.settle(state, 4 * hour)
+            self.assertEqual(drill.fetch(state, "1", 2 * hour), 10)  # collect the saved balance
+            self.assertEqual(drill.store(state, "1", 4 * hour), 0)
+            self.assertEqual(drill.store(state, "1", 5 * hour), 10)
+
     def test_drill(self):
         first, second, _, state = self.three()
         table = TABLES["ClanHangarLevelData"]

@@ -23,23 +23,29 @@ def most(clan):
 
 def store(clan, roleid, now=None):
     """The coins that wait for a member. (A clock that goes back takes nothing away.)"""
-    now, one = now or time.time(), clan["members"][roleid]
+    now, one = (time.time() if now is None else now), clan["members"][roleid]
     coins, since = one.get("coins", (0, one["joined"]))
     return min(most(clan), coins + max(0, now // HOUR - since // HOUR) * speed(clan))
 
 
+def checkpoint(one, coins, now):
+    """Never count the same hour twice if the clock goes back, even before the first collection."""
+    since = one.get("coins", (0, one["joined"]))[1]
+    one["coins"] = [coins, max(now, since)]
+
+
 def settle(clan, now=None):
     """Before the speed changes: what has been dug so far stays as it is."""
-    now = now or time.time()
+    now = time.time() if now is None else now
     for roleid, one in clan["members"].items():
-        one["coins"] = [store(clan, roleid, now), now]
+        checkpoint(one, store(clan, roleid, now), now)
 
 
 def fetch(clan, roleid, now=None):
     """All of them. The store is empty then."""
-    now = now or time.time()
+    now = time.time() if now is None else now
     have = int(store(clan, roleid, now))
-    clan["members"][roleid]["coins"] = [0, now]
+    checkpoint(clan["members"][roleid], 0, now)
     return have
 
 

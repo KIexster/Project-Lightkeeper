@@ -304,6 +304,10 @@ class Match:
         # With readyTime the client begins its film, and it keeps the screen black for a film and a little more after it, until the match begins
         self.tell(readyTime=time.time(), camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
 
+    def weapons(self, one):
+        """His client opens the page of the weapons until the match begins."""
+        one.set_props(one.avatar_id, {"Gameplay_pvpWeaponChoseEndTime": time.time() + self.begins - time.monotonic()})
+
     def place_for(self, one):
         """The team of somebody who comes later: that of his fireteam, else the one with the fewest players. A bot makes room. None: there is no room."""
         _, seat = self.seats.get(roleid(one), (None, None))
@@ -335,6 +339,8 @@ class Match:
             one.arm()
         if self.rules and self.game:
             self.rules.joined(one)
+        if self.game is None and not self.choose and medley.choice(self.place):
+            self.weapons(one)  # the others have the page already
         one.back = self.birth(one)
         one.teleport(*one.back)
         if self.rounds and self.game and self.game.again is None:
@@ -418,7 +424,7 @@ class Match:
             if self.choose and now >= self.begins - self.choose:
                 for one in self.everybody():
                     if one not in self.squad.here:  # his client opens the page of the weapons until then
-                        one.set_props(one.avatar_id, {"Gameplay_pvpWeaponChoseEndTime": time.time() + self.choose})
+                        self.weapons(one)
                 self.choose = 0.0
             if now >= self.begins:
                 self.begin()

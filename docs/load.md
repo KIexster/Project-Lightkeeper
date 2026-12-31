@@ -19,8 +19,8 @@ Everybody stands in Haven and walks. A copy of Haven has 60 places (`SpaceData.m
 | 12 | 99 % of a processor, a ping takes 4.4 s | 26 %, 0.03 s |
 | 20 | 99 %, 5.5 s | |
 | 40 | only 30 come in | 41 %, 0.04 s |
-| 60 | | 52 %, 0.05 s; in after 0.3 s |
-| 100 (in two copies) | | 97 %, 1.1 s: too many |
+| 60 | | 56 %, 0.03 s; in after 0.3 s |
+| 100 (in two copies) | | 86 %, 0.17 s; in after 1.5 s, the last one after 12 s |
 
 What it was:
 
@@ -31,7 +31,7 @@ What it was:
 - **The tables of the game.** `gate.game_table` read the file each time, a hundred times at a login. It keeps them now, until the file changes.
 
 A login still stops the server for about 0.2 s, because the first arrival in Haven goes through all quests, Triumphs and diaries. When 60 come within six
-seconds, as after a restart of the server, the last one waits for 13 seconds.
+seconds, as after a restart of the server, the last one waits for 13 seconds. So 100 is the end for this server, and 60 is comfortable.
 
 ## What it does not say
 

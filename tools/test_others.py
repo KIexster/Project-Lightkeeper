@@ -447,6 +447,14 @@ del proto.sessions["101"]
 me.others.shown.pop(rest[0].avatar_id)
 tick(0.1)
 same("nothing of somebody who has left", heard(me), [])
+rest[1].others.moved(1.0)
+rest[1].spaceno, before = 9982, rest[1].spaceno
+tick(0.1)
+same("nor where somebody is who has just gone to another place", heard(me), [])
+rest[1].spaceno = before
+rest[1].others.moved(1.0)
+me.others.reset()
+same("and no old steps after a journey of his own", me.others.walked, {})
 for one in crowd:
     proto.sessions.pop(one.avatar["roleid"], None)
 tick()

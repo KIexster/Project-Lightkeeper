@@ -64,7 +64,7 @@ class Others:
             self.session.guids.pop(eid, None)
         for sparrow, _ in self.rides.values():
             self.session.guids.pop(sparrow, None)
-        self.shown, self.rides = {}, {}
+        self.shown, self.rides, self.walked = {}, {}, {}
         self.body = b""
         self.pvp.leave()  # a match ends with the place
 
@@ -97,7 +97,9 @@ class Others:
             if self.ghost.sparrow.eid:
                 me.entity_call("SyncLocationFromServer", {"forwardSpeed": 1.5, "sideSpeed": 0.0}, eid=self.ghost.sparrow.eid)
         if self.walked:
-            moved = [gate.pb_field(1, self.where(one, speed)) for one, speed in self.walked.items() if self.shown.get(one.avatar_id) is one]
+            here = chat.place(me)
+            moved = [gate.pb_field(1, self.where(one, speed)) for one, speed in self.walked.items()
+                     if self.shown.get(one.avatar_id) is one and one.arrived and chat.place(one) == here]  # he may have left since his last step
             self.walked = {}
             if moved:
                 me.call("update_aoi_info", b"".join(moved), quiet=True)

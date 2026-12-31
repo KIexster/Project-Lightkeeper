@@ -274,14 +274,16 @@ async def play(a, folder):
             break
     await asyncio.sleep(1.5)
     world, loop, players = World(a, gate.keys.Key.load(key_at)), asyncio.get_running_loop(), []
+    turn = 0
     for number in range(a.count):
         _, one = await loop.create_datagram_endpoint(lambda number=number: Player(world, number), remote_addr=("127.0.0.1", a.port))
         players.append(one)
         for _ in range(max(1, int(a.every * 10))):
-            for turn, other in enumerate(players):
+            for other in players:
                 other.step(turn)
+            turn += 1
             await asyncio.sleep(0.1)
-    turn, begin, whole = 0, time.monotonic(), None
+    begin, whole = time.monotonic(), None
     while time.monotonic() - begin < a.seconds + (whole or a.patience):
         at = time.monotonic()
         for one in players:
@@ -307,7 +309,8 @@ async def play(a, folder):
     late, work = [row[1] for row in rows if row[0] > mark + 1], [row[2] for row in rows if row[0] > mark + 1]
     pings = [ping for one in players for ping in one.pings]
     took = time.time() - mark
-    print(f"the server's loop late by {middle(late) * 1000:.0f} ms, at worst {max(late, default=0) * 1000:.0f} ms; {middle(work) * 100:.0f} % of a processor")
+    if rows:
+        print(f"the server's loop late by {middle(late) * 1000:.0f} ms, at worst {max(late, default=0) * 1000:.0f} ms; {middle(work) * 100:.0f} % of a processor")
     print(f"ping {middle(pings) * 1000:.0f} ms, one in twenty over {middle(pings, 0.95) * 1000:.0f} ms ({len(pings)}); silent for 5 s: {lost or 'nobody'}; "
           f"sent again {world.resent}; {(sum(one.got for one in players) - bytes_then) / took / 1000 / a.count:.1f} KB/s for each")
     ears = players[:a.listen]
@@ -354,8 +357,9 @@ def main():
             asyncio.run(play(a, folder))
         finally:
             server.kill()
+            server.wait()
     with open(os.path.join(folder, "server.out"), encoding="utf-8", errors="replace") as f:
-        errors = [line.strip() for line in f if " error " in line or line.startswith("Traceback")]
+        errors = [line.strip() for line in f if " error " in line.lower() or line.startswith("Traceback")]
     print("errors of the server:", len(errors), *errors[:3], sep="\n  " if errors else " ")
     print(folder)
 

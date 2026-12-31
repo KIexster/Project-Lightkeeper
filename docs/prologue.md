@@ -80,6 +80,7 @@ The server drives it, before the character has a name or a face:
    M2Done 29, Done 30). `LoginManager.OnUnDoneAvatarLogin` logs in with it at once.
 2. The server creates the player with `AvatarLogin_step` 10 and `Dungeon_dgNo` 602201. The number has
    to be there from the start: as a later change, `QuickMsgComponent` fails because there is no space.
+   Until 2026-12-31 `begin_mission` sent it a second time, and the client reported that error in each first mission. Now it is only sent once (`has_number`).
 3. `OnTeleportIn` into space 6022 (`Story_Resurrection_v2`) with `{"dungeon": 602201}` as exData.
    A dungeon is a space plus that entry. The client then plays the `startVideoData` of the dungeon
    by itself: `starmap_open`, the narrated intro (a video, see `login_video.md`).

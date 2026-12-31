@@ -160,6 +160,8 @@ def pb_parse(b):
     while i < len(b):
         key = shift = 0
         while True:
+            if shift > 63:  # ten bytes at most: a longer one is nonsense, and a very long one would take minutes
+                raise ValueError("a number that is too long")
             c = b[i]; i += 1
             key |= (c & 0x7F) << shift; shift += 7
             if not c & 0x80:
@@ -168,6 +170,8 @@ def pb_parse(b):
         if wt == 0:
             v = shift = 0
             while True:
+                if shift > 63:
+                    raise ValueError("a number that is too long")
                 c = b[i]; i += 1
                 v |= (c & 0x7F) << shift; shift += 7
                 if not c & 0x80:
@@ -175,6 +179,8 @@ def pb_parse(b):
         elif wt == 2:
             n = shift = 0
             while True:
+                if shift > 63:
+                    raise ValueError("a number that is too long")
                 c = b[i]; i += 1
                 n |= (c & 0x7F) << shift; shift += 7
                 if not c & 0x80:
@@ -327,6 +333,8 @@ STALLED = 1.5  # seconds without a turn of the ticker until Heart keeps the link
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
 PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
 MSS = 960
+AHEAD = 4096  # segments that may come before the one we wait for
+BEFORE = {"LoginSAuth", "LoginDirectly", "DebugLogin", "ReqAvatarLogin", "ReqCreateAvatar", "AccountName.FetchNames", "ReqClientRecorderUploadRate"}  # what a guest without a character may call
 PIECES = 64  # segments of one message at most
 
 
@@ -338,7 +346,7 @@ OFFLINE = "192.0.2.1"  # the address of "Offline" in the list of servers (drserv
 
 
 # What belongs to the connection with a client, and not to the player (Crew.step_out)
-LINK = ("conv", "sid", "cookie", "cookie2", "rcv_nxt", "rcv_buf", "frags", "snd_nxt", "fec", "inbuf", "rx", "tx", "zc", "zd", "pending_acks", "seed", "entity_id")
+LINK = ("guest", "conv", "sid", "cookie", "cookie2", "rcv_nxt", "rcv_buf", "frags", "snd_nxt", "fec", "inbuf", "rx", "tx", "zc", "zd", "pending_acks", "seed", "entity_id")
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
@@ -348,6 +356,12 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers, clan.Handlers, hunt.Handlers, wish.Handlers,
                   mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers, others.Handlers, friends.Handlers):
+    guest = None  # who he is: players.HOST for the host's own games, a players.Player from outside. None may do nothing
+
+    @property
+    def owner(self):
+        return self.guest.id
+
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         # Who he is: a player from another computer (door.py), the host at this one, or None: nobody, who may do nothing
@@ -533,7 +547,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.ack_upto(una)
             if cmd == PUSH:
                 self.pending_acks.append((ts, sn))
-                if sn >= self.rcv_nxt and sn not in self.rcv_buf:
+                if self.rcv_nxt <= sn < self.rcv_nxt + AHEAD and sn not in self.rcv_buf:
                     self.rcv_buf[sn] = (frg, data)
             elif cmd in (ACK, ACK2):
                 self.snd_buf.pop(sn, None)
@@ -541,6 +555,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             frg, data = self.rcv_buf.pop(self.rcv_nxt)
             self.rcv_nxt += 1
             self.frags += data
+            if self.guest is not players.HOST and len(self.frags) > players.LONGEST:
+                return self.nonsense("a message that is too long")
             if frg == 0:
                 msg, self.frags = self.frags, b""
                 self.message(msg)
@@ -603,18 +619,29 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             frame = self.zc.compress(frame, zstd.ZstdCompressor.FLUSH_BLOCK)
         self.send_message(self.tx.crypt(frame) if self.tx else frame)
 
+    def nonsense(self, what):
+        """No game sends that."""
+        self.inbuf = self.frags = b""
+        self.over = True
+        if self.guest:
+            players.put_out(self.guest, "Your game has sent " + what + ".")
+
     def message(self, msg):
         if self.rx:
             msg = self.rx.crypt(msg)
         if self.zd:
             try:
-                msg = self.zd.decompress(msg)
+                msg = self.zd.decompress(msg, players.LONGEST if self.guest is not players.HOST else -1)
+                if not self.zd.needs_input:
+                    return self.nonsense("a message that is too long")
             except zstd.ZstdError as e:
                 self.log(f"zstd: cannot decompress a {len(msg)}-byte message ({e}): {msg[:32].hex()}")
                 return
         self.inbuf += msg
         while len(self.inbuf) >= 6:
             n, idx = struct.unpack_from("<IH", self.inbuf)
+            if self.guest is not players.HOST and n > players.LONGEST:
+                return self.nonsense("a message that is too long")
             if n < 2 or n > 1 << 24:
                 self.log(f"bad RPC frame header {self.inbuf[:16].hex()}: stream lost")
                 self.inbuf = b""
@@ -664,6 +691,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if name not in QUIET:
             self.log(f"<- {eid.decode(errors='replace')}.{name}({', '.join(repr(a)[:LOG_ARG] for a in args)})"
                      + (f" other fields {extra}" if extra else ""))
+        if not self.guest or not (self.guest.spend() and players.finite(args)):
+            return
+        if self.guest is not players.HOST and not self.avatar_id and name not in BEFORE:
+            return self.log(f"{name}: he has no character yet")
         handler = getattr(self, "cs_" + name.replace(".", "__"), None)  # "Comp.Method" -> cs_Comp__Method
         if handler:
             handler(eid, *args)
@@ -692,8 +723,16 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         # (GateDb.offer_character): complete that one. Otherwise add a new one.
         param = dict(param)
         roleid = int(param.pop("uid", 0) or 0)
-        if DB.avatars().get(str(roleid), {}).get("login_step") != LOGIN_STEP_M2DONE:
+        mine = DB.of(self.owner)
+        if mine.get(str(roleid), {}).get("login_step") != LOGIN_STEP_M2DONE:
             roleid = new_roleid()
+        if self.guest is not players.HOST:
+            param = players.looks(prefab_id, param)
+            if param is None or str(roleid) not in mine and len(mine) >= players.CHARACTERS:
+                self.log("this character cannot be made")
+                self.entity_call("OnCreateAvatarResult", 1, 0)
+                return
+            param["owner"] = self.owner
         avatar = dict(param, roleid=str(roleid), name=name, prefabID=prefab_id, login_step=LOGIN_STEP_DONE,
                       tutorial_complete=False, first_game=True, createTime=int(time.time()))
         DB.add_avatar(avatar)
@@ -703,6 +742,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_ReqAvatarLogin(self, eid, uid, *rest):
         """Log in with an existing character: Account.OnLoginAvatarResult(erroCode, roleId,
         detailStr), 0 = LoginAvatarDefines.LOGIN_AVATAR_SUCC (assumed)."""
+        if str(uid) not in DB.of(self.owner) and (self.guest is not players.HOST or str(uid) in DB.avatars()):
+            self.log(f"character {uid} is somebody else's")
+            self.entity_call("OnLoginAvatarResult", 1, int(uid), "")
+            return
         self.entity_call("OnLoginAvatarResult", 0, int(uid), "")
         self.avatar_login(int(uid))
 
@@ -1544,7 +1587,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         hotfix.send(self, [*hotfix.fishing_last(), *hotfix.mouse_in_films(), *hotfix.peaceful_places(), *hotfix.no_aim_in_supers(),
                            *hotfix.range_on_map(), *battlepass.buttons(),
                            *hotfix.lumia(rewards.leaves())], self.entity_id)
-        DB.offer_character()
+        DB.offer_character(self.owner)
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
 
     def take_over(self, roleid):
@@ -1564,12 +1607,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 set_aside(roleid, one.avatar)
 
     def free_characters(self):
-        """The characters that nobody plays right now, so that a second game window gets another one. All of them if none is free: after a
+        """His characters that nobody plays right now, so that a second game window gets another one. All of them if none is free: after a
         crash, the old connection is still there for a while."""
+        mine = DB.of(self.owner)
         now = time.monotonic()
         taken = {str(one.avatar.get("roleid")) for one in self.proto.sessions.values()
                  if one is not self and not one.over and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT}
-        return {roleid: one for roleid, one in DB.avatars().items() if roleid not in taken} or DB.avatars()
+        return {roleid: one for roleid, one in mine.items() if roleid not in taken} or mine
 
 
 def entity(avatar):
@@ -1954,15 +1998,20 @@ class GateDb:
                 a["login_step"] = LOGIN_STEP_DONE
         return self.data["avatars"]
 
-    def offer_character(self):
+    def of(self, owner):
+        """The characters of a player from outside (players.py), or those of the host: None."""
+        return {roleid: one for roleid, one in self.avatars().items() if one.get("owner") == owner}
+
+    def offer_character(self, owner=None):
         """A new player gets an unfinished character: with it, he plays the first mission, and then the client opens the full
         role screen (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
         character without a name by itself (issue #29)."""
-        if not self.data["avatars"]:
+        if not self.of(owner):
             missing = [name for name in PROLOGUE_TABLES if not game_table(name)]
             if missing:
                 LOGF(f"a new player: no first mission without {', '.join(missing)} (tools/gamedata.py)")
-            self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE if missing else LOGIN_STEP_M1})
+            self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE if missing else LOGIN_STEP_M1,
+                             **({"owner": owner} if owner else {})})
 
     def add_avatar(self, avatar):
         self.data["avatars"][avatar["roleid"]] = avatar

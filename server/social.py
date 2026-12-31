@@ -10,6 +10,7 @@ import chat
 import friends
 import gate
 import mail
+import players
 import rankings
 
 HOST, PORT = "social.drloader.local", 5222
@@ -136,14 +137,15 @@ def web(service, path, body, guest=None):
 
 class Connection:
     def __init__(self, writer, guest=None):
+        self.guest = guest  # players.HOST, or a players.Player from outside. None may do nothing
         self.writer, self.aid, self.pushed, self.over = writer, None, 0, False
-        self.guest = guest  # players.HOST for the games of this computer, else what the door knows; None is nobody
         self.later = None  # while a question is answered: what is pushed meanwhile comes after the answer
 
     def enter(self, aid):
-        """The first question says whose connection it is, and that stays so. Whether he is who he says is not checked: before the
-        server lets in anybody from another computer, it has to be."""
+        """The first question says whose connection it is, and that stays so. For somebody from outside it has to be a character of his."""
         aid = str(aid or "")
+        if not self.guest or not self.guest.spend() or self.guest is not players.HOST and aid and aid not in gate.DB.of(self.guest.id):
+            return False
         self.aid = self.aid or aid or None
         if self.over or aid and aid != self.aid:
             return False

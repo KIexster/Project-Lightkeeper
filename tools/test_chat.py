@@ -19,7 +19,7 @@ async def main():
     gate.LOGF = lambda line: (log.append(line), write(line))
     for aid, name in ("1", "Ana"), ("2", "Bo"), ("3", "Cy"):
         character(aid, name)
-    server = await asyncio.start_server(social.serve, "127.0.0.1", 0)
+    server = await asyncio.start_server(lambda *link: social.serve(*link, gate.players.HOST), "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     a, b, c = [await Player(aid).enter(port) for aid in "123"]
 

@@ -27,6 +27,7 @@ KINDS = CLONES, TAG, ARSENAL
 SCHEDULE, CROWD = 401005, 401006  # ScheduleMultipleData: `extra` has the character, or {map: the characters}
 KILL, CAPTURE = 0.34, 0.5  # how much of the Momentum they are. Ours
 BAR, MOMENTUM, FULL = 2600, 2766, 100  # PVPStrengthUI: STRENGTH_BUFF_COUTER, STRENGTH_BUFF, STRENGTH_COUNT_FULL
+CHOOSE = 15.0  # seconds that the page of the weapons stays open. Ours
 LASTS, SHIELD, FASTER = 10.0, 0.3, 0.05  # seconds, the overshield as a share of health and shield, and the energy of the abilities each second. Ours
 
 
@@ -83,6 +84,11 @@ def hero(place, day=None):
     if kind(place) != CLONES or not heroes():
         return None
     return heroes()[(day or datetime.date.today()).toordinal() % len(heroes())]
+
+
+def choice(place):
+    """How many seconds everybody has for his weapons before the match."""
+    return CHOOSE if kind(place) == CLONES else 0.0
 
 
 class Rules:

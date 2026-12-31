@@ -48,8 +48,8 @@ def dungeon(gameplay):
 
 
 def ready(place):
-    """Seconds before a match begins: as long as the film of its map takes (11 or 14.5)."""
-    return max(READY, medley.film(place))
+    """Seconds before a match begins: as long as the film of its map takes (11 or 14.5), and then the time for the weapons."""
+    return max(READY, medley.film(place)) + medley.choice(place)
 
 
 def maps(gameplay):
@@ -299,9 +299,10 @@ class Match:
                     one.arm()  # he has other ammunition now
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
-        wait = ready(self.place)
-        self.begins = time.monotonic() + wait
-        self.tell(readyTime=time.time() + wait, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
+        self.choose = medley.choice(self.place)  # seconds for the weapons, after the film
+        self.begins = time.monotonic() + ready(self.place)
+        # With readyTime the client begins its film, and it keeps the screen black for a film and a little more after it, until the match begins
+        self.tell(readyTime=time.time(), camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
 
     def place_for(self, one):
         """The team of somebody who comes later: that of his fireteam, else the one with the fewest players. A bot makes room. None: there is no room."""
@@ -414,6 +415,11 @@ class Match:
         if self.over:
             return
         if self.game is None:
+            if self.choose and now >= self.begins - self.choose:
+                for one in self.everybody():
+                    if one not in self.squad.here:  # his client opens the page of the weapons until then
+                        one.set_props(one.avatar_id, {"Gameplay_pvpWeaponChoseEndTime": time.time() + self.choose})
+                self.choose = 0.0
             if now >= self.begins:
                 self.begin()
             return

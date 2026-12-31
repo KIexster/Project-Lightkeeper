@@ -47,6 +47,8 @@ This permission is only about the code of this project. It gives no right to cop
   part of CPython 3.14 in `python/`, with its license in `python/LICENSE.txt`; it is not in this repository.
 - **Jost**: the word "PROJECT" in `loader/assets/title_logo.png` is set in this font, <https://github.com/indestructible-type/Jost>.
   Copyright 2020 The Jost Project Authors. SIL Open Font License 1.1; the font itself is not in this repository.
+- **Icon of the Telesto's catalyst**: `loader/assets/telesto_icon.png` (and `telesto_icon.bin`, the same picture) was put together by KIexster. Its hexagon and the
+  outline of the rifle are after pictures of the game. Those belong to their owners, and the license of this project does not cover them.
 
 ## What this license does not cover
 

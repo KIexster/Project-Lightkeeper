@@ -10,7 +10,6 @@ passive skills of the characters (inborn.py), while he has the rifle in his hand
 
 Its catalyst is OURS altogether: all that the game has left of it is one number (ParamReviseData, ctaw04s01_a1). The rows are like those of Jotunn's."""
 import collections
-import os
 
 import combat
 import hotfix
@@ -92,14 +91,13 @@ GUN = {"weaponID": WEAPON, "featurePerk": CATALYST, "itemID": ITEM, "name": "土
        "aimCrosshairType": "aw04s01_ads", "aggregateAudio": [718, 719, 720, 721]}
 KIND = {"desc": ["Glossary.CommonTerms.Sandbox.attribute_031"]}  # the text over it, as for Jotunn; the others of its row have no numbers here
 CHIP_BIT = 1471  # free in ItemData
-# The picture of the item. The game has none, so it is that of Jotunn's; if the player has one of his own (tools/telesto_icon.py), it takes the place of
-# one that nothing in the game shows (loader/src/portrait.c). It never goes into the repository if it is made out of pictures of the game
-ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "telesto", "icon.dat")
+# The picture of the item. The game has none for it: the loader puts ours (loader/assets/telesto_icon.png) in the place of one that nothing
+# in the game shows (loader/src/portrait.c)
 ICON_PLACE = "icon_estriction_gift01"
 # table -> [(the row it is like, its own key, what is different)]. The items first: the client only counts a weapon whose item is published
 ROWS = {
     "ItemData": [(LIKE_ITEM, ITEM, SHOWN),
-                 (LIKE_CHIP, CHIP, {"itemID": CHIP, "name": CHIP_NAME, "desc": CHIP_TEXT, "bitSetIndex": CHIP_BIT,
+                 (LIKE_CHIP, CHIP, {"itemID": CHIP, "name": CHIP_NAME, "desc": CHIP_TEXT, "icon": ICON_PLACE, "bitSetIndex": CHIP_BIT,
                                     "accessData2": [{"access": "Synthsis_Quick"}]})],  # the chest that Jotunn's names does not have this one
     "WeaponItemData": [(LIKE_ITEM, ITEM, THING)],  # the client has the texts of the weapons a second time; the server does not need them
     "WeaponExoticResonanceData": [("aw04s02", WEAPON, {"id": WEAPON})],
@@ -119,18 +117,11 @@ def on():
     return hotfix.opnames() is not None and not hotfix.preparing()
 
 
-def rows():
-    """ROWS, with the player's own icon if it is there."""
-    if not os.path.isfile(ICON):
-        return ROWS
-    return {**ROWS, "ItemData": [(like, key, {**row, "icon": ICON_PLACE} if key == CHIP else row) for like, key, row in ROWS["ItemData"]]}
-
-
 def add(name, table):
     """The table as it is with this, for the server (gate.game_table)."""
     if name == "RewardDrop" and on():  # OURS: it comes out of the same engrams as Jotunn, as often
         return {key: with_it(picks) for key, picks in table.items()}
-    new = {str(key): {**table[str(like)], **row} for like, key, row in rows().get(name, ()) if str(like) in table}
+    new = {str(key): {**table[str(like)], **row} for like, key, row in ROWS.get(name, ()) if str(like) in table}
     return {**table, **new} if new and on() else table
 
 
@@ -141,7 +132,7 @@ def with_it(picks):
 
 def for_client():
     """The same for the client."""
-    return [*hotfix.rows(rows()), *hotfix.weapons_again(),
+    return [*hotfix.rows(ROWS), *hotfix.weapons_again(),
             *hotfix.texts({osiris.LANGUAGES[language]: {STORY: story, **WORDS[language]} for language, story in STORIES.items()})] if on() else []
 
 

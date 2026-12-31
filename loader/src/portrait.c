@@ -2,7 +2,7 @@
 //
 // The game has none for him, and finds a picture only by the names in its own index. So the server gives him the names of pictures
 // that nothing in the game shows any more (server/osiris.py), and here they are recognised on their way to the GPU, as the logo is.
-// The icon of the Telesto's catalyst, telesto/icon.dat, goes the same way (server/telesto.py, tools/telesto_icon.py).
+// The icon of the Telesto's catalyst goes the same way (server/telesto.py, tools/telesto_icon.py): ours, or the player's own telesto/icon.dat.
 #include "portrait.h"
 #include "common.h"
 #include "title_logo.h"
@@ -52,16 +52,18 @@ static bool ready(void) {
     return on;
 }
 
+extern const uint8_t telesto_icon_data[];  // telesto_icon.S
+
 // Pictures with a file of their own, square and in one or more sizes: 4 letters, then the picture in each of them.
 // The mark on an enemy with the weak point of Burn: Reflection takes the place of the only texture of an effect that nothing in the game uses
 // (server/osiris.py: MARK), the signature on the page where he ascends that of an unused picture (SIGNATURE_PICTURE).
-static struct { const char *file, *letters; struct { uint64_t hash; uint32_t size; } in[8]; uint8_t *ours; } g_more[] = {
+static struct { const char *file, *letters; struct { uint64_t hash; uint32_t size; } in[8]; const uint8_t *ours; } g_more[] = {
     { "osiris\\mark.dat", "OMK1", {
         { 0xa05159c87f833e8a, 512 }, { 0x4d3d388cd2b4b0c6, 256 }, { 0x9ed34175cdfab886, 128 }, { 0xc4acb22867feb1b7, 64 },
         { 0x0e625b4ac8ebd048, 32 }, { 0x28f49e00c11b1c8e, 16 }, { 0x12dadbbeffba36ad, 8 }, { 0x49c3c55add59da98, 4 },
     } },
     { "osiris\\signature.dat", "OSG1", { { 0x0d44d6527373916d, 320 } } },
-    { "telesto\\icon.dat", "TIC1", { { 0x22087cc74cd941ba, 252 }, { 0x3cb09944cc351b30, 140 } } },  // icon_estriction_gift01, _l and _s
+    { "telesto\\icon.dat", "TIC1", { { 0x22087cc74cd941ba, 252 }, { 0x3cb09944cc351b30, 140 } }, telesto_icon_data },  // icon_estriction_gift01, _l and _s
 };
 enum { MORE = sizeof g_more / sizeof *g_more, SIZES = 8 };
 static BOOL CALLBACK start_more(PINIT_ONCE o, PVOID p, PVOID *c) {

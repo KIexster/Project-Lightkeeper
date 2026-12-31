@@ -49,6 +49,7 @@ add_executable(drloader
   src/astc.c
   src/title_logo.c
   src/title_logo.S
+  src/telesto_icon.S
   src/debugger.c
   src/perf.c
   src/render_options.c
@@ -73,6 +74,8 @@ add_executable(drloader
 
 set_source_files_properties(src/title_logo.S PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/assets"
   OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/title_logo.bin")
+set_source_files_properties(src/telesto_icon.S PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+  OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/telesto_icon.bin")
 set_source_files_properties(src/cursor.S PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/assets"
   OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/cursor.cur")
 target_compile_definitions(drloader PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)

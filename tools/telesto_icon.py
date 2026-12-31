@@ -1,10 +1,11 @@
-"""Makes the player's own icon for the catalyst of the Telesto (server/telesto.py, docs/upgrades.md).
+"""Makes the icon for the catalyst of the Telesto (server/telesto.py, docs/upgrades.md).
 
 python -I tools/telesto_icon.py picture.png [runtime/telesto/icon.dat]
 
+Ours is loader/assets/telesto_icon.png, and goes into the loader as loader/assets/telesto_icon.bin; the player's own goes before it.
+
 The picture is square and has a transparent background; needs Pillow and numpy. The file has it in BC7, in the two sizes that the game has of an icon,
-and loader/src/portrait.c puts it in the place of one that nothing in the game shows. A picture made out of the game's own is for the player's own use, and
-never goes into the repository or a release."""
+and loader/src/portrait.c puts it in the place of one that nothing in the game shows."""
 import os
 import sys
 from pathlib import Path

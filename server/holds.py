@@ -74,7 +74,7 @@ class Hold(steps.Step):
         if self.quest == 630013:
             import lifts
             self.truck = lifts.cart(self.session, script, "移动载具1" if self.param["idx"] == 8 else "移动载具2")
-        self.point = contracts.Point(self, eid, missions.place(thing), self.seconds)
+        self.point = contracts.Point(self, eid, missions.place(thing), self.seconds, radius=contracts.reach(thing))
         self.point.held = self.before * self.seconds
         self.look()
 

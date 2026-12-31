@@ -216,7 +216,7 @@ from the start (`isStartEntity`), so in the live game something must have switch
 - `UpdateSafePos(place)`: where the player had ground under his feet last. The client wants to hear it from the server, as the property
   `lastsafepos`: when he dies in the air, his Ghost waits there (`AvatarBehavior.UpdateSafePos`).
 - LAUNCH: the quest's line says "Open Screen", which opens the page of the mission, or there is an entrance in the world.
-  Both end in the call with the index 1773534942 and the name of the page, for example `M3`.
+  Both end in `Interact.ClientTeleportEntrance` with the name of the page, for example `M3`.
 - The door on the right of the screen: `Dungeon.OnPlayerExitDungeon` and `Gameplay.TryExitDungeon`.
 
 ### Things to use that the worked out courses leave out

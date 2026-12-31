@@ -28,9 +28,9 @@ What one can do with it is from the recording:
 
 ## The enemies
 
-PLACE on the page calls a method of the data entity whose name we do not know (its id is 1265259860):
+PLACE on the page calls a method of the data entity:
 
-    #1265259860({activity: {spot: MonsterPrefab}}, 1, 0, False)
+    SureChooseSpiling({activity: {spot: MonsterPrefab}}, 1, 0, False)
 
 There are five spots, 0 to 4, and one can mix the enemies of several activities. The other three are the settings behind the gear beside PLACE: where they
 come (1 closer, 2 farther), their level (0: "Dynamic Level", else 1 to 90) and whether they have unlimited health. The activity (`ActivityRuleData`) says

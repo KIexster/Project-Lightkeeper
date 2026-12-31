@@ -257,6 +257,13 @@ character ID for a reply. Both players must see each other. The recipient gets
 `NotifySayHiDone` back. There is no additional engagement bonus. This exchange has
 been checked with two simulated players and still needs a two-client check.
 
+**The list of conversations** (the page with CONTACTS) is not from the chat service: the client takes it from the player's property `Friend_recentContacts`,
+`{aid: when last, in seconds}` (`FriendComponent.ListRecentContacts`), and asks for a new entry's name card itself. Without it a message of somebody who is no
+friend only shows the red number, and there is no way to read it. The server makes it from the whispers that are saved, the newest 50 (ours).
+`Friend.DelRecentContacts(aid)` takes one off the list; the next message brings it back (ours). Web: searched (2026-12-31), found nothing about it.
+
+The name card has the Pack: `guildName`, `guildBrief` (its tag), `guildId`. Without `guildBrief` the window INVITE of a Pack reports an error.
+
 Two online players can also send `/hi` to each other in a private conversation within one minute.
 The messages are ordinary whispers. Repeating the command from one side does not count.
 A block in either direction prevents the exchange. Only the latest outgoing invitation waits

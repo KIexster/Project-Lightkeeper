@@ -671,7 +671,7 @@ class Rewards:
             return self.decrypt(item, number, how)
         reward, chosen = (entry("ItemData", item).get("clsParam") or {}).get("reward"), how.get("index", {})
         drops, found = entry("RewardDetail", reward), collections.Counter()
-        if number < 1 or not drops or chosen and not (sum(chosen.values()) == number and {str(i) for i in chosen} <= {*drops}):
+        if number < 1 or not drops or chosen and not (min(chosen.values()) > 0 and sum(chosen.values()) == number and {str(i) for i in chosen} <= {*drops}):
             self.session.log(f"cannot open {number} x item {item}: {how}")
             return
         if not self.pay(item, number):

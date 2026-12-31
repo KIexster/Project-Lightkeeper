@@ -140,8 +140,8 @@ class Pvp:
             amount, weak = costs(weapon, hit, away, explosion)
             if amount > 0:
                 amount *= me.perks.against(who, weak, explosion, away)
-                self.deal(who, amount, weak, weapon, hit)
-                me.perks.struck(eid, me.perks.target(who), weak, explosion, away, amount)
+                if self.deal(who, amount, weak, weapon, hit):  # not if he is dead already or cannot be hurt just now
+                    me.perks.struck(eid, me.perks.target(who), weak, explosion, away, amount)
         if alive and who.combat.dead:
             me.perks.killed(eid, me.perks.target(who), weak, how)
             me.perks.share()
@@ -153,12 +153,14 @@ class Pvp:
         self.deal(who, amount, False, "", {combat.KEY_HIT_POS: [x, y + combat.CHEST, z]}, skill, lasts=True)
 
     def deal(self, who, amount, weak, weapon, hit, skill=None, lasts=False):
+        """Returns whether it did anything to him."""
         me, before = self.session, sum(who.combat.life.values())
         if not who.others.pvp.hurt(me, amount * me.trove.force, weapon, weak, skill, lasts):
-            return
+            return False
         me.entity_call("Behavior.ShowDamageHintList", [[who.avatar_id.decode(), {
             combat.KEY_HIT_POS: hit.get(combat.KEY_HIT_POS), prologue.KEY_HIT_WEAK: weak, prologue.KEY_HIT_RATIO: 1.0, prologue.KEY_SOURCE_TYPE: 1, prologue.KEY_ELEMENT_TYPE: 0,
             prologue.KEY_IS_KILLED: who.combat.dead}, before - sum(who.combat.life.values())]], eid=me.avatar_id)
+        return True
 
     def hurt(self, by, amount, weapon, weak, skill=None, lasts=False):
         """Another player has hit him. The shield catches it first, as with enemies. Returns whether it did anything. lasts: it is not a hit but

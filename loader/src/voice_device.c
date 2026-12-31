@@ -1,0 +1,192 @@
+// The sound device of the voice engine (voice.c): stand-ins for the Java classes that it brings on Android
+// (org.webrtc.voiceengine under NetEase's name; what each method does is from the open WebRTC sources).
+// WebRtcAudioTrack plays through audio_out.c. WebRtcAudioRecord never opens a microphone: it is silent, or
+// with --voice-tone HZ it gives a test tone, so that voice can be tried without anybody speaking.
+#include "jni.h"
+#include "audio_out.h"
+#include <timeapi.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define JAVA "com/netease/cc/org/webrtc/voiceengine/"
+enum { RATE = 48000, CHANNELS = 1, PARTS = 100 };  // PARTS: buffers a second, as in WebRTC
+
+int g_voice_tone;  // --voice-tone: its frequency, 0 is silence
+
+typedef SYSV void (*cache_fn)(void *env, jobj *self, jobj *buffer, int64_t engine);
+typedef SYSV void (*data_fn)(void *env, jobj *self, int32_t bytes, int64_t engine);
+typedef SYSV void (*parameters_fn)(void *env, jobj *self, int32_t record_rate, int32_t play_rate, int32_t in, int32_t out, uint8_t aec, uint8_t agc,
+                                   uint8_t ns, uint8_t low_latency, int32_t out_frames, int32_t in_frames, int64_t engine);
+
+typedef struct {
+    int64_t engine;   // what the constructor got, and each native function wants
+    jobj *self, *buffer;
+    int rate, channels, bytes;
+    HANDLE thread;
+    volatile LONG runs;
+} stream;
+static stream g_play, g_record;
+static int64_t g_manager;
+
+#define H(name) static jval name(jmeth *m, jobj *self, const jval *a)
+#define NOTHING return (jval){ 0 }
+H(h_yes) { return (jval){ .z = 1 }; }
+H(h_no) { NOTHING; }
+
+static void *native(jobj *self, const char *name) {
+    for (jnative *n = self->cls->natives; n; n = n->next)
+        if (!strcmp(n->name, name)) return n->fn;
+    LOGW("voice: %s has no %s", self->cls->name, name);
+    return NULL;
+}
+
+H(h_manager_new) { g_manager = a[1].j; NOTHING; }
+H(h_manager_init) {
+    parameters_fn cache = (parameters_fn)native(self, "nativeCacheAudioParameters");
+    if (cache) cache(g_jni_env, self, RATE, RATE, CHANNELS, CHANNELS, 0, 0, 0, 0, RATE / PARTS, RATE / PARTS, g_manager);
+    return (jval){ .z = cache != NULL };
+}
+
+static void prepare(stream *s, jobj *self, int rate, int channels) {
+    s->self = self;
+    s->rate = rate > 0 ? rate : RATE;
+    s->channels = channels > 0 ? channels : CHANNELS;
+    s->bytes = s->rate / PARTS * s->channels * (int)sizeof(int16_t);
+    s->buffer = jni_new_object("java/nio/DirectByteBuffer", "voice");
+    s->buffer->kind = K_BUFFER;
+    s->buffer->buf = calloc(1, (size_t)s->bytes);
+    s->buffer->cap = s->bytes;
+    cache_fn cache = (cache_fn)native(self, "nativeCacheDirectBufferAddress");
+    if (cache) cache(g_jni_env, self, s->buffer, s->engine);
+}
+
+static void start(stream *s, LPTHREAD_START_ROUTINE run) {
+    if (s->thread || !s->buffer) return;
+    s->runs = 1;
+    s->thread = CreateThread(NULL, 4 * 1024 * 1024, run, s, 0, NULL);  // engine code runs in it: a committed stack
+}
+static void stop(stream *s) {
+    if (!s->thread) return;
+    s->runs = 0;
+    WaitForSingleObject(s->thread, INFINITE);
+    CloseHandle(s->thread);
+    s->thread = NULL;
+}
+
+// Once in two seconds with sound: how loud it is and about how high, so that a test can see what arrives.
+static void watch(const char *what, const int16_t *samples, int count, int channels, int rate) {
+    static struct { const char *what; int peak, turns, seen; bool above; } all[2];
+    int i = all[0].what == what || !all[0].what ? 0 : 1;
+    all[i].what = what;
+    for (int k = 0; k < count; k += channels) {
+        int v = abs(samples[k]);
+        if (v > all[i].peak) all[i].peak = v;
+        if (samples[k] > 200 && !all[i].above) { all[i].above = true; all[i].turns++; }
+        else if (samples[k] < -200) all[i].above = false;
+        all[i].seen++;
+    }
+    if (all[i].seen < 2 * rate) return;
+    if (all[i].peak > 200) LOGI("voice: %s, loudest %d, about %d Hz", what, all[i].peak, (int)((int64_t)all[i].turns * rate / all[i].seen));
+    all[i].peak = all[i].turns = all[i].seen = 0;
+}
+
+static DWORD WINAPI play(void *arg) {
+    stream *s = arg;
+    data_fn want = (data_fn)native(s->self, "nativeGetPlayoutData");
+    WAVEFORMATEX format = { WAVE_FORMAT_PCM, (WORD)s->channels, (DWORD)s->rate, (DWORD)(s->rate * s->channels * 2), (WORD)(s->channels * 2), 16, 0 };
+    HANDLE ready = CreateEventW(NULL, FALSE, FALSE, NULL);
+    audio_out *out = NULL;
+    int frames = s->rate / PARTS;
+    uint64_t next = GetTickCount64(), again = 0;
+    while (s->runs && want) {
+        if (!out && GetTickCount64() >= again) {
+            out = audio_out_open(&format, ready);
+            if (out) audio_out_start(out);
+            else again = GetTickCount64() + 2000;
+        }
+        if (out) {
+            int room = audio_out_room(out, NULL);
+            if (room < 0) { audio_out_close(out); out = NULL; continue; }
+            if (room < frames) { WaitForSingleObject(ready, 20); continue; }
+        } else {  // no device: the engine goes on at the same pace
+            uint64_t now = GetTickCount64();
+            if (now < next) { Sleep((DWORD)(next - now)); continue; }
+            next = (now - next > 200 ? now : next) + 1000 / PARTS;
+        }
+        want(g_jni_env, s->self, s->bytes, s->engine);
+        watch("heard", s->buffer->buf, frames * s->channels, s->channels, s->rate);
+        if (out) audio_out_write(out, s->buffer->buf, (uint32_t)frames);
+    }
+    if (out) audio_out_close(out);
+    CloseHandle(ready);
+    return 0;
+}
+
+static DWORD WINAPI record(void *arg) {
+    stream *s = arg;
+    data_fn give = (data_fn)native(s->self, "nativeDataIsRecorded");
+    int16_t *samples = s->buffer->buf;
+    int frames = s->rate / PARTS;
+    double angle = 0;
+    timeBeginPeriod(1);
+    for (uint64_t next = GetTickCount64(); s->runs && give;) {
+        uint64_t now = GetTickCount64();
+        if (now < next) { Sleep((DWORD)(next - now)); continue; }
+        next = (now - next > 200 ? now : next) + 1000 / PARTS;
+        for (int i = 0; i < frames; i++, angle += 6.283185307179586 * g_voice_tone / s->rate) {
+            // like speech it pauses: the engine takes what never changes for noise
+            bool on = now % 1000 < 700;
+            for (int c = 0; c < s->channels; c++) samples[i * s->channels + c] = g_voice_tone && on ? (int16_t)(8000 * sin(angle)) : 0;
+        }
+        watch("said", samples, frames * s->channels, s->channels, s->rate);
+        give(g_jni_env, s->self, s->bytes, s->engine);
+    }
+    timeEndPeriod(1);
+    return 0;
+}
+
+H(h_track_new) { g_play.engine = a[1].j; NOTHING; }
+H(h_track_init) {
+    LOGI("voice: the speaker, %d %d %d", a[0].i, a[1].i, a[2].i);
+    prepare(&g_play, self, a[0].i, a[1].i);
+    NOTHING;
+}
+H(h_track_start) { start(&g_play, play); return (jval){ .z = g_play.thread != NULL }; }
+H(h_track_stop) { stop(&g_play); return (jval){ .z = 1 }; }
+H(h_volume) { return (jval){ .i = 15 }; }  // of 15, as on a phone. Windows has its own volume
+
+H(h_record_new) { g_record.engine = a[1].j; NOTHING; }
+H(h_record_init) {
+    LOGI("voice: the microphone is %s, %d %d %d", g_voice_tone ? "a test tone" : "silent", a[0].i, a[1].i, a[2].i);
+    prepare(&g_record, self, a[0].i, a[1].i);
+    return (jval){ .i = g_record.rate / PARTS };
+}
+H(h_record_start) { start(&g_record, record); return (jval){ .i = 0 }; }
+H(h_record_stop) { stop(&g_record); return (jval){ .z = 1 }; }
+
+void voice_device_register(void) {
+    jni_register(JAVA "WebRtcAudioManager", "<init>", "*", h_manager_new);
+    jni_register(JAVA "WebRtcAudioManager", "init", "*", h_manager_init);
+    jni_register(JAVA "WebRtcAudioManager", "isDeviceBlacklistedForOpenSLESUsage", "*", h_yes);
+    static const char *const quiet[] = { "dispose", "enableLogging", "setMode", "setRecordSampleRate", "setRecording", "refreshPlaybackSampleRate",
+                                         "commonCoreJson", "enableSco", "updateSpeaker", "disableAudioRouting", "init", "btA2DPPlugged",
+                                         "btHeadsetPlugged", "wiredHeadsetPlugged", "enableMusic", "enableBuiltInAEC", "enableBuiltInAGC", "enableBuiltInNS" };
+    for (size_t i = 0; i < sizeof quiet / sizeof *quiet; i++) {
+        jni_register(JAVA "WebRtcAudioRouting", quiet[i], "*", h_no);
+        jni_register(JAVA "WebRtcAudioRecord", quiet[i], "*", h_no);
+        if (strcmp(quiet[i], "init")) jni_register(JAVA "WebRtcAudioManager", quiet[i], "*", h_no);
+    }
+    jni_register(JAVA "WebRtcAudioRouting", "<init>", "*", h_no);
+    jni_register(JAVA "WebRtcAudioTrack", "<init>", "*", h_track_new);
+    jni_register(JAVA "WebRtcAudioTrack", "initPlayout", "*", h_track_init);
+    jni_register(JAVA "WebRtcAudioTrack", "startPlayout", "*", h_track_start);
+    jni_register(JAVA "WebRtcAudioTrack", "stopPlayout", "*", h_track_stop);
+    jni_register(JAVA "WebRtcAudioTrack", "getStreamMaxVolume", "*", h_volume);
+    jni_register(JAVA "WebRtcAudioTrack", "getStreamVolume", "*", h_volume);
+    jni_register(JAVA "WebRtcAudioTrack", "setStreamVolume", "*", h_yes);
+    jni_register(JAVA "WebRtcAudioRecord", "<init>", "*", h_record_new);
+    jni_register(JAVA "WebRtcAudioRecord", "initRecording", "*", h_record_init);
+    jni_register(JAVA "WebRtcAudioRecord", "startRecording", "*", h_record_start);
+    jni_register(JAVA "WebRtcAudioRecord", "stopRecording", "*", h_record_stop);
+}

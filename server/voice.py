@@ -1,0 +1,121 @@
+"""The voice node: passes the sound of the players on to the others in their channel.
+
+The game brings its own voice engine (NetEase's CCMini, libAudioEngine.so), which the loader starts with --voice.
+It gets the address of a node, the number of a channel and a ticket from the game server, and talks to the node over
+TCP: u32 length with these four bytes, u16 kind, fields. Numbers are little endian, a text is u16 length and bytes.
+The layouts are those of the engine's own classes AudioEvt::Msg* (their marshal and unmarshal, docs/voice.md).
+
+The node never looks into the sound and keeps none of it. It listens on 127.0.0.1 only.
+"""
+import asyncio
+import secrets
+import struct
+
+LOGIN, LOGIN_ACK, HEARTBEAT, AUDIO = 0x8010, 0x8011, 0x800c, 0x6699
+AUDIO_END = 0x801c
+OK, NO_SIGN = 0, 1       # answers to a login (the engine writes "sign error" for 1)
+LONGEST = 64 * 1024      # of one message: the engine sends 20 to 60 ms of Opus
+BACKLOG = 256 * 1024     # bytes that may wait for a player who does not read: later sound is left out
+
+
+def text(value):
+    value = value.encode() if isinstance(value, str) else value
+    return struct.pack("<H", len(value)) + value
+
+
+def message(kind, *fields):
+    """Numbers become u32, texts u16 length and bytes. The last byte is one that the engine reads and ignores."""
+    body = struct.pack("<H", kind) + b"".join(struct.pack("<I", f) if isinstance(f, int) else text(f) for f in fields) + b"\0"
+    return struct.pack("<I", len(body) + 4) + body
+
+
+class Reader:
+    def __init__(self, data):
+        self.data, self.at = data, 0
+
+    def number(self, form):
+        value, = struct.unpack_from(form, self.data, self.at)
+        self.at += struct.calcsize(form)
+        return value
+
+    def text(self):
+        size = self.number("<H")
+        if self.at + size > len(self.data):
+            raise ValueError("text runs past the message")
+        self.at += size
+        return self.data[self.at - size:self.at]
+
+
+class Node:
+    def __init__(self):
+        self.tickets = {}   # (channel, player): the ticket
+        self.rooms = {}     # channel: {player: writer}
+        self.address = None
+        self.server = None
+
+    async def start(self, port):
+        self.server = await asyncio.start_server(self.serve, "127.0.0.1", port)
+        self.address = "127.0.0.1:%d" % self.server.sockets[0].getsockname()[1]
+
+    def admit(self, channel, player):
+        """What the engine needs for its login ("login-session"), or None without a node."""
+        if not self.address:
+            return None
+        ticket = self.tickets.setdefault((channel, player), secrets.token_hex(16))
+        # ts, sign, eid, stream (a number), nodes and scores must all be there, or the engine refuses (-7)
+        return {"ts": "0", "sign": ticket, "eid": player, "stream": channel, "nodes": [self.address], "scores": [1],
+                "servertype": "", "ccid": 0, "cid": 0, "info": ""}
+
+    def expel(self, channel, player):
+        """They left the channel: the ticket ends, and so does the connection."""
+        self.tickets.pop((channel, player), None)
+        writer = self.rooms.get(channel, {}).get(player)
+        if writer:
+            writer.close()
+
+    async def serve(self, reader, writer):
+        channel = player = None
+        try:
+            while True:
+                size, = struct.unpack("<I", await reader.readexactly(4))
+                if not 6 <= size <= LONGEST:
+                    break
+                data = await reader.readexactly(size - 4)
+                kind = struct.unpack_from("<H", data)[0]
+                if channel is None:
+                    if kind != LOGIN:
+                        break
+                    fields = Reader(data[2:])
+                    stream, eid, _info, _ts, sign = fields.text(), fields.number("<I"), fields.text(), fields.text(), fields.text()
+                    wanted = self.tickets.get((int(stream), eid))
+                    good = wanted is not None and secrets.compare_digest(wanted.encode(), sign)
+                    writer.write(message(LOGIN_ACK, stream, eid, "", OK if good else NO_SIGN, "", "", ""))
+                    if not good:
+                        await writer.drain()
+                        break
+                    channel, player = int(stream), eid
+                    room = self.rooms.setdefault(channel, {})
+                    if player in room:      # the engine connects again after a break
+                        room[player].close()
+                    room[player] = writer
+                elif kind == HEARTBEAT:
+                    writer.write(struct.pack("<I", size) + data)
+                elif kind in (AUDIO, AUDIO_END):
+                    # an engine names itself in what it sends; nobody may speak as somebody else
+                    if kind == AUDIO and struct.unpack_from("<I", data, 2)[0] != player:
+                        continue
+                    self.pass_on(channel, player, struct.pack("<I", size) + data)
+        except (asyncio.IncompleteReadError, ConnectionError, ValueError, struct.error):
+            pass
+        finally:
+            room = self.rooms.get(channel, {})
+            if room.get(player) is writer:
+                del room[player]
+                if not room:
+                    del self.rooms[channel]
+            writer.close()
+
+    def pass_on(self, channel, player, packet):
+        for other, writer in self.rooms.get(channel, {}).items():
+            if other != player and writer.transport.get_write_buffer_size() < BACKLOG:
+                writer.write(packet)

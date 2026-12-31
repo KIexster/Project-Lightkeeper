@@ -12,6 +12,7 @@ D1(acos) D1(acosh) D1(asin) D1(asinh) D1(atan) D1(atanh) D1(cbrt) D1(cos) D1(cos
 D1(exp2) D1(expm1) D1(fabs) D1(log) D1(log10) D1(log1p) D1(log2) D1(sin) D1(sinh) D1(sqrt) D1(tan) D1(tanh)
 F1(acosf) F1(asinf) F1(atanf) F1(cosf) F1(coshf) F1(erfcf) F1(erff) F1(exp2f) F1(expf) F1(log10f) F1(logf)
 F1(sinf) F1(sinhf) F1(tanf) F1(tanhf)
+D1(round) F1(roundf) F1(acoshf) F1(asinhf) F1(atanhf) F1(log1pf) F1(logbf) F2(hypotf)  // the voice library (voice.c)
 D2(atan2) D2(copysign) D2(fmod) D2(hypot) D2(nextafter) D2(pow)
 F2(atan2f) F2(fmodf) F2(powf) F2(remainderf)
 
@@ -23,6 +24,13 @@ static SYSV float sh_modff(float x, float *i) { return modff(x, i); }
 static SYSV void sh_sincos(double x, double *s, double *c) { *s = sin(x); *c = cos(x); }
 static SYSV void sh_sincosf(float x, float *s, float *c) { *s = sinf(x); *c = cosf(x); }
 static SYSV float sh_nanf(const char *t) { return nanf(""); }
+static SYSV double sh_nan(const char *t) { return nan(""); }
+static SYSV float sh_frexpf(float x, int *e) { return frexpf(x, e); }
+static SYSV float sh_scalbnf(float x, int e) { return scalbnf(x, e); }
+static SYSV double sh_j0(double x) { return _j0(x); }
+// long is 64 bits wide on Android
+static SYSV int64_t sh_lrint(double x) { return llrint(x); }
+static SYSV int64_t sh_lrintf(float x) { return llrintf(x); }
 
 const shim_entry shims_math[] = {
     SHIM(acos), SHIM(acosh), SHIM(asin), SHIM(asinh), SHIM(atan), SHIM(atanh), SHIM(cbrt), SHIM(cos), SHIM(cosh),
@@ -33,5 +41,7 @@ const shim_entry shims_math[] = {
     SHIM(atan2), SHIM(copysign), SHIM(fmod), SHIM(hypot), SHIM(nextafter), SHIM(pow),
     SHIM(atan2f), SHIM(fmodf), SHIM(powf), SHIM(remainderf),
     SHIM(frexp), SHIM(ldexp), SHIM(ldexpf), SHIM(modf), SHIM(modff), SHIM(sincos), SHIM(sincosf), SHIM(nanf),
+    SHIM(round), SHIM(roundf), SHIM(acoshf), SHIM(asinhf), SHIM(atanhf), SHIM(log1pf), SHIM(logbf), SHIM(hypotf),
+    SHIM(nan), SHIM(frexpf), SHIM(scalbnf), SHIM(j0), SHIM(lrint), SHIM(lrintf),
     { 0 }
 };

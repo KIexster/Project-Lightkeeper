@@ -8,6 +8,6 @@ typedef struct audio_in audio_in;
 // Opens the default microphone, 16 bits a sample; Windows converts. NULL if there is none or Windows does not allow it (Settings, Privacy).
 // All functions belong to the thread that opened it.
 audio_in *audio_in_open(int rate, int channels);
-// So many frames, if they are there already: 1 yes, 0 not yet, -1 the microphone is gone (unplugged): close it and open another.
+// So many frames, if they are there already: 1 yes, 0 not yet, -1 the player has chosen another one in Windows, or it is unplugged: close it and open the next.
 int audio_in_read(audio_in *a, int16_t *to, int frames);
 void audio_in_close(audio_in *a);

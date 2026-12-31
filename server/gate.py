@@ -8,8 +8,8 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
    C ff00 -> S ff00 id(4) cookie(20) -> C 0001 id -> S 0002 id cookie2(20) -> C 0003 cookie2' -> S 0004.
 2. KCP segments: conv(4) cmd(1) frg(1) wnd(2) ts(4) sn(4) una(4) len(4) data, several per datagram.
    cmd 0x51 push, 0x56 ack, 0x55 ack list (cumulative una is what we use). The client may wrap
-   segments in XOR-FEC groups (cmd 0x85/0x87): conv(4) cmd(1) group(2) idx(2) piece; the data pieces
-   concatenated are ordinary segments.
+   segments in groups (cmd 0x82 and up: its low digit is the number of pieces): conv(4) cmd(1) group(2)
+   idx(2) piece. The pieces one after the other are ordinary segments; the last one can be a spare one (XOR).
 3. RPC frames on the KCP message stream: u32 length (of what follows) + u16 method index + protobuf
    (client_gate.proto, package mobile.server). IGateService methods are client -> server,
    IGateClient methods are server -> client.
@@ -456,7 +456,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 # server's own step-0000 datagram; whether the client needs the echo is unconfirmed.
                 self.send_raw(bytes([b[0] | 0x04]) + b[1:])
             return
-        if len(b) >= 9 and b[4] in (0x85, 0x87):
+        if len(b) >= 9 and b[4] & 0xF0 == 0x80:
             return self.fec_piece(b)
         if len(b) >= 20 and b[4] == 0x13:
             # FEC frame seen on some ports: conv(4) 13 kind(1) u16 group, u16 index, u16 header

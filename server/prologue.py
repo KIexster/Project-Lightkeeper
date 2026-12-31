@@ -1613,6 +1613,8 @@ class Prologue:
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
             if whole > 0 and camps.of(enemy):
                 enemy.by.add(self)
+            if whole > 0 and hasattr(enemy, "helped"):
+                enemy.helped.add(self)
             amount = self.prey.fatal(monster, enemy, hp, amount + shown.get(shields.KEY_BURST, 0.0))
             amount = min(amount, max(0.0, hp - getattr(enemy, "least", 0.0)))
             left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
@@ -1645,6 +1647,7 @@ class Prologue:
                 self.strikes.kills += 1
                 self.nine.gifts.killed(monster, enemy, weak, how)
                 self.perks.killed(monster, enemy, weak, how)
+                self.perks.share()
                 self.feats.killed(enemy, how)
                 self.traits.killed(monster, how)
                 self.abilities.osiris.killed(monster, how)

@@ -14,6 +14,7 @@ BURST = 3  # Crimson: shots of one burst
 ENDS, ENDS_LAST = 3, 8.0  # from the text of aw08s02_talent: precise last shots in a row, and seconds
 TICK, BURNS = 0.25, 5.0  # from the text of aw07s02: seconds
 HARVEST = 3  # OURS: with so many kills e219 is at its most
+PAID, SETTLED, STEPS = "aw08s04 hip", "aw08s04 aim", 4  # aw08s04, "Paid in Full" and "One by One" (our names): so many hits until it is at its most (stack)
 MULTI = 2, 3.0  # OURS: kills in so many seconds are a multikill (e180)
 
 
@@ -35,6 +36,7 @@ class Exotics:
         self.fires = {}  # enemy -> [until when, when it hurts next, how much, how far it spreads when the enemy dies]
         self.since = {}  # uid -> since when he fires without a pause
         self.until = {}  # (uid, perk) -> until when something holds
+        self.dues = {}  # (uid, PAID or SETTLED) -> [hits, until when]
         self.faster = {}  # uid -> how much faster it fires until the next reload
 
     def known(self, weapon):
@@ -55,6 +57,14 @@ class Exotics:
         count, until = self.marks.get(monster, (0, NEVER))[:2]
         return count if until > time.monotonic() else 0
 
+    def due(self, uid, which):
+        """How far one of the two bonuses of aw08s04 has grown, 0 to 1."""
+        count, until = self.dues.get((uid, which), (0, NEVER))
+        return count / STEPS if until > time.monotonic() else 0.0
+
+    def owe(self, uid, which, seconds, hits=1):
+        self.dues[uid, which] = [min(STEPS, round(self.due(uid, which) * STEPS) + hits), time.monotonic() + seconds]
+
     # ---- how much harder a hit is ----
     def stronger(self, uid, known, load, monster, weak, lower):
         """lower: whether the bullet was one of the second half of the magazine."""
@@ -64,6 +74,11 @@ class Exotics:
             more += self.glow.get(uid, 0) * (share + known.get("aw07s01_talent", {}).get("num_1", 0.0))
         if p := known.get("aw01s02"):
             more += p["num_0"] * (lower or load["inherits"] > 0)
+        if p := known.get("aw08s04"):
+            most = p["num_4"] + known.get("aw08s04_talent", {}).get("num_2", 0.0)
+            more += p["num_1"] * self.due(uid, PAID) + weak * most * self.due(uid, SETTLED)
+        if (p := known.get("aw20s01_talent")) and weak and load["scoped"]:
+            more += p["num_1"]
         if p := known.get("aw08s05"):
             more += p["num_0"] * self.stacks(monster)
         if p := known.get("ctaw08s02_02") or known.get("ctaw08s02"):
@@ -104,6 +119,11 @@ class Exotics:
             weapon = self.session.weapons[uid]
             base = combat.weapon(weapon["weaponID"])[1].get("maxHitDamageMonster", 25.0) * combat.better(weapon)
             self.light(monster, base * p["num_1"], known.get("ctaw07s02", {}).get("num_0", 0.0))
+        if p := known.get("aw08s04"):
+            if not load["scoped"]:
+                self.owe(uid, PAID, p["num_0"])
+            elif weak:
+                self.owe(uid, SETTLED, p["num_3"])
         if "aw08s02_talent" in known and load["shots"] % BURST == 0:
             load["ends"] = load["ends"] + 1 if weak else 0
             if load["ends"] >= ENDS:
@@ -129,6 +149,8 @@ class Exotics:
                 magazine.mend()
             if lower and "ctaw01s02_01" in known:
                 load["bequeaths"] = 1
+        if (p := known.get("aw08s04")) and "ctaw08s04" in known and (weak or not load["scoped"]):
+            self.owe(uid, *((SETTLED, p["num_3"]) if load["scoped"] else (PAID, p["num_0"])), STEPS)
         if "ctaw10s04_01" in known and weak:  # aw10s04: a precise final blow makes a lightning arrow
             self.until[uid, "ctaw10s04_01"] = now + known["ctaw10s04_01"]["num_0"]
         if "e218" in known and weak:
@@ -156,6 +178,9 @@ class Exotics:
             self.session.perks.gifts[uid, "e219"] = p["num_0"] * min(HARVEST, load["kills"]) / HARVEST
             self.session.perks.others(slot, 1.0)
         self.faster.pop(uid, None)
+        if "ctaw08s04_02" not in known:
+            for which in PAID, SETTLED:
+                self.dues.pop((uid, which), None)
         if p := known.get("aw07s02_talent"):
             self.faster[uid] = p["num_0"] * empty
         return {"inherits": 1} if load["bequeaths"] else {}
@@ -165,8 +190,21 @@ class Exotics:
 
     def hands(self):
         """What the client has to know (handling.py)."""
-        return {f"{handling.RATE}@add@Exotic@{slot}": round(self.faster[ammo[0]], 4)
-                for slot, ammo in list(self.session.ammo.items()) if self.faster.get(ammo[0])}
+        found = {f"{handling.RATE}@add@Exotic@{slot}": round(self.faster[ammo[0]], 4)
+                 for slot, ammo in list(self.session.ammo.items()) if self.faster.get(ammo[0])}
+        for slot, ammo in list(self.session.ammo.items()):
+            paid, settled = self.due(ammo[0], PAID), self.due(ammo[0], SETTLED)
+            if not paid and not settled:
+                continue
+            known = self.session.perks.of(ammo[0])
+            p, talent = known.get("aw08s04"), known.get("aw08s04_talent", {})
+            if p and paid:
+                found[f"{handling.RELOAD_TIME}@multi@Exotic@{slot}"] = -round((p["num_2"] + talent.get("num_1", 0.0)) * paid, 4)
+                if talent:
+                    found[f"{handling.RATE}@add@Exotic@{slot}"] = round(talent["num_0"] * paid, 4)
+            if p and settled:
+                found[f"{handling.PRECISE}@add@Exotic@{slot}"] = round(p["num_5"] * settled, 4)
+        return found
 
     def tick(self, now):
         """Ten times a second."""

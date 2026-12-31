@@ -196,3 +196,17 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Arsenal Unleashed: whether bots take weapons from the stations: not known | They keep to the cannon and leave the stations to the players | **Ours** |
 | Arsenal station timing and pickup distance are not known from live | Use chargeSpeed as seconds before the first spawn and after a pickup (30 or 60). Take within four metres. | **Ours** |
 | Arsenal loadout restrictions and pickup UI are not known from live | Fixed character during play, temporary cannon, standard pickup prompt and no station countdown | **Ours** |
+
+## What a match counts for
+
+At the end each player's quests, battle pass and Triumphs hear of it, as after any other activity (`season.won`), also after a defeat:
+
+- `GamePlaySucceed` with `pvpResult` 1 for a win, 2 for a defeat, 3 for a draw (`UConst.PVPResult`). Only Triumphs ask for it: 17525 to 17527 count wins in Iron Bar,
+  17528 seven wins in a row, where a defeat or a draw begins again at 0.
+- `gamePlayGroup` is 2 for these activities (`gameplayType` 11 to 15). That is read from the targets: 2 is the only group that is asked for a `pvpResult`.
+- `CompleteDungeon`: some targets want 20 or 200 matches in 1100601 to 1100603, won or not.
+- The points for casual activities, as far as `SeasonCasualGamepalyData` has any for the mode.
+- Teammates are those of his own side, without bots.
+
+Who leaves before the end gets nothing of it. Matches against our bots count like others: how live did that is not known.
+Two targets want a "casual" activity (`gamePlayGroup` 5); whether a match against players was one of those on live is not known, here it is not.

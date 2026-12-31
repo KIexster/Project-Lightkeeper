@@ -18,6 +18,7 @@ import bots
 import bounties
 import bulwark
 import combat
+import commend
 import cordon
 import crew
 import enemies
@@ -400,7 +401,7 @@ def team(me, avatar, role):
     """The fireteam of a player (me: his entity id) who is on his own. The client only takes it when he is created."""
     return {"Team_teamID": "0_" + me, **fireteams.settings(avatar), "Team_teamRecruitmentHistory": dict(avatar.get("listings", {})), "Team_teamData": {
         "leaderID": me, "teamSize": fireteams.SIZE, "teamRecruitment": {}, "leaderRequestDict": {}, "teamJoinList": [], "teamMemberDict": {me: {
-            "id": me, "uid": int(avatar["roleid"]), "aid": str(avatar["roleid"]), "name": avatar.get("name", ""), "teamNo": 1, "joinTime": time.time(),
+            "id": me, "uid": int(avatar["roleid"]), "aid": str(avatar["roleid"]), "uniSDKId": str(avatar["roleid"]), "name": avatar.get("name", ""), "teamNo": 1, "joinTime": time.time(),
             "teamLevel": avatar.get("teamLevel", 1), "chapterLevel": 1, "roleID": role, "gameplayID": 0, "activityState": IDLE,
             "spaceno": HAVEN, "position": list(gate.SPAWN)}}}}
 
@@ -585,7 +586,7 @@ class Strikes:
         have the limits (that is ours, locks.py), and what he has done there."""
         state = self.legend()
         self.today = rotation(rewards.today())
-        return {"Gameplay_legendMissionList": self.pages(),
+        return {**commend.props(self.session), "Gameplay_legendMissionList": self.pages(),
                 "Gameplay_rotateGameplay": self.today,
                 "Gameplay_LMTaskDict": {task: REWARDED if task in state["tasks"] else UNDONE for task in challenges()},
                 "Gameplay_lmWeeklyItemLimit": {int(page): cores for page, cores in state["cores"].items()}}
@@ -1211,13 +1212,13 @@ class Strikes:
     def player(self, **more):
         """What the client shows of a player in the state of the strike and in its result."""
         avatar = self.session.avatar
-        return {"uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role,
+        return {"id": self.session.avatar_id.decode(), "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role,
                 "camp": self.session.trove.camp if self.game is self.session.trove else 2, "guildId": "", "guildBriefName": "",
                 "score": float(self.kills), "killNum": self.kills, "deadNum": self.deaths,
-                "assistNum": 0, "plaqueID": 0, "talentNum": 1, "roleDressID": 0, "stickersData": {}, "skinColor": {},
+                "assistNum": 0, "likeDict": {}, "plaqueID": 0, "talentNum": 1, "roleDressID": 0, "stickersData": {}, "skinColor": {},
                 "reliquaryDressID": 0,
                 # Without these the pages with the teams of Shifting Gates stay empty (TroveScorePopResProxy.setTeamInfo)
-                **({"id": self.session.avatar_id.decode(), "inSpace": True, "level": avatar.get("teamLevel", 1)} if self.game is self.session.trove else {}), **more}
+                **({"inSpace": True, "level": avatar.get("teamLevel", 1)} if self.game is self.session.trove else {}), **more}
 
     def dealt(self, enemy, damage):
         """The player has hurt an enemy."""
@@ -1833,7 +1834,7 @@ class Strikes:
             self.next()
 
 
-class Handlers(fireteams.Handlers):
+class Handlers(fireteams.Handlers, commend.Handlers):
     """The client's calls about activities, for GateSession."""
     def cs_Gameplay__GetMatchHealth(self, eid, gameplay, *rest):
         """The player has chosen an activity: how many others want to play it?"""

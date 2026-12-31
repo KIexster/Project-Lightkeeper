@@ -69,12 +69,14 @@ def tup(p):
     n = q(p + 16)
     return [q(p + 24 + 8 * i) for i in range(min(n, 4000))]
 
+PIECE = 1 << 20
 regions = []
 addr = 0; m = MBI()
 while k.VirtualQueryEx(h, ctypes.c_void_p(addr), ctypes.byref(m), ctypes.sizeof(m)):
     base = m.BaseAddress or 0
-    if m.State == 0x1000 and m.Protect & 0xEE and not m.Protect & 0x100 and m.RegionSize < 1 << 30:
-        regions.append((base, m.RegionSize))
+    if m.State == 0x1000 and m.Protect & 0xEE and not m.Protect & 0x100:
+        # in pieces: the game goes on running, and one page that is gone would cost the whole region
+        regions += [(at, min(PIECE, base + m.RegionSize - at)) for at in range(base, base + m.RegionSize, PIECE)]
     addr = base + m.RegionSize
 
 # the code type: a type object whose tp_name points at a C string "code"

@@ -16,6 +16,7 @@ import matches  # noqa: E402
 import missions  # noqa: E402
 import prologue  # noqa: E402
 import pvp  # noqa: E402
+import season  # noqa: E402
 import social  # noqa: E402
 import strikes  # noqa: E402
 
@@ -412,6 +413,9 @@ class IronBar(unittest.TestCase):
     def test_medals_assists_and_streaks(self):
         self.begin()
         (a, c), (b, d) = self.red, self.blue
+        heard = []
+        for one in self.players:
+            one.triumphs.happened = lambda event, number=1, one=one, **facts: heard.append((one, event))
         b.others.pvp.hurt(c, 10.0, "aw16t01", False)
         b.others.pvp.hurt(a, 5000.0, "aw16t01", True)
         mine = [call[1] for call in a.calls if call[0] == "Dungeon.SyncMyKillInfo"]
@@ -419,6 +423,7 @@ class IronBar(unittest.TestCase):
         self.assertEqual([(len(mine), mine[0]["point"], mine[0]["firstKill"], mine[0]["killerID"])], [(1, 1, True, a.avatar_id.decode())])
         self.assertEqual([(info["point"], info["killerID"]) for info in helped], [(0, a.avatar_id.decode())])
         self.assertEqual([self.match.person(one)["assistNum"] for one in (a, c)], [0, 1])
+        self.assertEqual([one for one, event in heard if event == "FinishAssist"], [c])
         for _ in range(2):
             self.match.killed(d, a, "aw16t01", False)
         for one in self.players:
@@ -452,6 +457,31 @@ class IronBar(unittest.TestCase):
                 self.assertEqual([self.prizes(one) for one in team], [[(IRON_BAR, reward)]] * 2)
         names = [call[0] for call in self.a.calls]
         self.assertLess(names.index("prize"), names.index("Dungeon.Succeed"))  # the board lists it
+
+    def test_quests_and_triumphs_hear_the_result(self):
+        for points, wanted in ({101: 5, 102: 3}, [ironbar.SUCCESS, ironbar.FAIL]), ({101: 4, 102: 4}, [ironbar.DRAW] * 2):
+            self.begin()
+            heard = {}
+            for one in self.players:
+                one.season.happened = lambda event, number=1, one=one, **facts: heard.setdefault(one, {}).setdefault(event, []).append(facts)
+            self.match.game.points = points
+            self.go(340)
+            for team, result in zip((self.red, self.blue), wanted):
+                for one in team:
+                    facts, = heard[one]["GamePlaySucceed"]  # once
+                    self.assertEqual((facts["pvpResult"], facts["gamePlayType"], facts["gamePlayGroup"]), (result, 11, season.PVP))
+                    self.assertEqual(facts["teamNum"], 2)  # his own side, not the opponents
+                    self.assertEqual(heard[one]["CompleteDungeon"], [{"gameplayId": IRON_BAR}])
+                self.assertEqual(sum(heard[one]["GamePlaySucceed"][0]["mvp"] for one in team), 1)
+
+    def test_who_has_left_gets_no_result(self):
+        self.begin()
+        heard, gone = [], self.red[0]
+        for one in self.players:
+            one.season.happened = lambda event, number=1, one=one, **facts: heard.append(one)
+        gone.others.pvp.leave()
+        self.match.finish()
+        self.assertEqual({*heard}, {*self.players} - {gone})
 
     def test_no_prizes_where_the_tables_have_none(self):
         self.other(CLASH, 400102)

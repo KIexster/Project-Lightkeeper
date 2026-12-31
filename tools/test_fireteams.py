@@ -78,7 +78,7 @@ class Fireteams(unittest.TestCase):
             self.assertEqual(one.has["Team_teamID"], "0_" + data["leaderID"])
             numbers = [entry["teamNo"] for entry in data["teamMemberDict"].values()]
             self.assertEqual(len({*numbers}), len(members))
-            self.assertTrue(all(entry["aid"] == str(entry["uid"]) for entry in data["teamMemberDict"].values()))  # without it the client does not count him
+            self.assertTrue(all(entry["aid"] == entry["uniSDKId"] == str(entry["uid"]) for entry in data["teamMemberDict"].values()))  # without `aid` the client does not count him, without `uniSDKId` his portrait does not show that he speaks
             self.assertEqual({eid: entry["id"] for eid, entry in data["teamMemberDict"].items()}, {eid: eid for eid in ids})
             self.assertEqual(data["teamMemberDict"], members[0].has["Team_teamData"]["teamMemberDict"])  # all see the same
         if len(members) == 1:
@@ -734,10 +734,12 @@ class Fireteams(unittest.TestCase):
         self.assertEqual((room[0], [one.has["Chat_teamChannelId"] for one in (self.b, self.c)]), ("T", [room] * 2))
         self.a.cs_Team__RequestChangeLeader(None, self.b.avatar_id.decode())
         self.assertEqual({one.has["Chat_teamChannelId"] for one in (self.a, self.b, self.c)}, {room})
+        self.assertEqual({one.has["Chat_teamVoiceRoomId"] for one in (self.a, self.b, self.c)}, {"A" + room})
         self.a.cs_Team__RequestQuitTeamFromRPC(None)
         self.assertEqual([one.has["Chat_teamChannelId"] for one in (self.a, self.b, self.c)], ["", room, room])
         self.c.cs_Team__RequestQuitTeamFromRPC(None)
         self.assertEqual([one.has["Chat_teamChannelId"] for one in (self.b, self.c)], ["", ""])
+        self.assertEqual([one.has["Chat_teamVoiceRoomId"] for one in (self.b, self.c)], ["", ""])
         self.join(self.a, self.b)
         self.assertNotIn(self.a.has["Chat_teamChannelId"], ("", room))
 

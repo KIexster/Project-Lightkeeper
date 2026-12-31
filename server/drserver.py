@@ -25,6 +25,7 @@ import keys  # noqa: E402
 import newcomers  # noqa: E402
 import osiris  # noqa: E402
 import social  # noqa: E402
+import voice  # noqa: E402
 
 LOG = None
 PKI = None  # set in main()
@@ -369,6 +370,7 @@ async def main():
     ap.add_argument("--log", default="runtime/server.log")
     ap.add_argument("--root", help="the project's folder, for a copy of server/ that is elsewhere (tools/prepare.py)")
     ap.add_argument("--dump", help="where to find the local game copy for patch files")
+    ap.add_argument("--voice", action="store_true", help="voice in the fireteam; every game must run with --voice, too")
     a = ap.parse_args()
     global PKI, CONTENT_DIR, DUMP_PATCH_DIR
     CONTENT_DIR, DUMP_PATCH_DIR = content_paths(a.root or ROOT, a.dump)
@@ -385,6 +387,9 @@ async def main():
     gate.LOGF = log
     gate.LOGIN_KEY = gate.LoginKey(PKI.dir)
     await loop.create_datagram_endpoint(gate.GateUdp, sock=gate.udp_socket("127.0.0.1", a.port))
+    if a.voice:
+        await voice.NODE.start(0)
+        log(f"voice: the node is at {voice.NODE.address}")
     arrivals = loop.create_task(newcomers.bring(log))  # kept, or it could be gone before it has ended
     async with srv:
         await asyncio.gather(srv.serve_forever(), arrivals)

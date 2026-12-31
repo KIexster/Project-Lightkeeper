@@ -595,7 +595,7 @@ its explosion (`FixPerkData`; against players 2.75 and 107.25). A hit of that sp
 | Different from live | |
 |---|---|
 | Nobody could get it | It is in the same engrams and drops as Jotunn (04s02), as often. The client's preview of what an engram may hold does not name it |
-| It was not published and has no story | published; the description is that of its perk |
+| It was not published and has no story | published; the description is that of its perk. The story is ours, in the five languages that one can choose (`hotfix.texts`). It is not that of Destiny 2, which belongs to Bungie |
 | It would have had a catalyst (`ctaw04s01`) | none: the perk of it is not in the game. The client shows the tab Exotic Refinement for every exotic weapon (`WeaponHasCatalystFunc`), from team level 65 on; here it is empty and says "Loading" |
 
 Gwynn, Xuan Wei and Tariq can carry it, as they can have fusion rifles. Tested in the game with Gwynn, in the Training Ground: the inventory and the pages of the

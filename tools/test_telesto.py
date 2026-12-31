@@ -11,6 +11,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here
 import simfight  # noqa: E402
 from simfight import combat, gate  # noqa: E402
 import hotfix  # noqa: E402
+import osiris  # noqa: E402
 import prologue  # noqa: E402
 import pvp  # noqa: E402
 import rewards  # noqa: E402
@@ -132,8 +133,15 @@ class Telesto(unittest.TestCase):
         self.assertEqual(pvp.costs(telesto.WEAPON, {}, 10.0), (2.75, False))
         self.assertEqual(pvp.costs(telesto.WEAPON, {}, 10.0, True), (107.25, False))
 
+    def test_its_story(self):
+        """In every language that one can choose, and in both tables that have it"""
+        self.assertEqual({*telesto.STORIES}, {*osiris.LANGUAGES} - {"en"})
+        self.assertEqual({row["descLore"] for name in ("ItemData", "WeaponItemData") for _, _, row in telesto.ROWS[name]}, {telesto.STORY})
+        for story in (telesto.STORY, *telesto.STORIES.values()):
+            self.assertFalse({*story} & {*"{}<>#\n"})  # signs that mean something to the client
+
     def test_what_the_client_gets(self):
-        self.assertEqual(len(telesto.for_client()), 5)  # four rows, and its list of the weapons once more
+        self.assertEqual(len(telesto.for_client()), 9)  # four rows, its list of the weapons once more, and the story in four languages
         with patch.dict(os.environ, {"DRGATE_PREPARE": "1"}):
             self.assertEqual(telesto.for_client(), [])
 

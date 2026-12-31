@@ -380,7 +380,7 @@ Portuguese there are only the few of the patcher. The texts in our rows are Engl
 `{language: {the English text: how it is there}}`.
 
 - `server/osiris.py` (`texts`) takes the languages that it knows and, of each, only texts that Osiris has. So a mod cannot change other texts.
-- `hotfix.osiris_texts` gives them to the client's own way to correct texts, `LocalizeManager.SetHotFixData({number of the language: {key: text}})`.
+- `hotfix.texts` gives them to the client's own way to correct texts, `LocalizeManager.SetHotFixData({number of the language: {key: text}})`.
   It keeps them for all languages and puts those of the chosen one in place, also when the player changes the language in the game. A key is what
   stands in the table, usually an ID, but any text will do: for him it is the English one. One that is missing stays English.
 

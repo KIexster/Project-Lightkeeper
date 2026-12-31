@@ -744,15 +744,17 @@ class Acts:
         props = dict(unitType=3, Interact_num=1, Interact_cfgs=[], prefabShaderDataList=[], CProgress_refreshTime=time.time(),
                      GuideUI_template="Occupation", GuideUI_avatars=[one.avatar_id.decode() for one in self.session.crew.members()],
                      GuideUI_offset=[0, 1.0, 0], GuideUI_style=-1, GuideUI_visible=1, GuideUI_stamp=time.time())
+        radius = contracts.RADIUS
         if key is None:  # Guild Campaign practice. Use the quest position and the same point as the Shifting Gates lesson.
             spot = self.step["at"]
             point = contracts.empty(dict(charid="s3127", effectRadius=contracts.RADIUS, imgIcon="icon_prg_occupy",
                                          needOpenUI=True, prgStyle=2, shapeLayer=1))
             eid = self.session.create_in_space("OccupyPointPVE", dict(point, **props, Status_state=READY, Status_enabled=1), spot)
         else:
-            spot = missions.place(missions.script(self.session.dungeon)[key])
+            thing = missions.script(self.session.dungeon)[key]
+            spot, radius = missions.place(thing), contracts.reach(thing)
             eid = self.set(key, READY, **props)
-        self.zone = contracts.Point(self, eid, spot, seconds, self.session.crew)
+        self.zone = contracts.Point(self, eid, spot, seconds, self.session.crew, radius)
         self.session.later(0.2, self.session.step, self.hold)
 
     def consoles(self, step):
@@ -1039,6 +1041,12 @@ class Acts:
             for name in names:
                 self.session.set_attr(monster, ["WeakSpot_weakSpotData", name, "state"], walker.OPEN)
 
+    def toughness(self, step):
+        """The health of what he is to shoot: as an enemy of that kind, but not more than the tables give to a mechanism of this level. An elite
+        has four to eight times that, and a weapon seemed to do nothing."""
+        scene, level = self.session.combat.scene, self.session.combat.level
+        return min(combat.health(step["kind"], scene, level), combat.growth(level).get("mechanismsHp") or math.inf)
+
     def lay(self, step):
         """What he is to shoot. Things that he did not get before are gone."""
         session = self.session
@@ -1049,7 +1057,7 @@ class Acts:
         self.spots.clear()
         script = missions.script(session.dungeon)
         for key, cls, spot in step.get("breaks", ()):
-            health = combat.health(step["kind"], session.combat.scene, session.combat.level)
+            health = self.toughness(step)
             known = {name: value for name, value in script[key]["Property"].items() if name in LOOKS}
             # What the level script wants it to look like in a certain state. The client compares the numbers (StatusComponent.DoStateChangeLogic)
             shows = [state["Property"] for state in script[key].get("Status", {}).get("stateToLogicList", ())] if step.get("glows") else []
@@ -1064,8 +1072,9 @@ class Acts:
             if cls == PILLAR:
                 session.later(3.0, session.step, lambda eid=eid: eid in self.things and session.set_props(eid, {"Status_state": THERE}))
 
-    def hit(self, thing, damage, who=None):
-        """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
+    def hit(self, thing, damage, who=None, place=None):
+        """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough. place: where, for the number that
+        he sees there."""
         if self.altar and self.altar.shot(thing, who or self.session):
             return True
         if self.mines and self.mines.explode(thing) or isinstance(self.duel, deathsingers.Song) and self.duel.shot(thing):
@@ -1074,9 +1083,13 @@ class Acts:
             return False
         session = self.session
         if damage and self.cannon and self.gunner is (who or session):
-            cost = combat.health(self.step["kind"], session.combat.scene, session.combat.level) / ARMS[self.cannons[self.cannon][1]][4] + 1.0
+            cost = self.toughness(self.step) / ARMS[self.cannons[self.cannon][1]][4] + 1.0
         else:
             cost = damage(self.step["kind"]) if damage else self.things[thing]
+        if place and 0 < cost < math.inf:
+            (who or session).entity_call("Behavior.ShowDamageHintList", [[thing.decode(), {
+                prologue.KEY_HIT_POS: place, prologue.KEY_HIT_WEAK: False, prologue.KEY_HIT_RATIO: 1.0, prologue.KEY_SOURCE_TYPE: 1,
+                prologue.KEY_ELEMENT_TYPE: 0, prologue.KEY_IS_KILLED: False}, cost]], eid=(who or session).avatar_id)
         health = self.things[thing] = self.things[thing] - cost
         if health > 0:
             session.set_props(thing, {"hp": health})

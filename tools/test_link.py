@@ -100,12 +100,17 @@ class Again(unittest.TestCase):
         kept, gate.now_ms = gate.now_ms, lambda: self.time
         self.addCleanup(setattr, gate, "now_ms", kept)
 
+    def stamp(self, *numbers):
+        """The time in the last of these packets, which the client sends back"""
+        those = [self.one.snd_buf[number][0] for number in numbers if number in self.one.snd_buf]
+        return struct.unpack_from("<I", those[-1], 8)[0] if those else 0
+
     def answer(self, *numbers, una=0):
         """una: the first one that the client still lacks. If nothing is lost, the answer to a packet says that already"""
-        self.one.segments(b"".join(CONV + struct.pack("<BBHIIII", gate.ACK, 0, 128, 0, number, una, 0) for number in numbers))
+        self.one.segments(b"".join(CONV + struct.pack("<BBHIIII", gate.ACK, 0, 128, self.stamp(number), number, una, 0) for number in numbers))
 
     def list(self, *numbers, una=0):
-        self.one.segments(CONV + struct.pack("<BBHIIII", gate.ACKLIST, 0, 128, 0, 0, una, 4 * len(numbers)) + struct.pack(f"<{len(numbers)}I", *numbers))
+        self.one.segments(CONV + struct.pack("<BBHIIII", gate.ACKLIST, 0, 128, self.stamp(*numbers), 0, una, 4 * len(numbers)) + struct.pack(f"<{len(numbers)}I", *numbers))
 
     def goes(self, after):
         """What goes out so many ms later: the numbers"""
@@ -130,6 +135,44 @@ class Again(unittest.TestCase):
             self.one.send_piece(b"x")
             self.assertEqual(self.goes(790), [])
             self.assertEqual(self.goes(700), [30])
+
+    def test_a_slow_line_from_the_beginning(self):
+        """What goes twice before the first answer is there gives no time, if the client says only where it is: so the greeting gives the first one, and the stamp counts."""
+        self.one.handshake(CONV + b"\0\1" + bytes(24))
+        self.time += 800
+        self.one.handshake(CONV + b"\0\3" + bytes(24))
+        self.one.send_piece(b"x")
+        self.assertEqual(self.goes(790), [])
+        self.answer(0, una=1)
+        for number in range(1, 20):
+            self.one.send_piece(b"x")
+            self.assertEqual(self.goes(790), [], number)
+            self.list(una=number + 1)
+
+    def test_an_answer_to_the_second_try(self):
+        self.one.send_piece(b"x")
+        self.assertEqual(self.goes(400), [0])
+        self.time += 50
+        self.answer(0, una=1)
+        self.assertEqual(self.one.trip, 50)
+
+    def test_what_is_only_overtaken_is_not_lost(self):
+        for number in range(3):
+            self.one.send_piece(b"x")
+            self.time += 200
+            self.answer(number, una=number + 1)
+        for _ in range(8):
+            self.one.send_piece(b"x")
+        self.time += 200
+        self.answer(7, 8, 9, 10, una=3)
+        self.assertEqual(self.goes(30), [])
+        self.answer(3, 4, 5, una=6)
+        self.assertEqual(self.goes(40), [6])  # that one is
+
+    def test_nonsense_as_a_time(self):
+        self.one.send_piece(b"x")
+        self.one.segments(CONV + struct.pack("<BBHIIII", gate.ACK, 0, 128, 0x7FFFFFFF, 0, 1, 0))
+        self.assertEqual(self.one.wait, gate.SOONEST)
 
     def test_a_list_shows_what_is_lost(self):
         for _ in range(5):

@@ -54,7 +54,9 @@ priority**, but the work. What helped, again with 60 (normal priority, no game):
 
 - A packet without an answer was sent again after 300 ms, whatever the line needs. When somebody was late, he got everything twice. Now it goes by the measured time, and waits longer
   each time, [as KCP does](https://github.com/skywind3000/kcp); a lost one goes at once when three later ones have come.
-  The real client seldom confirms packets one by one (0x56) and sometimes in a list (0x55); mostly it only says up to where it has everything (`una`), so the time is taken from all three.
+  The real client confirms one by one (0x56, with the time that stood in our packet), in lists (0x55, u32 numbers, with such a time too), or only says up to where it has everything (`una`).
+  All three count. The greeting gives the first time: otherwise, on a line of more than 300 ms, all goes twice before the first answer, and nobody knows which one an answer means. A packet that later
+  ones have overtaken gets a quarter more than the usual time ([RACK, RFC 8985](https://www.rfc-editor.org/rfc/rfc8985)). With a real game on a line of 400 ms, 1 % loss: before, seven of ten went twice or more.
 - Every datagram made the server look through all packets on their way. Now only when one can be due.
 - Each step was put together anew for each of the 59 who see it. Now once.
 - From the 16th nearest player on, the steps go out with every third tick. Ours.

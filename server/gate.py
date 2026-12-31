@@ -386,6 +386,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.frags = b""
         self.snd_nxt = 0
         self.snd_buf = {}         # sn -> [segment bytes, last sent ms, times, how many later ones have come, ms until it is due again]
+        self.greeted = None
         self.fresh, self.due, self.lost = [], now_ms(), False  # the new ones, when the next one is due, and whether one is lost
         self.trip, self.sway, self.wait = None, 0, SOONEST  # ms to the client and back, how much that varies, and how long to wait for an answer
         self.fec = {}             # (group, length, that of a piece) -> {number: piece}
@@ -524,8 +525,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if step == b"\xff\x00":
             self.send_raw(struct.pack("<I", CONV_H) + b"\xff\x00" + self.sid + self.cookie)
         elif step == b"\x00\x01":
+            self.greeted = None if self.greeted else now_ms()  # not if he asks again: then nobody knows which one he answers
             self.send_raw(STEP2_CONV + b"\x00\x02" + self.sid + self.cookie2)
         elif step == b"\x00\x03":
+            if self.greeted and self.trip is None:
+                self.took(now_ms() - self.greeted)
             # conv and data as the real server sent them (the client stores the 10 data bytes and
             # echoes them in its control datagrams)
             self.send_raw(STEP4_CONV + b"\x00\x04" + STEP4_DATA + bytes(14))
@@ -572,7 +576,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 if self.rcv_nxt <= sn < self.rcv_nxt + AHEAD and sn not in self.rcv_buf:
                     self.rcv_buf[sn] = (frg, data)
             for one, ent in come:
-                self.has_come(one, ent)
+                self.has_come(one, ent, ts)
         while self.rcv_nxt in self.rcv_buf:
             frg, data = self.rcv_buf.pop(self.rcv_nxt)
             self.rcv_nxt += 1
@@ -583,21 +587,21 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 msg, self.frags = self.frags, b""
                 self.message(msg)
 
-    def has_come(self, sn, ent):
+    def has_come(self, sn, ent, ts):
         """As KCP does it (github.com/skywind3000/kcp): how long an answer takes says how long to wait for one, and what was sent before something that has come
         already, and has not come, is lost and need not wait for that."""
         if ent[1] is None:
             return
-        self.took(ent)
+        self.took(now_ms() - ts)  # his answer has the time that stood in ours
         for other, one in self.snd_buf.items():
             if other < sn and one[1] is not None and (ent[1] - one[1]) & 0x80000000 == 0:
                 one[3] += 1
                 self.lost |= one[3] >= PASSED
 
-    def took(self, ent):
-        if ent[2] != 1:  # nobody knows which one was answered
+    def took(self, took):
+        took &= 0xFFFFFFFF
+        if took > SILENT * 1000:  # no time of ours
             return
-        took = (now_ms() - ent[1]) & 0xFFFFFFFF
         if self.trip is None:
             self.trip, self.sway = took, took / 2
         else:
@@ -608,8 +612,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def ack_upto(self, una):
         """Most of the time the client says only this: all before una have come"""
         gone = [self.snd_buf.pop(sn) for sn in [s for s in self.snd_buf if s < una]]
-        if gone:
-            self.took(gone[-1])  # the last one: the others may have waited for one that was lost
+        if gone and gone[-1][2] == 1:  # the last one: the others may have waited for one that was lost. And only if it is clear which one he means
+            self.took(now_ms() - gone[-1][1])
 
     # ---- KCP output ----
     def seg(self, cmd, frg, ts, sn, data=b""):
@@ -632,16 +636,19 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if ent is None:
                 continue
             # Each time it waits longer: whoever is late has enough to do with what he has already
-            if ent[1] is None or (t - ent[1]) & 0xFFFFFFFF > ent[4] or ent[3] >= PASSED:
+            # Later ones may have overtaken it, which is no loss yet: it gets a quarter more than the usual time (as RACK in TCP does, RFC 8985)
+            wait = min(ent[4], (self.trip or 0) * 1.25) if ent[3] >= PASSED else ent[4]
+            if ent[1] is None or (t - ent[1]) & 0xFFFFFFFF > wait:
                 if len(out) + len(ent[0]) > 1200 and out:
                     self.send_raw(out)
                     out = b""
+                ent[0] = ent[0][:8] + struct.pack("<I", t) + ent[0][12:]
                 out += ent[0]
                 ent[1] = t
                 ent[2] += 1
                 ent[3] = 0
-                ent[4] = min(LATEST, self.wait * 1.5 ** (ent[2] - 1))
-            due = (ent[1] + int(ent[4]) + 1) & 0xFFFFFFFF
+                wait = ent[4] = min(LATEST, self.wait * 1.5 ** (ent[2] - 1))
+            due = (ent[1] + int(wait) + 1) & 0xFFFFFFFF
             if (due - self.due) & 0x80000000:
                 self.due = due
         if out:

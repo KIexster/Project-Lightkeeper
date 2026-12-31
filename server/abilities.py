@@ -145,6 +145,7 @@ class Abilities:
         self.blows = {}  # enemy -> how many in a row he has got, and when the last one
         self.form, self.until, self.leaving = None, 0.0, False  # the Super he is in, and when it ends
         self.charged = {}  # button -> (its energy, when that was so)
+        self.silent, self.shown = 0.0, 0.0  # until when he is suppressed, and until when the client thinks so
         self.osiris = osiris_fight.Fight(session)
         self.corruption = corruption.Corruption(session)
         self.inborn = inborn.Inborn(session)
@@ -167,6 +168,7 @@ class Abilities:
         return self.known
 
     def become(self, role, weapon):
+        self.speak()
         if cn_tarik.PASSIVE in self.own:
             cn_tarik.reset(self.session.feats)
         if osiris_fight.PASSIVE in self.own:
@@ -200,6 +202,8 @@ class Abilities:
                 if key not in before or any(now[key].get(part) != before[key].get(part) for part in ("skillID", "rateData", "maxEnergy")):
                     self.set(name, key, value=now[key])
         self.known = new
+        if self.silent:
+            self.disable(True)
 
     def number(self, name):
         """The same, at the level of the ability that it belongs to (relics.py). In a match all have the number that is meant against players."""
@@ -380,6 +384,42 @@ class Abilities:
         if form(skill) and not self.form:
             self.enter(form(skill))
 
+    def silence(self, seconds):
+        """Something suppresses the player: for so long he cannot use his abilities or his Super. That he can still hit, and that a Super he is in goes
+        on, is ours. The client has a state for it, too (ForbidSkill), but that one takes his weapons as well."""
+        now, me = time.monotonic(), self.session.avatar_id
+        if not self.silent:
+            self.disable(True)
+        self.silent = max(self.silent, now + seconds)
+        if self.silent > self.shown + 0.5:  # a beam hits many times in a second
+            self.unmark()
+            self.shown, begin, seconds = self.silent, time.time(), self.silent - now
+            self.set("BuffLite_syncBuffData", combat.SUPPRESSION, value={
+                "cid": combat.SUPPRESSION, "buffID": combat.SUPPRESSION, "buffLevel": 1, "stackNum": 1, "casterID": me.decode()})
+            self.set("BuffLite_detailBuffData", combat.SUPPRESSION, value={
+                "cid": combat.SUPPRESSION, "maxStackNum": 1, "startTime": begin, "endTime": begin + seconds, "duration": seconds,
+                "effectInterval": 0.0, "targetID": me.decode()})
+
+    def speak(self):
+        """He can use them again."""
+        if self.silent:
+            self.silent = 0.0
+            self.disable(False)
+            self.unmark()
+
+    def unmark(self):
+        if self.shown:
+            self.shown = 0.0
+            for name in ("BuffLite_syncBuffData", "BuffLite_detailBuffData"):  # in this order: the client looks at the second when the first goes
+                self.set(name, combat.SUPPRESSION, value=None)
+
+    def disable(self, on):
+        """The client greys out the button of such a slot and does not use its skill."""
+        for kind, slot in self.known.get("Slot_slotData", {}).items():
+            if self.place(slot["skillID"]) in ("activeSkill_1", "activeSkill_2", "superAbility"):
+                slot["disable"] = on
+                self.set("Slot_slotData", kind, "disable", value=on)
+
     def mark(self):
         """Whom Jaren has marked, as far as we can tell: the client shoots at them, but does not say how many they are."""
         session, found = self.session, []
@@ -459,6 +499,8 @@ class Abilities:
 
     def tick(self, now):
         """Ten times a second."""
+        if self.silent and now > self.silent:
+            self.speak()
         self.osiris.tick(now)
         self.corruption.tick(now)
         self.inborn.tick()

@@ -106,6 +106,20 @@ The script has them as areas (`伤害电流`, `伤害毒水1` to `7`). How much 
 timelines (`MonsterSkillData`) with frames that wait for the server, see port.md, "Fights". `protectedParts` makes him
 immune. When and how often he does what follows the recording; with a third of his health left he calls six Servitors.
 
+The client redraws the white outline of a health bar only for a change inside of the map `protectedParts` (`_OnProtectedPartsChanged` listens
+to `on_modify`), not when the map is replaced whole. So `protect` uses `set_map`.
+
+His **beams** (skills 01, 03 and 06) suppress whom they hit: event 2 of their frames gives buff 22160 for 3 to 3.5 seconds. For the client that buff is
+only an icon and a look. What takes the abilities is `disable` of their slots (`Slot_slotData`): it greys out the buttons and refuses the skills
+(`Abilities.silence`). Ours: the two abilities and the Super are taken, but neither the melee attack nor a Super that he is in. Not done: the burn that
+two of the beams also leave (buff 22209).
+
+When he **breaks the floor** (skill 00), the client only has the size of what goes off, 30 m at 3.67 s: `NonPlayerAddMagicFieldFrame`, `isServerOnly`,
+magic field 10072, whose data it lacks. The server hurts and throws everybody there (`combat.STORMS`): `State.HandleFromRPC` 18 (`LowerKnockup`) with a
+`velocity`, which the client carries out and ends by itself. How much it hurts and how fast it throws is ours.
+
+The **lightning** on the lid is a `SceneEffect` of its own (`电流1`), which nothing ends by itself. It goes when the boss breaks loose.
+
 **Exploding Shanks** fly to the player and burst. All of that was the server's: `State` 222 with their skill, one second
 later 396 ("last words"), buff 1103, which shows the explosion, and 0.17 s later 50 (dead) with `dir` 4. It reaches 5 m and
 sets off others. What it costs the player is ours: nobody was hit in the recording.

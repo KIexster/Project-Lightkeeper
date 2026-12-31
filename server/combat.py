@@ -110,8 +110,13 @@ SECRET = [(re.compile(pattern), gun, blows) for pattern, gun, blows in (
     (r"M12_Vex_Minotaur_SlapRifle_CenturionBoss", None, {"MS_Minotaur_M12_14": 50.0, "MS_Minotaur_M12_Melee": 7.0}),
     (r"M13_Cabal_Psion_SniperRifle_MiniBoss", None, {"MS_Psion_M13_01": 60.0, "MS_Psion_M13_05": 45.0, "MS_Psion_M13_09": 15.0}),
     (r"Antonio_Vex_Minotaur_LaserRifle_Boss", None, {"MS_Minotaur_Antonio_03": 60.0, "MS_Minotaur_Antonio_05": 50.0}))]
-# What the script of the live server did at the end of such a skill: seconds, metres, and its avatarRatio (his blow has 60, his shot 200); the last two are ours
-STORMS = {"MS_Captain_Strike1_04": (3.94, 7.0, 120.0)}
+# What the live server alone did in such a skill: seconds, metres, how high, its avatarRatio, and how fast it throws the player (0: it does not).
+# - The Captain's script: his blow has 60, his shot 200. Metres and ratio are ours.
+# - Umbliks breaks the floor of The Pit: a field of which the client only has the time and the size (a frame that isServerOnly). The ratio is
+#   ours, and the speed: that of the stamp of the other Servitors of his kind (skill 11). That no cover helps is ours, too
+STORMS = {"MS_Captain_Strike1_04": (3.94, 7.0, 5.0, 120.0, 0.0), "MS_Primeservitor_Default_00": (3.67, 30.0, 30.0, 120.0, 15.0)}
+KNOCKED, UPWARDS = 18, math.radians(30)  # State.HandleFromRPC: LowerKnockup; that stamp throws at 20 to 40 degrees
+SUPPRESSION = 22160  # SkillLite/BuffInfo, "suppressed by the Void": what some beams leave (event 2 of their frames)
 SILENT = "Quest_Cabal_GoliathTank_Default_MiniBoss_PQ6_Child_MainCannon"  # one shot of it is death: the live server knew when. Here it never shoots
 RARELY, SELDOM, SOON = 9.0, 4.0, 3.0  # seconds until it does the same again, and until another one of these; and one that has nothing else
 STAND = re.compile("Walker|Shrieker|Tentacle|GoliathTank|Ahamkara")  # in the names of the prefabs: they stay where they are. That is ours
@@ -269,6 +274,9 @@ class Blow:
         self.damage = {frame["frameId"]: event["damageData"]["avatarRatio"] * strength(prefab, scene, level)  # of each hit
                        for frame in frames(data.get("skillList"))
                        for event in frame.get("trigger_event", []) if event.get("event") == 1}
+        self.silences = {frame["frameId"]: event["buffData"]["duration"]  # seconds without abilities for whom it hits
+                         for frame in frames(data.get("skillList")) for event in frame.get("trigger_event", [])
+                         if event.get("event") == 2 and event.get("buffData", {}).get("buffID") == SUPPRESSION}
         for frame in frames(data.get("skillList")):
             if frame.get("Type") in BULLETS:
                 self.damage.setdefault(frame["frameId"], bullet_damage(frame) * strength(prefab, scene, level))
@@ -291,8 +299,8 @@ def skills(prefab_id, scene, level, names):
     for name in found.keys() & secret(prefab_id)[1].keys():
         found[name].reach = secret(prefab_id)[1][name]
     for name in found.keys() & STORMS.keys():
-        wait, far, ratio = STORMS[name]
-        found[name].areas.append((wait, {"frameId": name, "radius": far, "height": 5.0}))
+        wait, far, high, ratio, speed = STORMS[name]
+        found[name].areas.append((wait, {"frameId": name, "radius": far, "height": high, "throws": speed}))
         found[name].damage[name] = ratio * strength(prefab, scene, level)
     if prefab_id in MORE:
         for name in found.keys() & RANGES.keys():
@@ -477,6 +485,7 @@ class Combat:
         self.bullets.clear()
         self.aims.clear()
         self.session.abilities.leave()
+        self.session.abilities.speak()
         self.watch([])
         self.depth = table("SpaceData").get(str(self.session.spaceno), {}).get("fallDeadHeight", -math.inf)
         self.stand_up(self.session.yaw)
@@ -750,7 +759,7 @@ class Combat:
     def around(self, enemy, skill, frame):
         """A blow that hurts whoever stands around the enemy, or before it (shape 2). No recording shows one: that it has to see him is ours."""
         for one in self.session.enemies.standing(camps.of(enemy)):
-            if one.position and enemy.sees_him(one, self.session):
+            if one.position and (frame.get("throws") or enemy.sees_him(one, self.session)):
                 one.combat.beside(enemy, skill, frame)
         self.session.crew.bots.near(enemy, lambda at: enemy.blows[skill].damage[frame["frameId"]] * reaches(enemy, frame, at))
 
@@ -759,6 +768,18 @@ class Combat:
         if reaches(enemy, frame, self.session.position):
             whom = self.session.sparrow if self.session.sparrow.ridden else self
             whom.wound(enemy, enemy.blows[skill].damage[frame["frameId"]], skill)
+            if frame.get("throws") and whom is self and not self.dead:
+                self.throw(enemy, frame["throws"])
+
+    def throw(self, enemy, speed):
+        """It throws the player up and away from the enemy. The client does all of that, and ends it by itself."""
+        x, z = (self.session.position[i] - enemy.pos[i] for i in (0, 2))
+        away = math.hypot(x, z)
+        x, z = (x / away, z / away) if away > 0.1 else (-math.sin(self.session.yaw), -math.cos(self.session.yaw))  # right below him: backwards
+        flat = speed * math.cos(UPWARDS)
+        self.session.entity_call("State.HandleFromRPC", KNOCKED, {
+            "velocity": [x * flat, speed * math.sin(UPWARDS), z * flat], "attackerID": enemy.eid.decode(), "ignoreContactDamage": True},
+            eid=self.session.avatar_id)
 
     def struck(self, eid, skill, frame, hits):
         """The client reports whom a blow has hit."""
@@ -767,6 +788,8 @@ class Combat:
             reached = {(hit.get("targetID") or "").encode() for hit in hits}
             for whom in [who for who, at in ((self, self.session.avatar_id), (sparrow, sparrow.eid)) if at in reached]:
                 whom.wound(enemy, enemy.blows[skill].damage.get(frame, 0.0), skill)
+            if self.session.avatar_id in reached and (seconds := enemy.blows[skill].silences.get(frame)) and not self.dead:
+                self.session.abilities.silence(seconds)
 
     # ---- the player ----
     def show(self, **life):
@@ -911,6 +934,7 @@ class Combat:
         self.session.traits.reset()
         self.bullets.clear()
         self.session.abilities.leave()
+        self.session.abilities.speak()
         self.session.strikes.drop()
         self.session.crew.lead.acts.dead(self.session)
         self.session.crew.lead.banner.fallen(self.session)

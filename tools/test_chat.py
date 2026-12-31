@@ -302,6 +302,27 @@ async def main():
     session["1"].strikes = session["3"].strikes = strikes(None)
     await texts(a, chat.EVERYWHERE)
     same("the fireteam is gone, and so is what they wrote", ("Tteam" in chat.halls, "Tteam" in chat.table()), (False, False))
+
+    # his side in a match
+    def side(camp):
+        return types.SimpleNamespace(pvp=types.SimpleNamespace(camp=camp))
+    before = {aid: (getattr(session[aid], "space_id", ""), getattr(session[aid], "others", None)) for aid in "123"}
+    for aid, camp in (("1", 1), ("2", 1), ("3", 2)):
+        session[aid].space_id, session[aid].others = "match", side(camp)
+    for who in a, b, c:
+        await who.told()
+    room = chat.camp(session["1"])
+    same("one channel for each side", (room == chat.camp(session["2"]), room == chat.camp(session["3"])), (True, False))
+    await say(a, room, "push left")
+    same("his side hears it", [await heard(who) for who in (a, b, c)], [[("1", "push left")]] * 2 + [[]])
+    same("the others can neither read nor write there", (await say(c, room, "x"), await info(c, room)), (chat.NOT_IN, chat.NOT_IN))
+    same("not in the log either", [line for line in log if "push left" in line], [])
+    session["2"].others = side(None)
+    same("the match is over for him", (chat.camp(session["2"]), await info(b, room)), ("", chat.NOT_IN))
+    session["2"].space_id, session["2"].others = "other match", side(1)
+    same("the same side of another match", await info(b, room), chat.NOT_IN)
+    for aid, (space, others) in before.items():
+        session[aid].space_id, session[aid].others = space, others
     await b.ask(SAF, friends.BLOCK, {"target": "1"})
 
     # after a restart

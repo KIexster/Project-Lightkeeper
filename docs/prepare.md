@@ -26,7 +26,8 @@ running game is asked as before. Two things that are easy to get wrong:
 The numbers of the instructions come from `tools/opmap.py`. 19 of them are not in the library's code and are known by where the interpreter handles them, and that is
 another place in each client. Until 2026-12-31 it knew those of 1.3 and 1.4, and with 1.0.55905540 the packs ended with `19 instructions have no name`. Now it has a second set for
 that client, each read off the code of its handler. The order of the handlers is not the same there (`GET_LEN` and `MATCH_KEYS` have changed places), so a set is only used
-if it knows every one.
+if it knows every one and gives no name twice. Compared the same day with what the running game had given (1.0.55905540): 935 tables and 837 level scripts, all the same;
+the packs were read in 25 seconds.
 
 Compared on 2026-12-31 with what the running game had given (1.3.61482375): with data 202612222252, 278 tables, 283 skills, 430 scripts of quests and 848 level
 scripts, and with data 202612152206, 137, 43, 2 and 55. All were the same, except that some quests now have the values of a `Vector3` where the running game gave less.

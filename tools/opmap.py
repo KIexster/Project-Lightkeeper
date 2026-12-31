@@ -176,7 +176,8 @@ if targets is None: sys.exit('opcode_targets not found')
 base_ops = [g for g in range(256) if deopt[g] == g]
 away = {g: unk - targets[g] for g in base_ops if g not in table and g != 0}
 names = next((names for names in HANDLERS if names.keys() >= {*away.values()}), {})
-table |= {g: OPMAP[names[distance]] for g, distance in away.items() if names}
+named = {g: OPMAP[names[distance]] for g, distance in away.items() if names}
+if len({*named.values()} - {*table.values()}) == len(named): table |= named  # else it only fits by chance: a name is there twice
 missing = [g for g in base_ops if g not in table and g != 0]
 if missing: print('base opcodes still unnamed:', [f'{g:#04x} handler {targets[g]:#x} (distance {unk - targets[g]:#x})' for g in missing], file=sys.stderr)
 names = {}

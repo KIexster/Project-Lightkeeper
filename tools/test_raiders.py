@@ -38,7 +38,7 @@ class Raiders(unittest.TestCase):
         for one in self.players:
             one.dungeon, one.spaceno, one.strikes.gameplay = MAP, 4901, GATES
             one.trove.match, one.trove.map, one.trove.data = self.gates, MAP, b"data"
-            one.landed, one.fired, one.offline = True, -9.0, False
+            one.landed, one.offline = True, False
             one.others.shown, one.combat.life = {}, {}
             one.combat.grow()
             one.others.pvp.enter(self.gates.camps[one], self.gates.killed, fair=False)

@@ -206,9 +206,14 @@ def fishing_last():
                 return  # something else is offered; the timer asks again
             who.customEntityInteractingLowPriority = False
             old(self, before, pond)
-            if who.customEntityInteracting and timer.HasTimer("CheckCanFish"):
+            if not who.customEntityInteracting:
+                who.RefreshInteractUI(None)  # old has offered nothing: away with the button that is still there
+            elif timer.HasTimer("CheckCanFish"):
                 who.customEntityInteracting = False
-                who.customEntityInteractingLowPriority = True"""
+                who.customEntityInteractingLowPriority = True
+
+    The client takes its button away when customEntityInteracting goes from True to False. Here it is False already, so without that line "Fish"
+    stayed on the screen until something else was offered."""
     table = opnames()
     if not table:
         return []
@@ -225,9 +230,10 @@ def fishing_last():
         "ask", ("LOAD_CONST", False), who, ("STORE_ATTR", low),
         ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "before"), ("LOAD_FAST", "pond"),
         ("PRECALL", 3), ("CALL", 3), ("POP_TOP", 0),
-        who, ("LOAD_ATTR", "customEntityInteracting"), unless("end"), *waits, unless("end"),
+        who, ("LOAD_ATTR", "customEntityInteracting"), unless("away"), *waits, unless("end"),
         ("LOAD_CONST", False), who, ("STORE_ATTR", "customEntityInteracting"), ("LOAD_CONST", True), who, ("STORE_ATTR", low),
-        "end", *done, values=("who",))
+        "end", *done,
+        "away", who, *call("RefreshInteractUI", ("LOAD_CONST", None)), ("POP_TOP", 0), *done, values=("who",))
     return [replace(table, "PlayerFishComponent", "PlayerFishComponent", "OnCanFishChanged", offer, "Component.PlayerAvatarComponent")]
 
 

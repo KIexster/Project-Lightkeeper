@@ -56,6 +56,14 @@ recorded them.
 `OnPlayerStore(player, number)` on it shows "Infused Detritus +20" on the screen. How much the player carries is in his own property
 `Task_etsResourceData`: `{name, icon, limit, value, nodeID}`, where `nodeID` is the name of what he brings it to. An empty one takes it off the screen.
 
+## Putting it in
+
+He needs no button: the piece in the level script has `interactType` 3, which works as soon as he is near. The client has a skill for putting something
+in, with the logic `SkillLogicDunkingBall`, in several forms: 210005 is the plain one, others are a slam or a dunk (1812, 1818, 1820, 210029). The server
+starts 210005 (`SkillLite.HandleTotalSkillLiteEventFromRPC`, a `CMD_START` with the item type 0), and 0.8 seconds later the detritus is stored. If he dies
+before, he still has it. Ours: which of the skills it is, the 0.8 seconds, and that what he picks up while he stands there goes in at once, without the
+animation. A player of the live game says that there was one (2026-12-31); no recording shows which. Not tried in the game yet.
+
 ## The clusters
 
 `LegacyDestructibleCrystal`. At each spot the level script has one for each element and one without; only the name says which it is. The

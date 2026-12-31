@@ -18,6 +18,7 @@ import gifts
 import ground
 import missions
 import prey
+import prologue
 
 TYPE = 9  # ActivityRuleData.gameplayType
 ENTITY = "LegacyDataEntity"
@@ -36,6 +37,7 @@ RADIUS, DEPTH, BURN, PERIOD = 20, 0.75, 75.0, 1.0  # local metres, damage and se
 OPEN = 75.0  # seconds that the portal is open
 THIEVES, LOOT = 2, (9.5, 15.0)  # so many at a time. While they are there two more clusters come, after so many seconds
 STEALS = 1.5  # seconds until a thief has taken one more; ours
+PUT, PUT_TIME = 210005, 0.8  # the skill with which he puts it in, one of those of the client for this (SkillLogicDunkingBall), and when it is in; ours
 NEAR, INTO, AWAY = 6.0, 2.5, 15.0  # metres: from the Sentinel's Piece, a portal, and the chest; ours
 STARTED, ENTRY, RAID, SAFE = "ts01055", "ts01083", "ts01077", "ts01078"  # messages
 SCRIPT = "TID_ETS_Legacy_Sewer_mix_NOD."  # what to do, on the left of the screen
@@ -162,6 +164,7 @@ class Legacy:
         self.data, self.plan, self.until = None, None, 0.0
         self.place, self.race, self.stage, self.side = None, None, BEFORE, None  # side: of the last wave
         self.carried, self.stored, self.most = 0, 0, 0  # most: what he has ever had
+        self.putting, self.puts, self.away = 0.0, 0, True  # when it is in; how often he has done it; he has come from somewhere else
         self.clusters = {}  # entity -> [spot, element, health]
         self.kind = LIGHT  # that of the clusters with an element
         self.boss, self.halved, self.inside = None, False, False
@@ -310,9 +313,29 @@ class Legacy:
             yield 0.3
 
     def bring(self):
-        for one in self.up():
-            if one.carried and not one.inside and self.near(STORE, NEAR, one):
+        """Who comes to the Sentinel's Piece with detritus puts it in, and one sees it. What he picks up while he stands there goes in at once."""
+        up, now = self.up(), time.monotonic()
+        for one in self.team():
+            if one not in up:
+                one.putting, one.away = 0.0, True
+            elif one.putting:
+                if now >= one.putting:
+                    one.putting = 0.0
+                    self.store(one)
+            elif one.inside or not self.near(STORE, NEAR, one):
+                one.away = True
+            elif one.carried and one.away:
+                one.put(now)
+            elif one.carried:
                 self.store(one)
+
+    def put(self, now):
+        """His character does it on every screen: the server starts the skill, as with the sword of Crota."""
+        session, me = self.session, self.session.avatar_id
+        self.puts += 1
+        self.putting, self.away = now + PUT_TIME, False
+        session.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), prologue.CMD_START, {
+            prologue.KEY_SKILL: PUT, prologue.KEY_ID: PUT + self.puts, prologue.KEY_ITEM_TYPE: 0}]], eid=me)
 
     def come(self, prefabs, spot, turn):
         for prefab, place, turned in missions.stand(prefabs, spot, turn):

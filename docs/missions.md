@@ -216,7 +216,7 @@ from the start (`isStartEntity`), so in the live game something must have switch
 - `UpdateSafePos(place)`: where the player had ground under his feet last. The client wants to hear it from the server, as the property
   `lastsafepos`: when he dies in the air, his Ghost waits there (`AvatarBehavior.UpdateSafePos`).
 - LAUNCH: the quest's line says "Open Screen", which opens the page of the mission, or there is an entrance in the world.
-  Both end in the call with the index 1773534942 and the name of the page, for example `M3`.
+  Both end in `Interact.ClientTeleportEntrance` with the name of the page, for example `M3`.
 - The door on the right of the screen: `Dungeon.OnPlayerExitDungeon` and `Gameplay.TryExitDungeon`.
 
 ### Things to use that the worked out courses leave out
@@ -278,6 +278,10 @@ It brought two kinds of steps:
 | Gauntlet: Blitz, Hack (210201) | `hack.py` | a video |
 | Gauntlet: Blitz, Lift Chase (210301) | `lift.py` | a video |
 | Gauntlet: Onslaught, Break In, The Menace Above, Issakis's Tabernacle (200101, 200201, 200301) | `breakin.py`, `menace.py`, `tabernacle.py` | a video |
+
+**Where a mission begins** (`missions.begin`) is the first `back` of its steps. The ride of Mine Rescue had none, so until 2026-12-31 the player began at the mine, 860 m
+past the first place of the ride. Now he begins at the `BornPoint` of the level script, beside Finnala. Of all missions only this one was that far away (Desperado: 53 m, but
+9 m from its first place). The places of the ride count within 30 m (ours): the first one is 17 m above the ground.
 
 **Back Again** (602202, side quest 20305, from level 8) has no source either: a list on Game8 has the quest, but nobody describes it. Its level script `SQ-Oldcity-M1` has the places, the
 things, Zev at three of them and the groups of enemies, and `DungeonMonstersData` has the number of each enemy: the groups in `library.py` come to

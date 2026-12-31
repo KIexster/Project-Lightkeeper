@@ -394,8 +394,8 @@ reading is ours; what the live server answers is not known.
 ## The City of Light, step by step
 
 Viewing platform; talk to Radegast (reward: Cognitum Carbine and 500 Glimmer); equip the carbine; talk to him again;
-travel to the city gate; "Unsheathed", whose screen opens at the gate. `LAUNCH` there calls a method we have no name for
-(index 1773534942) on the entity of the gate, with `(100100, "M2")`. Mission M2 is dungeon 601901: docs/unsheathed.md. Once
+travel to the city gate; "Unsheathed", whose screen opens at the gate. `LAUNCH` there calls
+`Interact.ClientTeleportEntrance` on the entity of the gate, with `(100100, "M2")`. Mission M2 is dungeon 601901: docs/unsheathed.md. Once
 it is won, the player gets `RewardDetail["Mission_M2"]`, the step `TaskGamePlaySuccess` ends, and the next quest, 10002 "A
 Great Expedition", brings him to the market of Haven.
 

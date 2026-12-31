@@ -228,9 +228,6 @@ class Others:
         SetGraphSyncSlave). For them, a command such as an emote does not move the body."""
         if body and len(body) <= LONG:
             self.body = body
-            fit = self.session.landed and not self.session.combat.dead
-            now = time.monotonic()
-            self.session.crew.lead.crew.bots.moves.learn(self.session.position if fit else None, body, now, self.session.fired)
         those = self.watching()
         for one in those:
             if len(those) > CROWD:

@@ -120,9 +120,10 @@ class Lesson:
             if (now < bot.again or session.combat.dead or not session.position or not self.trove.near(bot.position, 25.0)
                     or bot.avatar_id not in session.others.shown):
                 continue
-            bot.yaw = math.atan2(session.position[0] - bot.position[0], session.position[2] - bot.position[2])
+            bot.face(session.position)
+            bot.pose(now)
             session.others.place(bot, 0.0)
-            shots.shows(bot, session.position)
+            shots.shows(bot, session.position, session.avatar_id)
             bot.again = now + 2.0
             session.combat.wound(None, 25.0, None)
 

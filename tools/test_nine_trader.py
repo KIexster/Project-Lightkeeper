@@ -94,9 +94,75 @@ class Trader(unittest.TestCase):
             self.game.level = level
             wanted = {"a": "a2", "b": "b3"} if level % 3 == 0 else {"c": "c1", "d": "d1"}
             self.assertEqual(self.game.offers(), wanted, level)
-            self.game.choice = {}
+            self.game.choice, self.game.done = {}, True
             self.game.choose()
-            self.assertEqual(self.game.rolls, 0)  # only the trader has a refresh
+            self.assertEqual((self.game.choice, self.game.rolls), (wanted, 1))
+
+    def test_always_two_after_the_third(self):
+        """Only one of his can get better: a new one is beside it."""
+        self.game.halt, self.game.perks = False, {"a": "a1", "b": "b3"}
+        found = self.game.offers()
+        self.assertEqual((len(found), found["a"]), (2, "a2"))
+        self.assertIn((set(found) - {"a"}).pop(), "cd")
+        self.game.extra = nine.UPGRADE  # Xûr only makes those better that he has
+        self.assertEqual(self.game.offers(), {"a": "a2"})
+
+    def begin(self):
+        nine.tower.return_value = {"perkpool": [[1]], "reviveTime": 3}
+        self.game.go = lambda level, halt=False: setattr(self.game, "level", level)
+        self.kept = {}
+        self.game.saved = lambda name: self.kept
+        with patch.object(nine, "draw", Mock(return_value=[(1, 1)] * 9)):
+            self.game.begin(1)
+        self.game.data, self.game.today = b"data", Mock(return_value=["a", "b"])
+
+    def test_one_of_the_day(self):
+        """He chooses it before the time runs, and only once."""
+        self.begin()
+        self.assertEqual(self.game.perks, {})
+        self.game.touched()
+        self.assertEqual((self.game.choice, self.game.started), ({"a": "a", "b": "b"}, 0.0))
+        self.game.touched()
+        self.game.refresh()
+        self.assertEqual((self.game.choice, self.game.started), ({"a": "a", "b": "b"}, 0.0))
+        self.game.select("b")
+        self.assertEqual((self.game.perks, self.game.choice, self.game.wait), ({"b": "b"}, {}, None))
+        self.assertGreater(self.game.started, 0.0)
+        self.game.started = 0.0  # the next room
+        self.game.touched()
+        self.assertEqual(self.game.choice, {})
+        self.assertGreater(self.game.started, 0.0)
+
+    def test_the_choice_waits_for_him(self):
+        """He leaves before he has chosen, and goes on later."""
+        self.begin()
+        self.game.keep()
+        with patch.object(nine, "draw", Mock(return_value=[])):
+            self.game.begin(1, True)
+        self.game.data = b"data"
+        self.game.touched()
+        self.assertEqual(self.game.choice, {"a": "a", "b": "b"})
+
+    def test_the_time_is_up(self):
+        """The run is over: no new countdown, and nothing to go on with."""
+        self.begin()
+        self.game.first = False
+        self.game.touched()
+        self.game.started -= 1000
+        self.game.limits = Mock(return_value={nine.TIME: 90, nine.RAGE: 30})
+        combat = self.session.combat
+        combat.dead = False
+        combat.die.side_effect = lambda *args: (setattr(combat, "dead", True), self.game.died())
+        self.session.strikes.result.return_value = {"isSucceed": False}
+        self.session.back = (0, 0, 0), 0
+        self.game.tick(0.0)
+        failed, = [call.args[1] for call in self.session.entity_call.call_args_list if call.args[0] == "Dungeon.Failed"]
+        self.assertEqual(failed, {"isSucceed": False, "failReason": nine.TIME_UP})
+        combat.dead = False
+        self.game.tick(1.0)
+        self.assertEqual(self.game.started, 0.0)
+        self.game.keep()
+        self.assertEqual(self.kept, {})
 
     def test_one_for_one(self):
         self.game.use(HIM, nine.SWAP)

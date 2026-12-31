@@ -55,7 +55,7 @@ KNOWN, BOTTLES = "race_02", {
     "4": ((-309.4, 113.2, -204.9), (-309.5, 111.6, -201.4), (-309.7, 110.7, -196.6), (-309.9, 111.0, -192.6)),
     "5": ((9.7, 259.9, -83.5), (6.7, 259.7, -82.9), (3.2, 259.7, -83.2), (0.1, 259.7, -83.3)),
     "6": ((-511.8, 183.4, 44.4), (-508.2, 183.2, 42.5))}
-ROW, ABOVE, REFILL = (-4.8, -1.6, 1.6, 4.8), 1.2, 30.0  # metres across the track and above it; seconds until a bottle is back
+ROW, ABOVE, REFILL = (-4.8, -1.6, 1.6, 4.8), 0.8, 30.0  # metres across the track and above it; seconds until a bottle is back
 # The Vex beside the recorded track: the name of a group in the level script, and who stood there. On the other tracks all groups are GUARDS
 VEX = {"spawner1": ["Goblin_SlapRifle_Normal"] * 5, "spawner2": ["Harpy_SlapRifle_Normal"] * 3, "spawner3": ["Goblin_SlapRifle_Normal"] * 4,
        "spawner5": ["Harpy_SlapRifle_Normal"] * 4, "spawner6": ["Goblin_SlapRifle_Normal"] * 4, "spawner9": ["Minotaur_LaserRifle_Elite"] * 2,
@@ -318,12 +318,19 @@ class Race:
         ways = [[node["Property"]["node"] for node in way["Property"]["nodeList"]] for way in self.all("MonsterAIPath").values()]
         return min(nearest(place, *pair) for way in ways for pair in zip(way, way[1:]))
 
+    def on_track(self, group):
+        """The spot of the track beside a group, and the direction there. At some groups the way of the bots is up to three metres above the
+        group, as over a jump. What stands there can only be caught from the lower of the two heights."""
+        place = self.level.place(group)
+        _, (x, y, z), yaw = self.beside(place)
+        return (x, min(y, place[1]), z), yaw
+
     def bottles(self, group):
         """Where the bottles of a group stand."""
         number = group["Edit"]["editName"].lstrip("氮气瓶组")
         if self.level.script.startswith(KNOWN) and number in BOTTLES:
             return BOTTLES[number]
-        _, (x, y, z), yaw = self.beside(self.level.place(group))
+        (x, y, z), yaw = self.on_track(group)
         return [(x + side * math.cos(yaw), y + ABOVE, z - side * math.sin(yaw)) for side in ROW]
 
     def tell_bot(self, bot, what, *args):
@@ -426,7 +433,7 @@ class Race:
                 kind = STUN if lap else FREEZE
             else:
                 continue
-            _, (x, y, z), _ = self.beside(self.level.place(group))
+            (x, y, z), _ = self.on_track(group)
             pos = (x, y + ABOVE, z)
             # The winter course has no other bottles. Use the normal race pickup in place of a broken SRItemGroup.
             eid = self.session.create_in_space("NitrogenBottleGroup", {
@@ -655,9 +662,10 @@ class Race:
 
 class Handlers:
     """The client's calls about a race, for GateSession."""
-    def race_ready(self, eid, *rest):
-        """The player has chosen his Sparrow."""
-        self.race.ready = True
+    def cs_Gameplay__ChoseRoleOperate(self, eid, state=1, *rest):
+        """READY, below the choice of the Sparrow. state: 1 he is, 0 he is not after all."""
+        if self.race.ready is not None:  # he is asked
+            self.race.ready = bool(state)
 
     def cs_AvatarTrigger(self, eid, *rest):
         """The player drives through a checkpoint."""
@@ -713,6 +721,3 @@ class Handlers:
             self.race.pick_snow(eid, time.monotonic())
         elif (key := self.race.things.get(eid)) and self.race.level.things[key]["Type"] == "NitrogenBottleGroup":
             self.race.pick(eid, who, number)
-
-
-setattr(Handlers, "cs_#1471176202", Handlers.race_ready)  # we have no name for it: method id 1471176202

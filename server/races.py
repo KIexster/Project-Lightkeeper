@@ -3,6 +3,7 @@
 The client has the track (its level script) and drives everybody, the player's Sparrow and those of the bots, and says who comes past
 what. The server puts the racers and the things of the track there, gives the start, counts the checkpoints, fills the nitro of the
 player, tells the bots when they may use theirs, and knows who has won. What it does, and when, is that of a recorded race."""
+import collections
 import math
 import random
 import time
@@ -121,6 +122,7 @@ class Race:
         self.corner = self.clean = False  # he is in a corner, and has made no mistake yet
         self.snow, self.slowed = {}, {}  # pickup -> position and kind; bot -> speed attribute
         self.mines, self.effects = {}, {}  # armed mines by entity; speed changes by buff instance
+        self.did, self.pushed = collections.Counter(), 0.0  # what he has done in this race, as the quests call it; until when a belt pushes him
         self.taken, self.later = {}, []  # group of bottles -> those that are gone; (when, what, its arguments)
 
     def tracks(self, gameplay):
@@ -368,6 +370,17 @@ class Race:
         """His Sparrow is there from now on, and looks this way (radians)."""
         self.session.entity_call("FixedValidPosFromServer", {"position": list(place), "y": yaw}, eid=self.mine)
 
+    def deed(self, name):
+        """Something that the quests and Triumphs count, in one race (won) or in all of them."""
+        if self.stage in (RACING, FIRST) and not self.racers[self.session.avatar_id].seconds:
+            self.did[name] += 1
+            self.session.season.happened("CustomEnumTrigger", 1, **{name: 1})
+
+    def speeds_up(self):
+        """He is faster from now on: with his nitro, if it is not a belt. How much nitro he has only the client knows."""
+        if self.data and time.monotonic() > self.pushed:
+            self.deed("sparrowRacingBoostNum")
+
     def fill(self, why):
         """His nitro. How much there is for what depends on the Sparrow."""
         params = combat.table("VehicleParams").get(self.racers[self.session.avatar_id].model, {})
@@ -377,9 +390,11 @@ class Race:
         """He has run over somebody beside the track."""
         if self.stage in (RACING, FIRST):
             self.fill("killMonster")
+            self.deed("sparrowRacingHitEnemy")
 
     def boost(self, key):
         """He drives over a belt."""
+        self.pushed = time.monotonic() + BOOST_SECONDS
         self.speed(BOOST_BUFF, BOOST, BOOST_SECONDS)
 
     def arm(self, key):
@@ -513,6 +528,7 @@ class Race:
             self.session.list_append(self.data, "connerAvatars", me.decode())
         elif self.corner and name.startswith(OUT):
             self.fill("perfectTurn")
+            self.deed("sparrowRacingFlawlessTurn")
             self.out()
 
     def out(self):
@@ -539,6 +555,7 @@ class Race:
             self.later.append((time.monotonic() + REFILL, self.refill, (group, number)))
             if who.encode() == self.session.avatar_id:
                 self.fill("pickBottle")
+                self.deed("sparrowRacingPickBottle")
 
     def refill(self, group, number):
         self.session.list_pop(group, "pickBottle", self.taken[group].index(number))
@@ -600,8 +617,8 @@ class Race:
             "totalTime": me.seconds or self.rule("totalTime"), "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False,
             "recordResultData": dict(best), "avatarInfo": {racer.eid.decode(): self.result(racer) for racer in self.racers.values()}}, eid=player)
         session.set_attr(player, ["Gameplay_finishGameplays", gameplay], done[str(gameplay)], gate.PROP_INT)
-        rank = {"sparrowRacingRank": order.index(me) + 1} if me.seconds else {}
-        session.season.won(gameplay, me.seconds or math.inf, **rank)
+        facts = {"sparrowRacingRank": order.index(me) + 1, "sparrowRacingFinishTime": me.seconds, **self.did} if me.seconds else {}
+        session.season.won(gameplay, me.seconds or math.inf, **facts)
         if 120161 in session.handbook.told:
             session.handbook.check()
         session.strikes.state(0, strikes.IDLE)

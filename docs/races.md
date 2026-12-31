@@ -109,6 +109,23 @@ The local rules give a 30% speed penalty for two seconds and bring the mine back
 Overlapping mines cannot stack the penalty. Belts and mines expire independently.
 The client drives the bots and the server applies this penalty only to the player.
 
+## What the quests and Triumphs count
+
+`TargetListenData` has the names (`customEnum`). What counts "a total of" times comes at once (`CustomEnumTrigger`), what is asked of a single race with the
+finish (`GamePlaySucceed`), and only if he has reached it:
+
+| Name | When |
+|---|---|
+| `sparrowRacingBoostNum` | he goes faster (`State.Handle` 107), and no belt has done it |
+| `sparrowRacingPickBottle` | he takes a bottle |
+| `sparrowRacingHitEnemy` | he drives into an enemy |
+| `sparrowRacingFlawlessTurn` | a corner without a mistake |
+| `sparrowRacingFinishTime`, `sparrowRacingRank` | the finish only |
+
+The server does not hear how much nitro is left or for how long he is at full speed, so two Triumphs still cannot be finished: 17531, "Cross the finish line in
+first place with 3 units of nitrogen left", and 17530. At the end the client reports the places where he got slower than 75 and faster than 100
+(`SparrowRace.ReportSpeedRecord`), without a time.
+
 ## Ours
 
 The names of the bots, the row of bottles and the Goblins on the other tracks, and that nothing hurts the player or his Sparrow during a race. A checkpoint

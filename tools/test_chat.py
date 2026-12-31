@@ -95,6 +95,24 @@ async def main():
     same("too long", await say(a, whisper, "x" * (chat.LONG + 1)), chat.NOT_IN)
     same("rejected messages do not count", progress.count(18005), 1)
 
+    # the list of those with whom one has written
+    his, told = social.sessions["2"], []
+    his.guids[his.avatar_id] = 1
+    his.set_attr = lambda eid, path, value, *rest: told.append((path[-1], value))
+    ts = found[3]["ts"] / 1000
+    same("both are on the list of the other, a third is not", [chat.contacts(aid) for aid in "123"], [{"2": ts}, {"1": ts}, {}])
+    same("at the login", his.chat_props()["Friend_recentContacts"], {"1": ts})
+    his.cs_Friend__DelRecentContacts(his.avatar_id, "1")
+    same("taken off, only for him", (told, chat.contacts("2"), chat.contacts("1")), ([("1", None)], {}, {"2": ts}))
+    for wrong in "1", "3", None, 5, ["1"]:
+        his.cs_Friend__DelRecentContacts(his.avatar_id, wrong)
+    same("nothing more to take off", len(told), 1)
+    await say(a, whisper, "back")
+    same("the next message brings it back", (told[-1][0], told[-1][1] == chat.contacts("2")["1"] > ts), ("1", True))
+    chat.table()[whisper]["messages"].pop()
+    del his.set_attr, his.guids[his.avatar_id]
+    await a.told(), await b.told()
+
     # a group
     group = (await a.ask(IGC, chat.ENSURE, {"targets": ["2"], "p2p": False, "channelName": "Raid", "extra": {"k": "v"}}))["channelInfo"]
     name = group["channelId"]
@@ -281,7 +299,7 @@ async def main():
     await b.ask(SAF, friends.UNBLOCK, {"target": "1"})
     crew = types.SimpleNamespace(channel="Tteam")
     def strikes(team, since=0.0):
-        return types.SimpleNamespace(fireteam=types.SimpleNamespace(team=team, since=since))
+        return types.SimpleNamespace(fireteam=types.SimpleNamespace(team=team, since=since, changed=lambda *change: None))
     session["1"].strikes, session["2"].strikes, session["3"].strikes = strikes(crew), strikes(crew), strikes(None)
     for who in a, b, c:
         await who.told()

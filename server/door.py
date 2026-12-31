@@ -248,7 +248,7 @@ class Door:
                 return
             guest.writers.add(writer)
             await self.serve(guest, hello.get("kind", "first"), reader, writer)
-        except (OSError, EOFError, asyncio.TimeoutError, ValueError, TypeError, AttributeError, ssl.SSLError) as error:
+        except Exception as error:  # a guest can send anything
             self.log(f"door: {address}: closed ({type(error).__name__})")
         finally:
             if guest:

@@ -408,6 +408,81 @@ class Characters(Case):
         self.assertIsNone(players.home(self.ana, "1"))
 
 
+class Socket(types.SimpleNamespace):
+    __hash__ = object.__hash__
+    __eq__ = object.__eq__
+
+
+class Shares(Case):
+    """How much of the host's computer one guest can use"""
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(setattr, gate.GateUdp, "here", gate.GateUdp.here)
+        self.addCleanup(setattr, gate, "LOGF", gate.LOGF)
+        self.lines = []
+        gate.LOGF = self.lines.append
+        self.udp = gate.GateUdp()
+        self.udp.transport = types.SimpleNamespace(sendto=lambda *one: None)
+        self.guest = types.SimpleNamespace(who=sign_up())
+        self.flow = Socket(guest=self.guest)
+
+    def knock(self, n, addr=None):
+        self.udp.datagram_received(struct.pack(">I", 1 << 24 | n) + b"\1\2" + bytes(30), addr or self.flow)
+
+    def test_sessions(self):
+        for n in range(3000):
+            self.knock(n)
+        self.assertEqual(len(self.udp.sessions), gate.PLACES)
+        self.assertEqual(sum("new UDP session" in one for one in self.lines), gate.OPENS)  # each one takes the server a millisecond
+        clock[0] += gate.OPENS_IN + 1
+        for n in range(3000):
+            self.knock(5000 + n, Socket(guest=self.guest))  # from other sockets: the same guest
+        self.assertEqual(len(self.udp.sessions), gate.PLACES)
+
+    def test_he_comes_back_after_a_break(self):
+        for n in range(gate.PLACES + 5):
+            clock[0] += gate.OPENS_IN / 5
+            self.knock(n)
+            self.assertIn((self.flow, struct.pack(">I", 1 << 24 | n) + b"\1\2"), self.udp.sessions)
+        self.assertEqual(len(self.udp.sessions), gate.PLACES)
+
+    def test_a_session_with_a_player_stays(self):
+        self.knock(0)
+        played = next(iter(self.udp.sessions.values()))
+        played.avatar_id = b"P" * 16
+        for n in range(1, 50):
+            clock[0] += gate.OPENS_IN
+            self.knock(n)
+        self.assertIn(played, self.udp.sessions.values())
+        for one in self.udp.sessions.values():
+            one.avatar_id = b"P" * 16
+        before = set(self.udp.sessions)
+        clock[0] += gate.OPENS_IN
+        self.knock(99)
+        self.assertEqual(set(self.udp.sessions), before)
+
+    def test_others_are_not_in_his_way(self):
+        for n in range(100):
+            self.knock(n)
+        other = Socket(guest=types.SimpleNamespace(who=None))
+        self.knock(1, other)
+        for n in range(gate.PLACES + 5):
+            self.knock(n, ("127.0.0.1", 5))  # the host's own games
+        self.assertEqual(len(self.udp.sessions), gate.PLACES + 1 + gate.PLACES + 5)
+
+    def test_log(self):
+        self.knock(0)
+        one = next(iter(self.udp.sessions.values()))
+        for _ in range(5000):
+            one.log("x" * 100000)
+        self.assertLessEqual(len(self.lines), gate.LINES + 5)
+        self.assertLess(max(map(len, self.lines)), gate.LINE + 100)
+        self.lines.clear()
+        clock[0] += 1
+        one.log("again")
+        self.assertEqual(len(self.lines), 1)
+
+
 class Passwords(unittest.TestCase):
     def test_make(self):
         with mock.patch.dict(passkey.COST, n=2):

@@ -21,6 +21,7 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
 """
 import asyncio
 import base64
+import collections
 import contextlib
 import copy
 import hashlib
@@ -337,6 +338,10 @@ MSS = 960
 AHEAD = 4096  # segments that may come before the one we wait for
 BEFORE = {"LoginSAuth", "LoginDirectly", "DebugLogin", "ReqAvatarLogin", "ReqCreateAvatar", "AccountName.FetchNames", "ReqClientRecorderUploadRate"}  # what a guest without a character may call
 PIECES = 64  # segments of one message at most
+PLACES = 8  # sessions of one guest at a time. His game has one, and old ones for two minutes after a break
+OPENS, OPENS_IN = 10, 30.0  # new sessions of one guest, in so many seconds
+LINES, LINES_A_SECOND = 400, 20  # of one guest in the log
+LINE = 4000  # characters of one of them
 
 
 def now_ms():
@@ -456,6 +461,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.last_seen = self.last_tx = time.monotonic()
 
     def log(self, msg):
+        guest = getattr(self.addr, "guest", None)
+        if guest:
+            msg = str(msg)[:LINE]
+            if not share(guest).line():
+                return
         LOGF(f"[gate {self.name}] {msg}")
 
     def send_raw(self, payload):
@@ -2097,6 +2107,34 @@ class Ways:
         addr.send(data) if hasattr(addr, "guest") else self.transport.sendto(data, addr)
 
 
+class Share:
+    """What one guest may use of the host's computer. The host's own games have no such limit."""
+    def __init__(self):
+        self.opened = collections.deque(maxlen=OPENS)
+        self.lines, self.since = LINES, time.monotonic()
+
+    def line(self):
+        now = time.monotonic()
+        self.lines, self.since = min(LINES, self.lines + (now - self.since) * LINES_A_SECOND), now
+        if self.lines < 1:
+            return False
+        self.lines -= 1
+        return True
+
+    def may_open(self):
+        now = time.monotonic()
+        if len(self.opened) == OPENS and now - self.opened[0] < OPENS_IN:
+            return False
+        self.opened.append(now)
+        return True
+
+
+def share(guest):
+    if not hasattr(guest, "share"):
+        guest.share = Share()
+    return guest.share
+
+
 class GateUdp(asyncio.DatagramProtocol):
     here = heart = None
 
@@ -2130,12 +2168,28 @@ class GateUdp(asyncio.DatagramProtocol):
         key = (addr, prefix)
         s = self.sessions.get(key)
         if s is None:
+            if not self.room(getattr(addr, "guest", None)):
+                return
             s = self.sessions[key] = GateSession(self, addr, prefix)
             s.log(f"new UDP session from {addr}")
         try:
             s.datagram(payload)
         except Exception as e:  # keep the emulator running
             s.log(f"error {type(e).__name__}: {e}\n{traceback.format_exc()}")
+
+    def room(self, guest):
+        """Whether he may have one more session: a guest chooses the six bytes that make a new one, and each takes memory and time of the ticker."""
+        if guest is None:
+            return True
+        if not share(guest).may_open():
+            return False
+        his = [(key, s) for key, s in self.sessions.items() if getattr(s.addr, "guest", None) is guest]
+        if len(his) >= PLACES:
+            unused = [(s.last_seen, key) for key, s in his if s.avatar_id is None]
+            if not unused:
+                return False
+            del self.sessions[min(unused, key=lambda one: one[0])[1]]  # nobody plays in it yet, so there is nothing to leave
+        return True
 
     async def ticker(self):
         while True:

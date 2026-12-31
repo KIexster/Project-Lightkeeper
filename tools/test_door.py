@@ -100,7 +100,8 @@ class Way(unittest.IsolatedAsyncioTestCase):
         os.mkdir(host)
         self.door = door.Door(host, self.log.append)
         await self.door.open("127.0.0.2", 0)
-        self.guests = []
+        self.guests, self.unhandled = [], []
+        asyncio.get_running_loop().set_exception_handler(lambda loop, told: self.unhandled.append(told["message"]))
 
     async def asyncTearDown(self):
         for one in self.guests:
@@ -312,6 +313,18 @@ class Way(unittest.IsolatedAsyncioTestCase):
         answer = await one.route("x.easebar.com", "POST", "/xyq_service/xyq-namecard/GetData", {}, b'{"id": "7"}')
         self.assertEqual(answer, (200, "application/json", b'{"code": 0}'))
         self.assertEqual(asked, [("xyq-namecard", "/GetData", {"id": "7"}, self.there[0]["key"][:6])])
+
+    async def test_nonsense_only_ends_that_connection(self):
+        one = await self.join()
+        deep = b"[" * 50000
+        for kind, sent in ("web", b"{}"), ("web", b"[1]"), ("web", b"\xff\xfe"), ("web", deep), ("web", b'{"service": [], "path": {}, "body": 1}'), ("command", deep), ("x" * 99, b""):
+            reader, writer = await one.connect({"session": one.session, "kind": kind})
+            writer.write(struct.pack("<I", len(sent)) + sent)
+            await asyncio.wait_for(reader.read(), 2)
+            writer.close()
+        await asyncio.sleep(0.1)
+        self.assertEqual(self.unhandled, [])
+        self.assertEqual(len(self.door.guests), 1)
 
     async def test_what_the_guest_answers_himself(self):
         one = await self.join()

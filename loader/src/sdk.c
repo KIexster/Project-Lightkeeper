@@ -15,6 +15,8 @@
 #define RET_OBJ(o) do { jval r_ = { 0 }; r_.l = (o); return r_; } while (0)
 #define RET_BOOL(v) do { jval r_ = { 0 }; r_.z = (v); return r_; } while (0)
 
+const char *discord_button(void);  // discord.c
+
 static volatile long g_sdk_ready;
 static char g_udid[40];
 
@@ -40,6 +42,7 @@ H(h_getPropStr) {
     const char *k = jni_str(a[0].l);
     const char *v = "";
     if (!strcmp(k, "UDID")) v = g_udid;
+    else if (!strcmp(k, "MINOR_STATUS")) v = discord_button();  // the player's age group: adult, unless a Discord button asks
     LOGI("sdk: getPropStr(%s) -> \"%s\"", k, v);
     RET_OBJ(jni_new_string(v));
 }

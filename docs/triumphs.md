@@ -76,6 +76,10 @@ subtargets as separate requirements. Closed seasonal Seals stay closed.
 | `KillMonster` with `gunSery` | 1,000 kills with one weapon of a series (`WeaponData.gunFactorySery`) | counted from now on |
 | `KillMonster` with `vehicleHit` | his Sparrow has run over an enemy | |
 | `FinishFootBall` | the last goal of a tour (`gameType` 1) or a match (2, if he plays on a side) | `UConst.FootBallGameType` |
+| `FriendInfoRefresh` | he has a friend (18002) | read from the list of friends, so older friendships count |
+| `FinishAssist` | an assist in a match against players (17013) | here only there: whether live counted help with enemies too is not known |
+| `BreakShield` with `sameElement` | his hit has broken an enemy's shield of the same element (17007) | |
+| `CustomEnumTrigger` with `footballOwnGoal` | the ball is in the goal of his own side while he moves it (18515) | |
 | `GetCard`, `BubbleFullExporation` | cards for the duels, without those that everybody has; areas explored completely | read from the save |
 | `CustomEnumTrigger` with `resultLikeOther` | he has given somebody a card on the page of the result (18007 to 18009) | [commendations](commendations.md) |
 
@@ -88,5 +92,5 @@ participants separately (see [public events](publicevents.md)).
 
 - An earlier count found sources for 369 of 587 Triumphs and all targets in 8 of 38 Seals (season 7).
   This predates public event and fireteam credit. Some activities still run solo only.
-  Remaining gaps include friends, Crucible matches, destination renown, special activity feats (`CustomEnumTrigger`) and clans.
+  Remaining gaps include destination renown, special activity feats (`CustomEnumTrigger`) and clans.
 - The Triumphs on the name card, but for the number of Seals and the points.

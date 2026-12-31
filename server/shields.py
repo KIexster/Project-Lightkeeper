@@ -279,6 +279,7 @@ class Shields:
             self.session.set_props(eid, {"shield": shield.now})
             if shield.now <= 0:
                 self.session.perks.cracked(eid, how, same=element == shield.element)
+                self.session.triumphs.happened("BreakShield", sameElement=int(element == shield.element))
                 self.session.entity_call("Behavior.RpcNotifyShieldExplode", element == shield.element, 1.0, self.session.avatar_id.decode(), eid=eid)
                 if element == shield.element:
                     shown[KEY_BURST] = BURST * shield.full * self.session.perks.bursting(how)

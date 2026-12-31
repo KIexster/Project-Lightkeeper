@@ -961,7 +961,7 @@ class Gone(Players):
         a.walk_out()
         self.assertEqual((a.dungeon, b.dungeon, a.crew.door), (PIT, PIT, True))  # not in the middle of a message
         said, sends = [], type(a).send
-        with patch.object(gate, "DB", types.SimpleNamespace(avatars=lambda: {"1": a.avatar}, data={"avatars": {"1": a.avatar}}, save=lambda *args: None, due=0)), \
+        with patch.object(gate, "DB", types.SimpleNamespace(avatars=lambda: {"1": a.avatar}, data={"avatars": {"1": a.avatar}}, save=lambda *args: None, due=0, path="")), \
                 patch.object(type(a), "send", lambda one, method, body=b"", quiet=False: one.mute or said.append((one, method, body))), \
                 patch.object(gate.social, "sessions", {"1": a, "2": b}):
             a.crew.step_out()

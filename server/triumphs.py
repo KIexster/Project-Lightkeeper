@@ -13,6 +13,7 @@ import time
 import combat
 import duels
 import exploration
+import friends
 import gate
 import handbook
 import nine
@@ -108,6 +109,14 @@ def cards(session, condition):
     return len(session.duels.owned().keys() - {*duels.starting()})
 
 
+def befriended(session, condition):
+    """How many friends he has. The login asks for it, too: that must not fail because of their file."""
+    try:
+        return len(friends.of(str(session.avatar.get("roleid")))) if gate.DB.path else 0
+    except OSError:
+        return 0
+
+
 def tower_collection(session, condition):
     if "towerDefenseAllTowerUnlock" not in condition.get("customEnum", {}):
         return 0
@@ -141,6 +150,7 @@ READ = {"TowerDefLevelUp": tower_level,
         "TaskStepSuccess": lambda session, c: handbook.step_done(session, c["taskID"], c["stepIdx"]),
         "GamePlaySucceed": highest,
         "BubbleFullExporation": full,
+        "FriendInfoRefresh": befriended,
         "GetCard": cards}
 
 

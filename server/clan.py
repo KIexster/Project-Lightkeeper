@@ -139,10 +139,15 @@ class Clan:
 
     def playing(self, clan):
         """The members of a clan who are playing: {roleid: session}."""
+        return {one.clan.roleid(): one for one in self.everybody() if one.clan.roleid() in clan["members"]}
+
+    def everybody(self):
         now = time.monotonic()
-        return {one.clan.roleid(): one for one in list(getattr(self.session.proto, "sessions", {}).values())
-                if not one.over and one.avatar_id and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT
-                and one.clan.roleid() in clan["members"]}
+        return [one for one in list(getattr(self.session.proto, "sessions", {}).values())
+                if not one.over and one.avatar_id and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT]
+
+    def visitors(self, clan):
+        return den.visitors(clan, self.everybody())
 
     def here(self):
         """Those of his own clan, with him: he may not have a character at the client yet."""
@@ -193,7 +198,7 @@ class Clan:
                 "postPrivileges": {post: {"privileges": rights} for post, rights in hangar.extra(clan).items()},
                 "GuildBuff_buffs": {buff: {"active": 0} for buff in BUFFS},
                 "GuildBag_items": {item: {"id": item, "count": clan.get("bag", {}).get(str(item), 0)} for item in hunt.THINGS},
-                **hunt.entity(clan), **wish.entity(clan), **den.props(clan, here),
+                **hunt.entity(clan), **wish.entity(clan), **den.props(clan, here, self.visitors(clan)),
                 **drill.props(clan, {roleid: here[roleid].avatar_id.decode() if roleid in here else away(roleid) for roleid in clan["members"]}),
                 "GuildShopVendor_goodsBufInfo": {goods: {"id": goods, "count": times} for goods, times in self.session.shops.of(drill.SHOP).items()}}
 
@@ -437,7 +442,7 @@ class Clan:
             return {"id": which if isinstance(which, str) else ""}
         here = self.playing(clan)
         return {"id": clan["id"], **self.about(clan, here), "members": self.members(clan, here), "GuildHangar": {"hangarLevel": hangar.level(clan)},
-                "GuildBuff": {"buffs": {buff: {"active": 0} for buff in BUFFS}}, "GuildHome": {"visitState": den.home(clan).get("visits", den.INVITED), "visitingCount": 0}, "flag": {}}
+                "GuildBuff": {"buffs": {buff: {"active": 0} for buff in BUFFS}}, "GuildHome": {"visitState": den.home(clan).get("visits", den.INVITED), "visitingCount": len(self.visitors(clan))}, "flag": {}}
 
 
 class Handlers:

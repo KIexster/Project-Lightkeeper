@@ -101,7 +101,12 @@ def content(clan, sessions):
     return found
 
 
-def props(clan, sessions):
+def visitors(clan, playing):
+    """Who is there and not in the clan: {id: the number that players see}, for the page "Wolf Den Visitors". playing: all sessions."""
+    return {one.avatar_id.decode(): int(one.clan.roleid()) for one in playing if one.den.home == clan["id"] and one.den.data and one.clan.roleid() not in clan["members"]}
+
+
+def props(clan, sessions, guests):
     """What the entity of the clan says about it. This is asked for every member again and again (Clan.tick), and is long: it is made anew only
     when something is different. Nobody changes what this returns."""
     den = home(clan)
@@ -111,7 +116,7 @@ def props(clan, sessions):
     if before != now:
         found = fresh(clan, sessions)
         KNOWN[clan["id"]] = now, found
-    return dict(found)
+    return {**found, "GuildHome_visitingInfos": guests}
 
 
 def fresh(clan, sessions):

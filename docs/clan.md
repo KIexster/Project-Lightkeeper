@@ -25,13 +25,13 @@ A clan ("Pack") with its page, its home (the Wolf Den), its hangar, the SPI Dril
 | Upkeep of the hangar | materials; without them the SPI Drill stops, and after a week the clan is in danger | none | **Ours**, clans are small here |
 | Limits in the shop of the clan | not known: for a member or for all | for each member | **Ours** |
 | Who offers what in the Wolf Den | two people, the choices are the game's | building, looks, Practice Range and login place at one, shop and page at the other | not known. **Ours** |
-| Visits | by invitation | the same; the leader can open or close the home, 16 fit in | how long and how many at once is **ours** |
+| Visits | by invitation; the page counts up to 30 visitors | the same; the leader can open or close the home. 16 people fit in, with the members (`SpaceData`) | how long an invitation lasts is **ours** |
 | What a visitor can do | not known | look around and buy | |
 | Weekly rewards not taken | by mail: the tables name a letter for each | the same; their contribution still counts for the stages of the old week, and the clan gets its part if he is in one | whether it counts on live is not known. **Ours** |
 | Post Benediction | a member gives a Light Crystal to another | the same, with the limits of `GuildWishCommonData` | |
 | Practice Range | after level 2 of the hangar | the same ([training.md](training.md)) | |
 
-**Not there yet:** wars, talents, asking before one joins, the list of the visitors who are there, flags, the lift, the
+**Not there yet:** wars, talents, asking before one joins, flags, the lift, the
 bonfires and the lights to collect in the Wolf Den.
 Web: [How to Start and Leave Packs](https://game8.co/games/Destiny-Rising/archives/546671) (founding, access to the Wolf Den, what one keeps),
 [All Destiny Rising Currencies](https://dving.net/guides/destiny-rising/all-currencies-explained) (SPI Coins, the drill, the exchange). For amounts, ranks and

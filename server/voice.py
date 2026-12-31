@@ -114,11 +114,10 @@ class Node:
                     room[player] = writer
                 elif kind == HEARTBEAT:
                     writer.write(struct.pack("<I", size) + data)
-                elif kind in (AUDIO, AUDIO_END):
-                    # an engine names itself in what it sends; nobody may speak as somebody else
-                    if kind == AUDIO and struct.unpack_from("<I", data, 2)[0] != player:
-                        continue
+                elif kind == AUDIO and struct.unpack_from("<I", data, 2)[0] == player:  # nobody may speak as somebody else
                     self.pass_on(channel, player, struct.pack("<I", size) + data)
+                elif kind == AUDIO_END:  # it has a list of those who have ended: here only ever the one who sends it
+                    self.pass_on(channel, player, struct.pack("<IHHIB", 13, AUDIO_END, 1, player, 0))
         except (asyncio.IncompleteReadError, ConnectionError, ValueError, struct.error):
             pass
         finally:

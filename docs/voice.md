@@ -41,7 +41,8 @@ TCP: `u32` length with these four bytes, `u16` kind, fields; little endian, a te
 | 0x8010 login | engine | text channel, u32 player, text JSON (`type`, `qnetversion`), text `ts`, text `sign` |
 | 0x8011 answer | node | text channel, u32 player, text, u32 result (0 is yes), three texts |
 | 0x6699 sound | both | u32 player, u32 number, u16, u8 flags, text, text the sound |
-| 0x801c end of sound, 0x800c heartbeat | both | passed on, sent back |
+| 0x801c end of sound | both | u16 how many, u32 player for each. The node passes on only the one who sent it |
+| 0x800c heartbeat | engine | u32, two texts. The node sends it back |
 
 The engine also knows UDP (0x8008 tells it where, 0x8009, 0x800a, 0x801d), muting on the server, a change of the server and several streams. We use none of them.
 

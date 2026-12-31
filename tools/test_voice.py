@@ -66,6 +66,12 @@ class Voice(unittest.IsolatedAsyncioTestCase):
         a.say(b"hello", eid=b.eid)
         await self.silent(b)
 
+    async def test_nobody_ends_the_sound_of_somebody_else(self):
+        a, b, c = [await self.enter("AT1", aid) for aid in "123"]
+        a.writer.write(struct.pack("<IHHIIB", 17, voice.AUDIO_END, 2, b.eid, c.eid, 0))
+        for heard in await asyncio.gather(b.take(), c.take()):
+            self.assertEqual(heard, struct.pack("<HHIB", voice.AUDIO_END, 1, a.eid, 0))
+
     async def test_who_has_left_is_cut_off(self):
         a, b = await self.enter("AT1", "1"), await self.enter("AT1", "2")
         a.say(b"one")

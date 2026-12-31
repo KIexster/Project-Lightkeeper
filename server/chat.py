@@ -30,7 +30,8 @@ KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group,
 WORLD, PLACE, TUTOR = 12, 4, 15  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT, TUTOR_OFFICIAL_CHAT (the Mentor channel)
 TEAM = "team"  # TEAM_CHAT is 3 there, but so is GROUP above. The client never gets this one
 PACK = "pack"  # ChatChannelType 2, separate from ChannelSummary.type
-HALLS = WORLD, PLACE, TUTOR, TEAM, PACK
+CAMP = "camp"  # CAMP_CHAT, 8 there: his side in a match
+HALLS = WORLD, PLACE, TUTOR, TEAM, PACK, CAMP
 EVERYWHERE = "Wworld"  # W: ChatComponent marks what one has said oneself as read, but not in the channels of the world
 MENTORS = "Wmentor"
 OFFICIAL = {EVERYWHERE: WORLD, MENTORS: TUTOR}  # the channels that are the same for all
@@ -85,11 +86,17 @@ def team(session):
     return getattr(getattr(getattr(session, "strikes", None), "fireteam", None), "team", None)
 
 
+def camp(session):
+    """The channel of his side in a match against other players (pvp.py), or "". All of a match are in the same copy of the place."""
+    side = getattr(getattr(getattr(session, "others", None), "pvp", None), "camp", None)
+    return f"C{session.space_id}_{side}" if side is not None else ""
+
+
 def rooms(session):
     """The channels without a list of members that he is in now."""
     his = team(session)
-    pack = session.clan.channel()
-    return (*OFFICIAL, place(session), *([his.channel] if his else []), *([pack] if pack else []))
+    pack, side = session.clan.channel(), camp(session)
+    return (*OFFICIAL, place(session), *([his.channel] if his else []), *([pack] if pack else []), *([side] if side else []))
 
 
 def table():
@@ -123,13 +130,13 @@ class Chat:
         self.social.push(aid, self.social.MODULES["igc"], command, payload)
 
     def hall(self, name):
-        """The world, the Mentor channel, where he is now, his clan or his fireteam. Who is in it is looked up each time: people come and go."""
+        """The world, the Mentor channel, where he is now, his clan, his fireteam or his side in a match. Who is in it is looked up each time: people come and go."""
         sessions = self.social.sessions
         if self.aid not in sessions or name not in rooms(sessions[self.aid]):
             return None
         his = team(sessions[self.aid])
         mine = key(sessions[self.aid], name)
-        kind = TEAM if his and name == his.channel else PACK if name.startswith("G") else OFFICIAL.get(name, PLACE)
+        kind = TEAM if his and name == his.channel else PACK if name.startswith("G") else CAMP if name == camp(sessions[self.aid]) else OFFICIAL.get(name, PLACE)
         channel = halls.setdefault(mine, {"type": kind, "name": "", "owner": "", "extra": {}, "made": now(),
                                           "members": {}, "messages": []})
         here = [aid for aid, one in sessions.items() if aid in self.social.connections and mine in [key(one, there) for there in rooms(one)]]

@@ -33,9 +33,29 @@ What it was:
 A login still stops the server for about 0.2 s, because the first arrival in Haven goes through all quests, Triumphs and diaries. When 60 come within six
 seconds, as after a restart of the server, the last one waits for 13 seconds. So 100 is the end for this server, and 60 is comfortable.
 
+## Several groups at the same time
+
+```
+python -I tools/simgroups.py missions
+python -I tools/simgroups.py world
+```
+
+Simulated players again, and the script moves them and does the damage. It asks whether anybody lands in the wrong group, or sees, hits or rewards somebody of
+another one. On December 31, 2026 all of it was right:
+
+- **missions**: two fireteams of six in the same raid (Eclipse Monolith), two of three in the same strike, six players in Haven. Nobody saw a stranger, some
+  280 hits on the enemies of the other group did nothing, everybody got one reward, that of his own mission, and all fireteams were still there at home.
+- **world**: 70 come into two Havens (60 and 10). Going to a friend in a full one does not work, the other way it does. 40 in the zone of a public event are in
+  three copies (16, 16, 8). Two of them play it at different times and win; each of the 32 has a chest of his own, one of the other copy does not open, and the
+  third copy gets nothing.
+- The two raids once more with two real games, one in each group, among 18 simulated players: in each game only its own fireteam and enemies, both home with their
+  reward, no error reports.
+
+A fireteam whose members travel one after the other is split if the copy of the first one is full in between. What live did then is not known.
+
 ## What it does not say
 
-- They only stand in Haven and walk. Fights, missions, matches and public events are not in it.
+- In the table they only stand in Haven and walk. `simgroups.py` has missions and a public event, but does not measure the load, and no matches.
 - Loopback loses nothing and has no delay. Real connections do.
 - Their characters are new. A player with thousands of artifacts has a much larger save (70 ms for each time it is written, before this change).
 - The server is one process on one processor, whatever the PC has.

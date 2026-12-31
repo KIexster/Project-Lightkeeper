@@ -140,6 +140,8 @@ class Match(Game):
     def scored(self, goal):
         """The ball is in the goal of one side: the other one has scored, whoever it was."""
         side = RED + BLUE - self.goals[goal]["teamId"]
+        if self.side == self.goals[goal]["teamId"]:
+            self.session.triumphs.happened("CustomEnumTrigger", footballOwnGoal=1)
         self.score[side] = self.score.get(side, 0) + 1
         self.session.set_attr(self.manager, ["scoreDict", side], self.score[side])
         self.say(COLOURS[side] + "_goal", num_0=self.player)

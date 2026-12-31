@@ -734,10 +734,12 @@ class Fireteams(unittest.TestCase):
         self.assertEqual((room[0], [one.has["Chat_teamChannelId"] for one in (self.b, self.c)]), ("T", [room] * 2))
         self.a.cs_Team__RequestChangeLeader(None, self.b.avatar_id.decode())
         self.assertEqual({one.has["Chat_teamChannelId"] for one in (self.a, self.b, self.c)}, {room})
+        self.assertEqual({one.has["Chat_teamVoiceRoomId"] for one in (self.a, self.b, self.c)}, {"A" + room})
         self.a.cs_Team__RequestQuitTeamFromRPC(None)
         self.assertEqual([one.has["Chat_teamChannelId"] for one in (self.a, self.b, self.c)], ["", room, room])
         self.c.cs_Team__RequestQuitTeamFromRPC(None)
         self.assertEqual([one.has["Chat_teamChannelId"] for one in (self.b, self.c)], ["", ""])
+        self.assertEqual([one.has["Chat_teamVoiceRoomId"] for one in (self.b, self.c)], ["", ""])
         self.join(self.a, self.b)
         self.assertNotIn(self.a.has["Chat_teamChannelId"], ("", room))
 

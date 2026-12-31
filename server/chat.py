@@ -18,7 +18,8 @@ import gate
 import mentor
 
 ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
-COMMANDS = {ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
+VOICE = 237  # CmdJoinAudioChannel, seen in the game: `channelId`, `extra`, `ip`
+COMMANDS = {VOICE, ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
 SAID, NEWS, CHANGED = 132, 142, 146  # what we say without being asked: a message, the channels with new ones, a channel
 LEFT, RENAMED, KICKED, NEW_META, JOINED, CREATED, DELETED, NEW_OWNER = 0, 1, 2, 3, 4, 6, 9, 11  # kinds of CHANGED (ChannelChangeType)
 WHISPER, SYSTEM, GROUP = 0, 2, 3  # ChannelSummary.type. That 3 is a group is in ChatComponent, the others are from the notes
@@ -30,7 +31,8 @@ KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group,
 WORLD, PLACE, TUTOR = 12, 4, 15  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT, TUTOR_OFFICIAL_CHAT (the Mentor channel)
 TEAM = "team"  # TEAM_CHAT is 3 there, but so is GROUP above. The client never gets this one
 PACK = "pack"  # ChatChannelType 2, separate from ChannelSummary.type
-HALLS = WORLD, PLACE, TUTOR, TEAM, PACK
+CAMP = "camp"  # CAMP_CHAT, 8 there: his side in a match
+HALLS = WORLD, PLACE, TUTOR, TEAM, PACK, CAMP
 EVERYWHERE = "Wworld"  # W: ChatComponent marks what one has said oneself as read, but not in the channels of the world
 MENTORS = "Wmentor"
 OFFICIAL = {EVERYWHERE: WORLD, MENTORS: TUTOR}  # the channels that are the same for all
@@ -85,11 +87,22 @@ def team(session):
     return getattr(getattr(getattr(session, "strikes", None), "fireteam", None), "team", None)
 
 
+def camp(session):
+    """The channel of his side in a match against other players (pvp.py), or "". All of a match are in the same copy of the place."""
+    side = getattr(getattr(getattr(session, "others", None), "pvp", None), "camp", None)
+    return f"C{session.space_id}_{side}" if side is not None else ""
+
+
 def rooms(session):
     """The channels without a list of members that he is in now."""
     his = team(session)
-    pack = session.clan.channel()
-    return (*OFFICIAL, place(session), *([his.channel] if his else []), *([pack] if pack else []))
+    pack, side = session.clan.channel(), camp(session)
+    return (*OFFICIAL, place(session), *([his.channel] if his else []), *([pack] if pack else []), *([side] if side else []))
+
+
+def voice(name):
+    """The voice room that belongs to the channel of a fireteam or of a side in a match. A: by that letter the client knows one (is_rtc_channel)."""
+    return "A" + name if name else ""
 
 
 def table():
@@ -123,13 +136,13 @@ class Chat:
         self.social.push(aid, self.social.MODULES["igc"], command, payload)
 
     def hall(self, name):
-        """The world, the Mentor channel, where he is now, his clan or his fireteam. Who is in it is looked up each time: people come and go."""
+        """The world, the Mentor channel, where he is now, his clan, his fireteam or his side in a match. Who is in it is looked up each time: people come and go."""
         sessions = self.social.sessions
         if self.aid not in sessions or name not in rooms(sessions[self.aid]):
             return None
         his = team(sessions[self.aid])
         mine = key(sessions[self.aid], name)
-        kind = TEAM if his and name == his.channel else PACK if name.startswith("G") else OFFICIAL.get(name, PLACE)
+        kind = TEAM if his and name == his.channel else PACK if name.startswith("G") else CAMP if name == camp(sessions[self.aid]) else OFFICIAL.get(name, PLACE)
         channel = halls.setdefault(mine, {"type": kind, "name": "", "owner": "", "extra": {}, "made": now(),
                                           "members": {}, "messages": []})
         here = [aid for aid, one in sessions.items() if aid in self.social.connections and mine in [key(one, there) for there in rooms(one)]]
@@ -164,6 +177,19 @@ class Chat:
     def whisper(self, other):
         return LETTERS[WHISPER] + "_".join(sorted([self.aid, other]))
 
+    def speak(self, name):
+        """He joins a voice room: that of his fireteam or of his side, nobody else's. The sound itself is not there yet."""
+        text = name[1:]
+        channel = self.hall(text) if name == voice(text) else None
+        if not channel or channel["type"] not in (TEAM, CAMP):
+            raise friends.Refused(NOT_IN)
+        inside = channel.setdefault("inside", {})
+        inside[self.aid] = inside.get(self.aid) or now()
+        for gone in [aid for aid in inside if aid not in channel["members"]]:
+            del inside[gone]
+        return {"channelId": name, "uids": list(inside), "channelName": "", "extra": {}, "ownerAid": "", "isOwner": False, "joinTs": inside[self.aid],
+                "lastReadTs": 0, "ts": channel["made"], "audioMembers": {aid: {"joinTs": since} for aid, since in inside.items()}}
+
     def row(self, name, channel):
         """A channel as this player sees it (Channel)."""
         me = channel["members"][self.aid]
@@ -197,6 +223,8 @@ class Chat:
             self.push(self.aid, NEWS, {"fetchId": asked, "infos": rows, "isLast": True})
             return {"fetchId": asked, "ts": now()}
         name = str(wish.get("channelId") or "")
+        if command == VOICE:
+            return {"channelInfo": self.speak(name)}
         channel = self.mine(name)
         if command == SAY:
             return {"done": True, "messageId": self.say(name, channel, wish)}

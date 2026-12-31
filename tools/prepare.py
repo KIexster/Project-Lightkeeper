@@ -12,7 +12,7 @@
 #   - it was stopped: what is done of it is not done again
 #
 # For the launcher each new step is a line "step N OF TEXT". Before them can come "resumed" (a part was done already) or "repaired"
-# (only what was missing). The end is "reused" (nothing to do), "done", or "failed TEXT" and exit code 1.
+# (only what was missing), and at the end "left TEXT" (what the files before had and the new ones have not). The end is "reused" (nothing to do), "done", or "failed TEXT" and exit code 1.
 import argparse, contextlib, json, msvcrt, os, shutil, socket, subprocess, sys, time, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +33,7 @@ QUESTS = 'Universal.UData.TaskFlowData.*'  # as in gamedata.py
 QUIET = subprocess.CREATE_NO_WINDOW
 PORTS = range(47001, 49152)  # behind the one of the launcher, below those that Windows gives out
 TAPS = range(35, 180, 7)  # seconds: "Tap Anywhere to Start" comes sooner or later, as fast as the disk is
+LEFT = 'left.txt'  # in runtime/prepare: what the files before had and the new ones have not
 IN_HAVEN = 'Space.OnTeleportDoneSec('
 LOADED = 'DRGATE_LEVELS: the client has loaded everything'
 QUESTS_LOADED = 'DRGATE_LEVELS: the client has the scripts of the quests'
@@ -163,8 +164,20 @@ def take(state, copy, args):
     shutil.copytree(os.path.join(ROOT, 'server'), os.path.join(NEXT, 'server'), ignore=shutil.ignore_patterns('__pycache__'))
     play(now, args)
     if generation.game(args.dump) != copy: raise Failed('the copy of the game has changed meanwhile')
-    if wrong := generation.problems(MAKING, SECOND if not later else now): raise Failed('; '.join(wrong[:3]))
+    if wrong := generation.problems(MAKING, SECOND if not later else now):
+        raise Failed(f'{"; ".join(wrong[:3])} (runtime/prepare/gamedata{now}.txt says more)')
     save_state(copy, state['lacks'], later, [*state['finished'], now])
+
+
+def tell(paths, names):
+    """Files without a record, or that somebody has put there: nobody can tell of which game they are, so they are not mixed in. They are not lost, either."""
+    left = os.path.join(WORK, LEFT)
+    with contextlib.suppress(FileNotFoundError): os.remove(left)
+    if not paths and not names: return
+    with open(left, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(f'What was in use before and is not in the new files: {len(paths)} files, {names} names in {generation.NAMES}.\n'
+                'It is in runtime/prepare/previous. docs/prepare.md says how to take it over.\n' + ''.join(path + '\n' for path in paths))
+    print(f'left {len(paths)} files and {names} names of before are not in the new ones: runtime/prepare/{LEFT}', flush=True)
 
 
 def prepare(args):
@@ -193,12 +206,13 @@ def prepare(args):
         save_state(copy, lacks, todo, [])
     while (state := generation.read(os.path.join(GOOD, STATE)))['todo']: take(state, copy, args)
     step(6, 'check')
-    if made:  # some tables only come when the player has opened a page: they are still those of this game
-        generation.copy_files(RUNTIME, GOOD, [path for path in made['files'].keys() - {*lacks} if not os.path.exists(os.path.join(GOOD, path))])
+    if made: generation.keep(RUNTIME, GOOD, made['files'].keys() - {*lacks})
     if wrong := generation.problems(GOOD):
         clear(NEXT)  # it was right after the last time, so the disk or somebody has changed it
         raise Failed('; '.join(wrong[:3]))
     generation.write(os.path.join(GOOD, generation.RECORD), generation.record(GOOD, copy))
+    ours = made or not generation.current(RUNTIME)  # that another version has other files is as it should be
+    tell(*generation.lacking(RUNTIME, GOOD) if ours else ([], 0))
     try: generation.activate(RUNTIME, GOOD, WORK)
     except OSError as e: raise Failed(f'{IN_USE} ({e})') from e
     with contextlib.suppress(OSError): clear(NEXT)  # it is not needed any more: another time will do

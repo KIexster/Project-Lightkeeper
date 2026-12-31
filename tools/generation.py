@@ -13,6 +13,7 @@ import time
 import zipfile
 
 import gamedata
+import rpcnames
 
 FORMAT = 1  # of RECORD
 # Raise it when older files cannot be used any more, because the tools now write them in another way. Not for a table that is new in gamedata.py:
@@ -20,8 +21,9 @@ FORMAT = 1  # of RECORD
 OUTPUT = 1
 PARTS = 'tables', 'levels', 'rpc_names.json', 'opmap.json'
 RECORD = 'prepared.json'
+NAMES = 'rpc_names.json'
 JOURNAL = 'activate.json'  # in runtime/prepare: there while the parts are moved
-TOOLS = 'prepare.py', 'generation.py', 'gamedata.py', 'pydump.py', 'tables.py', 'livetable.py', 'rpcnames.py', 'opmap.py', 'cpython311.json.gz'
+TOOLS = 'prepare.py', 'generation.py', 'gamedata.py', 'pydump.py', 'steady.py', 'tables.py', 'livetable.py', 'rpcnames.py', 'opmap.py', 'cpython311.json.gz'
 PACKAGE = 'com.netease.g108na'
 FIRST, SECOND = 1, 3  # the two times that the game runs, by the number of their first step
 CORE = 'tables/SpaceData.json', 'tables/BasePrefab/NpcPrefab.json', 'tables/BasePrefab/MonsterPrefab.json', 'rpc_names.json', 'opmap.json'
@@ -260,3 +262,19 @@ def copy_files(source, target, paths):
     for path in paths:
         os.makedirs(os.path.dirname(os.path.join(target, path)), exist_ok=True)
         shutil.copyfile(os.path.join(source, path), os.path.join(target, path))
+
+
+def keep(source, target, paths):
+    """Some things only come when the player has opened a page or met an enemy, so a new generation of the same game can lack what the old one has.
+    source: the old one, target: the new one, paths: the files of the old one that are as its record says."""
+    copy_files(source, target, [path for path in paths if not os.path.exists(os.path.join(target, path))])
+    if NAMES in paths:
+        new = read(os.path.join(target, NAMES)) or {}
+        joined = rpcnames.join(read(os.path.join(source, NAMES)) or {}, new)
+        if len(joined) > len(new): write(os.path.join(target, NAMES), joined)
+
+
+def lacking(old, new):
+    """(the files of the old generation that the new one does not have, how many names of calls)"""
+    names = (read(os.path.join(old, NAMES)) or {}).keys() - (read(os.path.join(new, NAMES)) or {}).keys()
+    return sorted({*files(old)} - {*files(new)}), len(names)

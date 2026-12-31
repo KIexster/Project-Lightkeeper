@@ -8,9 +8,11 @@ The layouts are those of the engine's own classes AudioEvt::Msg* (their marshal 
 The node never looks into the sound and keeps none of it. It listens on 127.0.0.1 only.
 """
 import asyncio
+import json
 import secrets
 import struct
 import time
+import urllib.parse
 
 LOGIN, LOGIN_ACK, HEARTBEAT, AUDIO = 0x8010, 0x8011, 0x800c, 0x6699
 AUDIO_END = 0x801c
@@ -73,12 +75,23 @@ class Node:
         channel, player = self.number(("channel", name)), self.number(("player", aid))
         self.hears[channel] = lambda one, other: hears(self.name(one), self.name(other))
         ticket = self.tickets.setdefault((channel, player), secrets.token_hex(16))
+        # info is a text with JSON of its own; query_url is where the engine asks who somebody is (who())
+        more = {"uid": aid, "game": 0, "query_url": dict.fromkeys(("http", "https"), f"http://{self.address}/{ticket}")}
         # ts, sign, eid, stream (a number), nodes and scores must all be there, or the engine refuses (-7)
         return {"ts": "0", "sign": ticket, "eid": player, "stream": channel, "nodes": [self.address], "scores": [1],
-                "servertype": "", "ccid": 0, "cid": 0, "info": ""}
+                "servertype": "", "ccid": 0, "cid": 0, "info": json.dumps(more)}
 
     def name(self, player):
         return next(name for (kind, name), number in self.numbers.items() if number == player)
+
+    def who(self, request):
+        """The engine asks which player a number is: GET <query_url>?eids=2,3&appid=... It wants {"data": {"2": {"uid": the id}}};
+        the game marks by it who is speaking, and mutes by it. Told only to those who are in a room with him."""
+        parts = urllib.parse.urlsplit(request.split(" ")[1])
+        ticket = parts.path.strip("/")
+        room = next((channel for (channel, player), one in self.tickets.items() if one == ticket and player in self.rooms.get(channel, {})), None)
+        asked = urllib.parse.parse_qs(parts.query).get("eids", [""])[0].split(",")
+        return {"data": {one: {"uid": self.name(int(one))} for one in asked if one.isdigit() and int(one) in self.rooms.get(room, {})}}
 
     def may(self, channel, speaker, listener):
         until, yes = self.known.get((channel, speaker, listener), (0, False))
@@ -91,7 +104,14 @@ class Node:
         channel = player = None
         try:
             while True:
-                size, = struct.unpack("<I", await reader.readexactly(4))
+                first = await reader.readexactly(4)
+                if channel is None and first == b"GET ":
+                    head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
+                    body = json.dumps(self.who("GET " + head.decode("latin-1"))).encode()
+                    writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+                    await writer.drain()
+                    break
+                size, = struct.unpack("<I", first)
                 if not 6 <= size <= LONGEST:
                     break
                 data = await reader.readexactly(size - 4)
@@ -118,7 +138,7 @@ class Node:
                     self.pass_on(channel, player, struct.pack("<I", size) + data)
                 elif kind == AUDIO_END:  # it has a list of those who have ended: here only ever the one who sends it
                     self.pass_on(channel, player, struct.pack("<IHHIB", 13, AUDIO_END, 1, player, 0))
-        except (asyncio.IncompleteReadError, ConnectionError, ValueError, struct.error):
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError, ConnectionError, IndexError, ValueError, struct.error):
             pass
         finally:
             room = self.rooms.get(channel, {})

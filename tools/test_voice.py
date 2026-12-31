@@ -1,5 +1,6 @@
 """The voice node (server/voice.py): who gets in and who hears whom. python -I tools/test_voice.py"""
 import asyncio
+import json
 import os
 import struct
 import sys
@@ -54,6 +55,22 @@ class Voice(unittest.IsolatedAsyncioTestCase):
         heard = await asyncio.gather(b.take(), c.take())
         self.assertTrue(all(b"hello" in one for one in heard))
         await asyncio.gather(self.silent(a), self.silent(other))
+
+    async def ask(self, url, eids):
+        host, port = self.node.address.split(":")
+        reader, writer = await asyncio.open_connection(host, int(port))
+        writer.write(f"GET {url.split(self.node.address)[1]}?eids={eids}&appid=1 HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+        head, body = (await asyncio.wait_for(reader.read(), 2)).split(b"\r\n\r\n")
+        writer.close()
+        self.assertIn(b"200 OK", head)
+        return json.loads(body)
+
+    async def test_which_player_a_number_is(self):
+        a, b, other = [await self.enter(room, aid) for room, aid in (("AT1", "11"), ("AT1", "12"), ("AT2", "13"))]
+        url = json.loads(self.node.admit("AT1", "11", lambda x, y: True)["info"])["query_url"]["http"]
+        self.assertEqual(await self.ask(url, f"{a.eid},{b.eid},{other.eid},99,x"), {"data": {str(a.eid): {"uid": "11"}, str(b.eid): {"uid": "12"}}},
+                         "only those in his own room")
+        self.assertEqual(await self.ask(url + "0", str(b.eid)), {"data": {}}, "a wrong ticket")
 
     async def test_only_with_his_own_ticket(self):
         info = self.node.admit("AT1", "1", lambda a, b: True)

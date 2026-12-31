@@ -195,7 +195,7 @@ class PlayerCard:
         """The name card: everything that we know. The client asks for some of it."""
         session, avatar, state = self.session, self.session.avatar, self.state()
         weapons = {item for item in avatar.get("acquired", []) if "bitSetIndex" in rewards.entry("ItemData", item)}
-        rank = rankings.props(session)["curRankTitle"]
+        rank, pack = rankings.props(session)["curRankTitle"], session.clan.state() or {}
         return {"id": session.avatar_id.decode(), "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "level": 1,
                 "teamLevel": avatar.get("teamLevel", 1), "seasonLevel": session.season.state()["level"], "onlineState": -1,
                 "usingRoleID": session.characters.role, "createRoleTime": int(avatar.get("createTime", 0)),
@@ -206,7 +206,8 @@ class PlayerCard:
                 "titleReceiveCnt": {title: one["times"] for title, one in state["title"].items()},
                 "faceId": avatar.get("faceId", 0), "faceCreateData": avatar.get("faceCreateData", {}),
                 "signature": state["shown"].get("signature", ""), **SHOWN["privacySetting"], **state["shown"].get("privacySetting", {}),
-                "guildName": "", "guildId": "", "tempGuild": 0, "AchiNum": session.triumphs.points(),
+                # without guildBrief the window that invites somebody to a Pack breaks off (ClanInvitePopWnd.OnGetCardData)
+                "guildName": pack.get("name", ""), "guildBrief": pack.get("brief", ""), "guildId": pack.get("id", ""), "tempGuild": 0, "AchiNum": session.triumphs.points(),
                 "badgeNum": len(session.triumphs.state()["seals"]), **self.stats(), **self.main(), **self.session.mentor.fields()}
 
     def main(self):

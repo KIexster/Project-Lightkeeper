@@ -618,6 +618,9 @@ The client says which volley a projectile belongs to when it flies (key 3 of its
 with which it goes off (key 3 again; `telesto.Bonds`). At short range the first ones go off before the last ones have landed, so the last explosion is the seventh of
 the volley, not the seventh after all of them stick. The client shows the damage of the explosions of the dead, but no explosion. The number that is left (30 for the size of the magazine) is not used:
 no weapon has these yet. The game has no pictures for the catalyst either: the nodes have that of the rifle's perk, the item that of Jotunn's.
+A player can give the item an icon of his own: `python -I tools/telesto_icon.py picture.png` (square, with a transparent background; needs Pillow and numpy) writes
+`runtime/telesto/icon.dat`. The server then gives the item the name of a picture that nothing in the game shows (`icon_estriction_gift01`), and the loader puts his
+into it (`loader/src/portrait.c`). A picture made out of the game's own stays with the player: it does not go into the repository.
 The chest with a catalyst to choose (5200286) does not have it, so the item only names Synthesis as its source.
 
 **What a volley costs.** All that one pull of the trigger fires is one bullet of the magazine where `FixPerkData` says `decBulletOnecePerTime`: that is so for

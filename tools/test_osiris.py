@@ -806,6 +806,7 @@ class OsirisTests(unittest.TestCase):
             self.assertEqual((row["modelFile"], row["fpsModelFile"]), (osiris.MARK_LOOKS, osiris.MARK_LOOKS))
         root = Path(__file__).resolve().parent.parent
         source = (root / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
+        source = "\n".join(line for line in source.splitlines() if "telesto" not in line)  # the icon there is not his (test_telesto.py)
         self.assertEqual([int(size) for size in re.findall(r"\{ 0x[0-9a-f]{16}, (\d+) \}", source)], [*osiris_mod.MARK_SIZES, osiris_mod.SIGNATURE_SIDE])
 
     def test_signature(self):

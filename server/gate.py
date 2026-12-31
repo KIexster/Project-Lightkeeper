@@ -2015,11 +2015,14 @@ class Heart(threading.Thread):
     def run(self):
         while not self.stop.wait(0.5):
             if time.monotonic() - self.beat > STALLED:
-                self.pump()
+                try:
+                    self.pump()
+                except Exception as e:  # or nobody would be protected any more
+                    LOGF(f"gate heart: {type(e).__name__}: {e}")
 
     def pump(self):
         for s in list(self.proto.sessions.values()):
-            if s.rcv_nxt and not s.over:
+            if s.rcv_nxt and not s.over and not s.crew.empty:  # as the ticker does it
                 try:
                     self.sock.sendto(s.prefix + s.seg(ACK, 0, now_ms(), s.rcv_nxt - 1), s.addr)
                 except OSError:  # the next one is half a second away

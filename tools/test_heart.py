@@ -67,6 +67,17 @@ class Heartbeat(unittest.TestCase):
             self.assertEqual((conv, cmd, sn, una, size, len(one)), (gate.CONV_C, gate.ACK, 6, 7, 0, 30))  # what keepalive() sends
         self.assertEqual(after, [])  # the server is back
 
+    def test_an_error_does_not_end_it(self):
+        pump, turns = gate.Heart.pump, []
+
+        def broken(heart):
+            turns.append(1)
+            if len(turns) == 1:
+                raise RuntimeError("broken")
+            pump(heart)
+        with patch.object(gate.Heart, "pump", broken):
+            self.assertGreaterEqual(len(self.play(4)[1]), 2)
+
     def test_not_for_a_short_moment(self):
         self.assertEqual(self.play(0.8)[1:], ([], []))
 

@@ -484,7 +484,7 @@ class Finnala(Walls):
         here = [one for one in self.sprites if math.dist(one[0], self.session.position) <= PASS]
         for friend in self.allies(math.inf) if self.sprites else ():  # they go to whoever is near
             for one in [one for one in self.sprites if one not in here and math.dist(one[0], friend.session.position) <= PASS]:
-                friend.favor(("ember", one[2][1] % int(self.n("b1_08"))), self.n("b1_07"), mend=self.leveled("b1_05") / self.n("b1_06"))
+                friend.favor(("ember", one[2][1] % int(self.n("b1_08"))), self.n("b1_07"), mend=self.leveled("b1_05") / self.n("b1_06"), by=self.session)
                 one[1] = now
         self.sprites = [one for one in self.sprites if one not in here and one[1] > now]
         self.scenery.only("sprite", [one[2] for one in self.sprites])
@@ -649,7 +649,7 @@ class Cassian(Walls):
         for one in self.allies(math.inf):
             count = len(self.flames) if self.stigmas.get(one, NEVER) > self.now else self.around(one.session)
             if count:
-                one.favor("flames", 1.2, mend=self.leveled("p1_06") * count, rate=0.1 * count)
+                one.favor("flames", 1.2, mend=self.leveled("p1_06") * count, rate=0.1 * count, by=self.session)
         for wall in self.walls:  # their shots go through it as well
             for one in self.allies(PASS, wall[0]):
                 one.favor("solar", 1.2, harm=self.n("a1_05"))

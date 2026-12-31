@@ -184,6 +184,8 @@ class Draws:
 
     def draw(self, pool, multi, leaves=0):
         """The player draws one card or ten. leaves: Lumia Leaves for the charms that he does not have."""
+        if type(leaves) is not int or leaves < 0:  # less than none would be paid out to him
+            return self.session.log(f"draws: {leaves!r} leaves")
         session, data, times = self.session, pools().get(pool), DECK if multi else 1
         deck = data and self.deck(pool)  # there have to be cards before he pays
         if not deck or choices(pool) and not self.chosen(pool) or not self.pay(data, times, leaves):

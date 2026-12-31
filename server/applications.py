@@ -1,7 +1,7 @@
-"""Asking to join a clan (docs/clan.md). Its leaders choose whether everybody can join at once (defaultPassApply) or has to ask; then they see who has
+"""Asking to join a clan, and being invited (docs/clan.md). Its leaders choose whether everybody can join at once (defaultPassApply) or has to ask; then they see who has
 asked, and accept or refuse. Both work while the other one is away.
 
-In the save: a clan has "applied", {roleid: {"time", "name"}}, and a player "clanLog", what became of his applications. The names and numbers are the
+In the save: a clan has "applied", {roleid: {"time", "name"}}, and "called", {roleid: when he was invited}, and a player "clanLog", what became of his applications. The names and numbers are the
 client's own: GuildApplyMember, AvatarGuildLogItem, UConst.AvatarGuildLog..., GuildCommonData."""
 import time
 
@@ -12,6 +12,9 @@ LAPSES, AGAIN = 86400, 600  # seconds: an application (APPLY_TIMEOUT), and until
 KEPT = 100  # of his applications (AVATAR_GUILD_LOG_LIMIT)
 MOST = 100  # applications that a clan has at a time. Ours
 ASKED = 1  # AvatarGuildLogType: 1 to join one, 2 to found one
+INVITED, PAUSE = 86400, 60  # seconds: an invitation (INVITE_TIMEOUT), and until the same player can be invited again (INVITE_CD)
+AT_ONCE = 50  # players in one message. Ours
+SENT, FULL, WAIT, NO_RIGHT = 1, 2, 3, 4  # GuildInviteResult
 START, FAILURE, SUCCESS = 1, 20, 30  # AvatarGuildLogSttate
 LAPSED, REFUSED, GONE, TAKEN = 101, 102, 100, 200  # AvatarGuildLogNewState
 
@@ -73,9 +76,30 @@ def answer(clan, avatar, taken):
             one.update(hadReadRedDot=False, state=SUCCESS if taken else FAILURE, detailState=TAKEN if taken else REFUSED, answered=time.time())
 
 
+def called(clan):
+    """Who is invited: {roleid: since when}."""
+    now = time.time()
+    return {roleid: since for roleid, since in clan.get("called", {}).items() if now - since < INVITED}
+
+
+def call(clan, whom):
+    """Invites players, [roleid]. Those who are in a clan are left out, and those who have just been invited. Returns the code for the client and who it is."""
+    if len(clan["members"]) >= hangar.room(clan):
+        return FULL, []
+    now, since = time.time(), called(clan)
+    free = [one for one in whom if one in gate.DB.avatars() and not any(one in other["members"] for other in clans().values())]
+    good = [one for one in free if now - since.get(one, 0) >= PAUSE]
+    if free and not good:
+        return WAIT, []
+    if good:
+        clan["called"] = {**since, **dict.fromkeys(good, now)}
+    return SENT, good
+
+
 def done(avatar):
     """He is in a clan: nobody else has to answer him."""
     for clan in clans().values():
+        clan.get("called", {}).pop(str(avatar.get("roleid")), None)
         clan.get("applied", {}).pop(str(avatar.get("roleid")), None)
     if "clanLog" in avatar:
         avatar["clanLog"] = [one for one in avatar["clanLog"] if one["state"] != START]

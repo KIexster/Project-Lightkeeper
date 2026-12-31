@@ -10,12 +10,14 @@ The node never looks into the sound and keeps none of it. It listens on 127.0.0.
 import asyncio
 import secrets
 import struct
+import time
 
 LOGIN, LOGIN_ACK, HEARTBEAT, AUDIO = 0x8010, 0x8011, 0x800c, 0x6699
 AUDIO_END = 0x801c
 OK, NO_SIGN = 0, 1       # answers to a login (the engine writes "sign error" for 1)
 LONGEST = 64 * 1024      # of one message: the engine sends 20 to 60 ms of Opus
 BACKLOG = 256 * 1024     # bytes that may wait for a player who does not read: later sound is left out
+FRESH = 0.5              # seconds that "he may hear him" holds before it is looked up again
 
 
 def text(value):
@@ -48,7 +50,10 @@ class Reader:
 
 class Node:
     def __init__(self):
+        self.numbers = {}   # what the engine wants a number for, players and channels: the number
         self.tickets = {}   # (channel, player): the ticket
+        self.hears = {}     # channel: who may hear whom there, hears(speaker, listener) with the ids of the players
+        self.known = {}     # (channel, speaker, listener): (until when, yes or no)
         self.rooms = {}     # channel: {player: writer}
         self.address = None
         self.server = None
@@ -57,21 +62,30 @@ class Node:
         self.server = await asyncio.start_server(self.serve, "127.0.0.1", port)
         self.address = "127.0.0.1:%d" % self.server.sockets[0].getsockname()[1]
 
-    def admit(self, channel, player):
-        """What the engine needs for its login ("login-session"), or None without a node."""
+    def number(self, name):
+        return self.numbers.setdefault(name, len(self.numbers) + 1)
+
+    def admit(self, name, aid, hears):
+        """What the engine needs for its login ("login-session"), or None without a node.
+        `hears(speaker, listener)` is asked again and again while they talk: who has left the room is cut off."""
         if not self.address:
             return None
+        channel, player = self.number(("channel", name)), self.number(("player", aid))
+        self.hears[channel] = lambda one, other: hears(self.name(one), self.name(other))
         ticket = self.tickets.setdefault((channel, player), secrets.token_hex(16))
         # ts, sign, eid, stream (a number), nodes and scores must all be there, or the engine refuses (-7)
         return {"ts": "0", "sign": ticket, "eid": player, "stream": channel, "nodes": [self.address], "scores": [1],
                 "servertype": "", "ccid": 0, "cid": 0, "info": ""}
 
-    def expel(self, channel, player):
-        """They left the channel: the ticket ends, and so does the connection."""
-        self.tickets.pop((channel, player), None)
-        writer = self.rooms.get(channel, {}).get(player)
-        if writer:
-            writer.close()
+    def name(self, player):
+        return next(name for (kind, name), number in self.numbers.items() if number == player)
+
+    def may(self, channel, speaker, listener):
+        until, yes = self.known.get((channel, speaker, listener), (0, False))
+        if time.monotonic() >= until:
+            yes = bool(self.hears[channel](speaker, listener))
+            self.known[channel, speaker, listener] = time.monotonic() + FRESH, yes
+        return yes
 
     async def serve(self, reader, writer):
         channel = player = None
@@ -113,9 +127,13 @@ class Node:
                 del room[player]
                 if not room:
                     del self.rooms[channel]
+                    self.known = {key: one for key, one in self.known.items() if key[0] != channel}
             writer.close()
 
     def pass_on(self, channel, player, packet):
         for other, writer in self.rooms.get(channel, {}).items():
-            if other != player and writer.transport.get_write_buffer_size() < BACKLOG:
+            if other != player and writer.transport.get_write_buffer_size() < BACKLOG and self.may(channel, player, other):
                 writer.write(packet)
+
+
+NODE = Node()  # drserver.py --voice starts it; without that nobody is told of any voice

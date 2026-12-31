@@ -27,6 +27,8 @@ KINDS = CLONES, TAG, ARSENAL
 SCHEDULE, CROWD = 401005, 401006  # ScheduleMultipleData: `extra` has the character, or {map: the characters}
 KILL, CAPTURE = 0.34, 0.5  # how much of the Momentum they are. Ours
 BAR, MOMENTUM, FULL = 2600, 2766, 100  # PVPStrengthUI: STRENGTH_BUFF_COUTER, STRENGTH_BUFF, STRENGTH_COUNT_FULL
+EXTRA = 5.0  # the client's PVP_READY_EXTRA_TIME
+CHOOSE = 15.0  # seconds that the page of the weapons stays open. Ours
 LASTS, SHIELD, FASTER = 10.0, 0.3, 0.05  # seconds, the overshield as a share of health and shield, and the energy of the abilities each second. Ours
 
 
@@ -43,9 +45,9 @@ def kind(place):
 
 
 def film(place):
-    """Seconds of the film at the beginning, and a little more for the way there and back."""
+    """Seconds of the film at the beginning, and as long as the client keeps the screen black after it began (DungeonPvpDataEntity._EnterBlock)."""
     name = combat.table("DungeonData").get(str(place), {}).get("startMovieData", {}).get("id")
-    return combat.table("TimelineMovieData").get(str(name), {}).get("movieTime", 0.0) + 1.5
+    return combat.table("TimelineMovieData").get(str(name), {}).get("movieTime", 0.0) + EXTRA
 
 
 @functools.lru_cache(None)
@@ -83,6 +85,11 @@ def hero(place, day=None):
     if kind(place) != CLONES or not heroes():
         return None
     return heroes()[(day or datetime.date.today()).toordinal() % len(heroes())]
+
+
+def choice(place):
+    """How many seconds everybody has for his weapons before the match."""
+    return CHOOSE if kind(place) == CLONES else 0.0
 
 
 class Rules:

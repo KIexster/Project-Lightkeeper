@@ -896,6 +896,7 @@ class Combat:
         self.ghost = tuple(back[0] if fallen else self.session.position if self.session.landed else self.session.took_off or self.session.position)
         self.session.triumphs.died(killer and killer[1], fallen)
         self.session.perks.died()
+        self.session.perks.fell()
         self.session.feats.died()
         self.session.overshield.clear()
         self.session.traits.reset()

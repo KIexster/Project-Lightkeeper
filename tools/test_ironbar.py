@@ -16,6 +16,7 @@ import matches  # noqa: E402
 import missions  # noqa: E402
 import prologue  # noqa: E402
 import pvp  # noqa: E402
+import season  # noqa: E402
 import social  # noqa: E402
 import strikes  # noqa: E402
 
@@ -77,15 +78,15 @@ class IronBar(unittest.TestCase):
         self.match = self.bar.match
 
     def test_begins_after_the_film(self):
-        """Also the usual ones: every map of theirs has a film of 11 or 14.5 seconds."""
+        """Also the usual ones: every map of theirs has a film of 11 or 14.5 seconds, and the client is black 5 more."""
         for one in self.players:
             one.strikes.gameplay, one.dungeon = CLASH, 400102
         self.bar.begin(b"data")
-        self.go(11)
+        self.go(15.5)
         self.assertIsNone(self.bar.match.game)
-        self.go(2)
+        self.go(1)
         self.assertTrue(self.bar.match.game)
-        self.assertEqual((ironbar.ready(400301), ironbar.ready(400401)), (16.0, 5.0))  # the last one has none
+        self.assertEqual((ironbar.ready(400301), ironbar.ready(400401)), (19.5, 5.0))  # the last one has none
 
     def test_clash(self):
         self.other(CLASH, 400102)
@@ -452,6 +453,31 @@ class IronBar(unittest.TestCase):
                 self.assertEqual([self.prizes(one) for one in team], [[(IRON_BAR, reward)]] * 2)
         names = [call[0] for call in self.a.calls]
         self.assertLess(names.index("prize"), names.index("Dungeon.Succeed"))  # the board lists it
+
+    def test_quests_and_triumphs_hear_the_result(self):
+        for points, wanted in ({101: 5, 102: 3}, [ironbar.SUCCESS, ironbar.FAIL]), ({101: 4, 102: 4}, [ironbar.DRAW] * 2):
+            self.begin()
+            heard = {}
+            for one in self.players:
+                one.season.happened = lambda event, number=1, one=one, **facts: heard.setdefault(one, {}).setdefault(event, []).append(facts)
+            self.match.game.points = points
+            self.go(340)
+            for team, result in zip((self.red, self.blue), wanted):
+                for one in team:
+                    facts, = heard[one]["GamePlaySucceed"]  # once
+                    self.assertEqual((facts["pvpResult"], facts["gamePlayType"], facts["gamePlayGroup"]), (result, 11, season.PVP))
+                    self.assertEqual(facts["teamNum"], 2)  # his own side, not the opponents
+                    self.assertEqual(heard[one]["CompleteDungeon"], [{"gameplayId": IRON_BAR}])
+                self.assertEqual(sum(heard[one]["GamePlaySucceed"][0]["mvp"] for one in team), 1)
+
+    def test_who_has_left_gets_no_result(self):
+        self.begin()
+        heard, gone = [], self.red[0]
+        for one in self.players:
+            one.season.happened = lambda event, number=1, one=one, **facts: heard.append(one)
+        gone.others.pvp.leave()
+        self.match.finish()
+        self.assertEqual({*heard}, {*self.players} - {gone})
 
     def test_no_prizes_where_the_tables_have_none(self):
         self.other(CLASH, 400102)

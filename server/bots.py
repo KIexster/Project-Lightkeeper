@@ -134,6 +134,8 @@ class Body:
         self.lose(damage * self.bot.host.combat.harder(enemy), enemy.eid.decode(), now)
         if self.dead:
             self.bot.log(f"bots: {enemy.prefab_id} has killed {self.bot.avatar['name']}")
+            for one in self.bot.host.crew.members():
+                one.perks.happened("a teammate is down")  # perks.FELL
             self.bot.beaten()
 
     def lose(self, damage, killer, now):

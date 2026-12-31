@@ -8,6 +8,7 @@ so do the fireteams."""
 import secrets
 import time
 
+import chat
 import copies
 import finder
 import friends
@@ -231,7 +232,7 @@ class Fireteam:
         room = self.team.channel if self.team else ""
         if session is self.session and room != self.room:  # the client asks for what is there, and shows the tab of the fireteam
             self.room = room
-            session.set_props(session.avatar_id, {"Chat_teamChannelId": room})
+            session.set_props(session.avatar_id, {"Chat_teamChannelId": room, "Chat_teamVoiceRoomId": chat.voice(room)})
 
     def drop(self, session):
         self.session.set_attr(self.session.avatar_id, [*MEMBERS, session.avatar_id.decode()], None)

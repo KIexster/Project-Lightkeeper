@@ -596,11 +596,29 @@ its explosion (`FixPerkData`; against players 2.75 and 107.25). A hit of that sp
 |---|---|
 | Nobody could get it | It is in the same engrams and drops as Jotunn (04s02), as often. The client's preview of what an engram may hold does not name it |
 | It was not published and has no story | published; the description is that of its perk. The story is ours, in the five languages that one can choose (`hotfix.texts`), seen in the game in all five (weapon page, Preview Mode, the button with the book). It is not that of Destiny 2, which belongs to Bungie |
-| It would have had a catalyst (`ctaw04s01`) | none: the perk of it is not in the game. The client shows the tab Exotic Refinement for every exotic weapon (`WeaponHasCatalystFunc`), from team level 65 on; here it is empty and says "Loading" |
+| Its catalyst (`ctaw04s01`) is not in the game but for one number (`ParamReviseData`, `ctaw04s01_a1`) | one of ours, see below |
 
 Gwynn, Xuan Wei and Tariq can carry it, as they can have fusion rifles. Tested in the game with Gwynn, in the Training Ground: the inventory and the pages of the
 weapon, aiming, reloading, what it fires on an enemy and on a wall, and changing weapons. Not tested there: Xuan Wei and Tariq, other players, and the drops.
 Without `runtime/opmap.json` the client cannot be told about it, and then the server does not have it either.
+
+**The catalyst of the Telesto** is ours: its perks, numbers, texts and rows, which are like those of Jotunn's. It is made in Synthesis like the others (90 Legendary
+coins, team level 65, once), and its nodes cost and need what those of every catalyst do. Tested in the game with Gwynn, in Spanish and English: the page Exotic
+Refinement with all ten nodes, making the item, unlocking the first three, and in the Training Ground what these three do. Not looked at there: the other seven
+unlocked, the other three languages, Xuan Wei and Tariq, a reserve that is not endless, and other players.
+
+| Node | What it does |
+|---|---|
+| Full Grip | when all seven projectiles of a volley stick to the same enemy, its bullet comes back to the magazine, not from the reserve, and the last of the explosions hurts 50 % more (not against players) |
+| second | who is killed with the rifle goes off: the damage of one projectile within 5 m |
+| third | that reaches 7 m and hurts 50 % more, and whoever dies of it goes off as well |
+| the other seven | handling, stability, range, charge time and the damage of explosions (48 % with all of them), with the entries of Jotunn's nodes |
+
+The client says which volley a projectile belongs to when it flies (key 3 of its `CMD_EFFECT`), the hit has the number of the projectile, and so has the spell 356
+with which it goes off (key 3 again; `telesto.Bonds`). At short range the first ones go off before the last ones have landed, so the last explosion is the seventh of
+the volley, not the seventh after all of them stick. The client shows the damage of the explosions of the dead, but no explosion. The number that is left (30 for the size of the magazine) is not used:
+no weapon has these yet. The game has no pictures for the catalyst either: the nodes have that of the rifle's perk, the item that of Jotunn's.
+The chest with a catalyst to choose (5200286) does not have it, so the item only names Synthesis as its source.
 
 **What a volley costs.** All that one pull of the trigger fires is one bullet of the magazine where `FixPerkData` says `decBulletOnecePerTime`: that is so for
 every fusion rifle, 05a02, 15s01 and 15s03. The client counts like that. The server used to take one for each projectile, so that one volley of the Telesto left

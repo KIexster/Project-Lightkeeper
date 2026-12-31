@@ -7,6 +7,7 @@ import time
 import combat
 import handling
 import perks
+import telesto
 
 NEVER = perks.NEVER
 SPINNING = 0.5  # OURS: with a longer pause between two shots the barrel has stopped
@@ -37,6 +38,7 @@ class Exotics:
         self.since = {}  # uid -> since when he fires without a pause
         self.until = {}  # (uid, perk) -> until when something holds
         self.dues = {}  # (uid, PAID or SETTLED) -> [hits, until when]
+        self.bonds = telesto.Bonds()
         self.faster = {}  # uid -> how much faster it fires until the next reload
 
     def known(self, weapon):

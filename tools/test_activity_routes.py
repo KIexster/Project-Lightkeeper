@@ -17,6 +17,7 @@ import breakin
 import matches
 import menace
 import missions
+import lasting
 import nine
 import duels
 import fishing
@@ -1460,6 +1461,21 @@ class Routes(unittest.TestCase):
                 session.position = step["at"]
                 altar = session.acts.altar
                 self.charge(session, altar)
+                guardian = altar.guardian
+                if step["runes"]:
+                    self.assertTrue(guardian)
+                    health = session.monsters[guardian]
+                    session.damage(guardian, {}, 1e9)
+                    self.assertEqual(session.monsters[guardian], health)
+                for eid, (_, right) in list(altar.shots.items()):
+                    if right:
+                        self.assertTrue(session.acts.hit(eid, None, session))
+                if guardian:
+                    self.assertFalse(altar.ready)
+                    self.assertFalse(session.enemies.find(guardian).immune)
+                    session.damage(guardian, {}, 1e9)
+                    self.assertEqual(session.later.call_args.args[-1], altar.complete)
+                    session.later.call_args.args[-1]()
                 self.assertTrue(altar.ready)
             elif "totems" in step:
                 pair = session.acts.totems
@@ -1686,6 +1702,10 @@ class Routes(unittest.TestCase):
             self.assertTrue(pvp.hit(eid, {}, False, None))
             self.assertLess(bot.combat.life["shield"], bot.combat.full["shield"])
             self.assertGreater(bot.combat.life["shield"], 0)
+            before = sum(bot.combat.life.values())
+            bot.others.pvp.ails.add(session, lasting.FLAMES)  # what goes on hurting works on them, too
+            bot.others.pvp.ails.tick(lasting.time.monotonic() + 1.05)
+            self.assertAlmostEqual(before - sum(bot.combat.life.values()), 8.0)
             pvp.deal(bot, 10000, False, "", {})
             self.assertTrue(bot.combat.dead)
             self.assertIsNone(pvp.rival(eid))

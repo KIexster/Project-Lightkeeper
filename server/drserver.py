@@ -407,6 +407,7 @@ async def main():
     ap.add_argument("--dump", help="where to find the local game copy for patch files")
     ap.add_argument("--voice", action=argparse.BooleanOptionalAction, default=True, help="voice chat (docs/voice.md); --no-voice: without")
     ap.add_argument("--open", metavar="ADDRESS[:PORT]", help="let players on other computers in, at this address of ours (docs/online.md)")
+    ap.add_argument("--name", default="Lightkeeper", help="how guests see this server in their list")
     a = ap.parse_args()
     global CONTENT_DIR, DUMP_PATCH_DIR
     CONTENT_DIR, DUMP_PATCH_DIR = content_paths(a.root or ROOT, a.dump)
@@ -423,7 +424,7 @@ async def main():
         log(f"voice: the node is at {voice.NODE.address}")
     if a.open:
         address, _, port = a.open.rpartition(":") if a.open.count(":") == 1 or "]:" in a.open else (a.open, "", "")
-        await door.Door(folder, log).open(address.strip("[]"), int(port or tunnel.PORT))
+        await door.Door(folder, log, a.name).open(address.strip("[]"), int(port or tunnel.PORT))
     arrivals = loop.create_task(newcomers.bring(log))  # kept, or it could be gone before it has ended
     async with srv:
         await asyncio.gather(srv.serve_forever(), arrivals)

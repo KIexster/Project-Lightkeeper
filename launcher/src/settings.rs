@@ -39,6 +39,8 @@ pub struct Settings {
     pub touch: bool,
     /// The name of the save; empty for the main one
     pub save: String,
+    /// The fingerprint of the server that he plays on (online.rs); empty when he plays alone
+    pub server: String,
     /// One of `upscale_modes`, or empty
     pub upscale: String,
     /// A made picture between two of the game. It counts only with a mode of FSR 3.1.
@@ -60,6 +62,7 @@ impl Default for Settings {
             full_size: None,
             touch: false,
             save: String::new(),
+            server: String::new(),
             upscale: String::new(),
             frame_generation: false,
             vsync: true,
@@ -91,6 +94,7 @@ impl Settings {
                 "fullscreen" => s.fullscreen = value == "yes",
                 "controls" => s.touch = value == "touch",
                 "save" => s.save = value.into(),
+                "server" => s.server = value.into(),
                 "upscale" => s.upscale = value.into(),
                 "frame_generation" => s.frame_generation = value == "yes",
                 "vsync" => s.vsync = value != "no",
@@ -104,13 +108,14 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nupscale={}\nframe_generation={}\nvsync={}\nosiris={}\nlanguage={}\n",
+            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nserver={}\nupscale={}\nframe_generation={}\nvsync={}\nosiris={}\nlanguage={}\n",
             self.width,
             self.height,
             if self.fullscreen { "yes" } else { "no" },
             self.full_size.map(|(w, h)| format!("{w}x{h}")).unwrap_or_default(),
             if self.touch { "touch" } else { "mouse" },
             self.save,
+            self.server,
             self.upscale,
             if self.frame_generation { "yes" } else { "no" },
             if self.vsync { "yes" } else { "no" },
@@ -201,6 +206,7 @@ mod tests {
             fullscreen: true,
             full_size: Some((3840, 2160)),
             touch: true,
+            server: "ABC".into(),
             save: "Año 2 = x".into(),
             upscale: "a".into(),
             frame_generation: true,

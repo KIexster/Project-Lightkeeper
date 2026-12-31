@@ -5,11 +5,16 @@ use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
 use crate::game::{Game, Problem, Task};
 use crate::mods::{self, Model, Mods};
+use crate::online::{Servers, Watch, Way};
 use crate::prepare::{Kind, Preparer, Progress, Work};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
 use crate::settings::{has_quality, Settings, FSR3_LIMIT, LANGUAGES, QUALITIES, UPSCALERS};
+use online_page::Form;
 use std::io;
 use std::path::PathBuf;
+
+#[path = "online_page.rs"]
+mod online_page;
 
 pub const WIDTH: f32 = 1120.0;
 pub const HEIGHT: f32 = 680.0;
@@ -105,11 +110,14 @@ pub struct Checks {
     pub refresh: u32,
     /// Makes the files that the server needs from the game; None without Python
     pub preparer: Option<Preparer>,
+    /// Goes to the servers of others; None without Python
+    pub way: Option<Way>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     Play,
+    Online,
     Saves,
     Graphics,
     Mods,
@@ -126,6 +134,7 @@ enum Dialog {
 #[derive(Clone, Copy)]
 enum Icon {
     Play,
+    Online,
     Saves,
     Graphics,
     Mods,
@@ -162,6 +171,12 @@ pub struct Ui<'a> {
     /// The name for a new save, while it is written
     name: String,
     typing: bool,
+    /// Signing up or logging in, on the page Online
+    form: Option<Form>,
+    servers: Servers,
+    watch: Watch,
+    /// When it last looked whether they answer
+    looked: Option<f32>,
     scroll: f32,
     backdrop: Backdrop,
     wordmark: Option<Image>,
@@ -217,6 +232,10 @@ impl<'a> Ui<'a> {
             upscaler_list: None,
             name: String::new(),
             typing: false,
+            form: None,
+            servers: Servers::load(saves.folder()),
+            watch: Watch::default(),
+            looked: None,
             scroll: 0.0,
             backdrop: Backdrop::default(),
             wordmark: None,
@@ -457,7 +476,8 @@ impl<'a> Ui<'a> {
 
     /// Why it is not possible to play now
     fn blocked(&self) -> Option<&'static str> {
-        let broken = self.list.iter().any(|s| s.name == self.settings.save && s.state == State::Unreadable);
+        let alone = self.chosen_server().is_none();
+        let broken = alone && self.list.iter().any(|s| s.name == self.settings.save && s.state == State::Unreadable);
         if !self.checks.loader {
             Some(self.tr(
                 "The port has not been built: run loader\\run.ps1 once.",
@@ -519,6 +539,7 @@ impl<'a> Ui<'a> {
         match self.page {
             Page::Play if home => self.play_page(c, &mut actions),
             Page::Play => self.setup_page(c, &mut actions),
+            Page::Online => self.online_page(c),
             Page::Saves => self.saves_page(c),
             Page::Graphics => self.graphics_page(c),
             Page::Mods => self.mods_page(c, &mut actions),
@@ -558,11 +579,17 @@ impl<'a> Ui<'a> {
                 self.down = true;
                 self.focus = None;
                 self.typing = false; // the field takes it again if the click was there
+                if let Some(form) = &mut self.form {
+                    form.leave_fields();
+                }
             }
             Event::Up => self.up = true,
             Event::Wheel(n) if self.dialog.is_none() => self.scroll -= n * 60.0,
             Event::Wheel(_) => {}
             Event::Char(l) => {
+                if let Some(form) = self.form.as_mut().filter(|_| self.page == Page::Online && self.dialog.is_none()) {
+                    return form.write(l);
+                }
                 let writes = self.typing && self.dialog.is_none();
                 if writes && l == '\u{8}' {
                     self.name.pop();
@@ -572,6 +599,9 @@ impl<'a> Ui<'a> {
             }
             Event::Key(9, shift) => {
                 self.typing = false;
+                if let Some(form) = &mut self.form {
+                    form.leave_fields();
+                }
                 let n = self.buttons.len();
                 let at = self.focus.as_ref().and_then(|f| self.buttons.iter().position(|b| b.0 == *f));
                 let next = match (at, shift) {
@@ -708,6 +738,7 @@ impl<'a> Ui<'a> {
         let y = 48.0;
         let links = [
             (Page::Play, Icon::Play, self.tr("Play", "Jugar")),
+            (Page::Online, Icon::Online, self.tr("Online", "En línea")),
             (Page::Saves, Icon::Saves, self.tr("Saves", "Partidas")),
             (Page::Graphics, Icon::Graphics, self.tr("Graphics", "Gráficos")),
             (Page::Mods, Icon::Mods, self.tr("Mods", "Mods")),
@@ -792,7 +823,7 @@ impl<'a> Ui<'a> {
             let progress = work.progress();
             return self.preparing(c, bar, &progress);
         }
-        if blocked.is_none() && !self.prepared {
+        if blocked.is_none() && !self.prepared && self.chosen_server().is_none() {
             return self.to_prepare(c, bar, actions);
         }
         let heading =
@@ -801,7 +832,7 @@ impl<'a> Ui<'a> {
         let s = &self.settings;
         let how = format!(
             "{}  ·  {}{}  ·  {}",
-            self.save_name(&s.save),
+            self.chosen_server().map_or_else(|| self.save_name(&s.save), |server| server.name.clone()),
             if s.fullscreen {
                 let size = s.full_size.filter(|size| self.checks.draw_size && *size != self.monitor);
                 let size = size.map(|size| format!(", {}", size_name(size))).unwrap_or_default();
@@ -1618,6 +1649,12 @@ fn status(c: &mut Canvas, at: (f32, f32), fine: bool) {
 fn draw_icon(c: &mut Canvas, icon: Icon, (x, y): (f32, f32), ink: Colour) {
     match icon {
         Icon::Play => c.polygon(&[(x - 4.0, y - 5.5), (x + 6.0, y), (x - 4.0, y + 5.5)], ink),
+        Icon::Online => {
+            // Two people and the line between them
+            c.circle((x - 4.5, y + 3.5), 2.8, ink);
+            c.circle((x + 4.5, y - 3.5), 2.8, ink);
+            c.line(&[(x - 4.5, y + 3.5), (x + 4.5, y - 3.5)], 1.3, ink);
+        }
         Icon::Saves => {
             c.frame(rect(x - 6.0, y - 5.5, 12.0, 11.0), 2.0, ink);
             c.line(&[(x - 6.0, y - 1.5), (x + 6.0, y - 1.5)], 1.2, ink);
@@ -1682,6 +1719,7 @@ mod tests {
                 no_vsync: true,
                 bodies: true,
                 refresh: 120,
+                way: None,
                 preparer: None,
             };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
@@ -2164,7 +2202,8 @@ mod tests {
             no_vsync: false,
             bodies: false,
             refresh: 0,
-            preparer: None,
+            way: None,
+                preparer: None,
         };
         p.picture("missing.bmp");
         assert!(!p.can("play"));
@@ -2230,4 +2269,67 @@ mod tests {
             println!("{page}: {:.2} ms a picture", start.elapsed().as_secs_f32() * 5.0);
         }
     }
+
+    const PRINT: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    /// Writes into the form and waits until the answer has come
+    fn answered(p: &mut Player, dir: &std::path::Path, says: &str) {
+        p.ui.checks.way = Some(Way::saying(dir, says));
+        p.click("form go");
+        for _ in 0..500 {
+            p.draw(&[]);
+            if !p.can("form back") || p.can("form go") {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("no answer");
+    }
+
+    #[test]
+    fn signs_up_once_and_then_plays_there() {
+        let (dir, saves) = folder("online");
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.settings.language = "en".into();
+        p.ui.checks.way = Some(Way::saying(&dir, ""));
+        p.click("page Online");
+        p.picture("online-empty.bmp");
+        p.click("sign up:");
+        assert!(!p.can("form go"));
+        p.write("127.0.0.1:1/CODE-ABC");
+        p.click("field:1");
+        p.write("Traveler");
+        p.click("field:2");
+        p.write("a long secret");
+        p.picture("online-sign-up.bmp");
+        // Half an invite is not sent to anybody
+        p.click("form go");
+        assert!(p.can("form go") && p.can("field:0"));
+        p.click("field:0");
+        p.write(&"\u{8}".repeat(3));
+        p.write(PRINT);
+        answered(&mut p, &dir, r#"{"error": "This name is taken.", "why": "taken"}"#);
+        p.picture("online-refused.bmp");
+        assert!(p.ui.servers.list.is_empty() && p.ui.settings.server.is_empty());
+        answered(&mut p, &dir, r#"{"ready": true, "welcome": {"recovery": "ABCDEFGH12345678", "server": "Haven"}}"#);
+        p.picture("online-recovery.bmp");
+        assert!(matches!(&p.ui.dialog, Some(Dialog::Note(text)) if text.contains("ABCDEFGH12345678")));
+        p.click("no");
+        assert_eq!(p.ui.settings.server, PRINT);
+        assert_eq!(p.ui.servers.list[0].account, "Traveler");
+        p.picture("online-list.bmp");
+        p.click("page Play");
+        p.picture("online-play.bmp");
+        assert!(p.click("play").play);
+        // What is kept has neither the password nor the code of the invite
+        let kept = fs::read_to_string(dir.join("servers.txt")).unwrap();
+        assert!(!kept.contains("secret") && !kept.contains("CODE"));
+        p.click("page Online");
+        p.click("solo:");
+        assert!(p.ui.settings.server.is_empty());
+        p.click(&format!("forget:{PRINT}"));
+        assert!(p.ui.servers.list.is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
 }

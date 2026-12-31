@@ -84,6 +84,10 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 impl Saves {
+    pub fn folder(&self) -> &Path {
+        &self.runtime
+    }
+
     pub fn new(runtime: &Path) -> Saves {
         Saves { runtime: runtime.into() }
     }

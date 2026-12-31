@@ -61,13 +61,39 @@ extern "system" {
         returned: *mut u32,
         overlapped: *mut c_void,
     ) -> i32;
+    fn GlobalLock(memory: Handle) -> *const u16;
+    fn GlobalUnlock(memory: Handle) -> i32;
+    fn GlobalSize(memory: Handle) -> usize;
     fn GetLocalTime(time: *mut SystemTime);
     fn FileTimeToSystemTime(file_time: *const u64, time: *mut SystemTime) -> i32;
     fn SystemTimeToTzSpecificLocalTime(zone: *const c_void, universal: *const SystemTime, local: *mut SystemTime) -> i32;
 }
 #[link(name = "user32")]
 extern "system" {
+    fn OpenClipboard(window: Handle) -> i32;
+    fn CloseClipboard() -> i32;
+    fn GetClipboardData(format: u32) -> Handle;
     fn MessageBoxW(window: Handle, text: *const u16, title: *const u16, kind: u32) -> i32;
+}
+
+/// The text that was copied last, or nothing
+pub fn clipboard() -> String {
+    // SAFETY: the memory is only read while it is locked, and not beyond its size.
+    unsafe {
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            return String::new();
+        }
+        let memory = GetClipboardData(13); // CF_UNICODETEXT
+        let text = if memory.is_null() { std::ptr::null() } else { GlobalLock(memory) };
+        let mut out = String::new();
+        if !text.is_null() {
+            let all = std::slice::from_raw_parts(text, (GlobalSize(memory) / 2).min(4096));
+            out = String::from_utf16_lossy(all.split(|c| *c == 0).next().unwrap_or(&[]));
+            GlobalUnlock(memory);
+        }
+        CloseClipboard();
+        out
+    }
 }
 
 pub fn wide(s: &str) -> Vec<u16> {

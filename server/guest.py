@@ -45,6 +45,11 @@ def signs_in(given, print_):
     """What the host gets of a name and a password: never the password (passkey.py)"""
     name = str(given.get("name", "")).strip()
     account = {"do": given.get("do"), "name": name}
+    chosen = given.get("new password") or given.get("password") if account["do"] != "log in" else None
+    if chosen and (wrong := passkey.wrong(name, chosen)):  # the host cannot see that, he never gets the password
+        refused = tunnel.Refused(wrong)
+        refused.why = "password"
+        raise refused
     for ours, theirs in (("password", "pass"), ("new password", "new")):
         if given.get(ours):
             account[theirs] = passkey.make(name, given[ours], print_.hex())
@@ -88,7 +93,7 @@ class Host:
             refused = tunnel.Refused(str(answer["error"])[:300])
             refused.why = str(answer.get("why", ""))[:20]
             raise refused
-        self.welcome = answer.get("welcome") or {}
+        self.welcome = {**(answer.get("welcome") or {}), "server": str(answer.get("server", ""))[:40]}
         self.session, self.login_key = answer["session"], answer["login key"].encode()
         self.seal = tunnel.Seal(bytes.fromhex(answer["number"]), bytes.fromhex(answer["key"]), tunnel.TO_HOST, tunnel.TO_GUEST)
         where = writer.get_extra_info("peername")
@@ -221,12 +226,21 @@ async def main():
     ap.add_argument("--dump", help="where to find the local game copy for patch files")
     ap.add_argument("--join", required=True, help="the invite of the host; - reads one line of JSON from the standard input: "
                     "{\"invite\": ..., \"account\": {\"do\": \"sign up\", \"name\": ..., \"password\": ...}}")
+    ap.add_argument("--only-enter", action="store_true", help="sign up or log in, say what came of it, and end")
     a = ap.parse_args()
     drserver.CONTENT_DIR, drserver.DUMP_PATCH_DIR = drserver.content_paths(drserver.ROOT, a.dump)
     folder = drserver.prepare(a.log)
     try:
         given = json.loads(sys.stdin.readline()) if a.join == "-" else {"invite": a.join}  # a password must not stand in a command line
         host = Host(given["invite"], os.path.dirname(folder), drserver.log, given.get("account"))
+        if a.only_enter:
+            host.voice_port = 1  # nobody will speak
+            _, writer = await host.enter()
+            writer.write(tunnel.pack({"bye": True}))
+            await writer.drain()
+            writer.close()
+            print(json.dumps({"ready": True, "welcome": host.welcome}), flush=True)
+            return 0
         await host.start(a.port)
     except tunnel.Refused as refused:
         drserver.log(f"guest: {refused}")

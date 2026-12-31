@@ -129,7 +129,8 @@ OFFLINE = bytes(int(one) for one in gate.OFFLINE.split("."))
 
 
 class Door:
-    def __init__(self, folder, log):
+    def __init__(self, folder, log, name="Lightkeeper"):
+        self.name = name  # as the guests see it in their list
         self.log, self.guests = log, {}  # number of the session: the guest
         self.waiting, self.came = 0, collections.defaultdict(collections.deque)
         key, crt = os.path.join(folder, "door.key"), os.path.join(folder, "door.crt")
@@ -273,7 +274,7 @@ class Door:
         self.guests[guest.number] = guest
         self.log(f"door: guest {who.id} is here")
         writer.write(tunnel.pack({"session": guest.token, "number": guest.number.hex(), "key": guest.key.hex(), "login key": gate.LOGIN_KEY.pem.decode(),
-                                  "voice": bool(voice.NODE.address), "welcome": getattr(who, "welcome", {})}))
+                                  "voice": bool(voice.NODE.address), "welcome": getattr(who, "welcome", {}), "server": self.name}))
         await writer.drain()
         return guest
 
@@ -284,7 +285,10 @@ class Door:
             guest.first, guest.away = writer, None
             while True:
                 async with asyncio.timeout(QUIET):
-                    await tunnel.take(reader)
+                    told = await tunnel.take(reader)
+                if told.get("bye"):  # he does not want his place kept
+                    self.leave(guest, "")
+                    return
                 writer.write(tunnel.pack({}))
                 await writer.drain()
         elif kind == "social":

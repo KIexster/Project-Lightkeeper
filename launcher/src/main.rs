@@ -7,6 +7,7 @@ mod canvas;
 mod game;
 mod json;
 mod mods;
+mod online;
 mod pick;
 mod prepare;
 mod saves;
@@ -331,6 +332,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
             no_vsync,
             bodies,
             refresh: window::refresh(),
+            way: python.as_ref().map(|p| online::Way::new(p, &paths.root, &paths.runtime)),
             preparer: python.as_ref().map(|p| Preparer::new(p, &paths.root, &paths.runtime, &paths.loader, &paths.dump)),
         };
         let in_use = || window::game_is_open() || !port_is_free(port);
@@ -368,16 +370,22 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     } else {
         command.env_remove("DRGATE_OSIRIS");
     }
+    // On the server of somebody else, guest.py takes the place of the own one. A DRGATE_DB means the own one.
+    let servers = online::Servers::load(&paths.runtime);
+    let own = options.play && env::var_os("DRGATE_DB").is_some();
+    let host = servers.find(&settings.server).filter(|_| !own);
+    command.arg("-I");
+    if host.is_some() {
+        command.arg(paths.root.join(r"server\guest.py")).args(["--join", "-", "--log"]).arg(paths.runtime.join("guest.log"));
+    } else {
+        command.arg(paths.root.join(r"server\drserver.py")).arg("--log").arg(paths.runtime.join("server.log"));
+        command.args(server_options(&game)).env("DRGATE_DB", &save);
+    }
     let mut server = command
-        .arg("-I")
-        .arg(paths.root.join(r"server\drserver.py"))
-        .args(["--port", &port.to_string(), "--log"])
-        .arg(paths.runtime.join("server.log"))
-        .args(server_options(&game))
-        .env("DRGATE_DB", &save)
+        .args(["--port", &port.to_string()])
         .current_dir(&paths.root)
         .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
+        .stdin(if host.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(out)
         .stderr(err)
         .spawn()
@@ -386,7 +394,10 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         let _ = server.kill();
         return Err(format!("The server could not be tied to this program: {e}"));
     }
-    log.line(&format!("server: process {}, port {port}", server.id()));
+    if let (Some(host), Some(mut input)) = (host, server.stdin.take()) {
+        let _ = input.write_all(online::request(&host.invite(), None).as_bytes());
+    }
+    log.line(&format!("server: process {}, port {port}{}", server.id(), if host.is_some() { ", of somebody else" } else { "" }));
 
     let result = play(&paths, port, &game, &job, &mut server, log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.
@@ -394,6 +405,13 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     let _ = server.wait();
     log.line("server: stopped");
     result.map_err(|e| {
+        // What the other server has said, in place of "it has stopped"
+        let said = fs::read_to_string(&output).unwrap_or_default();
+        let said = said.lines().filter_map(online::hear).last().filter(|_| host.is_some());
+        if let Some(online::Answer::No { why, text }) = said {
+            let hint = tr("Choose Online and then LOG IN.", "Elige En línea y después ENTRAR.");
+            return if why == "login" { format!("{text}\n{hint}") } else { text };
+        }
         format!("{e}\n\n{} {}, {}", tr("Details:", "Detalles:"), paths.runtime.join("drloader.log").display(), output.display())
     })
 }

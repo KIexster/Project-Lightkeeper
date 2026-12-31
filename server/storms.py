@@ -105,7 +105,9 @@ class Storms:
 
     # ---- helpers ----
     def sides(self, uid):
-        """Whom something that goes off in a place can hit."""
+        """Whom something that goes off in a place can hit. Nobody, if he has given the weapon away by now."""
+        if uid not in self.session.weapons:
+            return []
         return [Foes(self, uid)] + ([Rivals(self, uid)] if self.session.others.pvp.camp is not None or self.session.trove.lesson else [])
 
     def side(self, uid, monster):

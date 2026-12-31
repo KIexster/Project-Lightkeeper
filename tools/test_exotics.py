@@ -236,6 +236,12 @@ shot(s)
 same("Polaris Lance: the fifth explodes, and it burns", wait(s, 7), {M: 5.0, N: 5.0})
 shot(s)
 same("Polaris Lance: only that one", wait(s, 7), {})
+for number in range(5):
+    shot(s, number < 4)
+mine = s.weapons.pop("U")
+s.exotics.tick(clock[0] + 1)  # it was due after he had taken the weapon apart
+s.weapons["U"] = mine
+same("Polaris Lance: no explosion of a weapon that is gone", wait(s, 7), {})
 boss = next(k for k, v in combat.table("BasePrefab/MonsterPrefab").items() if v.get("numericTier") == 6)
 s.foes[M].prefab_id = boss
 for _ in range(5):

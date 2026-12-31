@@ -51,6 +51,18 @@ int main(void) {
     g_hwnd = h;
     g_queue_live = 1;
 
+    // Our own cursor: the tip is its corner, and it has the size of the cursors of the screen.
+    for (UINT dpi = 96; dpi <= 192; dpi += 48) {
+        ICONINFO icon;
+        BITMAP picture;
+        HCURSOR cursor = own_cursor(dpi);
+        CHECK(cursor && cursor != LoadCursorW(NULL, (LPCWSTR)IDC_ARROW) && cursor == own_cursor(dpi));
+        CHECK(GetIconInfo(cursor, &icon) && !icon.fIcon && !icon.xHotspot && !icon.yHotspot && icon.hbmColor);
+        CHECK(GetObjectW(icon.hbmColor, sizeof picture, &picture) && picture.bmWidth == GetSystemMetricsForDpi(SM_CXCURSOR, dpi));
+        DeleteObject(icon.hbmColor);
+        DeleteObject(icon.hbmMask);
+    }
+
     // Without --mouse the mouse is still a finger, and hovering says nothing.
     SEND(WM_MOUSEMOVE, 5, 5);
     CHECK(empty());

@@ -1,8 +1,8 @@
 """The bonfire in the Wolf Den on Christmas Eve and New Year's Eve (docs/clan.md): people meet there, a board counts down to midnight, then there are fireworks.
 
 The client has all of it (FestivalBonfireEntity), with a line of its own: "The Den Bonfire is burning bright, and everyone's begun to gather." It shows what the
-properties say, and the server only sets them. What the live server sent is not known, only that there was a bonfire on both evenings, with fireworks at the
-countdown. Places and times are ours."""
+properties say, and the server only sets them. What the live server sent is not known, only when the two evenings
+were, and that there were fireworks at the countdown. The places are ours."""
 import datetime
 import time
 
@@ -14,11 +14,11 @@ SEATED = 6400016  # DressData "sit": on the ground. Ours
 EVES = (12, 24), (12, 31)
 CLOSED, READY, PREHEAT, COUNTDOWN, LAST, FIREWORKS, FIREWORKS_END, BEFORE_END, END = range(9)  # UConst.FestivalBonfireTimeStage
 OUT, SMALL, BURNS, BIG, SMALLER = 1, 2, 3, 4, 5  # UConst.FestivalBonfireFlameState
-# When a stage begins, in seconds from midnight, and how the fire burns then. Which flame belongs to which stage is from the client, the times are ours, in the
-# time of the computer that the server runs on
-PLAN = ((-7200, READY, OUT), (-5400, PREHEAT, SMALL), (-3600, COUNTDOWN, BURNS), (-60, LAST, BURNS), (0, FIREWORKS, BIG), (600, FIREWORKS_END, BIG),
-        (900, BEFORE_END, SMALLER), (1800, END, OUT))
-OVER = 2100
+# When a stage begins, in seconds from midnight, and how the fire burns then. Which flame belongs to which stage is from the client. On live it went from 20:00 to
+# 01:00 (Weekly Patch Notes 1218, December 2025); the steps in between are ours, and so is the clock: that of the computer that the server runs on
+PLAN = ((-14400, READY, OUT), (-13500, PREHEAT, SMALL), (-3600, COUNTDOWN, BURNS), (-60, LAST, BURNS), (0, FIREWORKS, BIG), (900, FIREWORKS_END, BIG),
+        (1800, BEFORE_END, SMALLER), (3300, END, OUT))
+OVER = 3600
 PLACE = (-36.5, 1.05, 28.2)  # ours, as all places here: on the square, right in front of where one comes in
 BOARD, SIZE = [0.0, 4.2, 0.0], 3.0  # the board: over the fire, and how large
 ROCKETS = ["e32184", "e32185", "e32186", "e32187", "e32188", "e32189"]  # BaseModel "fireworks 1" to "6"

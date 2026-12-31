@@ -16,10 +16,10 @@ def at(*when):
 
 class Test(unittest.TestCase):
     def test_when(self):
-        for when, wanted in (((2026, 12, 31, 21, 59), None), ((2026, 12, 31, 22), bonfire.READY), ((2026, 12, 31, 22, 45), bonfire.PREHEAT),
+        for when, wanted in (((2026, 12, 31, 19, 59), None), ((2026, 12, 31, 20), bonfire.READY), ((2026, 12, 31, 22, 45), bonfire.PREHEAT),
                              ((2026, 12, 31, 23, 58), bonfire.COUNTDOWN), ((2026, 12, 31, 23, 59, 30), bonfire.LAST), ((2027, 1, 1), bonfire.FIREWORKS),
-                             ((2027, 1, 1, 0, 12), bonfire.FIREWORKS_END), ((2027, 1, 1, 0, 20), bonfire.BEFORE_END), ((2027, 1, 1, 0, 31), bonfire.END),
-                             ((2027, 1, 1, 0, 40), None), ((2026, 12, 24, 23), bonfire.COUNTDOWN), ((2026, 12, 30, 23), None), ((2026, 12, 31, 0, 5), None)):
+                             ((2027, 1, 1, 0, 20), bonfire.FIREWORKS_END), ((2027, 1, 1, 0, 40), bonfire.BEFORE_END), ((2027, 1, 1, 0, 59), bonfire.END),
+                             ((2027, 1, 1, 1), None), ((2026, 12, 24, 23), bonfire.COUNTDOWN), ((2026, 12, 30, 23), None), ((2026, 12, 31, 0, 5), None)):
             with self.subTest(when=when):
                 self.assertEqual((bonfire.stage(at(*when)) or {}).get("stage"), wanted)
 
@@ -29,7 +29,7 @@ class Test(unittest.TestCase):
         self.assertEqual(bonfire.stage(at(2026, 12, 31, 23, 59, 30))["curStageEndTime"], at(2027, 1, 1))
 
     def test_what_the_client_gets(self):
-        told, now = [], [at(2026, 12, 31, 21)]
+        told, now = [], [at(2026, 12, 31, 19)]
         session = types.SimpleNamespace(den=types.SimpleNamespace(data=b"den"), remove_entity=lambda eid: told.append("gone"),
                                         create_in_space=lambda cls, props, place: told.append((cls, props["stage"])) or b"fire",
                                         set_props=lambda eid, props: told.append(props))

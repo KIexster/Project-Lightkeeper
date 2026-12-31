@@ -678,7 +678,7 @@ class Duel:
 
     def ward(self, on):
         """The client shows that nothing else hurts him. He goes on fighting, so he is not `immune` (strikes.protect)."""
-        self.session.set_props(self.boss, {"protectedParts": dict.fromkeys(("all", "body", *combat.weak_spots(BOSS)), int(on))})
+        self.session.set_map(self.boss, "protectedParts", dict.fromkeys(("all", "body", *combat.weak_spots(BOSS)), int(on)))
 
     def lay(self, spot):
         """A sword lies there."""

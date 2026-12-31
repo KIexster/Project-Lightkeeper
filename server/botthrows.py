@@ -94,8 +94,8 @@ class Throws:
             self.tells(bot, (15, {1: cast}))
 
     def flies(self, now, bot, whom, throw, cast):
-        """It leaves his hand, unless he has fallen before."""
-        if bot.combat.dead:
+        """It leaves his hand, unless he has fallen before. From then on it is on its way, whatever becomes of him."""
+        if bot.combat.dead or not whom.position:  # or that one has just left
             return
         if not throw.homes:
             self.tells(bot, self.effect(bot, cast, cast + 2, READIES), self.effect(bot, cast + 2, cast + 4, LEAVES), (11, {1: cast + 4}), (11, {1: cast + 2}))

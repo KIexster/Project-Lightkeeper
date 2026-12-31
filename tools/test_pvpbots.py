@@ -605,6 +605,16 @@ class Match(test_ironbar.IronBar):
         self.go(1)
         self.assertEqual((self.lost(), 1143 in self.spells()), (0, True))
 
+    def test_who_leaves_before_it_flies(self):
+        for role in "h102", "h308":
+            with self.subTest(role):
+                bot = self.throws(role)
+                self.squad.throws.begins(bot, self.a, self.now)
+                self.squad.opponents, self.a.position = lambda who: [], None
+                self.squad.throws.tick(self.now + 5)
+                self.assertEqual((self.spells(), self.lost()), ([], 0))
+                self.a.position = (0.0, 0.0, 0.0)
+
     def test_a_throw_goes_past(self):
         for role in "h102", "h308":
             with self.subTest(role):

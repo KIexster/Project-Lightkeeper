@@ -90,6 +90,7 @@ class Clan:
         self.which = None  # the clan of which it knows this
         self.looked = 0.0
         self.asked = None  # what his client knows about his applications
+        self.calls = {}  # whom he has just invited -> when: the client does not offer them again at once
 
     def roleid(self):
         return str(self.session.avatar.get("roleid"))
@@ -377,7 +378,8 @@ class Clan:
         if good:
             gate.DB.save()
             now = time.time()
-            self.session.set_props(me, {"Guild_lastInviteMemTimes": dict.fromkeys(good, now)})
+            self.calls = {**{eid: since for eid, since in self.calls.items() if now - since < applications.PAUSE}, **dict.fromkeys(good, now)}
+            self.session.set_props(me, {"Guild_lastInviteMemTimes": dict(self.calls)})
         self.session.log(f"clan: invites {len(good)} of {len(whom)}, code {code}")
         self.session.entity_call("Guild.RespInviteAvatarJoinGuild", code, good, clan["id"] if clan else "", eid=me)
         return bool(good)

@@ -120,10 +120,11 @@ class Research:
                 one[0] = FINISHED
                 self.session.log(f"shifting gates: challenge {task} is done")
                 self.session.set_attr(self.session.avatar_id, ["Trove_weeklyTask", int(task)], FINISHED, gate.PROP_INT)
+                self.session.triumphs.happened("CustomEnumTrigger", troveWeeklyTask=1)
                 gate.DB.save()
 
     def counted(self, number, *names):
-        """So many of something that the challenges, and the quests of the season and the battle pass, only know by a name."""
+        """So many of something that the challenges, and by way of the season its quests, the battle pass and the Triumphs, only know by a name."""
         self.happened("CustomEnumTrigger", number, **dict.fromkeys(names, number))
         self.session.season.happened("CustomEnumTrigger", number, **dict.fromkeys(names, number))
 

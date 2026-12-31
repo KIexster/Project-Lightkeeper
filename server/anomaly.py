@@ -329,8 +329,14 @@ class Hunt:
             self.session.entity_call("Trove.OnBlueprintSuccess", me.decode(), self.trove.area, eid=me)
             if self.trove.lesson:
                 self.trove.drop(WORTH, self.session.position)
-            self.trove.match.nuclei[self.trove.camp] += 1
-            self.trove.match.tell()
+            match = self.trove.match
+            match.nuclei[self.trove.camp] += 1
+            match.tell()
+            if not self.trove.lesson:
+                self.session.research.counted(1, "troveBlueprintGet")
+                for one in match.members():
+                    if match.camps[one] == self.trove.camp and match.nuclei[self.trove.camp] == 2:
+                        one.research.counted(2, "troveBlueprintTeamGet")
 
     def killed(self, enemy):
         return any([one.killed(enemy) for one in self.all])

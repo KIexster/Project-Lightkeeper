@@ -4,7 +4,6 @@ Needs your own runtime/tables, see simfight.py, and runtime/opmap.json (Prepare 
 import os
 import re
 import sys
-import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -261,13 +260,10 @@ class Telesto(unittest.TestCase):
             self.assertFalse({*story} & {*"{}<>#\n"})  # signs that mean something to the client
 
     def test_the_icon_of_the_catalyst(self):
-        """The player's own, if he has one: the tool that writes it, the loader that reads it and the row of the item agree."""
-        def icon():
-            return next(row for _, key, row in telesto.rows()["ItemData"] if key == telesto.CHIP).get("icon")
-        with tempfile.TemporaryDirectory() as folder, patch.object(telesto, "ICON", os.path.join(folder, "icon.dat")):
-            self.assertIsNone(icon())  # that of Jotunn's
-            with open(telesto.ICON, "wb"):
-                self.assertEqual(icon(), telesto.ICON_PLACE)
+        """The picture, the tool that turns it into the game's format, the loader that reads it and the row of the item agree."""
+        self.assertEqual(gate.game_table("ItemData")[str(telesto.CHIP)]["icon"], telesto.ICON_PLACE)
+        made = (Path(__file__).resolve().parent.parent / "loader" / "assets" / "telesto_icon.bin").read_bytes()
+        self.assertEqual((made[:4], len(made)), (b"TIC1", 4 + sum(size * size for size in telesto_icon.SIZES)))
         source = (Path(__file__).resolve().parent.parent / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
         line = next(line for line in source.splitlines() if telesto.ICON_PLACE in line)
         self.assertIn('"telesto\\\\icon.dat", "TIC1"', line)

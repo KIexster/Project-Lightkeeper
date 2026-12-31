@@ -617,10 +617,12 @@ unlocked, the other three languages, Xuan Wei and Tariq, a reserve that is not e
 The client says which volley a projectile belongs to when it flies (key 3 of its `CMD_EFFECT`), the hit has the number of the projectile, and so has the spell 356
 with which it goes off (key 3 again; `telesto.Bonds`). At short range the first ones go off before the last ones have landed, so the last explosion is the seventh of
 the volley, not the seventh after all of them stick. The client shows the damage of the explosions of the dead, but no explosion. The number that is left (30 for the size of the magazine) is not used:
-no weapon has these yet. The game has no pictures for the catalyst either: the nodes have that of the rifle's perk, the item that of Jotunn's.
-A player can give the item an icon of his own: `python -I tools/telesto_icon.py picture.png` (square, with a transparent background; needs Pillow and numpy) writes
-`runtime/telesto/icon.dat`. The server then gives the item the name of a picture that nothing in the game shows (`icon_estriction_gift01`), and the loader puts his
-into it (`loader/src/portrait.c`). A picture made out of the game's own stays with the player: it does not go into the repository.
+no weapon has these yet. The game has no pictures for the catalyst either: the nodes have that of the
+rifle's perk, and the item has ours, `loader/assets/telesto_icon.png`. The server gives the item the name of a picture that nothing in the game shows
+(`icon_estriction_gift01`), and the loader puts the icon into it (`loader/src/portrait.c`), without a change to the game's files. After a change to the picture
+run `python -I tools/telesto_icon.py loader/assets/telesto_icon.png loader/assets/telesto_icon.bin` (needs Pillow and numpy) and build. A player can have an icon
+of his own: without the second path the tool writes `runtime/telesto/icon.dat`, which goes before ours. With a copy of the game made from a phone, whose
+textures are in ASTC, the item shows the unused picture itself, a chest.
 The chest with a catalyst to choose (5200286) does not have it, so the item only names Synthesis as its source.
 
 **What a volley costs.** All that one pull of the trigger fires is one bullet of the magazine where `FixPerkData` says `decBulletOnecePerTime`: that is so for

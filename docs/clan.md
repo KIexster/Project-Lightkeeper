@@ -84,6 +84,28 @@ The page Challenges has two halves, and both come from the client's own tables. 
 Ours: the last season with goals is the sixth, so the seventh has those. The levels of the season begin when level 10 is reached. A fight at 701 to 705 counts as a
 large stronghold. What a member has done this week stays his when he changes clans, so nobody is paid twice. The mail for each new level is not there.
 
+## The banner (server/banner.py)
+
+In 28 places with an activity (strikes, raids, Mutators, dungeons) the level script has one spot for the banner of a Pack (`GuildDungeonFlag`). A member plants it
+there, and everybody who plays has its bonuses. Which ones depends on the level of the Hangar (`ClanNewBuffData`):
+
+| Bonus | from Hangar level | what it does here |
+|---|---|---|
+| Tactical Resupply | 1 | who comes near gets Heavy ammunition and his whole Super, once |
+| Battle Cry | 1, 6 | +2 %, +3 % damage. The text says weapon damage; here it counts for abilities, too |
+| Iron Torrent | 2, 5 | Heavy ammunition drops 1.1 and 1.2 times as often; **ours**, the text has no number |
+| Super Overload | 3, 7 | the Super is back 10 %, 20 % sooner |
+| Radiance | 4, 7 | the text says +50 and +80 Defense. **Ours**: hits hurt 2 % and 3 % less |
+| Burned Bridge | 5 | when a member falls, the others get an Overshield. The text says 1,500; **ours**: a quarter of health and shield for 10 seconds |
+
+- The client asks for it with `ReqInsertFlag(offset, direction)` on the entity, and with `ReqAcquireFlagBuff()` when the player touches the flag. It makes the flag
+  when `insertFlagTime` changes, from what the entity has at that moment, so this comes last; `hasInsertFlag` after it, or it would say that another banner was replaced.
+- One banner stands there. Another Pack can replace it after three seconds (`DUNGEON_INSERT_FLAG_PROTECT_TIME`), and only with a higher Hangar.
+- How big it is comes from `ClanFlagSizeData`. State 2, "an ally is already placing a banner", never comes here: planting takes no time.
+- Not there yet: the banner in open places (an emote), buying other banners and poles, and choosing between them.
+
+Web: searched twice (2026-12-31), found nothing about the banner.
+
 ## Passing the walls
 
 Explore a gate first, then win its [Guild Treasure activity](activities.md). Use the activity launcher with the number below.

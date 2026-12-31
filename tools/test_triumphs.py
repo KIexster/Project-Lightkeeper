@@ -6,7 +6,7 @@ import sys
 import types
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
-from simfight import check, done, gate, session
+from simfight import check, clock, done, gate, session
 
 import archive
 import combat
@@ -144,6 +144,19 @@ me.combat.full = {"hp": 100.0, "shield": 0.0}
 me.combat.heal(30.0)
 me.combat.heal(30.0, by=me)
 same("not for oneself", me.triumphs.count(healed), 90)
+me, hurt = player(), player()
+hurt.combat.life, hurt.combat.full = {"hp": 10.0, "shield": 0.0}, {"hp": 40.0, "shield": 0.0}
+hurt.traits.usable  # it begins with the character he has now
+hurt.traits.favor("joy", 60.0, mend=20.0, pace=0.1, by=me)
+hurt.traits.favor("faster", 60.0, pace=0.1)
+hurt.traits.mends = 0.0
+for _ in range(4):
+    clock[0] += 1.1
+    hurt.traits.tick(clock[0])
+same("what goes on healing counts for who gives it, too", (hurt.combat.life["hp"], me.triumphs.count(healed), hurt.triumphs.count(healed)), (40.0, 30, 0))
+kits = "".join(open(os.path.join(os.path.dirname(triumphs.__file__), f"kits_{name}.py"), encoding="utf-8").read() for name in ("hunters", "titans", "warlocks"))
+lasts = [line for line in kits.splitlines() if ".favor(" in line and "mend=" in line]
+same("each ability that does so says whose it is", (len(lasts) > 0, [line for line in lasts if "by=self.session" not in line]), (True, []))
 me = player()
 me.combat.life, me.combat.full = {"hp": 100.0, "shield": 0.0}, {"hp": 100.0, "shield": 0.0}
 me.combat.wound(None, 5.0, None)

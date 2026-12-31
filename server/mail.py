@@ -17,6 +17,7 @@ import rewards
 STATES = READ, TAKEN = "read", "rewarded"  # as NewMailManager calls them. The client sends others itself, when it deletes a letter
 FOREVER = 10 * 365 * 86400  # seconds that a letter is kept; ours
 LIST, MARK = 323, 329  # the client's questions: for its letters, and what it has done with some
+NEW = 336  # what we say without being asked: a new letter (CmdOnRecvMailV4 + 1). The client asks for its letters only once, when it comes in
 # What else a letter of the live game has in `extra`, for the kinds of things that ours do not hold
 EXTRA = {"equipLvInfo": {}, "equipList": [], "artifactFragmentList": [], "moduleList": [], "icon": "icon_mail_avatar_01", "survey": "",
          "isOperGM": False, "mailTemplateID": 0, "escapeDict": {}, "titleDict": {}}
@@ -44,8 +45,13 @@ def letters():
 def send(avatar, name, template, items=None, words=None):
     """A letter of the game's own, by its number in MailTemplateData: the client has the texts. name: each comes only once. words: what stands in them for a
     {word}, as numbers of texts or as they are."""
-    if template:
-        avatar.setdefault("letters", {}).setdefault(name, {"template": template, "items": items or {}, "words": words or {}})
+    if not template or name in avatar.setdefault("letters", {}):
+        return
+    avatar["letters"][name] = {"template": template, "items": items or {}, "words": words or {}}
+    import social  # which needs this file itself
+    for aid, session in social.sessions.items():
+        if session.avatar is avatar:
+            social.push(aid, social.MODULES["igc"], NEW, Mail(session).row(name))
 
 
 def things(letter):

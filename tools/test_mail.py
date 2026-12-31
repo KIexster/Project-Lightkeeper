@@ -157,9 +157,12 @@ me.cs_Mail__GetSingleMailReward(b"", "d")
 same("not twice", me.avatar["bag"], 1)
 
 # ---- the server's own ----
-mail.send(me.avatar, "pack 1", 10502, {str(ITEM): 3}, {"name": "77"})
-mail.send(me.avatar, "pack 1", 10502, {str(ITEM): 9})  # each only once
-mail.send(me.avatar, "nothing", None)
+with patch.object(social, "push") as push:
+    mail.send(me.avatar, "pack 1", 10502, {str(ITEM): 3}, {"name": "77"})
+    mail.send(me.avatar, "pack 1", 10502, {str(ITEM): 9})  # each only once
+    mail.send(me.avatar, "nothing", None)
+    mail.send({}, "pack 1", 10502)  # somebody who is not here
+same("he is told once, with the letter", [(*one.args[:3], one.args[3]["mailId"]) for one in push.call_args_list], [("1", IGC, mail.NEW, "pack 1")])
 row = next(one for one in ask(323, ALL)["data"] if one["mailId"] == "pack 1")
 extra = json.loads(row["extra"])
 same("the client has the texts", (extra["mailTemplateID"], extra["escapeDict"], extra["itemDict"]), (10502, {"name": "77"}, {str(ITEM): 3}))

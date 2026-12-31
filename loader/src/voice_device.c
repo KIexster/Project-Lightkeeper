@@ -12,7 +12,7 @@
 #define JAVA "com/netease/cc/org/webrtc/voiceengine/"
 enum { RATE = 48000, CHANNELS = 1, PARTS = 100 };  // PARTS: buffers a second, as in WebRTC
 
-int g_voice_tone;  // --voice-tone: its frequency, 0 is silence
+int g_voice_tone;  // --voice-tone: how high its voice is (Hz), 0 is silence
 
 typedef SYSV void (*cache_fn)(void *env, jobj *self, jobj *buffer, int64_t engine);
 typedef SYSV void (*data_fn)(void *env, jobj *self, int32_t bytes, int64_t engine);
@@ -74,21 +74,19 @@ static void stop(stream *s) {
     s->thread = NULL;
 }
 
-// Once in two seconds with sound: how loud it is and about how high, so that a test can see what arrives.
+// Once in two seconds with sound: how loud it is and how much of the time, so that a test can see what arrives.
 static void watch(const char *what, const int16_t *samples, int count, int channels, int rate) {
-    static struct { const char *what; int peak, turns, seen; bool above; } all[2];
+    static struct { const char *what; int peak, parts, seen; } all[2];
     int i = all[0].what == what || !all[0].what ? 0 : 1;
     all[i].what = what;
-    for (int k = 0; k < count; k += channels) {
-        int v = abs(samples[k]);
-        if (v > all[i].peak) all[i].peak = v;
-        if (samples[k] > 200 && !all[i].above) { all[i].above = true; all[i].turns++; }
-        else if (samples[k] < -200) all[i].above = false;
-        all[i].seen++;
-    }
+    int peak = 0;
+    for (int k = 0; k < count; k += channels) if (abs(samples[k]) > peak) peak = abs(samples[k]);
+    if (peak > all[i].peak) all[i].peak = peak;
+    all[i].parts += peak > 200;
+    all[i].seen += count / channels;
     if (all[i].seen < 2 * rate) return;
-    if (all[i].peak > 200) LOGI("voice: %s, loudest %d, about %d Hz", what, all[i].peak, (int)((int64_t)all[i].turns * rate / all[i].seen));
-    all[i].peak = all[i].turns = all[i].seen = 0;
+    if (all[i].peak > 200) LOGI("voice: %s, loudest %d, %d %% of the time", what, all[i].peak, all[i].parts / 2);
+    all[i].peak = all[i].parts = all[i].seen = 0;
 }
 
 static DWORD WINAPI play(void *arg) {
@@ -129,15 +127,18 @@ static DWORD WINAPI record(void *arg) {
     int16_t *samples = s->buffer->buf;
     int frames = s->rate / PARTS;
     double angle = 0;
+    uint64_t count = 0;
     timeBeginPeriod(1);
     for (uint64_t next = GetTickCount64(); s->runs && give;) {
         uint64_t now = GetTickCount64();
         if (now < next) { Sleep((DWORD)(next - now)); continue; }
         next = (now - next > 200 ? now : next) + 1000 / PARTS;
-        for (int i = 0; i < frames; i++, angle += 6.283185307179586 * g_voice_tone / s->rate) {
-            // like speech it pauses: the engine takes what never changes for noise
-            bool on = now % 1000 < 700;
-            for (int c = 0; c < s->channels; c++) samples[i * s->channels + c] = g_voice_tone && on ? (int16_t)(8000 * sin(angle)) : 0;
+        for (int i = 0; i < frames; i++) {
+            // like a voice: overtones, a pitch that moves, syllables and pauses. The engine filters out an even tone as noise
+            double t = (double)count++ / s->rate, value = 0, loud = fmod(t, 2.0) < 1.6 ? 0.5 - 0.5 * cos(6.283185307179586 * 4 * t) : 0;
+            for (int k = 1; k <= 12; k++) value += sin(k * angle) / k;
+            angle += 6.283185307179586 * g_voice_tone * (1 + 0.15 * sin(6.283185307179586 * 0.7 * t)) / s->rate;
+            for (int c = 0; c < s->channels; c++) samples[i * s->channels + c] = g_voice_tone ? (int16_t)(6000 * loud * value) : 0;
         }
         watch("said", samples, frames * s->channels, s->channels, s->rate);
         give(g_jni_env, s->self, s->bytes, s->engine);
@@ -165,7 +166,15 @@ H(h_record_init) {
 H(h_record_start) { start(&g_record, record); return (jval){ .i = 0 }; }
 H(h_record_stop) { stop(&g_record); return (jval){ .z = 1 }; }
 
+// "RECORD" is the microphone. We have none, so the answer is no; the test tone needs nobody's permission.
+H(h_query_permission) {
+    const jobj *asked = a[0].l;
+    const char *what = asked && asked->str ? asked->str : "";
+    return (jval){ .z = !strcmp(what, "RECORD") && g_voice_tone };
+}
+
 void voice_device_register(void) {
+    jni_register("com/netease/game/MessiahNativeActivity", "queryPermission", "*", h_query_permission);
     jni_register(JAVA "WebRtcAudioManager", "<init>", "*", h_manager_new);
     jni_register(JAVA "WebRtcAudioManager", "init", "*", h_manager_init);
     jni_register(JAVA "WebRtcAudioManager", "isDeviceBlacklistedForOpenSLESUsage", "*", h_yes);

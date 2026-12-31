@@ -20,8 +20,9 @@ import voice as nodes
 
 ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
 VOICE = 237  # CmdJoinAudioChannel, seen in the game: `channelId`, `extra`, `ip`
+LEAVE_VOICE = 239  # CmdLeaveAudioChannel: `channelId`
 CONFIG = 315  # `keys`: the settings for voice. Without an answer the client starts no engine
-COMMANDS = {VOICE, CONFIG, ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
+COMMANDS = {VOICE, LEAVE_VOICE, CONFIG, ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
 SAID, NEWS, CHANGED = 132, 142, 146  # what we say without being asked: a message, the channels with new ones, a channel
 LEFT, RENAMED, KICKED, NEW_META, JOINED, CREATED, DELETED, NEW_OWNER = 0, 1, 2, 3, 4, 6, 9, 11  # kinds of CHANGED (ChannelChangeType)
 WHISPER, SYSTEM, GROUP = 0, 2, 3  # ChannelSummary.type. That 3 is a group is in ChatComponent, the others are from the notes
@@ -238,6 +239,9 @@ class Chat:
         name = str(wish.get("channelId") or "")
         if command == VOICE:
             return {"channelInfo": self.speak(name)}
+        if command == LEAVE_VOICE:  # also when he is no longer in the fireteam
+            halls.get(name[1:], {}).get("inside", {}).pop(self.aid, None)
+            return {}
         channel = self.mine(name)
         if command == SAY:
             return {"done": True, "messageId": self.say(name, channel, wish)}

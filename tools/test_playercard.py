@@ -10,6 +10,7 @@ combat = types.ModuleType("combat")
 combat.table = lambda name: {}
 gate = types.ModuleType("gate")
 gate.SEASON = 1
+gate.plain = lambda name: name.strip()
 gate.DB = types.SimpleNamespace(save=lambda: None)
 rankings = types.ModuleType("rankings")
 rankings.props = lambda session: {"curRankTitle": {"titleID": 0}}
@@ -79,7 +80,7 @@ class PlayerCardTest(unittest.TestCase):
     def test_rename_starts_with_free_change(self):
         self.session.rewards = types.SimpleNamespace(pay=lambda *args: True, tell=lambda: None)
         self.session.avatar["pub_info"] = {}
-        self.card.rename("New Name")
+        self.card.rename("New Name ")
         self.assertEqual(self.session.avatar["name"], "New Name")
         self.assertEqual(self.card.state()["renamed"], 1)
 

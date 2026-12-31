@@ -80,7 +80,7 @@ Card; the intro five times a month, as the client says.
 
 ## Mail
 
-`server/mail.py`, tested by `tools/test_mail.py`; **not tried in the game yet**. The list, reading and taking are as in a recording of
+`server/mail.py`, tested by `tools/test_mail.py`; tried in the game (2026-12-31). The list, reading and taking are as in a recording of
 the live game (2026-12-27, client 1.3.61482375). The letters come from a file that you write yourself, `runtime/mail.json`:
 
 ```json
@@ -99,6 +99,9 @@ Each request reads the file once. Edits take effect on the next request, even in
   milliseconds. The client hides it when `send_at + valid_time` is over.
 - In the loot recording a single reward result carries a list of ten string mail IDs. The test
   in `tools/test_mail.py` uses synthetic letters and repeats the claim to check that it pays once.
+- The client asks for its letters once, when it comes in. A new one has to be announced: a push to `igc` with `cmd` 336 (`CmdOnRecvMailV4` + 1) and the letter.
+- The server writes letters itself with `mail.send`: they are in the save of the player (`letters`), and carry `mailTemplateID` and in `escapeDict` the words
+  for the places in the text (`{name}`; the number of a text is enough).
 - What is in it is asked for on the game server: `Mail.GetSingleMailReward`, `Mail.GetAllMailReward` → `Mail.GetMailRewardResult` with the letters,
   and then `Item.OnReceiveItems` with the source `Mail`. After that the client marks the letter as read once more, and the answer has `rewarded` too.
 - **What is in a letter** is in `extra`: `itemDict` (number of the item as text → how many), and `equipList`, `artifactFragmentList` and `moduleList` for
@@ -253,6 +256,13 @@ character ID for a reply. Both players must see each other. The recipient gets
 `NotifyOnSayHi` with the sender's entity ID. A reply to an active greeting sends
 `NotifySayHiDone` back. There is no additional engagement bonus. This exchange has
 been checked with two simulated players and still needs a two-client check.
+
+**The list of conversations** (the page with CONTACTS) is not from the chat service: the client takes it from the player's property `Friend_recentContacts`,
+`{aid: when last, in seconds}` (`FriendComponent.ListRecentContacts`), and asks for a new entry's name card itself. Without it a message of somebody who is no
+friend only shows the red number, and there is no way to read it. The server makes it from the whispers that are saved, the newest 50 (ours).
+`Friend.DelRecentContacts(aid)` takes one off the list; the next message brings it back (ours). Web: searched (2026-12-31), found nothing about it.
+
+The name card has the Pack: `guildName`, `guildBrief` (its tag), `guildId`. Without `guildBrief` the window INVITE of a Pack reports an error.
 
 Two online players can also send `/hi` to each other in a private conversation within one minute.
 The messages are ordinary whispers. Repeating the command from one side does not count.

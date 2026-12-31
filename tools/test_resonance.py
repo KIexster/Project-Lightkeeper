@@ -63,6 +63,16 @@ class ResonanceTest(unittest.TestCase):
         self.resonance.keep(weapon, resonance.HARMONIC, one)
         self.assertEqual(self.resonance.slot(weapon, resonance.HARMONIC), one)
 
+    def test_only_attributes_that_are_there_can_be_locked(self):
+        weapon, spent = "weapon", []
+        have = [{"affixId": 1, "value": 1}, {"affixId": 2, "value": 2}]
+        self.resonance.state["slots"][weapon] = {"1": {"isUnlocked": True, "starLevel": 1, "fixedAffix": {}, "randomAffixList": have}}
+        self.session.rewards.spend = lambda cost: spent.append(cost[resonance.ANCHOR])  # and he does not have it
+        with patch.object(resonance.relics, "price", return_value=resonance.collections.Counter(), create=True):
+            for locked in [-1], [5], ["0"], [True], [0]:
+                self.resonance.wash(weapon, 1, locked)
+        self.assertEqual(spent, [resonance.ANCHORS[0]] * 4 + [resonance.ANCHORS[1]])
+
     def test_take_applies_pending_wash(self):
         weapon = "weapon"
         original = {"isUnlocked": True, "starLevel": 1, "fixedAffix": {}, "randomAffixList": [{"affixId": 1, "value": 1}]}

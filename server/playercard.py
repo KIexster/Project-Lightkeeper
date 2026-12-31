@@ -20,6 +20,7 @@ TITLE = "title"
 CLASSES = *SETS, TITLE
 TIMES = {"plaque": "plaqueGetTime", "impression": "impressionGetTime"}
 NEW, SEEN = 0, 1  # Plaque_titleData
+PLACES = 32  # ours: no list on the card is as long
 SHOWN = {"mainRoleID": "h308", "mainWeaponUid": "", "roleDisplayList": [], "weaponDisplayList": [], "badgeDisplayList": [], "signature": "",
          "privacySetting": {"usingRolePrivacy": 0, "activityPrivacy": 0}, "roleEmoteDict": {}}  # PersonalInterface, and as it begins: Wolf
 LONGEST, CHANGES = 60, 5  # characters of a signature, and how often he can change it in a month (as the client shows)
@@ -178,7 +179,7 @@ class PlayerCard:
 
     def rename(self, name):
         """The client has looked whether the name is allowed. The first change is free, any other costs a Rename Card."""
-        state, avatar, me = self.state(), self.session.avatar, self.session.avatar_id
+        state, avatar, me, name = self.state(), self.session.avatar, self.session.avatar_id, gate.plain(name)
         if not name or state.get("renamed") and not self.session.rewards.pay(RENAME, 1):
             return
         state["renamed"] = state.get("renamed", 0) + 1
@@ -194,7 +195,7 @@ class PlayerCard:
         """The name card: everything that we know. The client asks for some of it."""
         session, avatar, state = self.session, self.session.avatar, self.state()
         weapons = {item for item in avatar.get("acquired", []) if "bitSetIndex" in rewards.entry("ItemData", item)}
-        rank = rankings.props(session)["curRankTitle"]
+        rank, pack = rankings.props(session)["curRankTitle"], session.clan.state() or {}
         return {"id": session.avatar_id.decode(), "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "level": 1,
                 "teamLevel": avatar.get("teamLevel", 1), "seasonLevel": session.season.state()["level"], "onlineState": -1,
                 "usingRoleID": session.characters.role, "createRoleTime": int(avatar.get("createTime", 0)),
@@ -205,7 +206,8 @@ class PlayerCard:
                 "titleReceiveCnt": {title: one["times"] for title, one in state["title"].items()},
                 "faceId": avatar.get("faceId", 0), "faceCreateData": avatar.get("faceCreateData", {}),
                 "signature": state["shown"].get("signature", ""), **SHOWN["privacySetting"], **state["shown"].get("privacySetting", {}),
-                "guildName": "", "guildId": "", "tempGuild": 0, "AchiNum": session.triumphs.points(),
+                # without guildBrief the window that invites somebody to a Pack breaks off (ClanInvitePopWnd.OnGetCardData)
+                "guildName": pack.get("name", ""), "guildBrief": pack.get("brief", ""), "guildId": pack.get("id", ""), "tempGuild": 0, "AchiNum": session.triumphs.points(),
                 "badgeNum": len(session.triumphs.state()["seals"]), **self.stats(), **self.main(), **self.session.mentor.fields()}
 
     def main(self):
@@ -315,10 +317,15 @@ class Handlers:
             self.playercard.show("mainWeaponUid", weapon or "")
 
     def cs_PersonalInterface__SetRoleDisplay(self, eid, roles, *rest):
-        self.playercard.show("roleDisplayList", roles)
+        if isinstance(roles, (list, tuple)):
+            self.playercard.show("roleDisplayList", [role if type(role) is str and role in self.characters.equips else "" for role in roles[:PLACES]])
 
     def cs_PersonalInterface__SetWeaponDisplay(self, eid, weapons, *rest):
-        self.playercard.show("weaponDisplayList", weapons)
+        """One that he has dismantled meanwhile leaves its place empty."""
+        if isinstance(weapons, (list, tuple)):
+            self.playercard.show("weaponDisplayList", [uid if type(uid) is str and uid in self.weapons else "" for uid in weapons[:PLACES]])
 
     def cs_PersonalInterface__SetBadgeDisplay(self, eid, badges, *rest):
-        self.playercard.show("badgeDisplayList", badges)
+        if not isinstance(badges, (list, tuple)) or not all(badge == "" or type(badge) is int and badge >= 0 for badge in badges[:PLACES]):
+            return
+        self.playercard.show("badgeDisplayList", badges[:PLACES])

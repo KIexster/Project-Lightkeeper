@@ -86,8 +86,12 @@ LAG = 0.5  # seconds: so old can be what the client says about what an enemy see
 SHIP = 13.0  # metres a second: a Tomb Ship (BaseModel)
 SHIP_LOADS = 1.0  # seconds until the client has it; ours, as in chase.py
 STEADY = 3  # CurveMotionMode.UNIFORM_MOTION
+MISSING = os.environ.get("DRGATE_MISSING")  # tools/prepare.py only wants what is not there yet: "scripts", or "skills" if some of those are gone, too
+BLOW = 1 if os.environ.get("DRGATE_PREPARE") == "1" else 3  # DRGATE_LEVELS: seconds between two blows. The client only has to load them
+ANCHOR = "RedSea_Human_Battle"  # the level script next to which tools/livetable.py finds the others (gamedata.SCRIPT)
 CROWD = 6  # DRGATE_LEVELS: so many show their blows at the same time
 CONVERSATIONS = "DialogData"  # and this is not a level script
+QUESTS_THERE = "DRGATE_LEVELS: the client has the scripts of the quests"  # tools/prepare.py waits for it
 
 
 @functools.lru_cache(maxsize=None)
@@ -272,6 +276,21 @@ class Enemies:
                 *training.scripts(), *bootcamp.scripts(), *frontlines.scripts(prepare=True), *publicevents.scripts(), *self.session.quests.needs()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
             self.asked = {name for name in self.scripts if isinstance(name, str)}
+            if MISSING:
+                self.scripts = [name for name in self.scripts if not self.has(name)]
+                if not any(isinstance(name, list) for name in self.scripts):
+                    self.session.log(QUESTS_THERE)
+
+    def has(self, name):
+        """DRGATE_MISSING: whether what the client would load for this one of self.scripts is there."""
+        if name == CONVERSATIONS or name == ANCHOR:
+            return False
+        if isinstance(name, list):
+            return all(os.path.exists(os.path.join(gate.TABLES, f"taskData_{quest}.json")) for quest in name)
+        if name in combat.table("BasePrefab/MonsterPrefab"):
+            # some skills come with an enemy that does not name them (those of the tanks): if one of them is gone, nobody can tell whose it is
+            return MISSING == "scripts" and all(os.path.exists(os.path.join(gate.TABLES, "SunshineData", "MonsterSkillData", blow + ".json")) for blow in sum(combat.named(name), ()))
+        return os.path.exists(os.path.join(LEVELS, name + ".json"))
 
     def load_level(self, now):
         """DRGATE_LEVELS=1: the client loads the names of the conversations, the scripts of all quests, the level scripts and the skills
@@ -284,6 +303,7 @@ class Enemies:
         if not self.scripts:  # tools/prepare.py has saved the scripts of the quests meanwhile, and they name more of them
             self.scripts = [name for name in self.session.quests.needs(again=True) if name not in self.asked]
             self.asked.update(self.scripts)
+            self.scripts = [name for name in self.scripts if not (MISSING and self.has(name))]
         if not self.scripts and not self.shown:
             self.session.log("DRGATE_LEVELS: the client has loaded everything. Now run tools/gamedata.py")
             self.asked = set()
@@ -297,7 +317,7 @@ class Enemies:
             for quest in name:
                 self.session.quests.load(quest)
             if not self.scripts or not isinstance(self.scripts[-1], list):
-                self.session.log("DRGATE_LEVELS: the client has the scripts of the quests")
+                self.session.log(QUESTS_THERE)
         elif name in combat.table("BasePrefab/MonsterPrefab"):
             enemy, fight = self.enemy(name, (x, y - 60, z), 0.0), self.session.combat
             enemy.blows.update(combat.skills(name, fight.scene, fight.level, combat.named(name)[1]))
@@ -482,9 +502,9 @@ class Enemies:
         for enemy in self.shown:
             if enemy.eid == eid:
                 start = time.monotonic() + 2  # its model comes a little later
-                self.shown[enemy] = start + 3 * len(enemy.blows)
+                self.shown[enemy] = start + BLOW * (len(enemy.blows) - 1) + 3  # the last one needs time to load, too
                 for i, skill in enumerate(enemy.blows):
-                    self.session.combat.strike(enemy, skill, start + 3 * i)
+                    self.session.combat.strike(enemy, skill, start + BLOW * i)
 
     def cloak(self, enemy):
         """A Marauder is see-through: the client has two workflows for that, and the live server started both (docs/strikes.md)."""

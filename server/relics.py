@@ -348,6 +348,8 @@ class Handlers:
         self.relics.halo(role, number)
 
     def cs_RolePrime__UpgradePrime(self, eid, role, common=False, *rest):
+        if type(role) is not str or role not in self.relics.levels:
+            return
         self.relics.ascend(role, common)
 
     def cs_Reliquary__ReqSkillLevelReset(self, eid, role, skill, *rest):

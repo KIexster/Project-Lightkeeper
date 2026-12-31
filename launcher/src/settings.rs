@@ -45,6 +45,8 @@ pub struct Settings {
     pub frame_generation: bool,
     /// Each picture waits for the screen. Frame generation cannot do without.
     pub vsync: bool,
+    /// Voice chat with the microphone of this computer (docs/voice.md)
+    pub voice: bool,
     /// Osiris is one of the characters (docs/osiris.md), if his mod is there
     pub osiris: bool,
     /// "es", "en", or empty for that of Windows
@@ -63,6 +65,7 @@ impl Default for Settings {
             upscale: String::new(),
             frame_generation: false,
             vsync: true,
+            voice: false,
             osiris: false,
             language: String::new(),
         }
@@ -94,6 +97,7 @@ impl Settings {
                 "upscale" => s.upscale = value.into(),
                 "frame_generation" => s.frame_generation = value == "yes",
                 "vsync" => s.vsync = value != "no",
+                "voice" => s.voice = value == "yes",
                 "osiris" => s.osiris = value == "yes",
                 "language" if LANGUAGES.contains(&value) => s.language = value.into(),
                 _ => {}
@@ -104,7 +108,7 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nupscale={}\nframe_generation={}\nvsync={}\nosiris={}\nlanguage={}\n",
+            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nupscale={}\nframe_generation={}\nvsync={}\nvoice={}\nosiris={}\nlanguage={}\n",
             self.width,
             self.height,
             if self.fullscreen { "yes" } else { "no" },
@@ -114,6 +118,7 @@ impl Settings {
             self.upscale,
             if self.frame_generation { "yes" } else { "no" },
             if self.vsync { "yes" } else { "no" },
+            if self.voice { "yes" } else { "no" },
             if self.osiris { "yes" } else { "no" },
             self.language
         )
@@ -205,6 +210,7 @@ mod tests {
             upscale: "a".into(),
             frame_generation: true,
             vsync: false,
+            voice: true,
             osiris: true,
             language: "en".into(),
         };

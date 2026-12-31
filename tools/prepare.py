@@ -1,18 +1,21 @@
-# prepare.py [--loader DRLOADER.EXE] [--dump DIR] [--fresh] [--show]: makes all that the emulator reads from your own copy of the game,
+# prepare.py [--loader DRLOADER.EXE] [--dump DIR] [--fresh] [--show] [--from-game]: makes all that the emulator reads from your own copy of the game,
 # without anybody at the keyboard: people, enemies, shops and the first mission (tools/gamedata.py says what). The launcher runs it.
 #
-# It does twice what gamedata.py asks for: start the emulator and the game, log in, stand in Haven, take the files. The second
-# time the emulator has the client load the level scripts and the skills of the enemies (DRGATE_LEVELS=1). It plays with a save
+# First it reads the packs of the game (staticdata.py), which takes about a minute and does not start the game. Only if they cannot be read for
+# sure (runtime/prepare/packs.txt says why), or with --from-game, it does twice what gamedata.py asks for: start the emulator and the game, log in,
+# stand in Haven, take the files. The second time the emulator has the client load the level scripts and the skills of the enemies (DRGATE_LEVELS=1). It plays with a save
 # of its own, runtime/prepare/save.json, so those of the player stay as they are. It takes about twenty minutes. The game runs without a
 # window and without sound; --show shows it.
 #
 # All is made in runtime/prepare/next and takes the place of the files in use only when it is whole (generation.py, docs/prepare.md):
 #   - the files in use are whole and of this copy of the game: nothing to do, and the game does not start. --fresh makes them again
-#   - some of them are missing or changed: only the time that brings those
+#   - they are, but the running game brought them: once more from the packs, which have more. If those cannot be read, nothing changes
+#   - some of them are missing or changed: from tables.zip if they are there, else from the packs, else only the time that brings those
+#   - there are none, but another folder has them for this copy of the game: they are copied
 #   - it was stopped: what is done of it is not done again
 #
 # For the launcher each new step is a line "step N OF TEXT". Before them can come "resumed" (a part was done already) or "repaired"
-# (only what was missing). The end is "reused" (nothing to do), "done", or "failed TEXT" and exit code 1.
+# (only what was missing), and at the end "left TEXT" (what the files before had and the new ones have not). The end is "reused" (nothing to do), "done", or "failed TEXT" and exit code 1.
 import argparse, contextlib, json, msvcrt, os, shutil, socket, subprocess, sys, time, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +36,8 @@ QUESTS = 'Universal.UData.TaskFlowData.*'  # as in gamedata.py
 QUIET = subprocess.CREATE_NO_WINDOW
 PORTS = range(47001, 49152)  # behind the one of the launcher, below those that Windows gives out
 TAPS = range(35, 180, 7)  # seconds: "Tap Anywhere to Start" comes sooner or later, as fast as the disk is
+PACKS, PACKS_LIMIT = 'packs.txt', 1200  # in runtime/prepare: what staticdata.py says; seconds
+LEFT = 'left.txt'  # in runtime/prepare: what the files before had and the new ones have not
 IN_HAVEN = 'Space.OnTeleportDoneSec('
 LOADED = 'DRGATE_LEVELS: the client has loaded everything'
 QUESTS_LOADED = 'DRGATE_LEVELS: the client has the scripts of the quests'
@@ -41,7 +46,9 @@ QUESTS_LOADED = 'DRGATE_LEVELS: the client has the scripts of the quests'
 class Failed(Exception): pass
 
 
-def step(number, text): print(f'step {number} {STEPS} {text}', flush=True)
+def step(number, text):
+    print(f'step {number} {STEPS} {text}', flush=True)
+    print(f'{time.strftime("%H:%M:%S")} {text}', file=sys.stderr, flush=True)  # to see where the time goes
 
 
 def free_port():
@@ -73,8 +80,8 @@ def wait(what, limit, there, *running):
         time.sleep(.5)
 
 
-def play(first, args):
-    """One time: `first` is the number of its first step."""
+def play(first, args, lacks=()):
+    """One time: `first` is the number of its first step. lacks: what is missing, if the rest is there."""
     os.makedirs(WORK, exist_ok=True)
     save, log = os.path.join(WORK, 'save.json'), os.path.join(RUNTIME, 'prepare.log')  # beside it are the emulator's keys, as for a player
     with open(save, 'w', encoding='utf-8') as f:  # a character who is made and is past the first mission
@@ -88,6 +95,7 @@ def play(first, args):
     port = free_port()
     env = {name: value for name, value in os.environ.items() if not name.startswith('DRGATE_')}
     env.update(DRGATE_DB=save, DRGATE_PREPARE='1', **({'DRGATE_LEVELS': '1'} if first == SECOND else {}))
+    if first == SECOND and lacks: env['DRGATE_MISSING'] = 'skills' if any('/MonsterSkillData/' in path for path in lacks) else 'scripts'
     server = game = None
     try:
         step(first, 'start')
@@ -115,9 +123,10 @@ def play(first, args):
                                cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, creationflags=QUIET)
             wait('the level scripts', 900, lambda: said(LOADED), server, game)
         step(first + (2 if first == SECOND else 1), 'read')
+        late = first == SECOND and lacks and os.path.exists(os.path.join(MAKING, generation.LIBRARY))  # without the library: now is the time to make it
         with open(os.path.join(WORK, f'gamedata{first}.txt'), 'wb') as out:
             code = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'gamedata.py'), str(game.pid), '--dump', dump, '--out', MAKING,
-                                   '--server', os.path.join(NEXT, 'server')], cwd=ROOT,
+                                   '--server', os.path.join(NEXT, 'server'), *(['--late'] if late else [])], cwd=ROOT,
                                   stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, creationflags=QUIET).returncode
         if code: raise Failed(f'gamedata.py ended with {code}, see runtime/prepare/gamedata{first}.txt')
     finally:
@@ -147,10 +156,35 @@ def keep():
     generation.move(MAKING, GOOD)
 
 
-def save_state(copy, lacks, todo, finished):
-    generation.write(os.path.join(MAKING, STATE), {'game': copy, 'output': generation.OUTPUT, 'lacks': lacks, 'todo': todo, 'finished': finished,
+def save_state(copy, lacks, todo, finished, repair, packs=False):
+    generation.write(os.path.join(MAKING, STATE), {'game': copy, 'output': generation.OUTPUT, 'lacks': lacks, 'todo': todo, 'finished': finished, 'repair': repair,
+                                                   'packs': packs,
                                                    'files': generation.measure(MAKING)})
     keep()
+
+
+def read_packs(args):
+    """Why the packs of the game could not be read, or None: then all files are in MAKING."""
+    with open(os.path.join(WORK, PACKS), 'wb') as out:
+        try: code = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'staticdata.py'), '--dump', args.dump, '--out', MAKING], cwd=ROOT,
+                                   stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, creationflags=QUIET, timeout=PACKS_LIMIT).returncode
+        except subprocess.TimeoutExpired: return f'not within {PACKS_LIMIT} seconds'
+    return f'staticdata.py ended with {code}, see runtime/prepare/{PACKS}' if code else None
+
+
+def from_packs(copy, lacks, repair, args):
+    """Makes all of it from the packs, as the only thing that is left to do. False: it cannot be done, and all is as before."""
+    clear(MAKING)
+    os.makedirs(MAKING)
+    step(2, 'packs')  # the launcher shows it as reading
+    why = read_packs(args) or '; '.join(generation.problems(MAKING)[:3])
+    if not why and generation.game(args.dump) != copy: raise Failed('the copy of the game has changed meanwhile')
+    if why:
+        print(f'the packs cannot be used: {why}', file=sys.stderr, flush=True)
+        clear(MAKING)
+        return False
+    save_state(copy, lacks, [], [FIRST, SECOND], repair, True)
+    return True
 
 
 def take(state, copy, args):
@@ -161,10 +195,22 @@ def take(state, copy, args):
     generation.copy_files(GOOD, MAKING, state['files'])
     clear(os.path.join(NEXT, 'server'))
     shutil.copytree(os.path.join(ROOT, 'server'), os.path.join(NEXT, 'server'), ignore=shutil.ignore_patterns('__pycache__'))
-    play(now, args)
+    play(now, args, state['lacks'] if state.get('repair') else ())
     if generation.game(args.dump) != copy: raise Failed('the copy of the game has changed meanwhile')
-    if wrong := generation.problems(MAKING, SECOND if not later else now): raise Failed('; '.join(wrong[:3]))
-    save_state(copy, state['lacks'], later, [*state['finished'], now])
+    if wrong := generation.problems(MAKING, SECOND if not later else now):
+        raise Failed(f'{"; ".join(wrong[:3])} (runtime/prepare/gamedata{now}.txt says more)')
+    save_state(copy, state['lacks'], later, [*state['finished'], now], state.get('repair'))
+
+
+def tell(paths, names):
+    """Files without a record, or that somebody has put there: nobody can tell of which game they are, so they are not mixed in. They are not lost, either."""
+    left = os.path.join(WORK, LEFT)
+    with contextlib.suppress(FileNotFoundError): os.remove(left)
+    if not paths and not names: return
+    with open(left, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(f'What was in use before and is not in the new files: {len(paths)} files, {names} names in {generation.NAMES}.\n'
+                'It is in runtime/prepare/previous. docs/prepare.md says how to take it over.\n' + ''.join(path + '\n' for path in paths))
+    print(f'left {len(paths)} files and {names} names of before are not in the new ones: runtime/prepare/{LEFT}', flush=True)
 
 
 def prepare(args):
@@ -173,32 +219,56 @@ def prepare(args):
     with contextlib.suppress(FileNotFoundError): os.remove(os.path.join(WORK, 'half.txt'))  # of the versions that wrote into runtime/ itself
     try: copy = generation.game(args.dump)
     except (OSError, zipfile.BadZipFile) as e: raise Failed(f'the copy of the game cannot be read: {e}') from e
-    made = generation.current(RUNTIME)
+    base, made = RUNTIME, generation.current(RUNTIME)
     if not generation.usable(made, copy): made = None
-    lacks = generation.missing(RUNTIME, made) if made else []
-    if made and not lacks and not args.fresh:
+    others = [folder for folder in generation.elsewhere(ROOT, args.dump, WORK) if generation.usable(generation.current(folder), copy)]
+    own = bool(made)
+    lacks = generation.missing(base, made) if made else []
+    if not made and others and not args.fresh:  # the one that lacks least
+        there = {folder: generation.current(folder) for folder in others}
+        gone = {folder: generation.missing(folder, there[folder]) for folder in others}
+        base = min(others, key=lambda folder: len(gone[folder]))
+        made, lacks = there[base], gone[base]
+    if own and not lacks and not args.fresh:
         with contextlib.suppress(OSError): clear(NEXT)
-        return 'reused'
-    state = None if args.fresh else begun(copy, lacks)
-    if state and state['finished']: print('resumed', flush=True)
+        # what the running game has shown is less than what is in the packs. If those cannot be read, it is good enough
+        if made.get('packs') or args.from_game or not from_packs(copy, lacks, True, args):
+            with contextlib.suppress(OSError): clear(NEXT)
+            return 'reused'
+        print('repaired', flush=True)
+        state = generation.read(os.path.join(GOOD, STATE))
+    else: state = None if args.fresh or made and not lacks else begun(copy, lacks)
+    if state and state['finished']:
+        if not own or lacks: print('resumed', flush=True)
     else:
         clear(NEXT)
         os.makedirs(MAKING)
         todo = [FIRST, SECOND]
         if made and not args.fresh:
             print('repaired', flush=True)
+            if base != RUNTIME: print('from', base, file=sys.stderr)
             print('missing or changed:', ', '.join(lacks[:20]), file=sys.stderr)
-            generation.copy_files(RUNTIME, MAKING, made['files'].keys() - {*lacks})
-            todo = sorted({generation.time_of(path) for path in lacks})
-        save_state(copy, lacks, todo, [])
+            good = made['files'].keys() - {*lacks}
+            generation.copy_files(base, MAKING, good)
+            if base != RUNTIME and generation.lost(MAKING, {path: made['files'][path] for path in good}): raise Failed(f'{base} has changed meanwhile, try again')
+            if generation.LIBRARY not in good and (folder := next((folder for folder in others if generation.LIBRARY in generation.current(folder)['files']
+                                                                  and generation.is_json(os.path.join(folder, generation.LIBRARY))), None)):
+                generation.copy_files(folder, MAKING, [generation.LIBRARY])
+            todo = sorted({generation.time_of(path) for path in generation.from_library(MAKING, lacks, made['files'])})
+        repair = bool(made and not args.fresh)
+        save_state(copy, lacks, todo, [], repair, bool(repair and made.get('packs') and not todo))
+    state = generation.read(os.path.join(GOOD, STATE))
+    if not state.get('packs') and (state['todo'] or not state['finished']) and not args.from_game:
+        from_packs(copy, lacks, bool(made and not args.fresh), args)
     while (state := generation.read(os.path.join(GOOD, STATE)))['todo']: take(state, copy, args)
     step(6, 'check')
-    if made:  # some tables only come when the player has opened a page: they are still those of this game
-        generation.copy_files(RUNTIME, GOOD, [path for path in made['files'].keys() - {*lacks} if not os.path.exists(os.path.join(GOOD, path))])
+    if made: generation.keep(base, GOOD, made['files'].keys() - {*lacks})
     if wrong := generation.problems(GOOD):
         clear(NEXT)  # it was right after the last time, so the disk or somebody has changed it
         raise Failed('; '.join(wrong[:3]))
-    generation.write(os.path.join(GOOD, generation.RECORD), generation.record(GOOD, copy))
+    generation.write(os.path.join(GOOD, generation.RECORD), generation.record(GOOD, copy, packs=bool(state.get('packs'))))
+    ours = own or not generation.current(RUNTIME)  # that another version has other files is as it should be
+    tell(*generation.lacking(RUNTIME, GOOD) if ours else ([], 0))
     try: generation.activate(RUNTIME, GOOD, WORK)
     except OSError as e: raise Failed(f'{IN_USE} ({e})') from e
     with contextlib.suppress(OSError): clear(NEXT)  # it is not needed any more: another time will do
@@ -220,6 +290,7 @@ def main():
     ap.add_argument('--loader', default=os.path.join(ROOT, 'build', 'loader', 'drloader.exe'))
     ap.add_argument('--dump', default=os.path.join(ROOT, 'dump'))
     ap.add_argument('--fresh', action='store_true', help='make all of it again, even if the files in use are whole')
+    ap.add_argument('--from-game', action='store_true', help='take them from the running game, as before there was staticdata.py')
     ap.add_argument('--show', action='store_true', help='show the window of the game, to see where it stops')
     args = ap.parse_args()
     args.dump, args.loader = os.path.abspath(args.dump), os.path.abspath(args.loader)

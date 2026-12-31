@@ -119,6 +119,7 @@ import talents
 import traits
 import training
 import den
+import banner
 import goals
 import triumphs
 import trove
@@ -340,7 +341,7 @@ LINK = ("conv", "sid", "cookie", "cookie2", "rcv_nxt", "rcv_buf", "frags", "snd_
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, publicevents.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
-                  training.Handlers, den.Handlers, goals.Handlers, chase.Handlers, coliseum.Handlers,
+                  training.Handlers, den.Handlers, goals.Handlers, banner.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, ironbar.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers, clan.Handlers, hunt.Handlers, wish.Handlers,
@@ -393,7 +394,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.training = training.Training(self)
         self.den = den.Den(self)
-        self.goals = goals.Goals(self)
+        self.goals, self.banner = goals.Goals(self), banner.Banner(self)
         self.buffs, self.blades = buffs.Buffs(self), blades.Blades(self)
         self.exotics = exotics.Exotics(self)  # before the perks, which reset it
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
@@ -683,6 +684,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """Character creation (START). The reply is Account.OnCreateAvatarResult(erroCode, roleId);
         0 = UConst.CreateAvatarDefines.CREATE_AVATAR_SUCC (assumed). The character is kept in
         runtime/gate_db.json and listed by GameDBAvatarsRet at the next login."""
+        name = plain(name)
         # With isFullLogin, param["uid"] is the unfinished character the creation screen was opened for
         # (GateDb.offer_character): complete that one. Otherwise add a new one.
         param = dict(param)
@@ -1083,6 +1085,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_AvatarLogin__SelectAvatarFeature(self, eid, body_type, voice, pronoun):
         """The arrow of the body type and voice screen (LoginManager.OnCreateBodyDone)."""
+        if not all(type(one) is int and 0 <= one < 10 for one in (body_type, voice, pronoun)):
+            return
         chosen = {"bodyType": body_type, "voice": voice, "pronoun": pronoun}
         self.avatar.update(chosen)
         self.avatar.setdefault("pub_info", {}).update(chosen)
@@ -1254,6 +1258,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan.use(eid)
         self.trove.use(eid)
         self.training.use(eid, choice)
+        self.den.use(eid, choice)
         self.nine.use(eid, choice)
         self.football.use(eid)
         self.haven.use(eid)
@@ -1307,6 +1312,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_Guide__RecordGuidanceProgress(self, eid, guide, *rest):
         """The player has followed a guide (GuideInfo), such as the first look at the Black Market.
         The client shows it again until it is in Guide_triggeredTutor."""
+        if type(guide) is not int or guide <= 0 or guide >= 1 << 63:
+            return
         self.avatar["guides"] = sorted({*self.avatar.get("guides", []), guide})
         self.guided(guide)
         DB.save()
@@ -1828,6 +1835,11 @@ MISSING = set()  # the tables that we have asked for
 READ = {}  # those that we have read: {path: (the time of the file, whether Osiris is in it, the table)}. A login asks for a hundred
 
 
+def plain(name):
+    """A name as it is kept, shown to others and written into the log: in one line, 40 characters at most (ours)."""
+    return " ".join("".join(c if c >= " " and c != "\x7f" else " " for c in str(name)).split())[:40]
+
+
 def game_table(name):
     """A data table of the game, its keys as str; empty if the user has not made it. All get the same one: who wants to change something in it
     takes a copy."""
@@ -1871,6 +1883,13 @@ RPC_NAMES.update({rpc_index(n[3:].replace("__", ".")): n[3:].replace("__", ".")
                   for n in dir(GateSession) if n.startswith("cs_")})  # dir: with those of Prologue
 
 
+def saved(data):
+    """The text of the save. A value that JSON does not know (bytes that a broken message has brought in) must not keep everybody's from being saved."""
+    def lost(value):
+        LOGF(f"the save has a value that cannot be saved: {value!r:.100}")
+    return json.dumps(data, indent=1, skipkeys=True, default=lost)  # the same as json.dump, in a ninth of the time: that one goes piece by piece
+
+
 class GateDb:
     """The emulator's saved state (characters), a JSON file in runtime/."""
     def __init__(self, path):
@@ -1908,7 +1927,7 @@ class GateDb:
         self.due = None
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            f.write(json.dumps(self.data, indent=1))  # the same as json.dump, in a ninth of the time: that one goes piece by piece
+            f.write(saved(self.data))
         for _ in range(20):
             try:
                 return os.replace(tmp, self.path)

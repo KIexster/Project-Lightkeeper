@@ -914,6 +914,7 @@ class Combat:
         self.session.abilities.leave()
         self.session.strikes.drop()
         self.session.crew.lead.acts.dead(self.session)
+        self.session.crew.lead.banner.fallen(self.session)
         self.session.leviathan.fallen()
         self.session.trove.fallen()
         self.session.nine.died()

@@ -13,15 +13,19 @@ import time
 import zipfile
 
 import gamedata
+import rpcnames
+import tables
 
 FORMAT = 1  # of RECORD
 # Raise it when older files cannot be used any more, because the tools now write them in another way. Not for a table that is new in gamedata.py:
 # that one is missed by its name, and only what brings it is done again
 OUTPUT = 1
-PARTS = 'tables', 'levels', 'rpc_names.json', 'opmap.json'
+LIBRARY = gamedata.LIBRARY
+PARTS = 'tables', 'levels', 'rpc_names.json', 'opmap.json', LIBRARY
 RECORD = 'prepared.json'
+NAMES = 'rpc_names.json'
 JOURNAL = 'activate.json'  # in runtime/prepare: there while the parts are moved
-TOOLS = 'prepare.py', 'generation.py', 'gamedata.py', 'pydump.py', 'tables.py', 'livetable.py', 'rpcnames.py', 'opmap.py', 'cpython311.json.gz'
+TOOLS = 'prepare.py', 'generation.py', 'staticdata.py', 'gamefiles.py', 'gamedata.py', 'pydump.py', 'steady.py', 'tables.py', 'livetable.py', 'pages.py', 'rpcnames.py', 'opmap.py', 'cpython311.json.gz'
 PACKAGE = 'com.netease.g108na'
 FIRST, SECOND = 1, 3  # the two times that the game runs, by the number of their first step
 CORE = 'tables/SpaceData.json', 'tables/BasePrefab/NpcPrefab.json', 'tables/BasePrefab/MonsterPrefab.json', 'rpc_names.json', 'opmap.json'
@@ -101,6 +105,8 @@ def measure(folder): return {path: mark(os.path.join(folder, path)) for path in 
 
 
 def is_json(path):
+    """Whether it can be read to its end."""
+    if path.endswith('.zip'): return bool(tables.read_library(path))
     try:
         with open(path, encoding='utf-8') as f: return json.load(f) is not None
     except (OSError, ValueError, RecursionError): return False
@@ -136,15 +142,16 @@ def problems(folder, until=SECOND):
         f'{path} has a row that is not one' for path in CHANGED if path in there and not is_whole(os.path.join(folder, path))]
 
 
-def record(folder, copy, unchanged=True):
+def record(folder, copy, unchanged=True, packs=False):
     """What RECORD says of these files. `absent`: the names that this copy did not bring, so that nobody looks for them again and again.
-    unchanged: the client had its own tables (DRGATE_PREPARE), so what is absent is really not there."""
+    unchanged: the client had its own tables (DRGATE_PREPARE), so what is absent is really not there. packs: they come from the packs of the game
+    (staticdata.py), which have more than the client loads."""
     marks, groups = measure(folder), {}
     for path, group in wanted().items(): groups.setdefault(group, []).extend([] if path in marks else [path])
     groups.setdefault('scripts of the quests', [])
     return {'format': FORMAT, 'made': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'game': copy, 'tool': tool(),
             'groups': {group: 'complete' if not missing else 'without ' + ', '.join(missing) for group, missing in groups.items()},
-            'unchanged': unchanged,
+            'unchanged': unchanged, 'packs': packs,
             'absent': sorted(path for path in wanted() if path not in marks), 'files': marks}
 
 
@@ -178,8 +185,36 @@ def missing(runtime, made):
     # before `unchanged`, a changed table could also end tables.py, and those after it were absent: they are looked for once more
     absent = [path for path in made.get('absent', ()) if made.get('unchanged') or time_of(path) != FIRST]
     known = {*made['files'], *absent}
-    return sorted({*lost(runtime, made['files']), *(path for path in wanted() if path not in known),
+    lost_ones = lost(runtime, made['files'])
+    if LIBRARY in lost_ones:  # the server does not read it: the next time that the game runs brings it again
+        lost_ones.remove(LIBRARY)
+        del made['files'][LIBRARY]
+    return sorted({*lost_ones, *(path for path in wanted() if path not in known),
                    *(path for path in CHANGED if path in made['files'] and not is_whole(os.path.join(runtime, path)))})
+
+
+def from_library(folder, paths, had):
+    """Writes the tables that these tools want and that are in the library, so that the game need not start for them. Returns what only the game can
+    bring. What was not in the client is not in the library either: the record says `absent`, unless it was there before (had)."""
+    blobs, left = tables.read_library(os.path.join(folder, LIBRARY)), []
+    if not blobs: return list(paths)
+    for path in paths:
+        name = path.removeprefix('tables/').removesuffix('.json')
+        if not path.startswith('tables/') or time_of(path) != FIRST or name in gamedata.LIVE: left.append(path)
+        elif name in blobs and (table := tables.decode(blobs[name])) is not None: tables.save(table, os.path.join(folder, 'tables'), name)
+        elif name in blobs or path in had: left.append(path)
+    return left
+
+
+def elsewhere(root, dump, work):
+    """The folders where a generation of the same game can be: the one before this one, and those of the other checkouts that use this copy of the
+    game (the one that it lies in, and the one that this worktree belongs to). They are only read."""
+    found = [os.path.join(work, 'previous'), os.path.join(os.path.dirname(os.path.realpath(dump)), 'runtime')]
+    with contextlib.suppress(OSError, ValueError, IndexError):  # in a worktree, .git is a file: "gitdir: CHECKOUT/.git/worktrees/NAME"
+        with open(os.path.join(root, '.git'), encoding='utf-8') as f: there = os.path.join(root, f.read().split('gitdir:')[1].strip())
+        found.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(there))), 'runtime'))
+    own = os.path.normcase(os.path.realpath(os.path.join(root, 'runtime')))
+    return [folder for folder in dict.fromkeys(map(os.path.normpath, found)) if os.path.normcase(os.path.realpath(folder)) != own]
 
 
 def refresh(runtime, dump):
@@ -188,7 +223,7 @@ def refresh(runtime, dump):
     if not made: return
     try: copy = game(dump)
     except (OSError, zipfile.BadZipFile): copy = None
-    if usable(made, copy) and all(is_json(os.path.join(runtime, path)) for path in files(runtime)): write(os.path.join(runtime, RECORD), record(runtime, copy, bool(made.get('unchanged'))))
+    if usable(made, copy) and all(is_json(os.path.join(runtime, path)) for path in files(runtime)): write(os.path.join(runtime, RECORD), record(runtime, copy, bool(made.get('unchanged')), bool(made.get('packs'))))
     else: os.remove(os.path.join(runtime, RECORD))  # of two games, or not whole: Prepare makes all of it again
 
 
@@ -260,3 +295,19 @@ def copy_files(source, target, paths):
     for path in paths:
         os.makedirs(os.path.dirname(os.path.join(target, path)), exist_ok=True)
         shutil.copyfile(os.path.join(source, path), os.path.join(target, path))
+
+
+def keep(source, target, paths):
+    """Some things only come when the player has opened a page or met an enemy, so a new generation of the same game can lack what the old one has.
+    source: the old one, target: the new one, paths: the files of the old one that are as its record says."""
+    copy_files(source, target, [path for path in paths if not os.path.exists(os.path.join(target, path))])
+    if NAMES in paths:
+        new = read(os.path.join(target, NAMES)) or {}
+        joined = rpcnames.join(read(os.path.join(source, NAMES)) or {}, new)
+        if len(joined) > len(new): write(os.path.join(target, NAMES), joined)
+
+
+def lacking(old, new):
+    """(the files of the old generation that the new one does not have, how many names of calls)"""
+    names = (read(os.path.join(old, NAMES)) or {}).keys() - (read(os.path.join(new, NAMES)) or {}).keys()
+    return sorted({*files(old)} - {*files(new)}), len(names)

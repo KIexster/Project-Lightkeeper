@@ -4,7 +4,7 @@ As with the friends: what the questions and answers hold was read from the clien
 the running game (InGameChatDataCmd; a push is the number there + 1). What the live server sent for a change of a channel is from a contributor's notes.
 
 Saved with the friends: "channels": {id: {"type", "name", "owner", "extra", "made", "members": {aid: {"joined", "read"}}, "messages": […],
-"out": [aid, who was sent away]}}.
+"out": [aid, who was sent away], "gone": {aid: when he took this whisper off his list}}}.
 Times are in milliseconds.
 
 The world, the places, clans and fireteams have no list of members: who is there is in them. Their ids are properties that the game server sends (Handlers), and
@@ -30,6 +30,7 @@ LEFT, RENAMED, KICKED, NEW_META, JOINED, CREATED, IN_VOICE, NEW_MIC, DELETED, OU
 WHISPER, SYSTEM, GROUP = 0, 2, 3  # ChannelSummary.type. That 3 is a group is in ChatComponent, the others are from the notes
 LETTERS = {WHISPER: "P", GROUP: "U"}  # that an id begins with: ChatComponent goes by it
 NOT_IN = 40032  # no such channel, or not his. The client goes on with the id that it has
+CONTACTS = 50  # whispers on the list of a player, the newest ones. Ours
 KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group, characters of a message with its extra; ours
 
 
@@ -126,6 +127,16 @@ def now(channel=None):
 def seen(channel, aid):
     """The messages that a player may see: in a group, those since he came."""
     return [one for one in channel["messages"] if channel["type"] == WHISPER or one["ts"] >= channel["members"][aid]["joined"]]
+
+def contacts(aid):
+    """With whom he has written: {aid: when last, in seconds}. The client lists the whispers of the page CONTACTS by this property (FriendComponent.
+    ListRecentContacts); of whom is not in it one only sees the red number."""
+    found = {}
+    for channel in table().values():
+        if channel["type"] == WHISPER and aid in channel["members"] and last(channel) > channel.get("gone", {}).get(aid, 0):
+            found.update({one: last(channel) / 1000 for one in channel["members"] if one != aid})
+    return dict(sorted(found.items(), key=lambda one: -one[1])[:CONTACTS])
+
 
 def key(session, name):
     """Where a channel is in halls: somebody who plays offline has a world chat of his own."""
@@ -434,6 +445,10 @@ class Chat:
             with friends.STORE.change("channels"):
                 channel["messages"].append(one)
                 del channel["messages"][:-KEPT]
+        if channel["type"] == WHISPER and len(everybody) == 2:
+            for aid, other in (everybody, everybody[::-1]):
+                if (his := self.social.sessions.get(aid)) and his.avatar_id in his.guids:  # first, so that the list knows him when the message comes
+                    his.set_attr(his.avatar_id, ["Friend_recentContacts", other], one["ts"] / 1000)
         for aid in everybody:  # he gets his own as well: the client waits for it
             self.push(aid, SAID, {"message": one})
         # TargetListenData 18005 counts sends, including a sender-only echo so a block stays private.
@@ -487,7 +502,13 @@ class Handlers:
             gate.DB.save()
 
     def chat_props(self):
-        return {"Chat_officialChannels": {kind: {"subUniChannelId": name} for name, kind in OFFICIAL.items()}, **self.open_props()}
+        try:
+            known = contacts(str(self.avatar["roleid"]))
+        except OSError as error:  # the file of the friends cannot be read: the game goes on without them
+            gate.LOGF(f"chat: {error!r}")
+            known = {}
+        return {"Chat_officialChannels": {kind: {"subUniChannelId": name} for name, kind in OFFICIAL.items()}, "Friend_recentContacts": known,
+                **self.open_props()}
 
     def open_props(self):
         """Whether the chat and the friends are open, and whether the client has asked for that before (ChildProtectComponent)."""
@@ -506,6 +527,16 @@ class Handlers:
     def chat_place(self):
         """He is somewhere else: the client then asks for what was said there."""
         self.set_attr(self.avatar_id, ["Chat_sceneChannelId"], place(self))
+
+    def cs_Friend__DelRecentContacts(self, eid, target="", *rest):
+        """He takes somebody off his list. What they have written stays, and the next message brings it back."""
+        me, other = str(self.avatar["roleid"]), str(target)
+        channel = table().get(LETTERS[WHISPER] + "_".join(sorted([me, other])))
+        if not channel or me not in channel["members"] or other not in contacts(me):
+            return
+        with friends.STORE.change("channels"):
+            channel.setdefault("gone", {})[me] = last(channel)
+        self.set_attr(eid, ["Friend_recentContacts", other], None)
 
     def cs_Chat__ReTryJoinRelaxationOfficialChannel(self, eid, *rest):
         self.set_map(self.avatar_id, "Chat_officialChannels", self.chat_props()["Chat_officialChannels"])

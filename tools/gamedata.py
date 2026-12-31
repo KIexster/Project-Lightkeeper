@@ -14,6 +14,7 @@
 # It says at the end what is still missing. The files are the game's own data: they stay in runtime/ and are never
 # committed.
 import argparse, csv, glob, os, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(HERE)
@@ -26,7 +27,7 @@ TABLES = {  # what the emulator has them for
                                  'Ets2Data/TroveMapIconData',
     'shops': 'VendorType VendorItem',
     'the Wolf Den and the hangar of a Pack': 'ClanHangarLevelData ClanMoneyExchangeData ClanHouseFurniture ClanHouseAppearance GuildPostData GuildPrivilegeData',
-    'the goals and levels of a Pack': 'ClanSelfChallengeData ClanChallengeData ClanChallengeExpData ClanLevelData ClanSeasonLevelData',
+    'the goals and levels of a Pack': 'ClanNewBuffData ClanFlagSizeData ClanSelfChallengeData ClanChallengeData ClanChallengeExpData ClanLevelData ClanSeasonLevelData',
     'draws': 'GachaPoolData GachaRewardData GachaSSRWeightData NewbieNormalSSRWeight GachaRandomGridData GachaRandomGridWeight '
              'GachaTreasureCardData ScheduleData',
     'characters and abilities': 'RoleData ReliquaryData SkillLite/SkillInfo SkillLiteParamData SkillLiteTransformData BasePrefab/NPCLogicPrefab',
@@ -87,6 +88,8 @@ LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformDat
         'MutatorChallengeConfData': 'Data.MutatorChallengeConfData', 'MutatorHardcoreConfData': 'Data.MutatorHardcoreConfData',
         'UPropertyPath': 'Universal.UPublic.UPropertyPath',
         'DialogData': 'Data.DialogFlowData.DialogData'}
+LIBRARY = 'tables.zip'  # all tables of the game, also those that nobody reads yet: a new name in TABLES does not need the game (prepare.py)
+READERS = 2  # so many read the game at the same time. Each can need more than 1 GB for a moment
 SKILLS = 'SunshineData/MonsterSkillData'
 QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
 WALKER = 'MS_Walker_Default_13'  # one of the skills of the boss of the first mission. Who made the files before lacks them
@@ -121,6 +124,17 @@ def unwritten():
     return [name for name in quests.scripts() if not os.path.exists(path('levels', name + '.json'))]
 
 
+def scripts(pid, dump, library):
+    """Reads the scripts of the running game, and makes what comes from them alone. The game goes on meanwhile, so once in a while a read does not go
+    well: then once more, with a new dump. Says whether there is a dump."""
+    for left in (1, 0):
+        if tool('The scripts of the game, about two minutes', 'pydump.py', pid, dump):
+            names = tool('The names of its calls', 'rpcnames.py', dump, path('rpc_names.json'))
+            if tool('The numbers of its instructions, for mods and corrected texts', 'opmap.py', dump, library, path('opmap.json')) and names: break
+        print('That did not go well. ' + ('Once more ...' if left else 'It was the last try: the lines above say why.'), flush=True)
+    return os.path.exists(dump)
+
+
 def main():
     global RUNTIME, SERVER
     ap = argparse.ArgumentParser()
@@ -128,23 +142,33 @@ def main():
     ap.add_argument('--dump', default=path('..', 'dump'))
     ap.add_argument('--out', help='another folder for the files, instead of runtime/ (tools/prepare.py)')
     ap.add_argument('--server', default=SERVER, help='the server whose tables name the level scripts of the quests')
+    ap.add_argument('--late', action='store_true', help='only what the client loads late: the tables, names and instructions are there (tools/prepare.py)')
     args = ap.parse_args()
     by_hand, RUNTIME, SERVER = not args.out, args.out or RUNTIME, args.server
     game, pid = args.dump, args.pid or find_pid()
     names = [name for group in TABLES.values() for name in group.split()]
     os.makedirs(path('tables'), exist_ok=True)
-    dump = path('gamedata_dump.json')
-    if not tool('The scripts of the game, about two minutes', 'pydump.py', pid, dump):
-        sys.exit('The scripts of the game could not be read. Does the player stand in Haven?')
-    tool('Its tables', 'tables.py', dump, *(n for n in names if n not in LIVE), '--out', path('tables'))
-    tool('The names of its calls', 'rpcnames.py', dump, path('rpc_names.json'))
-    tool('The numbers of its instructions, for mods and corrected texts', 'opmap.py', dump, os.path.join(game, 'apk', 'lib', 'x86_64', 'libGame.so'),
-         path('opmap.json'))
-    os.remove(dump)
-    for name, module in LIVE.items(): tool(name, 'livetable.py', pid, module, '--out', table(name))
-    tool('The scripts of the quests', 'livetable.py', pid, QUESTS, '--out', path('tables'))
-    tool('The skills of the enemies', 'livetable.py', pid, f'Data.{SKILLS.replace("/", ".")}.*', '--out', path('tables', *SKILLS.split('/')))
-    tool('The level scripts', 'livetable.py', pid, SCRIPT, '--levels', path('levels'))
+    dump, old = path('gamedata_dump.json'), {}
+    if by_hand:  # what Prepare knows of this copy of the game is not thrown away
+        import generation
+        if (made := generation.current(RUNTIME)) and generation.usable(made, generation.game(game)): old = generation.read(path(generation.NAMES)) or {}
+
+    def from_scripts():
+        if not scripts(pid, dump, os.path.join(game, 'apk', 'lib', 'x86_64', 'libGame.so')): return False
+        # by hand the client can have tables that the server has changed (hotfix.rows), so those are not kept
+        tool('Its tables', 'tables.py', dump, *(n for n in names if n not in LIVE), '--out', path('tables'), *([] if by_hand else ['--library', path(LIBRARY)]))
+        os.remove(dump)
+        return True
+    live = [(name, module, '--out', table(name)) for name, module in LIVE.items()]
+    live += [('The scripts of the quests', QUESTS, '--out', path('tables')),
+             ('The skills of the enemies', f'Data.{SKILLS.replace("/", ".")}.*', '--out', path('tables', *SKILLS.split('/'))),
+             ('The level scripts', SCRIPT, '--levels', path('levels'))]
+    with ThreadPoolExecutor(READERS) as readers:  # each writes files of its own
+        first = readers.submit(from_scripts) if not args.late else None
+        # the longest one first, so that nobody waits for it alone at the end
+        for done in [readers.submit(tool, what, 'livetable.py', pid, *rest) for what, *rest in reversed(live)]: done.result()
+    if first and not first.result(): sys.exit('The scripts of the game could not be read. Does the player stand in Haven?')
+    if old and (new := generation.read(path(generation.NAMES))): generation.write(path(generation.NAMES), generation.rpcnames.join(old, new))
 
     print()
     if not os.path.exists(table('DestinyCardGroupData')):
@@ -170,7 +194,6 @@ def main():
         print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
               'game, stand in Haven until the emulator says that the client has loaded everything, and run this again.')
     if by_hand:
-        import generation
         generation.refresh(RUNTIME, game)
 
 

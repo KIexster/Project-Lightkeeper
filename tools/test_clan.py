@@ -3,6 +3,7 @@ python -I tools/test_clan.py"""
 import collections
 import contextlib
 import copy
+import json
 import os
 import sys
 import time
@@ -549,8 +550,16 @@ class Owned(Clans):
         self.assertEqual(guest.calls[-1], ("GuildHome.RespVisitGuildHome", state["id"], den.UNINVITED))
         first.den.allow(den.FREE)
         self.assertTrue(guest.den.enter(state["id"]))
+        seen = lambda: first.clan.entity()["GuildHome_visitingInfos"]
+        self.assertEqual(seen(), {})  # still on his way
         guest.den.arrive()
+        self.assertEqual(seen(), {"id4": 4})
+        self.assertEqual(guest.clan.detail(state["id"])["GuildHome"]["visitingCount"], 1)
+        first.den.enter()
+        first.den.arrive()
+        self.assertEqual(seen(), {"id4": 4})  # members do not count
         guest.den.out()
+        self.assertEqual(seen(), {})
         first.den.allow(den.INVITED)
         for whom, days in (({"id4": 4}, 0), ({"id4": 4}, True), ({"id4": 4}, 99), (["id4"], 3), ({"id9": 9}, 3), ({"id2": 2}, 3)):
             self.assertFalse(first.den.invite(whom, days))
@@ -562,6 +571,17 @@ class Owned(Clans):
         guest.den.arrive()
         self.assertFalse(guest.den.begin(den.OUTSIDE))
         self.assertFalse(guest.den.save(den.OUTSIDE, {"furnitureMap": {}}))
+
+    def test_the_lift(self):
+        first, *_ = self.three()
+        way, first.den.out = [], lambda: way.append("haven")
+        first.den.use(b"lift", den.TO_HAVEN)
+        first.den.lift = b"lift"
+        first.den.use(b"lift", 169)
+        first.den.use(b"other", den.TO_HAVEN)
+        self.assertEqual(way, [])
+        first.den.use(b"lift", den.TO_HAVEN)
+        self.assertEqual(way, ["haven"])
 
     def test_looks(self):
         first, _, _, state = self.three()
@@ -595,18 +615,153 @@ class Saves(unittest.TestCase):
             self.assertTrue(pieces and all(len(one) <= gate.MSS * gate.PIECES for one in pieces))
 
 
-SELF = lambda key, day, week: {"dayCount": day, "loopCount": week, "contiValue": 60, "items": {str(goals.EXP): 60}, "selfItems": {"2500011": 360}}
+SELF = lambda key, day, week: {"dayCount": day, "loopCount": week, "contiValue": 60, "items": {str(goals.EXP): 60}, "selfItems": {"2500011": 360},
+                                "selfMailId": 10502, "title": "77"}
 SHARED = lambda which, needed, distinct, target: {"limitSeasonID": which, "needCount": needed, "distinct": distinct, "conditions": [{"id": 1, "p1": target}],
                                                   "items": {str(goals.EXP): 100}, "selfItems": {"2500011": 2000}}
 GOALS = {  # made up, in the shape of the game's
-    "ClanSelfChallengeData": {"220108": SELF(220108, 1, 7), "220109": SELF(220109, 7, 7), "220304": SELF(220304, 1, 5)},
-    "ClanChallengeExpData": {"1": {"exp": 120, "items": {str(WOOD): 7, "2000001": 50}}, "2": {"exp": 240, "items": {"2500011": 5}}},
-    "ClanLevelData": {"1": {"exp": 100}, "2": {"exp": 200, "items": {str(WOOD): 3}}, "3": {"exp": 300, "items": {str(STONE): 4}}},
+    "ClanSelfChallengeData": {"220108": SELF(220108, 1, 7), "220109": SELF(220109, 7, 7), "220304": SELF(220304, 1, 5), "220307": SELF(220307, 3, 5)},
+    "ClanChallengeExpData": {"1": {"exp": 120, "items": {str(WOOD): 7, "2000001": 50}, "mailID": 10601}, "2": {"exp": 240, "items": {"2500011": 5}}},
+    "ClanLevelData": {"1": {"exp": 100}, "2": {"exp": 200, "items": {str(WOOD): 3}, "selfMailId": 10102}, "3": {"exp": 300, "items": {str(STONE): 4}}},
     "ClanSeasonLevelData": {"1": {"exp": 50}, "2": {"exp": 60, "items": {str(STONE): 1}}},
     "ClanChallengeData": {"1": SHARED(1, 2, 0, 11), "2": SHARED(2, 3, 0, 11), "3": SHARED(2, 2, 1, 12), "4": SHARED(2, 1, 0, 13), "5": SHARED(99, 1, 0, 11)}}
 WANTED = {11: {"listenEvent": "GamePlaySucceed", "condition": {"gamePlayDifficulty": 101}, "targetValue": 1},
           12: {"listenEvent": "RSLevelCheckMultiPeriod", "condition": {"level": 6}, "targetValue": 1},
           13: {"listenEvent": "GamePlaySucceed", "condition": {"gamePlayDifficulty": 101}, "targetValue": 3}}
+
+
+class Applications(Clans):
+    """Its leaders choose whether one has to ask (server/applications.py)."""
+    def shy(self):
+        first, second = self.player(1), self.player(2)
+        first.clan.create(*NAMES, None)
+        first.clan.change({"defaultPassApply": 0})
+        for one in (first, second):
+            one.known[one.avatar_id] = {**one.known.get(one.avatar_id, {}), **one.clan.props(one.avatar_id.decode())}
+        first.clan.open()
+        return first, second, first.clan.state()
+
+    def told(self, who):
+        """What his client knows: the clans that he has asked, and what became of it."""
+        known = who.known[who.avatar_id]
+        return list(known["Guild_applyGuilds"]), [(one["state"], one["detailState"]) for one in known["Guild_guildOperateLogs"].values()]
+
+    def test_accepted(self):
+        first, second, state = self.shy()
+        self.assertEqual(first.known[state["id"].encode()]["defaultPassApply"], 0)
+        self.assertTrue(second.clan.join(state["id"]))
+        self.assertIsNone(second.clan.state())
+        self.assertEqual(self.told(second), ([state["id"]], [(1, 1)]))
+        there = first.known[state["id"].encode()]["applyMembers"]
+        self.assertEqual({key: (one["id"], one["name"], one["state"]) for key, one in there.items()}, {"id2": ("id2", "P2", 0)})
+        self.assertFalse(second.clan.join(state["id"]))  # not twice
+        self.assertTrue(first.clan.reply("id2", True))
+        self.assertEqual((second.clan.state(), list(state["members"])), (state, ["1", "2"]))
+        self.assertEqual(self.told(second), ([], [(30, 200)]))
+        self.assertIn(("Guild.OnJoinGuild", state["id"], False), second.calls)
+        self.assertEqual(there, {})
+        self.assertFalse(first.clan.reply("id2", True))
+
+    def test_refused(self):
+        first, second, state = self.shy()
+        second.clan.join(state["id"])
+        second.clan.marked(1)  # he has looked at it while he waits
+        order, set_attr = [], second.set_attr
+        second.set_attr = lambda eid, path, value, oper=0: (order.append(path[-1]), set_attr(eid, path, value))
+        first.clan.reply("id2", False)
+        self.assertLess(order.index("hadReadRedDot"), order.index("state"))  # or the client shows no red dot
+        self.assertIsNone(second.clan.state())
+        self.assertEqual(self.told(second), ([], [(20, 102)]))
+        self.assertFalse(second.clan.join(state["id"]))  # not at once
+        second.clan.marked(1)
+        self.assertTrue(second.known[second.avatar_id]["Guild_guildOperateLogs"][1]["hadReadRedDot"])
+        self.now += 601
+        self.assertTrue(second.clan.join(state["id"]))
+
+    def test_nobody_answers(self):
+        first, second, state = self.shy()
+        second.clan.join(state["id"])
+        self.now += 86401
+        second.clan.tick(time.monotonic())
+        first.clan.sync()
+        self.assertEqual(self.told(second), ([], [(20, 101)]))
+        self.assertEqual(first.known[state["id"].encode()]["applyMembers"], {})
+        self.assertFalse(first.clan.reply("id2", True))
+
+    def test_away(self):
+        """He has gone, and is in when he comes back."""
+        first, second, state = self.shy()
+        second.clan.join(state["id"])
+        second.over = True
+        first.clan.sync()
+        eid, = first.known[state["id"].encode()]["applyMembers"]
+        self.assertEqual(eid, clan.away("2"))
+        self.assertTrue(first.clan.reply(eid, True))
+        self.assertIs(second.clan.state(), state)
+        json.dumps(self.db.data)
+
+    def test_invited(self):
+        first, second, state = self.shy()
+        answer = lambda: next(call[1:] for call in reversed(first.calls) if call[0] == "Guild.RespInviteAvatarJoinGuild")
+        self.assertTrue(first.clan.invite({"id2": 2}))
+        self.assertEqual(answer(), (1, {"id2": 2}, state["id"]))
+        self.assertFalse(first.clan.invite({"id2": 2}))  # he has just been
+        self.assertEqual(answer(), (3, {}, state["id"]))
+        self.player(3)
+        first.clan.invite({"id3": 3})
+        self.assertEqual(set(first.known[first.avatar_id]["Guild_lastInviteMemTimes"]), {"id2", "id3"})
+        self.assertTrue(second.clan.invited(state["id"], True))  # though others have to ask
+        self.assertIs(second.clan.state(), state)
+        self.assertIn(("Guild.OnJoinGuild", state["id"], False), second.calls)
+        self.assertEqual(list(state["called"]), ["3"])  # his own is used up
+        self.now += 61
+        self.assertFalse(first.clan.invite({"id2": 2}))  # he is in one
+        self.assertEqual(answer(), (1, {}, state["id"]))
+        # The game's table gives members this right (initExtraPosts); the leader can take it away. Made up here, so that it is the same without the tables
+        table, right = gate.game_table, {str(hangar.INVITE): {"ownerPosts": [1], "editPosts": [hangar.MEMBER], "initExtraPosts": [hangar.MEMBER]}}
+        with patch.object(gate, "game_table", lambda name: right if name == "GuildPrivilegeData" else table(name)):
+            self.assertTrue(second.clan.invite({"id3": 3}))
+            self.now += 61
+            state["rights"] = {str(hangar.MEMBER): []}
+            self.assertFalse(second.clan.invite({"id3": 3}))  # no right to
+        self.assertEqual(second.calls[-1], ("Guild.RespInviteAvatarJoinGuild", 4, {}, state["id"]))
+        json.dumps(self.db.data)
+
+    def test_invitation_refused_or_old(self):
+        first, second, state = self.shy()
+        first.clan.invite({"id2": 2})
+        self.assertTrue(second.clan.invited(state["id"], False))
+        self.assertFalse(second.clan.invited(state["id"], False))
+        self.now += 61
+        first.clan.invite({"id2": 2})
+        self.now += 86401
+        self.assertTrue(second.clan.invited(state["id"], True))  # too late: he asks
+        self.assertIsNone(second.clan.state())
+        self.assertEqual(list(state["applied"]), ["2"])
+        for whom in (None, [], {}, {"id9": 9}, {1: 2}, {"id2": None}, {"id2": [2]}):
+            self.assertFalse(first.clan.invite(whom))
+        for which in (None, 5, "x", ["x"]):
+            self.assertFalse(second.clan.invited(which, True))
+
+    def test_who_may(self):
+        first, second, state = self.shy()
+        third = self.player(3)
+        first.clan.change({"defaultPassApply": 1})
+        third.clan.join(state["id"])
+        first.clan.change({"defaultPassApply": 0})
+        second.clan.join(state["id"])
+        self.assertFalse(third.clan.reply("id2", True))
+        third.clan.change({"defaultPassApply": 1})
+        self.assertEqual(state["open"], 0)
+        second.clan.create("Others", "x", "Oth", "y", None)  # he makes one himself: nobody has to answer him
+        self.assertEqual((state["applied"], self.told(second)), ({}, ([], [])))
+
+    def test_there_is_no_room(self):
+        first, second, state = self.shy()
+        second.clan.join(state["id"])
+        with patch.object(clan.hangar, "room", lambda one: 1):
+            self.assertFalse(first.clan.reply("id2", True))
+        self.assertEqual(self.told(second)[0], [state["id"]])
 
 
 class Goals(Clans):
@@ -689,6 +844,53 @@ class Goals(Clans):
         second.goals.take(220108)
         self.assertEqual(second.rewards.given[2500011], 360)
 
+    def test_what_he_has_not_taken_comes_by_mail(self):
+        first, second = self.two()
+        state = first.clan.state()
+        for _ in range(2):
+            self.play(first)
+        first.goals.take(220109)
+        self.play(first)
+        first.goals.tick()  # and the login
+        had = dict(first.rewards.given)
+        self.week += 1
+        self.day += 7
+        for _ in range(3):
+            first.goals.tick()
+        self.assertEqual(first.rewards.given, had)
+        self.assertEqual({name.split(" ", 2)[2]: (one["template"], one["items"], one["words"]) for name, one in first.avatar["letters"].items() if name.startswith("pack ")}, {
+            "220109": (10502, {"2500011": 360}, {"name": "77"}), "220108": (10502, {"2500011": 360}, {"name": "77"}), "stage 1": (10601, {"2000001": 50}, {})})
+        self.assertEqual((state["level"], state["exp"], state["bag"][str(WOOD)]), (2, 140, 7 + 3))  # 240 in all, 100 of it for the level
+        self.assertEqual((first.goals.mine()["exp"], first.goals.state(220109)["all"], first.goals.state(220108)["wait"]), (0, 0, 1))
+        self.assertNotIn("before", first.goals.mine())
+
+    def test_two_weeks_away(self):
+        first, _ = self.two()
+        first.goals.did(220109)
+        weeks = [self.week]
+        for _ in range(2):
+            self.week += 1
+            self.day += 7
+            goals.did(first.avatar, 220307)  # a way that ends while he is away
+            weeks.append(self.week)
+        first.goals.tick()
+        self.assertEqual({name for name in first.avatar["letters"] if "stage" not in name and "level" not in name},
+                         {f"pack {weeks[0]} 220109", f"pack {weeks[1]} 220307"})
+
+    def test_a_hunt_that_is_called_off(self):
+        first, _ = self.two()
+        state = first.clan.state()
+        first.hunt.look()
+        first.hunt.explore("1&0")
+        first.hunt.stop()
+        self.assertEqual(first.goals.state(220307)["all"], 0)
+        first.hunt.explore("1&0")
+        self.assertEqual(first.goals.state(220307)["all"], 0)  # not when he sets out
+        self.now += 60
+        for _ in range(2):
+            hunt.advance(state)
+        self.assertEqual(first.goals.state(220307)["all"], 1)
+
     def test_levels(self):
         first, second = self.two()
         state = first.clan.state()
@@ -697,6 +899,8 @@ class Goals(Clans):
         goals.grow(state, 220)  # over two levels at once, and the last one begins those of the season
         self.assertEqual((state["level"], state["seasonLevel"], state["exp"]), (3, 1, 10))
         self.assertEqual((state["bag"][str(WOOD)], state["bag"][str(STONE)]), (3, 4))
+        for who in (first, second):  # the third level names no letter
+            self.assertEqual([one["template"] for one in who.avatar["letters"].values()], [10102])
         goals.grow(state, 1000)
         self.assertEqual((state["seasonLevel"], state["bag"][str(STONE)]), (2, 5))
         first.clan.tell_all()

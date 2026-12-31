@@ -123,6 +123,11 @@ async def main():
     before, social.sessions["2"] = social.sessions["2"], who
     page = {"mainDisplayRole": "h308", "h308_kinetic": rifle, "h308_vehicle": 6000001, "h308_roleDress": 0, "h308_showHelmet": True}
     same("what his character has", social.card("2", asked), page)
+    asks, his = "guildName,guildBrief,guildId", social.sessions["2"].clan
+    same("he is in no Pack", social.card("2", asks), {"guildName": "", "guildBrief": "", "guildId": ""})
+    his.state = lambda: {"name": "Night Owls", "brief": "Owls", "id": "g1"}
+    same("his Pack", social.card("2", asks), {"guildName": "Night Owls", "guildBrief": "Owls", "guildId": "g1"})
+    del his.state
     same("looking at it saves nothing", "h308" in who.avatar.get("roles", {}), False)
     who.avatar["roles"] = {"h308": {"showHelmet": False}}
     same("without his helmet", social.card("2", "h308_showHelmet"), {"h308_showHelmet": False})

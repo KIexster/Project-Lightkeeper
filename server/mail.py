@@ -2,6 +2,8 @@
 
     [{"id": "hello", "title": "Hello", "text": "Welcome back", "items": {"2500023": 100}}]
 
+Besides, the server writes some itself (send), into avatar["letters"].
+
 Everybody gets every letter once. What each one has done with it is saved in avatar["mail"]: {id: {"sent": when, "states": [...]}}, in
 milliseconds, and no two at the same time: the client asks for the next ones by the time of the last.
 The client asks for its mail through the second service (social.py, part igc), and for what is in a letter from the game server."""
@@ -15,6 +17,7 @@ import rewards
 STATES = READ, TAKEN = "read", "rewarded"  # as NewMailManager calls them. The client sends others itself, when it deletes a letter
 FOREVER = 10 * 365 * 86400  # seconds that a letter is kept; ours
 LIST, MARK = 323, 329  # the client's questions: for its letters, and what it has done with some
+NEW = 336  # what we say without being asked: a new letter (CmdOnRecvMailV4 + 1). The client asks for its letters only once, when it comes in
 # What else a letter of the live game has in `extra`, for the kinds of things that ours do not hold
 EXTRA = {"equipLvInfo": {}, "equipList": [], "artifactFragmentList": [], "moduleList": [], "icon": "icon_mail_avatar_01", "survey": "",
          "isOperGM": False, "mailTemplateID": 0, "escapeDict": {}, "titleDict": {}}
@@ -39,6 +42,18 @@ def letters():
         return {}
 
 
+def send(avatar, name, template, items=None, words=None):
+    """A letter of the game's own, by its number in MailTemplateData: the client has the texts. name: each comes only once. words: what stands in them for a
+    {word}, as numbers of texts or as they are."""
+    if not template or name in avatar.setdefault("letters", {}):
+        return
+    avatar["letters"][name] = {"template": template, "items": items or {}, "words": words or {}}
+    import social  # which needs this file itself
+    for aid, session in social.sessions.items():
+        if session.avatar is avatar:
+            social.push(aid, social.MODULES["igc"], NEW, Mail(session).row(name))
+
+
 def things(letter):
     """The items in a letter that the game knows: {item: how many}."""
     items = letter.get("items")
@@ -50,7 +65,7 @@ class Mail:
     """One request. Keep the same letters through listing, marking and paying out."""
     def __init__(self, session):
         self.session = session
-        self.known = letters()
+        self.known = {**letters(), **session.avatar.get("letters", {})}
         self.state = session.avatar.setdefault("mail", {})
         last = max((one["sent"] for one in self.state.values()), default=0)
         for letter in self.known:
@@ -61,7 +76,8 @@ class Mail:
     def row(self, name):
         """A letter as the client wants it (MailInfo). Times are in milliseconds. What is in it is in `extra`, as in the live game."""
         letter, one = self.known[name], self.state[name]
-        extra = {"itemDict": {str(item): number for item, number in things(letter).items()}, **EXTRA}
+        extra = {"itemDict": {str(item): number for item, number in things(letter).items()}, **EXTRA,
+                 "mailTemplateID": letter.get("template", 0), "escapeDict": letter.get("words", {})}
         sender = str(letter.get("from", ""))
         return {"mailId": name, "uniqueId": name, "from": sender, "from_str": sender, "type": 0, "title": str(letter.get("title", "")),
                 "content": str(letter.get("text", "")), "extra": json.dumps(extra), "states": list(one["states"]), "send_at": one["sent"],

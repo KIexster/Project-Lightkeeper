@@ -355,7 +355,7 @@ class Attal(Kit):
         """Mint Mend for somebody else. OURS: it always goes to the nearest one, too, whether she aims at him or not."""
         for one in sorted(self.allies(30.0), key=lambda one: math.dist(one.session.position, self.session.position))[:1]:
             one.session.combat.heal(self.leveled("a2_02"), by=self.session)
-            one.favor("joy", self.n("b1_02"), mend=self.n("b1_01"), pace=self.n("b1_04"))
+            one.favor("joy", self.n("b1_02"), mend=self.n("b1_01"), pace=self.n("b1_04"), by=self.session)
             if self.talent(6) and (self.skills.form or one.session.abilities.form):  # Light Fusion
                 self.traits.start("fusion", self.n("t6_02"))
                 one.favor("fusion", self.n("t6_02"), harm=self.n("t6_01"))

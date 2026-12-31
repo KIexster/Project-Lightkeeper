@@ -133,7 +133,7 @@ class Traits:
         self.start("barrier", seconds)
         self.walled = tuple(self.session.position)
 
-    # ---- what one player does for another. Each of the numbers is a share, but "mend" is health per second ----
+    # ---- what one player does for another. Each of the numbers is a share, but "mend" is health per second, and "by" the session of who gives it ----
     def favor(self, what, seconds, **gives):
         self.favors[what] = [time.monotonic() + seconds, gives]
 
@@ -480,7 +480,8 @@ class Traits:
         if now >= self.mends:
             self.mends = now + 1.0
             self.favors = {what: one for what, one in self.favors.items() if one[0] > now}
-            self.session.combat.heal(self.favored("mend"))
+            for _, gives in list(self.favors.values()):
+                self.session.combat.heal(gives.get("mend", 0.0), by=gives.get("by"))
         if self.until.get("hidden", math.inf) <= now:  # nobody was hit: it counts from here on
             self.until["seen"] = self.until.pop("hidden") + number("305_t3_03")
         if self.array and now >= self.array[0]:

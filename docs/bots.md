@@ -129,13 +129,14 @@ result with the MVP. No server error and, with `position` in the right place, no
 | In a PvP fight | not known | between two bursts he runs 2 to 4.5 metres aside, where a player has walked, or a bot in this match; else he stands (`Squad.dodge`) | ours; else he is a standing target |
 | Slopes | on the ground | can be in the air while running, until a player has walked there | the same |
 | Back after | unknown for bots | 5 s | ours |
-| Weapons | unknown | one rifle, no abilities or grenades | still to come |
+| Weapons | unknown | one rifle; in Arsenal Unleashed the cannon. Their ammunition is not counted | **Ours** |
+| Abilities | not known; `RobotExtraRatio` in `SkillLiteParamData` looks as if they had some, what it is for is not known | Ikora throws her Twin Satellites, Wolf his flames (`server/botthrows.py`), with the numbers against players: 225 for each satellite, 104 and 8 seconds of fire, again after 30 and 26 seconds | from 5 to 22 metres, half of them well aimed, not before 4 to 20 seconds after they have seen the first opponent: **ours** |
 | Names | not known | our own, with [Bot] | ours |
 
 ## Still to come
 
-**PvP**: bots are in every mode. They do not throw grenades, use
-abilities or take weapons from a station.
+**PvP**: bots are in every mode. They do not use
+Supers, their other ability, or weapons from a station, and in modes where they are somebody else they throw nothing.
 
 **The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the
 countdown is on the button for "yes" but the answer is "no".

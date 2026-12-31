@@ -223,6 +223,13 @@ def unpacked(things, rank):
     return found
 
 
+def picked(index, number, choices):
+    """What a player takes where he has the choice ({key: how many}), without what he takes none of; None if that is not so many in all, or not among the choices."""
+    index = {str(key): times for key, times in (index or {}).items()}
+    if type(number) is int and number > 0 and all(type(times) is int and times >= 0 for times in index.values()) and sum(index.values()) == number and {*index} <= {*choices}:
+        return {key: times for key, times in index.items() if times}
+
+
 def decrypted(item, gear, number, chosen={}, had=()):
     """What so many engrams hold: {(item, gear level): how many}. chosen: {key in RewardDrop: how many}, where the player has the choice.
     "Has a higher chance of granting an unacquired weapon": twice the chance, if he has not had it (had), is our guess."""
@@ -669,17 +676,18 @@ class Rewards:
         {key in RewardDetail: how many}})."""
         if "equipLvInfo" in how:
             return self.decrypt(item, number, how)
-        reward, chosen = (entry("ItemData", item).get("clsParam") or {}).get("reward"), how.get("index", {})
+        reward, chosen = (entry("ItemData", item).get("clsParam") or {}).get("reward"), how.get("index")
         drops, found = entry("RewardDetail", reward), collections.Counter()
-        if number < 1 or not drops or chosen and not (min(chosen.values()) > 0 and sum(chosen.values()) == number and {str(i) for i in chosen} <= {*drops}):
+        picks = picked(chosen, number, drops) if chosen else {}
+        if number < 1 or not drops or picks is None:
             self.session.log(f"cannot open {number} x item {item}: {how}")
             return
         if not self.pay(item, number):
             return
-        for index, times in chosen.items():
-            drop = drops[str(index)]
+        for index, times in picks.items():
+            drop = drops[index]
             found[int(drop["dropID"]), drop.get("LV")] += int(drop["dropWeight"]) * times
-        for _ in range(0 if chosen else number):
+        for _ in range(0 if picks else number):
             found += roll(reward, self.rank)
         self.session.entity_call("Item.OnUseItem", {item: number}, True, eid=self.session.avatar_id)
         self.give(OpenChooseBoxItem=found)
@@ -689,10 +697,9 @@ class Rewards:
         data = entry("ItemData", item)
         cls = items().get(item, [None])[0]
         choice = cls in (CHOICE, DECRYPTION)
-        chosen = {str(key): times for key, times in (how.get("index") or {}).items()} if choice else {}
         picks, levels = entry("RewardDrop", (data.get("clsParam") or {}).get("dropId")), (how["equipLvInfo"] or {}).get(item, {})
-        if number < 1 or len(levels) != 1 or not picks or choice and (
-                min(chosen.values(), default=0) < 1 or sum(chosen.values()) != number or not {*chosen} <= {*picks} or
+        chosen = picked(how.get("index"), number, picks or {}) if choice else {}
+        if number < 1 or len(levels) != 1 or not picks or chosen is None or (
                 cls == DECRYPTION and any(picks[key]["itemID"] not in self.session.avatar.get("acquired", ()) for key in chosen)):
             self.session.log(f"cannot open {number} x engram {item}: {how}")
             return

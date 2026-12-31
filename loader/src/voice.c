@@ -1,7 +1,7 @@
 // Voice chat. The game's own voice engine (CCMini) is in the user's copy of the APK, in libAudioEngine.so and
 // the libraries it needs. It is not part of this repository: it is loaded from there, like libGame.so.
 // Off by default. What it says on the network obeys the rules of shim_net.c (nothing, or loopback only).
-//  --voice: the game may use it.
+//  --voice: the game may use it. What it says into the room is in voice_device.c (--voice-mic, --voice-file, --voice-tone).
 //  --voice-probe FILE: without the game; starts the engine, gives it the commands of a file (JSON, one per line;
 //    "wait MS" lets it work) and logs each of its answers. Details: docs/voice.md.
 #include "jni.h"

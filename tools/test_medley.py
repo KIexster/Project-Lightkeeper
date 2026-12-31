@@ -39,16 +39,33 @@ class Clones(test_ironbar.IronBar):
         self.assertTrue(set(names) <= set(characters.everybody()))
         self.assertIsNone(medley.hero(400201))
 
-    def test_begins_after_the_film(self):
+    def test_film_weapons_match(self):
+        """The film begins with readyTime. After it everybody has some time for his weapons, and then it begins."""
+        told = []
+        for one in self.players:
+            one.set_props = lambda eid, props, one=one, old=one.set_props: (told.append((one, props)), old(eid, props))
         self.begin()
-        self.go(medley.film(MAP) - 0.5)  # the film still runs
+        self.assertLess(abs(next(props["readyTime"] for _, props in told if "readyTime" in props) - ironbar.time.time()), 0.5)
+        chosen = lambda: [(one, props[name]) for one, props in told if (name := "Gameplay_pvpWeaponChoseEndTime") in props]
+        self.go(medley.film(MAP) - 0.5)
+        self.assertEqual((chosen(), self.match.game), ([], None))
+        self.go(1)
+        self.assertEqual({one for one, _ in chosen()}, set(self.players))
+        self.assertAlmostEqual(chosen()[0][1] - ironbar.time.time(), medley.CHOOSE, delta=1)
+        self.go(medley.CHOOSE - 1)
         self.assertIsNone(self.match.game)
+        late = self.red[0]
+        self.match.welcome(late)  # he comes only now: he has the page for the rest of the time
+        self.assertIs(chosen()[-1][0], late)
+        self.assertAlmostEqual(chosen()[-1][1] - ironbar.time.time(), 0.5, delta=0.4)
         self.go(1)
         self.assertTrue(self.match.game)
+        self.match.welcome(late)
+        self.assertEqual(len(chosen()), len(self.players) + 1)  # no page in the match
 
     def test_momentum(self):
         self.begin()
-        self.go(medley.film(MAP) + 0.2)
+        self.go(ironbar.ready(MAP) + 0.2)
         one, energy = self.red[0], []
         one.abilities.faster = energy.append
         for _ in range(2):
@@ -67,7 +84,7 @@ class Clones(test_ironbar.IronBar):
 
     def test_who_leaves_loses_the_bar(self):
         self.begin()
-        self.go(medley.film(MAP) + 0.2)
+        self.go(ironbar.ready(MAP) + 0.2)
         guest, host = next(one for one in self.players if one is not self.a), self.a
         for one in guest, host:
             self.match.rules.add(one, medley.KILL)
@@ -83,7 +100,7 @@ class Clones(test_ironbar.IronBar):
 
     def test_a_zone_counts_for_those_in_it(self):
         self.begin()
-        self.go(medley.film(MAP) + 0.2)
+        self.go(ironbar.ready(MAP) + 0.2)
         _, spot = next(iter(ironbar.zones(MAP).values()))
         for one in self.players:
             one.position = 900.0, 0.0, 900.0

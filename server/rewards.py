@@ -32,6 +32,7 @@ import enchant
 import gate
 import legacy
 import leviathan
+import missions
 import osiris
 import playercard
 import reputation
@@ -157,11 +158,14 @@ def lumia(gameplay, reward, times=1.0):
     return {reward: collections.Counter({(LEAF, None): int(number * times + 0.5)})} if number and reward else {}
 
 
+LIVE = {450: 10}  # RewardControlData -> what live allowed where that was not the number of the table: golden chests of public events (docs/publicevents.md)
+
+
 def limit(reward):
     """(controlId, how often, RewardRefreshType) of a reward; None if a player can always have it."""
     for control, rewards in gate.game_table("RewardControlData").items():
         if reward in rewards:
-            return int(control), rewards[reward]["limit"], rewards[reward]["refreshType"]
+            return int(control), LIVE.get(int(control), rewards[reward]["limit"]), rewards[reward]["refreshType"]
 
 
 def today():
@@ -242,7 +246,7 @@ def new_artifact(item, gear):
         value = round(random.gauss(size["mid"], size["std"]))
         attrs.setdefault(weighted(pool)["attributeID"], min(max(value, size["low"]), size["high"]))
     return {"id": data["id"], "exp": 0, "level": gear, "enExp": 0, "enLevel": 0, "isNew": True, "lockFlag": False,
-            "randAttr": attrs, "fixAttr": {}, "gotTime": int(time.time()),
+            "randAttr": attrs, "fixAttr": dict(attrs), "gotTime": int(time.time()),
             "suitID": 0 if item == data["itemID"] else weighted(list(entry("ArtifactS5SuitData", data["slotID"]).values()))["suitID"]}
 
 
@@ -423,6 +427,8 @@ class Rewards:
                  "TeamLevel_level": avatar.get("teamLevel", 1), "TeamLevel_exp": avatar.get("teamExp", 0),
                  "TeamLevel_freeReward": list(self.pending_levels()),
                  "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": self.rank}
+        for artifact in avatar.get("artifacts", {}).values():  # the first ones did not say what they were found with (artifacts.refactor)
+            artifact["fixAttr"] = artifact.get("fixAttr") or dict(artifact["randAttr"])
         for saved, name, bag, _ in RECORDS.values():
             records = {**(weapons if saved == "weapons" else {}), **avatar.get(saved, {})}
             # the client looks for the perks of resonancePerk by their names, which are texts: "395"
@@ -574,6 +580,14 @@ class Rewards:
             else:
                 session.entity_call("Item.OnReceiveItems", got, eid=session.avatar_id)
         return got
+
+    def used_up(self, reward):
+        """Whether the player has had a reward as often as he can. Does not count it."""
+        control, most, refresh = limit(reward) or (None, 0, None)
+        if kind := COUNTS.get(refresh):
+            self.new_day()
+            return self.counts(kind).get(str(control), (0,))[0] >= most
+        return False
 
     def allowed(self, reward):
         """Count a reward that has a limit; False when the player has had it too often."""
@@ -860,7 +874,10 @@ class Rewards:
 
     def leave_ammo(self, rank, position):
         for ammo in entry("RewardDrop", AMMO_DROPS[rank]).values():
-            if random.random() < ammo.get("weight", 1.0):
+            chance = ammo.get("weight", 1.0)
+            if ammo["itemID"] == HEAVY_AMMO and self.session.trove.scarce_ammo():
+                chance *= 0.5  # Ammo Emissary: less from ordinary drops. The fraction is ours.
+            if random.random() < chance:
                 self.lay(ammo["itemID"], position)
 
     def supply(self, position):
@@ -887,8 +904,11 @@ class Rewards:
         return item
 
     def pick_up(self, uid):
-        item = self.remove(uid)
-        if item == HEAVY_AMMO:
+        if item := self.remove(uid):
+            self.session.trove.took(uid)
+        if item == missions.BUNDLE and self.session.acts.materials and uid in self.session.acts.materials.drops:
+            self.session.acts.materials.pick(uid)
+        elif item == HEAVY_AMMO:
             self.session.more_ammo(3)
         elif item == legacy.ITEM:
             self.session.legacy.pick()
@@ -904,7 +924,7 @@ class Rewards:
     def put_on(self, uid, role):
         """The player takes another weapon into one of the two slots."""
         weapon = self.session.weapons.get(uid, {}).get("weaponID")
-        if weapon is None:
+        if weapon is None or self.session.others.pvp.arsenal:
             return
         if role in self.session.characters.equips:
             self.session.characters.equip(role, gate.weapon_slot(weapon), uid)

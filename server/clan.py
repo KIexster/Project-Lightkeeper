@@ -13,7 +13,11 @@ import hashlib
 import random
 import time
 
+import den
+import drill
+import goals
 import gate
+import hangar
 import hunt
 import others
 import wish
@@ -21,18 +25,14 @@ import wish
 PRICE = {2000001: 30000}  # GuildCommonData.CLAN_CREATION_ITEM: Glimmer
 LONGEST = {"name": 14, "brief": 4, "motto": 50, "notice": 200}  # characters; the first three as the page shows them, the last is ours
 NEEDED = "name", "brief", "motto"
-LEADER, MEMBER = 1, 99  # GuildCommonData.POST_LEADER_ID, POST_MEMBER_ID
-HANGAR = 2  # ClanHangarLevelData: from this level on the client opens the Practice Range on the map
-ROOM = 30  # members: ClanHangarLevelData.memberLimit of that level
+LEADER, MEMBER = hangar.LEADER, hangar.MEMBER
 BUFFS = range(1001, 1006)  # ClanBuffData: the client wants to know of each whether it is active. None is
 TAGS = "language", "timeZone", "activity", "gatherTime"
 SHOWN = 100  # clans in a list. Ours
 EVERY = 2.0  # seconds: how often to look who has come or gone
-# ClanSelfChallengeData, one that is done for this week: the page Challenges fails without any, and the other half of it without a season
-CHALLENGES = {220103: {"id": 220103, "finishCount": 1, "dayFinishCount": 1, "waitGainCount": 0}}
 NOBODY = {"Guild_" + name: value for name, value in
           {"id": "", "uid": 0, "name": "", "brief": "", "level": 0, "leaderId": "", "joinTime": 0.0, "post": 0, "isCreator": False,
-           "clientSettingData": {}}.items()} | {"GuildChallenge_selfChallenges": {}}
+           "clientSettingData": {}}.items()} | {"GuildChallenge_selfChallenges": {}, "GuildChallenge_contributeExp": 0, "GuildChallenge_acquiredSeasonChallenges": {}}
 FIRST = "id", "uid", "name", "notice", "brief", "motto", "tags", "created"  # what version 1 wants to find in avatar["clan"]
 
 
@@ -73,6 +73,8 @@ def changes(old, new, path=()):
     for key, value in new.items():
         if key not in old:
             yield (*path, key), value
+        elif value is old[key]:  # den.props gives the same again
+            continue
         elif isinstance(value, dict) and isinstance(old[key], dict):
             yield from changes(old[key], value, (*path, key))
         elif value != old[key]:
@@ -84,6 +86,7 @@ class Clan:
     def __init__(self, session):
         self.session = session
         self.sent = self.own = None  # what his client knows about the clan, and about himself. None: it has no clan entity
+        self.which = None  # the clan of which it knows this
         self.looked = 0.0
 
     def roleid(self):
@@ -91,12 +94,12 @@ class Clan:
 
     def state(self):
         """The clan that he is in."""
-        mine = self.session.avatar.get("clan")
-        return clans().get(mine["id"]) if mine else None
+        clan = clans().get((self.session.avatar.get("clan") or {}).get("id"))
+        return clan if clan and self.roleid() in clan["members"] else None  # somebody may have sent him away
 
     def channel(self):
         clan = self.state()
-        return "G" + clan["id"] if clan and self.roleid() in clan["members"] else ""
+        return "G" + clan["id"] if clan else ""
 
     def leads(self):
         return bool(clan := self.state()) and leader(clan) == self.roleid()
@@ -128,8 +131,11 @@ class Clan:
         clan.get("wishes", {}).pop(roleid, None)
         if not clan["members"]:
             clans().pop(clan["id"], None)
-        elif led:
-            min(clan["members"].values(), key=lambda one: one["joined"])["post"] = LEADER
+        elif led:  # the highest rank follows, and of those whoever has been there the longest
+            min(clan["members"].values(), key=lambda one: (hangar.height(one["post"]), one["joined"]))["post"] = LEADER
+        avatar = gate.DB.avatars().get(roleid)
+        if avatar and (avatar.get("clan") or {}).get("id") == clan["id"]:
+            avatar.pop("clan")
 
     def playing(self, clan):
         """The members of a clan who are playing: {roleid: session}."""
@@ -154,11 +160,12 @@ class Clan:
         if not clan:
             return {**NOBODY, "Chat_guildChannelId": ""}
         one, first = clan["members"][self.roleid()], leader(clan)
-        own = {"id": clan["id"], "uid": clan["uid"], "name": clan["name"], "brief": clan["brief"], "level": 1, "joinTime": one["joined"],
+        own = {"id": clan["id"], "uid": clan["uid"], "name": clan["name"], "brief": clan["brief"], "level": clan.get("level", 1), "joinTime": one["joined"],
                "leaderId": me if first == self.roleid() else here[first].avatar_id.decode() if first in here else away(first),
                "post": one["post"], "isCreator": one["post"] == LEADER,
                "clientSettingData": {int(key): value for key, value in self.session.avatar["clan"].get("seen", {}).items()}}
-        return {**{"Guild_" + name: value for name, value in own.items()}, "GuildChallenge_selfChallenges": CHALLENGES,
+        return {**{"Guild_" + name: value for name, value in own.items()}, **self.session.goals.props(),
+                "GuildHome_useGuildHomeForLogin": bool(self.session.avatar.get("denLogin")),
                 "Chat_guildChannelId": self.channel(), **self.session.hunt.props(), **self.session.wish.props()}
 
     def members(self, clan, here):
@@ -167,42 +174,48 @@ class Clan:
         for roleid, one in clan["members"].items():
             eid = here[roleid].avatar_id.decode() if roleid in here else away(roleid)
             found[eid] = {"id": eid, "uid": int(roleid), "aid": int(roleid), "name": one["name"], "level": one["level"], "post": one["post"],
-                          "joinTime": one["joined"], "isOnline": roleid in here, "isCreator": one["post"] == LEADER}
+                          "joinTime": one["joined"], "seasonWeekChallengeExp": goals.contributed(roleid), "isOnline": roleid in here, "isCreator": one["post"] == LEADER}
         return found
 
     def about(self, clan, here):
         """What everybody can know about a clan."""
         first = leader(clan)
         return {"uid": clan["uid"], "name": clan["name"], "brief": clan["brief"], "motto": clan["motto"], "notice": clan["notice"],
-                "tags": copy.deepcopy(clan["tags"]), "level": 1, "seasonLevel": 0, "leaderName": clan["members"][first]["name"],
+                "tags": copy.deepcopy(clan["tags"]), "level": clan.get("level", 1), "seasonLevel": clan.get("seasonLevel", 0), "leaderName": clan["members"][first]["name"],
                 "leaderId": here[first].avatar_id.decode() if first in here else away(first), "guildCreateTime": clan["created"],
-                "avatarCnt": len(clan["members"]), "hangarLevel": HANGAR, "defaultPassApply": 1, "tempGuild": False}
+                "avatarCnt": len(clan["members"]), "hangarLevel": hangar.level(clan), "defaultPassApply": 1, "tempGuild": False}
 
     def entity(self):
         clan, here = self.state(), self.here()
         about = self.about(clan, here)
         del about["tempGuild"]
-        return {**about, "seasonID": gate.SEASON, "members": self.members(clan, here), "GuildHangar_hangarLevel": HANGAR,
+        return {**about, "seasonID": goals.season(), **goals.entity(clan), "members": self.members(clan, here), "GuildHangar_hangarLevel": hangar.level(clan),
+                "postPrivileges": {post: {"privileges": rights} for post, rights in hangar.extra(clan).items()},
                 "GuildBuff_buffs": {buff: {"active": 0} for buff in BUFFS},
                 "GuildBag_items": {item: {"id": item, "count": clan.get("bag", {}).get(str(item), 0)} for item in hunt.THINGS},
-                **hunt.entity(clan), **wish.entity(clan)}
+                **hunt.entity(clan), **wish.entity(clan), **den.props(clan, here),
+                **drill.props(clan, {roleid: here[roleid].avatar_id.decode() if roleid in here else away(roleid) for roleid in clan["members"]}),
+                "GuildShopVendor_goodsBufInfo": {goods: {"id": goods, "count": times} for goods, times in self.session.shops.of(drill.SHOP).items()}}
 
     def open(self):
         """The player is there: now his clan."""
         if self.state():
-            self.sent, self.own = self.entity(), self.mine(self.session.avatar_id.decode())
+            self.sent, self.own, self.which = self.entity(), self.mine(self.session.avatar_id.decode()), self.state()["id"]
             self.session.area_create("Guild", self.sent, self.state()["id"].encode(), player=False)
             self.tell_all()
 
     def sync(self):
         """His client gets what has changed since the last time."""
-        session, clan = self.session, self.state()
+        session, clan, found = self.session, self.state(), []
+        if clan and self.which != clan["id"]:  # sent away, and in another one already
+            self.sent, self.which = None, clan["id"]
         if clan and self.sent is None:
             self.sent = self.entity()
             session.area_create("Guild", self.sent, clan["id"].encode(), player=False)  # first: the client looks for it when the player's properties change
         elif clan:
             new = self.entity()
-            for path, value in changes(self.sent, new):
+            found = list(changes(self.sent, new))
+            for path, value in found:
                 if len(path) > 1:
                     session.set_attr(clan["id"].encode(), list(path), value)
                 else:
@@ -218,6 +231,8 @@ class Clan:
         if told:
             session.set_props(session.avatar_id, told)
         self.own = new
+        if clan and any(name.startswith("GuildChallenge_") for name in (*told, *(path[0] for path, _ in found))):
+            session.goals.again()
         # Completion may happen on another member's tick, so check the owner's progress here.
         if clan and (120135 in session.handbook.told or 120136 in session.handbook.told and session.avatar.get("hunt", {}).get("finished")):
             session.handbook.check()
@@ -239,6 +254,8 @@ class Clan:
             self.looked = now
             self.session.hunt.look()
             self.session.hunt.left_behind()
+            self.session.goals.reached()
+            self.session.goals.tick()
             self.tell_all() if moved else self.sync()
 
     def create(self, name, notice, brief, motto, about):
@@ -268,7 +285,7 @@ class Clan:
     def join(self, which):
         """Every clan takes anybody (defaultPassApply) while there is room."""
         clan = clans().get(which) if isinstance(which, str) else None
-        if self.state() or not clan or len(clan["members"]) >= ROOM:
+        if self.state() or not clan or len(clan["members"]) >= hangar.room(clan):
             return self.refuse("he has one" if self.state() else "it is full" if clan else "there is no such clan")
         self.enter(clan, MEMBER)
         self.session.log(f"clan: joined {clan['name']!r}")
@@ -281,19 +298,24 @@ class Clan:
         return False
 
     def change(self, given):
-        """The leader changes the motto, the announcement or what the clan is like."""
+        """The motto, the announcement, what the clan is like and the name of its home. The leader decides who may change what."""
         clan = self.state()
-        if not clan or not isinstance(given, dict) or not self.leads():
+        if not clan or not isinstance(given, dict) or not self.may(hangar.NOTICE if set(given) == {"notice"} else hangar.NAME):
             return
         new = texts({name: given[name] for name in ("motto", "notice") if name in given})
         if new is None:
             return self.session.log("clan: not changed, a text is missing or too long")
         if "tags" in given:
             new["tags"] = tags(given["tags"])
-        if new:
+        name = given.get("homeName")
+        if isinstance(name, str) and 0 < len(name.strip()) <= den.NAME:
+            den.home(clan)["name"] = name.strip()
+        elif unknown := set(given) - {"motto", "notice", "tags"}:
+            self.session.log(f"clan: not changed: {unknown}")
+        if new or name:
             clan.update(new)
             gate.DB.save()
-            self.tell_all()
+            self.session.den.tell(clan)
 
     def saw(self, given):
         """The client remembers which messages of the clan it has shown."""
@@ -314,13 +336,92 @@ class Clan:
             return
         rest = [one for roleid, one in self.here().items() if roleid != self.roleid()]
         self.session.hunt.stop()
+        self.session.den.stop()
         self.out(clan, self.roleid())
-        self.session.avatar.pop("clan")
+        self.session.avatar.pop("clan", None)
         gate.DB.save()
         self.session.log("clan: the player has left it")
         self.sync()
+        if self.session.den.home == clan["id"]:
+            self.session.den.out()
         for one in rest[:1]:
             one.clan.tell_all()
+
+    # ---- ranks, the hangar and the materials (hangar.py) ----
+    def may(self, privilege):
+        return bool(clan := self.state()) and hangar.may(clan, self.roleid(), privilege)
+
+    def who(self, eid):
+        """The member with this id at the client (members())."""
+        clan, here = self.state(), self.here()
+        return next((roleid for roleid in clan["members"] if eid == (here[roleid].avatar_id.decode() if roleid in here else away(roleid))), None) if clan else None
+
+    def changed(self, done, what):
+        """Something of the clan is different, or was not allowed."""
+        self.session.log(f"clan: {what}{'' if done else ': no'}")
+        if done:
+            gate.DB.save()
+            self.session.den.tell(self.state())
+        return done
+
+    def dismiss(self, eid):
+        """Somebody is sent away. He has to know it at once."""
+        clan, whom = self.state(), self.who(eid)
+        if not whom or not self.may(hangar.KICK) or not hangar.above(clan, self.roleid(), whom):
+            return self.refuse("he cannot send that member away")
+        his = self.here().get(whom)
+        with gate.DB.whole():
+            if his:
+                his.hunt.stop()
+                his.den.stop()
+            self.out(clan, whom)
+            if his:
+                his.avatar.pop("clan", None)
+            gate.DB.save()
+        if his:
+            his.clan.sync()
+            if his.den.home == clan["id"]:
+                his.den.out()
+        return self.changed(True, f"{whom} was sent away")
+
+    def appoint(self, eids, post):
+        clan, done = self.state(), False
+        for eid in eids if isinstance(eids, (list, tuple)) else [eids]:
+            whom = self.who(eid)
+            done = bool(whom) and hangar.appoint(clan, self.roleid(), whom, post) or done
+        return self.changed(done, f"rank {post}")
+
+    def grant(self, post, rights):
+        return self.changed(bool(self.state()) and hangar.grant(self.state(), self.roleid(), post, rights), f"the rights of rank {post}")
+
+    def upgrade(self):
+        return self.changed(bool(self.state()) and hangar.upgrade(self.state(), self.roleid()), "the next level of the hangar")
+
+    def fetch(self):
+        """The player takes his coins out of the drill."""
+        clan = self.state()
+        if not clan or drill.store(clan, self.roleid()) < 1:
+            return self.refuse("no coins in the drill")
+        with gate.DB.whole():
+            coins = drill.fetch(clan, self.roleid())
+            self.session.rewards.give(GuildTokenAcquire={(drill.COIN, None): coins})
+            gate.DB.save()
+        self.sync()
+        return True
+
+    def buy(self, goods, times):
+        """Something from the shop of the clan. The limits are those of the player, and not of all members together: ours."""
+        done = bool(self.state()) and self.session.shops.buy(drill.SHOP, goods, times)
+        if done:
+            self.session.goals.did(goals.SHOP)
+        self.sync()
+        return done
+
+    def trade(self, given, times, wanted):
+        return self.changed(bool(self.state()) and hangar.trade(self.state(), self.roleid(), given, times, wanted), f"{given} for {wanted}, {times} times")
+
+    def order(self, wanted, swap=False):
+        return self.changed(bool(self.state()) and hangar.make(self.state(), self.roleid(), wanted, swap), "furniture")
 
     def list(self, name=None):
         """The clans for the page JOIN: all, or those with this in their name, with the most members first."""
@@ -335,8 +436,8 @@ class Clan:
         if not clan:
             return {"id": which if isinstance(which, str) else ""}
         here = self.playing(clan)
-        return {"id": clan["id"], **self.about(clan, here), "members": self.members(clan, here), "GuildHangar": {"hangarLevel": HANGAR},
-                "GuildBuff": {"buffs": {buff: {"active": 0} for buff in BUFFS}}, "GuildHome": {"visitState": 0, "visitingCount": 0}, "flag": {}}
+        return {"id": clan["id"], **self.about(clan, here), "members": self.members(clan, here), "GuildHangar": {"hangarLevel": hangar.level(clan)},
+                "GuildBuff": {"buffs": {buff: {"active": 0} for buff in BUFFS}}, "GuildHome": {"visitState": den.home(clan).get("visits", den.INVITED), "visitingCount": 0}, "flag": {}}
 
 
 class Handlers:
@@ -370,6 +471,34 @@ class Handlers:
 
     def cs_Guild__ReqUpdateClientSettingData(self, eid, given=None, *rest):
         self.clan.saw(given)
+
+    def cs_Guild__ReqKickOutMem(self, eid, who="", *rest):
+        self.clan.dismiss(who)
+
+    def cs_Guild__ReqSetMemberPost(self, eid, who="", post=0, *rest):
+        self.clan.appoint(who, post)
+
+    def cs_Guild__ReqSetMemberListPost(self, eid, who=(), post=0, *rest):
+        self.clan.appoint(who, post)
+
+    def cs_Guild__ReqSetPostPrivileges(self, eid, post=0, rights=(), *rest):
+        self.clan.grant(post, rights)
+
+    def cs_Guild__ReqBuildUpLevel(self, eid, *rest):
+        self.clan.upgrade()
+
+    def cs_Guild__ReqExchangeMoney(self, eid, given=0, times=0, wanted=0, *rest):
+        self.clan.trade(given, times, wanted)
+
+    def cs_GuildTokenAcquire__ReqCollectToken(self, eid, *rest):
+        self.clan.fetch()
+
+    def cs_GuildShopVendor__ReqBuyGoods(self, eid, goods=0, times=0, *rest):
+        self.entity_call("GuildShopVendor.RespBuyGoods", goods, times, self.clan.buy(goods, times), eid=eid)
+
+    def cs_GuildShopVendor__ReqBuyGoodsByHomeVisit(self, eid, clan="", goods=0, times=0, *rest):
+        """In the home of another clan. It is the same shop."""
+        self.entity_call("GuildShopVendor.RespBuyGoodsByHomeVisit", goods, times, self.clan.buy(goods, times), eid=eid)
 
     def cs_Guild__ReqLeaveGuild(self, eid, *rest):
         self.clan.leave()

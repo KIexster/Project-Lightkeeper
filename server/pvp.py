@@ -10,7 +10,9 @@ import math
 import time
 import types
 
+import chat
 import combat
+import lasting
 import prologue
 
 NORMAL = 2  # camp of a player everywhere else
@@ -48,37 +50,65 @@ class Pvp:
     """The part of one player in it."""
     def __init__(self, session):
         self.session = session
+        self.stays = False  # who falls cannot come back by himself (elimination.py)
+        self.arsenal = None  # temporary equipment, returned before leaving the space
         self.camp = None  # his side in a match, or None: he fights no players
+        self.room = ""  # the chat of his side, as the client knows it
         self.killed = None  # what a match wants to hear: killed(victim, killer, weapon, weak, skill)
         self.birth = None  # and where it has him come back: birth(victim)
         self.hurts = None  # what a match counts for the assists: hurts(victim, who has hit him)
         self.over = False  # the match has not begun, or the result is on the screen: nobody is hurt
+        self.ails, self.touch = lasting.Ailments(session), lasting.Touch(session)  # what goes on hurting him, and his barriers
+        self.fair, self.aims = True, False  # aims: what an effect costs a player is asked for just now
 
-    def enter(self, camp, killed=None, birth=None, hurts=None):
-        self.camp, self.killed, self.birth, self.hurts, self.over = camp, killed, birth, hurts, False
+    def enter(self, camp, killed=None, birth=None, hurts=None, fair=True):
+        """fair: all are as strong as each other. In Shifting Gates they are not, because they fight enemies as well."""
+        self.camp, self.killed, self.birth, self.hurts, self.over, self.fair = camp, killed, birth, hurts, False, fair
         self.tell(camp)
 
     def leave(self):
+        if self.arsenal:
+            self.arsenal.clear(self.session)
+        self.stays = False
+        self.ails.clear()
         if self.camp is not None:
             self.camp, self.killed, self.birth, self.hurts, self.over = None, None, None, None, False
             self.tell(NORMAL)
 
+    def tick(self, now):
+        """Ten times a second."""
+        self.ails.tick(now)
+        if self.camp is not None and not self.over:
+            self.touch.tick(now)
+
+    @property
+    def equal(self):
+        """Whether the numbers for a match between players count for him, and not his own."""
+        return self.camp is not None and self.fair or self.aims
+
     def endless(self, weapon):
         """In a match the reserve of the primary weapons lasts forever."""
-        return self.camp is not None and combat.table("WeaponData").get(weapon, {}).get("ammoType", 1) != HEAVY
+        if self.arsenal and weapon != self.arsenal.cannon:
+            return False
+        return self.equal and combat.table("WeaponData").get(weapon, {}).get("ammoType", 1) != HEAVY
 
     def filled(self, weapon, loaded, reserve):
         """What he has of it in a new life: in a match one magazine for a heavy weapon and nothing in reserve, as in the live game (docs/pvp.md)."""
-        return (loaded, reserve) if self.camp is None else (loaded, ENDLESS if self.endless(weapon) else 0)
+        return (loaded, reserve) if not self.equal else (loaded, ENDLESS if self.endless(weapon) else 0)
 
     def tell(self, camp):
         me = self.session
         me.combat.life = {}  # full again: he has other numbers now
         me.set_props(me.avatar_id, {"camp": camp, **me.combat.grow()})
+        if chat.camp(me) != self.room:  # the client asks for what is there, and shows the tab of his side
+            self.room = chat.camp(me)
+            me.set_props(me.avatar_id, {"Chat_pvpCampChannelId": self.room, "Chat_pvpCampVoiceRoomId": chat.voice(self.room)})
 
     def rival(self, eid):
         """The session of the player with this entity id, if the two fight each other."""
         me, who = self.session, self.session.others.shown.get(eid)
+        if who and me.trove.lesson and me.trove.lesson.rivals.get(eid) is who:
+            return who
         if not who or who is me or who is me.others.ghost or self.camp is None or who.others.pvp.camp in (None, self.camp):
             return None
         return who if who.space_id == me.space_id else None
@@ -91,44 +121,72 @@ class Pvp:
         who = self.rival(eid)
         if not who or me.combat.dead or not me.arrived or not who.arrived:
             return True
+        alive, weak, how = not who.combat.dead, False, None
         if spell is not None:
-            amount, skill = me.abilities.against(spell, eid)
+            self.aims = True
+            try:
+                amount, skill = me.abilities.against(spell, eid)
+            finally:
+                self.aims = False
+            how = me.ammo.get(me.slot, (None, ""))[1] if skill is None else skill
             if amount > 0:
                 self.deal(who, amount, False, me.ammo.get(me.slot, (None, ""))[1] if skill is None else "", hit, skill)
+                if skill is not None and not who.combat.dead:
+                    lasting.struck(me, who, me.abilities.spells.get(spell), skill)
         elif me.slot in me.ammo:
-            weapon = me.ammo[me.slot][1]
+            how = weapon = me.ammo[me.slot][1]
             # From where the server has them, not from where the shooter says he has hit
-            amount, weak = costs(weapon, hit, math.dist(me.position, who.position), explosion)
+            away = math.dist(me.position, who.position)
+            amount, weak = costs(weapon, hit, away, explosion)
             if amount > 0:
+                amount *= me.perks.against(who, weak, explosion, away)
                 self.deal(who, amount, weak, weapon, hit)
+                me.perks.struck(eid, me.perks.target(who), weak, explosion, away, amount)
+        if alive and who.combat.dead:
+            me.perks.killed(eid, me.perks.target(who), weak, how)
+            me.perks.share()
         return True
 
-    def deal(self, who, amount, weak, weapon, hit, skill=None):
+    def wears(self, who, amount, skill):
+        """Something of his that lasts costs another one so much. It hurts wherever he is."""
+        x, y, z = who.position
+        self.deal(who, amount, False, "", {combat.KEY_HIT_POS: [x, y + combat.CHEST, z]}, skill, lasts=True)
+
+    def deal(self, who, amount, weak, weapon, hit, skill=None, lasts=False):
         me, before = self.session, sum(who.combat.life.values())
-        if not who.others.pvp.hurt(me, amount, weapon, weak, skill):
+        if not who.others.pvp.hurt(me, amount * me.trove.force, weapon, weak, skill, lasts):
             return
         me.entity_call("Behavior.ShowDamageHintList", [[who.avatar_id.decode(), {
             combat.KEY_HIT_POS: hit.get(combat.KEY_HIT_POS), prologue.KEY_HIT_WEAK: weak, prologue.KEY_HIT_RATIO: 1.0, prologue.KEY_SOURCE_TYPE: 1, prologue.KEY_ELEMENT_TYPE: 0,
             prologue.KEY_IS_KILLED: who.combat.dead}, before - sum(who.combat.life.values())]], eid=me.avatar_id)
 
-    def hurt(self, by, amount, weapon, weak, skill=None):
-        """Another player has hit him. The shield catches it first, as with enemies. Returns whether it did anything."""
+    def hurt(self, by, amount, weapon, weak, skill=None, lasts=False):
+        """Another player has hit him. The shield catches it first, as with enemies. Returns whether it did anything. lasts: it is not a hit but
+        goes on by itself, so the client does not shake the screen and point to where it came from. Ours"""
         me, fight, now = self.session, self.session.combat, time.monotonic()
         if self.over or fight.dead or not fight.life or now < max(fight.hurt, me.reads):
             return False
         fight.hurt = now
         if self.hurts:
             self.hurts(me, by)
+        if not self.fair:  # it takes as big a share of him as in a fair match. Ours
+            amount *= sum(fight.full.values()) / sum(bare())
         amount = me.overshield.catch(amount * me.abilities.guard * combat.SHIELD_RATE) / combat.SHIELD_RATE
         caught = min(fight.life["shield"], amount * combat.SHIELD_RATE)
         lost = (amount - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE
         rest = max(0.0, fight.life["hp"] - lost)
         killer = types.SimpleNamespace(eid=by.avatar_id, pos=by.position, prefab_id=None)
-        if rest:  # first this: the client compares it with what he has left
+        if rest and not lasts:  # first this: the client compares it with what he has left
             fight.feel(killer, caught + lost or 1.0)
+        broken = 0 < fight.life["shield"] <= caught
         fight.show(shield=fight.life["shield"] - caught, hp=rest)
+        if broken:
+            me.perks.broken()
+        me.perks.hurt((caught + lost) / max(1.0, sum(fight.full.values())))
         if not rest:
             fight.die((killer, None), self.birth(me) if self.birth else me.back or (me.position, me.yaw))
             if self.killed:
+                if by is not me and not getattr(by, "bot", False):
+                    by.handbook.diaries.happened("KillAvatar", 1, {})
                 self.killed(me, by, weapon, weak, skill)
         return True

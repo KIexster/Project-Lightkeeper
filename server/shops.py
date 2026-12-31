@@ -110,12 +110,18 @@ class Shops:
             return
         session.entity_call("ShopCenter.BuyResult", product, times, False, error, eid=session.avatar_id)
 
+    def of(self, shop):
+        """What the player has bought in a shop so far, of what has a limit: {goods: how often}."""
+        return {goods: times for counts in self.bought().values() for goods, times in counts.items() if rewards.entry("VendorItem", goods).get("shop") == shop}
+
     def buy(self, shop, goods, times):
         """The player buys something, one or more times. The answer closes the dialog."""
+        if not type(shop) is type(goods) is type(times) is int:  # a broken message
+            return False
         session, data = self.session, rewards.entry("VendorItem", goods)
         name, most = RECORDS.get(data.get("refreshType")), data.get("purchaseLimit", 0)
         total = self.bought().get(name, {}).get(goods, 0) + times
-        fine = (data.get("shop") == shop and goods in self.changing.get(shop, [goods]) and times > 0 and (most == -1 or total <= most) and rewards.fits(data["itemId"])
+        fine = (data.get("shop") == shop and goods in self.changing.get(shop, [goods]) and type(times) is int and times > 0 and (most == -1 or total <= most) and rewards.fits(data["itemId"])
                 and session.rewards.pay(data["currency"], data["currencyNum"] * times))
         if fine and name:
             session.avatar.setdefault("bought", {})[str(goods)] = [total, period(data["refreshType"])]
@@ -125,3 +131,4 @@ class Shops:
             source = gate.game_table("VendorType").get(str(shop), {}).get("showType", "BuyInShop")
             session.rewards.give(**{source: {(data["itemId"], data.get("weaponLevel")): data["count"] * times}})
             session.quests.event("ShopBuy", shopId=shop)
+        return fine

@@ -284,7 +284,9 @@ class Weaponry:
         session, data = self.session, kind({"id": number})
         mods = {uid: mod for uid, mod in self.mods.items() if mod["id"] == number}
         table = combat.table("WeaponModuleRefiningCostData").get(str(data.get("quality")), {})
-        steps = [table.get(str(step), {}) for step in range(self.levels.get(str(number), 1) + 1, level + 1)]
+        if type(level) is not int or str(level) not in table:  # there is no such level: a very big one would also take all memory
+            return
+        steps = [table[str(step)] for step in range(self.levels.get(str(number), 1) + 1, level + 1)]
         if not steps or not all(session.conditions.unlocked(step.get("conditionID")) for step in steps):
             return
         need = sum(step.get("sameModuleNum", 0) for step in steps)

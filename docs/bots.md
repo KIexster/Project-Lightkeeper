@@ -4,7 +4,7 @@ The aim: where the live game filled a team with bots, ours does it too. `server/
 
 ## What there is
 
-They come, follow, shoot at enemies and leave. Enemies do not see them yet. `DRGATE_BOTS=2` fills any strike up with so many, for tests.
+They come, follow, shoot at enemies, are shot at, fall, get up again and leave. `DRGATE_BOTS=2` fills any strike up with so many, for tests.
 
 - A bot is no session, only something that belongs to the mission (`Crew.bots` of the host). So he can never be the host, and if only the player of
   the host goes, he stays with the others.
@@ -26,7 +26,11 @@ and one of them left. Not tried with two games.
 | How he fights | each of 15 characters has a behaviour of its own (`RobotPrefab`: `BT_RobotCommonCombat_102` and others) | all alike: bursts at the nearest enemy who sees somebody of the team | the behaviours are not in the client |
 | How far he sees and shoots | he sees 80 m all around, and likes to be at most 30 m away, some of them at least 10 m (`RobotPrefab`) | he shoots up to 45 m, from where he stands | **Ours** |
 | How well he hits | not known | 4 of 10 shots, 5 to 9 shots in a burst, 0.8 to 1.8 s in between | **Ours** |
-| Being hit, falling, being helped | not known | not possible yet | still to come |
+| Whom enemies go for | not known | the player they see or a bot within 15 m of him: one of the nearest, chosen again every 4 to 8 seconds | **Ours** |
+| How often a bot is hit | not known | 35 of 100 shots at him; grenades, blasts and blows as they would reach a player | he has no client to report a hit. **Ours** |
+| His health | 250 and a shield of 500 for bots in races | the same; comes back as a player's does | not known for strikes |
+| Falling | not known | a player can help him up; if nobody does, he gets up by himself after 20 seconds, next to the player | **Ours** |
+| Whether bots help players up | not known | they do not | |
 | Distances and speeds in catching up | not known | ours; only the 6.8 m/s are from `RobotPrefab` | |
 
 ## What is known of the live bots
@@ -70,18 +74,68 @@ session it is, his perks, feats, bounties and ammunition. What both need when an
 (`State.HandleFromRPC` 316 and 317, `SkillLite.HandleTotalSkillLiteEventFromRPC`) only if the bot has the skill of the weapon, 100001, in `SkillLite_skillData`.
 
 **The search** (`matches.Party.fill`). START MATCHING: bots for the places that are still empty if `enableAI` is set, and they are in the window with READY.
-LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon, PvP).
+LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon), except in PvP (below).
 
 Seen in the game (strike 1300201, one player, two bots): three Dregs killed by the bots, the first one before the player had fired; a flash at the rifle of a
 bot. With START MATCHING both were in the window with READY, each with a green tick, and came along into the strike.
 
+**Being hit** (`bots.Body`, `Bots.lure`). `Enemies.target` is a bot when the enemy has chosen one. An enemy sees a bot if it sees the player next to him: the clients say
+what enemies see, and only of their own player. When he falls, the others get what the client of a player says of himself: `State.HandleFromRPC` 50, and 53 when he is
+back. That is enough for the client: it shows his Ghost with "Help!", and begins to help him by itself as with a player (`Revive.BeginReviveOther`). `revive.py` treats him as
+somebody who has acknowledged everything at once.
+
+Seen in the game (strike 1300201, one player, two bots, 12 seconds of fight): the enemies had a bot as their target in 61 of 86 looks, and hit them ten times. A script then let one
+fall: Ghost, "Help!", the player's client helped him up. The other one, too far away, got up by himself after 20 seconds.
+
+## In PvP
+
+Control, Clash, Rumble, Elimination, Tag-Team Rumble, The Clone Warriors and Arsenal Unleashed.
+
+The live game had them, too: the [notes of 9 July 2026](https://www.playdestinyrising.com/news/20260708/41118_1306950.html) say that bots were added to
+Iron Bar, The Clone Warriors, Tag-Team Rumble and other modes. That is one line. It does not say after how long they came, or how well they played.
+
+`server/pvpbots.py`. `ironbar.Match` makes a `Squad` in the session of the host when the search has left places empty (`crew.bots.wanted`). Real players come
+first; the bots are dealt to the teams until each is full (six against six, or six who are each on their own). Offline there are only bots.
+
+- **What he does**: to the nearest zone that is not his team's (a zone where mates are going already counts as 20 m farther away), or to an opponent when
+  there is none. He shoots at whom he meets. A quarter of his shots hit, with the damage a player's weapon has there (`pvp.costs`). He has the health of
+  a match (250/500) and comes back after 5 seconds where the match says (`Match.birth`).
+- **Where he walks**: the server knows no walls and no floor. `net()` joins the places that the level scripts have on a map (births, zones, stations: 25 on
+  400201, 29 on 400101) by their nearest neighbours. Where players walk is learned (`ground.Ground`) and kept in `walked/` beside the database,
+  so later matches know it.
+- **The client puts enemies on the ground, but not `Avatar`s.** On a slope between two levels a bot is in the air. So he shoots only where the height is
+  certain (`firm`), and takes the learned height where there is one.
+- **Kills**: `Dungeon.SyncKillInfo` needs `position` in the message itself, not in `killedInfo`. Without it the client reports `KeyError 'position'`
+  (`PVPMainUIBase._ShowTeammateDeadUI`) whenever a mate dies, real or not.
+
+- **Rumble**: everybody is on his own, so nobody helps in a fight. There 45 % of his shots hit (`ALONE`), else a match had about ten kills. With it, matches
+  in the test had 14 to 22.
+- **The Clone Warriors**: he is the character of the day, as everybody, and his Momentum gives him an overshield.
+- **Tag-Team Rumble**: he is somebody else after each death (`Fighter.become`: the client only needs `Role_roleID`, `Reliquary_nowReliquaryID`, `charid`
+  and `bodyType`), goes for Sparks of Light, and can be the one who is wanted, with overshield and pace.
+- **The host loses the connection**: the match and the bots go on for the others (`Crew.abandon`). If he leaves by the door,
+  somebody else takes over the match with its bots ([pvp.md](pvp.md)). Both played with two games and ten bots.
+- **Several real players** who did not come together are against each other, as far as that goes; bots fill up both teams. A fireteam stays together.
+- **Somebody comes later**, where the mode allows it: one of the bots of his team makes room ([pvp.md](pvp.md)).
+
+In the game, one client each: Clash (400102), Rumble (400104), The Clone Warriors (400220) and Tag-Team Rumble (400221), 75 seconds of play. All bots there, with the
+right characters, kills and score; no server error, no error report. Before that Control (400101): READY (11/12), 6 against 6, all eleven with a body, kills and zones in the HUD, the player was hit and killed, the
+result with the MVP. No server error and, with `position` in the right place, no error report.
+
+| | Live | Here | Why |
+|---|---|---|---|
+| How they play | unknown, it was on the server | nearest zone, a quarter of the shots hit, 45 % where all are alone | ours |
+| Way | a map of the ground | known places, and where players have walked | the map is not in the packages; they can go through walls |
+| In a PvP fight | not known | between two bursts he runs 2 to 4.5 metres aside, where a player has walked, or a bot in this match; else he stands (`Squad.dodge`) | ours; else he is a standing target |
+| Slopes | on the ground | can be in the air while running, until a player has walked there | the same |
+| Back after | unknown for bots | 5 s | ours |
+| Weapons | unknown | one rifle, no abilities or grenades | still to come |
+| Names | not known | our own, with [Bot] | ours |
+
 ## Still to come
 
-**Being hit, falling, being helped.** Known already:
-- `revive.connected()` asks for `proto`, which a bot does not have: helping him up would fail there.
-- `pvp.rival()` reads `others.pvp`, which a bot does not have either. He gets `camp` and `hurt(...)` once the PvP is in `main`.
-- `ironbar.Match.here()` asks for `last_seen`, for a bot always now.
-- Enemies choose among `Crew.standing()`, which is only for sessions.
+**PvP**: bots are in every mode. They do not throw grenades, use
+abilities or take weapons from a station.
 
 **The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the
 countdown is on the button for "yes" but the answer is "no".

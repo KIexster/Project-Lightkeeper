@@ -204,7 +204,7 @@ check("aw02s02: one kill", round(shot(s), 3), 1.2)
 [kill(s) for _ in range(6)]
 check("aw02s02: five at most", round(shot(s), 3), 2.0)
 check("e221: twice the magazine", s.ammo["kinetic"][2], 2 * size - 1)
-check("e221: rate", s.exotics.hands().get("incFireSpeed@add@Exotic@kinetic"), 0.2)
+check("e221: rate", s.exotics.hands().get("incFireSpeed@add@Exotic@kinetic"), 0.3298)  # a quarter less between two shots
 clock[0] += 5.1
 check("aw02s02: five seconds", round(shot(s), 3), 1)
 check("e221: no longer", s.exotics.hands() == {}, True)

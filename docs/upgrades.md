@@ -260,6 +260,28 @@ point (`EquipUtils.GetArtifactEnhanceResult`): from gear level 60 on, up to thre
 (`ArtifactStarLevelUpData`). What is too much for the last star comes back as `ArtifactEquipLevelOver`. When a star is taken back, or the artifact is dismantled,
 all of it comes back in dust, and above gear level 60 only 70 %.
 
+**Artifact Refactor** (`polish` in the code), from gear level 80 on. The client shows an attribute as two numbers: what the artifact was found with (`fixAttr`, up to
+`high` of `ArtifactAttrIntervalRandomData`) and what refactoring has added (`randAttr` minus that, up to `refinedMax`). At gear level 100 that is 60+90.
+`Artifact.AttributeRandom(id, [locked attributes], {item: how many})` is answered with the new `randAttr` and `Artifact.AttributeRandomRes(id)`. `ArtifactS4RandomGuaranteeData`
+has, for each gear level and the average that was added so far, the price (dust, a material, half a Glimmer for each point of dust) and how many points an attribute
+gets (`randLow`, `randHigh`, `randStd`; that the middle is halfway is ours). Auto-Refactor sends the same call again and again.
+
+**Conversions** (`ComUseArtifactRandomItem`), only for exotic artifacts. One item, one try: the client shows the result, and the player keeps it or not
+(`ArtifactAttrCustomSuccessUI`); the item is gone either way. A result that he has not decided about is shown again at the next login (`CheckOpenArtifactRandomItem`). That goes for the attribute;
+one about points or the set comes back when he uses the item on that artifact again, and does not cost another one. While a new attribute waits, Attribute Transfer
+does nothing for that artifact: both could bring the same one. After a change of the set the client hides the rows of the page (`UpdateSuitChange`) and does not show them
+again for the other items until it is started anew; that is the client's own fault.
+
+| Call | Item | Result, `[id]` in | Decision (1: keep) |
+|---|---|---|---|
+| `Artifact.AttrRandChange(id, attribute)` | 4610302, Amorphous Dice | `Artifact_attrRandChangeResult` = [this attribute, a new one] | `Artifact.ConfirmAttrRandChange(id, keep)` |
+| `Artifact.RandAttrValue(id, attribute)`, `RandAttrHighValue` | 4610304, 4610305 | `Artifact_attrValueRandResult` = [attribute, its `fixAttr`, a new one] | `Artifact.ConfirmRandAttrValue(id, keep)` |
+| `Artifact.RandSuit(id)` | 4610303 | `Artifact_suitRandResult` = [its `suitID`, a new one] | `Artifact.ConfirmRandSuit(id, keep)` |
+
+The new attribute comes from `ArtifactAttrPoolLaunchData` (all have the same weight) and has the points of the old one, as the page shows it. What the dice have shown
+(`Artifact_attrRandChangeDedup`) does not come again before all others have; that the list goes on after he has kept one is ours. So is how the points are
+drawn: like those of a new artifact, and for 4610305 at least one more than before. Not there yet: 4610301, where he chooses the new attribute (`Artifact.AttrTargetChange`).
+
 **Attribute Transfer and Point Transfer** use up another artifact with the same name and quality, and what `CostData` says (`artifact_transfer_3` to `_6`). The
 first one puts "one not-repeated attribute at random" in the place of another one, and the player decides whether he takes it. The second one gives the
 attributes the points that the other artifact has, in the order of their numbers.
@@ -359,8 +381,26 @@ for its place, of the same quality.
 | 1686 | a Summon helps with a final blow: who has helped with a kill is not kept |
 | 1960 | makes his own "Ally Damage Bonus" stronger: which effects of an ability are one is only known for some characters |
 
-What the client shows while one is active, Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), and the items that choose an attribute are not
-there either.
+What the client shows while one is active, locking by itself (`SetAutoLock`), and the item that puts an attribute of his choice there (4610301) are not there either.
+
+## Which weapons a character can carry
+
+The game gives each character one kind of Primary and one kind of Power weapon: `primarySlotGunType` and `heavySlotGunType` in `RoleData`, two lists with one
+kind each. **OURS** (`server/archetypes.py`): he can also carry the other weapons of the same archetype (`GunTypeData.weaponRole`; `weaponRoleSlot` says
+which are Power weapons). Each place keeps the archetype that it has: Wolf gets Rapid-Fire for the first and Spread for the second.
+
+| Archetype | Primary | Power |
+|---|---|---|
+| Rapid-Fire (1) | auto rifle, pulse rifle, submachine gun | machine gun, crossbow |
+| Spread (2) | light grenade launcher | heavy grenade launcher, rocket launcher |
+| Piercing (3) | scout rifle, hand cannon, bow | sniper rifle, linear fusion rifle |
+| Impact (5) | fusion rifle, sidearm | shotgun, sword |
+
+The client asks these lists for the bag, the button to put a weapon on and its filters (`BackpackTools.CheckWeaponRole`,
+`CharacterWeaponTools.GetRoleSlotWeapon`, `GetUsingRolesByGunType`), always whether a kind is in the list. Where it shows one icon it takes the first
+kind, so his own stays first. It gets the longer lists with `hotfix.rows` before there is a player. All characters have the same animations for weapons
+(`graphID` 111 in `BaseModel`). Weapon Mastery is as it was: for some characters a part of it only works with the weapons that their texts name.
+Osiris keeps his own two ([osiris.md](osiris.md)). Not seen in the game yet.
 
 ## Weapons
 
@@ -429,9 +469,11 @@ these used to raise a KeyError in the server.
 tells `Upgrades` of every shot, hit, kill, reload and change of weapon. It also has the perks 198, 312, 618, 622, 625 and 630, which some upgrades build on.
 396, 390resonance02 and 609resonance02 make the magazine larger (`capacity`, `multi`), and so do the lines of mods and of the resonance with 2004: the client
 and the server have to agree on the number (`Upgrades.larger`, rounded up). The targets of the range take the damage with the perks, too (`practise`).
-Ours: three precise hits in a row wake 312; 804resonance02 counts without aiming; the enhanced 396 has the numbers of its text, because those of `descParam`
-make it weaker than the plain one; what an upgrade adds is added up with everything else.
-Not there: 633 and its upgrades (allies), 803 and 803resonance02 (a perfect draw).
+Where `perkProParams` say more than the text, they count: 372resonance looks at 5 metres, 375resonance gives 15 % within 3 metres and half of it within 5, 390resonance has three steps,
+198 costs 39 points of reload speed (79 enhanced, the text says 20 and 40), e221 takes 24.8 % off the time between two shots, and the enhanced 396 has 60 %, 36 % and 25
+(`perks.TRUE`; `descParam` has others). 804resonance02 needs a precise hit while he aims; its row says 4 %, the text 30 %, and we follow the text.
+Against another player the upgrades have the numbers of `perkProParamsPvP`, like the perks. Ours: three precise hits in a row wake 312; the steps of 390resonance are thirds
+of the magazine; what an upgrade adds is added up with everything else. Not there: the upgrades of 633, 803 and 803resonance02 (a perfect draw).
 
 **Parts and what perks always do** (`server/fittings.py`). Barrels, sights, magazines, grips and the nodes of a catalyst have `perkProperty`: its
 entries lead over `PerkProData.customParam` to a row of `ParamReviseData`, with so much more of an attribute (`AttrsModify`), or with other numbers of
@@ -444,7 +486,55 @@ element, and the three `...Attachment` ones) it counts itself; that these are ad
 Not there yet: `capacityAdv`, the size of the magazine. No script of the client names it, so how many bullets a point is worth is not known;
 what more range means for the damage from afar; and `weaponStateIncDamage`.
 
-**Not there yet:** perks for hip fire and aiming (the server does not know when he aims), those that need allies, and what exotic weapons do besides (see below).
+**With others** (`Perks.company`). In a mission those are the other players and the bots, in the open world his fireteam; never a rival, and nobody who is down.
+
+| Perk | What it does |
+|---|---|
+| 169 Firing Lane | precise damage with two or more allies near |
+| 192 | a kill heals him for each ally within 10 metres (15 enhanced) |
+| 402 | damage for each teammate within 15 metres, two at most |
+| 404 | damage and rate of fire, more with a teammate within 15 metres |
+| 632 | damage while the fireteam is full, and more for a time after a teammate went down |
+| 633 Trinklieder | damage while the fireteam is full, and more the more of them still have their shields |
+| 323 Fraternity | only while all of them are alive (it used to count always) |
+| 215 Flash Mob, 291 Solidarity, 640 United Front | the kills of teammates near him count, too |
+
+What they do is from the texts, the numbers are `descParam`. The guide of Theria Games (theriagames.com/destiny-rising/guides/weapon-perks-and-traits) has the same for
+169, 215, 291, 323 and 633. Ours: "near" is 15 metres where no number is named (266, 402 and 404 name that one); a fall helps for ten seconds (632);
+full is what the activity allows (`maxTeamAvatarNum`), three in the open world, and never one alone; and that a downed one counts as a place taken.
+Not there: 266, which has no numbers, and the "resonance" forms of these, which are other effects.
+
+**Aiming.** The client says it by `State.Handle`: 41 when he looks through the sights, 42 when he stops (run of 2026-12-31, the button pressed twice).
+40 with `isAuto` is only the weapon that goes up by itself for a shot from the hip in third person; without `isAuto` we take it for aiming (not seen).
+It also sends `Plog.SyncClientWeaponState` with `fps`/`tps` and `hip`/`ots`/`ads`, which fits.
+
+| Perk | What it does while he aims |
+|---|---|
+| 118 Moving Target | walks faster |
+| 120 | range; what bows, rocket and grenade launchers shoot is faster |
+| 126 Box Breathing | after two seconds without a shot: range, and more precise damage for the next one |
+| 361 | precision, stability, rate of fire |
+| `ctaw20s01_01`, `aw20s01_talent` | rate of fire; precise damage |
+| `e209` | only from the hip: a body shot at a weak enemy hits harder |
+| `aw08s04`, `ctaw08s04`, `ctaw08s04_02`, `aw08s04_talent` | hits from the hip: more damage and a faster reload; aimed precise hits: more precise damage and precision |
+
+118 and 126 are the same in the guide of Theria Games (link above); for the others: searched, found nothing. How often `aw08s04` grows (four hits), how much `e209` gives (50 %) and the target lock of 118 are from `PerkProData`.
+Not there: the zoom of 120, what goes through an enemy (`ctaw20s01`, `aw20s01_talent`), and `e108`/`ctaw01s02_02`: it hits
+60 % harder but shoots slower, and without the slower rate (we do not know the normal one) it would be too strong.
+
+**The numbers of the real server** (found 2026-12-31). `PerkItemData.perkProperty` names rows of `PerkProData`, and their `perkProParams` are what it calculates with, by name:
+192 has `baseRatio` and `levelRatio` 0.025, so a kill gives 2.5 % of his health and as much again for each ally. (That "level" is the number of allies is our reading.)
+`perks.numbers` has them besides those of the text. `perkProParamsPvP` are the ones against other players. Look there before guessing a number.
+
+**Against other players** (`perks.against`, `Pvp.hit`). `perkProParamsPvP` has other numbers for that: nearly every bonus to damage is about 30 % of what it is against enemies
+(Yin & Yang 3.6 % and not 12 %), how long something lasts or how often it counts is the same. That is what "Damage to Lightbearers is greatly reduced" in the
+descriptions means (quoted in the guide of Theria Games, link above). Perks without a second set of numbers work as always. A defeated player is a kill for them, also for
+those of a teammate near, and a hit of a player counts as one for what helps the one who was hit.
+The text of some perks has another number than the server calculates with (all steps together, or the hit itself with it): `SUMS` and `TIMES` say how to get from one to the
+other. Not there: that a defeated player counts for several kills (All Comers Welcome and others; no number found), fire that goes on burning on a player (`aw07s02`), what a
+perk does to somebody who stands near the one who was hit, and the more stacks that 217 has against players (8, not 6).
+
+**Not there yet:** what exotic weapons do besides (see below).
 What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), charged damage (2197)
 and the least damage of an explosion (2172) of their lines.
 Forging and inheriting are switched off in this client.
@@ -500,18 +590,17 @@ weapon itself, `perkList` may have a second one. With them the nodes of the cata
 | 08s05 | each precise hit makes the enemy take 20 % more from it, up to 5 times, for 8 seconds. Node: when the enemy dies, up to 3 of them go over to those within 6 m |
 | SUROS Regime (01s02) | 50 % more with the second half of the magazine, and such a kill may bring his health back. Node: after such a kill the first half of the next magazine is as strong |
 | 01s01, 08s02, 10s04 | nodes: more after 2 and 4 seconds of firing; more with the last shot of three (talent: and with the others after three precise ones); more precise damage after a lightning bolt |
-| 02s02 | each kill fills the magazine and does 20 % more damage for 5 seconds, up to 5 times. Nodes: 6 times and 10 seconds; 2 or 3 of them stay. e221: at the most, twice the magazine and 20 % faster shots |
+| 02s02 | each kill fills the magazine and does 20 % more damage for 5 seconds, up to 5 times. Nodes: 6 times and 10 seconds; 2 or 3 of them stay. e221: at the most, twice the magazine and a quarter less between two shots (`intervalRatio`) |
 | 06s02, 01s01 | a kill fills the magazine; so does ammunition that he picks up |
 | e189, e217 | the heavy weapon that he takes gets a full magazine and up to 2 stacks of Concerto; a reload makes the fires of 07s02 hurt 50 % more |
 | e218, e219, e180 | a precise kill brings a bullet, and the rest of the magazine does twice the precise damage; a reload after kills makes it stronger, up to 45 %, and loads the other weapons; two kills in a row load all of them |
 
-Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several"; that
-e221 fills the larger magazine at once, and that the shares of e189 are those of the first weapon; that
-half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
+Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several";
+that the shares of e189 are those of the first weapon; that half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
 
 **Not there, because the texts have no number for it:** the lightning of 08s05, 10s04 and 16s06, the void projectiles of 02s01, the poison of 11s02, the chains of
-05s01, 06s01 and 11s01, the explosions of 03s01 and 08s03, and what the reload of 07s02 sets off. **Because the server does not know it:** hip fire or aiming
-(08s04, 20s01, e209), and the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.
+05s01, 06s01 and 11s01, the explosions of 03s01 and 08s03, and what the reload of 07s02 sets off
+(e217 has numbers for the blast in `PerkProData`, `ratio` 6 and less with more bullets left, but not of what). **Because the server does not know it:** the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.
 
 **Not there yet:** how one gets a catalyst (the wish list, the kills that
 its task counts): they come from Synthesis and from rewards that have them.

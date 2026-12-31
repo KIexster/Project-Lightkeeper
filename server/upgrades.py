@@ -7,7 +7,6 @@ import combat
 STRONG, BOSS = 3, 5  # MonsterPrefab.numericTier: "powerful enemies", and those that are called a boss
 LARGER = "396", "390resonance02", "609resonance02"  # perks that make a magazine larger
 STREAK = 3  # OURS: so many precise hits in a row wake 312, whose text has no number
-# OURS: 804resonance02 wants a precise hit while he aims. The server does not know whether he does, so every precise hit counts
 
 
 def known(weapon):
@@ -83,7 +82,7 @@ class Upgrades:
                 ("311resonance", weak and not load["precise"], "num_0"), ("311resonance02", weak and load["precise"] == 1, "num_0"),
                 ("315resonance02", not blast, "num_0"), ("317resonance02", not blast and magazine.same[0] == monster and magazine.same[1] > 0, "num_0"),
                 ("322resonance", health < 0.33, "num_1"), ("322resonance02", first, "num_0"),
-                ("370resonance", strong, "num_0"), ("372resonance", len(self.near()) == 1, "num_0"),
+                ("370resonance", strong, "num_0"), ("372resonance", len(self.near(n("372resonance", {}).get("range", combat.NEAR))) == 1, "num_0"),
                 ("373resonance", blast and life > 0.6, "num_1"), ("373resonance02", blast and life <= 0.6, "num_1"),
                 ("374resonance", not blast and tier <= 2, "num_0"), ("374resonance02", blast and tier <= 2, "num_0"),
                 ("376resonance", tier >= BOSS, "num_0"), ("378resonance", not blast and strong, "num_0"),
@@ -96,8 +95,8 @@ class Upgrades:
                 ("213resonance02", magazine.shots % 12 == 0, "num_0")):
             if true and name in known:
                 more += known[name][share]
-        if p := n("375resonance"):
-            more += p["num_0"] * max(0.0, 1.0 - away / combat.NEAR)
+        if (p := n("375resonance")) and "dis1" in p:
+            more += p["ratio1"] if away <= p["dis1"] else p["ratio2"] if away <= p["dis2"] else 0.0
         if p := n("315resonance"):
             grown = magazine.grown.get((uid, "315"), (0, 0.0))
             more += p["num_0"] * min(p["num_1"], grown[0]) * (blast and grown[1] > now)
@@ -113,7 +112,7 @@ class Upgrades:
             more += known["388"]["num_1"] * (min(5, before + p["num_0"] * load["elites"]) - min(5, before))
         if load["volley"] and (p := n("312")):
             each = 1.0 if "312resonance02" in known and left < 0.25 * size else p.get("num_5", p.get("num_2"))
-            more += p.get("num_4", p.get("num_1")) * each - 1.0
+            more += max(0.0, p.get("num_4", p.get("num_1")) * each - 1.0)  # against a player it is one bullet, as any other
         # swords
         charged = magazine.heavy and magazine.charged
         if (p := n("618")) and self.fencing.get(uid, (0, 0))[1] > 0:
@@ -124,20 +123,20 @@ class Upgrades:
             more += p["num_0"] * min(p["num_1"], magazine.power)
         return more
 
-    def lent(self, uid, load):
-        """What a heavy weapon that is away does for this one (625)."""
+    def lent(self, uid, load, rival=False):
+        """What a heavy weapon that is away does for this one (625). rival: to another player."""
         magazine, more = self.session.perks, 0.0
         now = magazine.clock()
         for slot, ammo in self.session.ammo.items():
-            theirs = magazine.of(ammo[0])
+            theirs = magazine.of(ammo[0], rival)
             if ammo[0] != uid and (p := theirs.get("625")):
                 empty = ammo[2] + ammo[3] <= 0
                 if empty or magazine.until.get((ammo[0], "625"), 0.0) > now or load["heir"]:
                     more += p["num_1"] + (theirs.get("625resonance", {}).get("num_0", 0.0) if empty else 0.0)
         return more
 
-    def near(self):
-        return self.session.nine.gifts.near(self.session.position, combat.NEAR)
+    def near(self, radius):
+        return self.session.nine.gifts.near(self.session.position, radius)
 
     def precise(self, known):
         """Whether every hit of this shot counts as a precise one."""
@@ -183,7 +182,7 @@ class Upgrades:
             magazine.grow(uid, "389")
         if (p := n("609resonance")) and load["double"]:
             magazine.load(slot, int(p["num_0"]), free=True)
-        if "804resonance02" in known and weak:
+        if "804resonance02" in known and weak and load["scoped"]:
             load["settled"] = 1
         if (p := n("629resonance02")) and tier >= STRONG:
             self.quick[uid] = now + p["num_1"]
@@ -340,11 +339,11 @@ class Upgrades:
                 continue
             for name, true, what, how, value in (
                     *((name, True, "capacity", "multi", lambda p: p["num_0"]) for name in LARGER),
-                    ("198", "198resonance" not in known, "addonReloadTime", "add", lambda p: -p.get("num_3", p.get("num_1"))),
+                    ("198", "198resonance" not in known, "addonReloadTime", "add", lambda p: p.get("addonReloadTime", -p.get("num_3", p.get("num_1", 0)))),
                     ("316resonance02", load["spread"], "reloadTime", "multi", lambda p: -p["num_0"]),
                     ("319resonance", load["karma"], "incFireSpeed", "add", lambda p: p["num_0"]),
                     ("387resonance", load["no kill"] >= 4, "incFireSpeed", "add", lambda p: p["num_1"]),
-                    ("390resonance", True, "addonReloadTime", "add", lambda p: round(p["num_0"] * (1 - min(1.0, ammo[2] / size)))),
+                    ("390resonance", True, "addonReloadTime", "add", lambda p: p.get(f"speed{3 - min(2, int(3 * ammo[2] / size))}", p["num_0"]) * (ammo[2] < size)),  # OURS: thirds
                     ("396resonance02", True, "incFireSpeed", "add", lambda p: p["num_0"]),
                     ("405resonance", magazine.life() < 0.66, "incFireSpeed", "add", lambda p: p["num_1"]),
                     ("622", load["frantic"], "incFireSpeed", "add", lambda p: p["num_1"]),

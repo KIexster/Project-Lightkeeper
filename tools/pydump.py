@@ -3,7 +3,9 @@
 # warmup counter, consts, names, local names, the bytecode (co_code_adaptive, as hex) and the
 # exception table. The output holds the game's own scripts in compiled form: it belongs in runtime/
 # and is never committed. Used by tools/opmap.py to rebuild NetEase's opcode numbering.
-import ctypes, ctypes.wintypes as w, json, re, struct, sys
+import ctypes, ctypes.wintypes as w, json, os, re, struct, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from steady import steady
 k = ctypes.WinDLL('kernel32', use_last_error=True)
 class MBI(ctypes.Structure):
     _fields_ = [('BaseAddress', ctypes.c_void_p), ('AllocationBase', ctypes.c_void_p), ('AllocationProtect', w.DWORD),
@@ -29,7 +31,8 @@ def tname(obj):
     if not t: return None
     if t not in tpname_cache:
         p = q(t + 24); s = rd(p, 32) if p else None
-        tpname_cache[t] = s.split(b'\0')[0].decode('latin-1') if s else None
+        if not s: return None  # not remembered: the next read can go well
+        tpname_cache[t] = s.split(b'\0')[0].decode('latin-1')
     return tpname_cache[t]
 STR_HDRS = (56, 48, 40)  # NetEase's str header is 56 bytes; see pycode.py
 def pystr(obj):
@@ -69,12 +72,14 @@ def tup(p):
     n = q(p + 16)
     return [q(p + 24 + 8 * i) for i in range(min(n, 4000))]
 
+PIECE = 1 << 20
 regions = []
 addr = 0; m = MBI()
 while k.VirtualQueryEx(h, ctypes.c_void_p(addr), ctypes.byref(m), ctypes.sizeof(m)):
     base = m.BaseAddress or 0
-    if m.State == 0x1000 and m.Protect & 0xEE and not m.Protect & 0x100 and m.RegionSize < 1 << 30:
-        regions.append((base, m.RegionSize))
+    if m.State == 0x1000 and m.Protect & 0xEE and not m.Protect & 0x100:
+        # in pieces: the game goes on running, and one page that is gone would cost the whole region
+        regions += [(at, min(PIECE, base + m.RegionSize - at)) for at in range(base, base + m.RegionSize, PIECE)]
     addr = base + m.RegionSize
 
 # the code type: a type object whose tp_name points at a C string "code"
@@ -97,26 +102,19 @@ for base, size in regions if alt else ():
 print(f'code type @ {code_type:x}' if code_type else 'code type not found', file=sys.stderr)
 if not code_type: sys.exit(1)
 
-pk = struct.pack('<Q', code_type)
-codes = []
-for base, size in regions:
-    data = rd(base, size)
-    if not data: continue
-    for mt in re.finditer(re.escape(pk), data):
-        if mt.start() % 8 != 0: continue
-        o = base + mt.start() - 8
-        n = q(o + 16)
-        if not 0 < n < 1 << 20: continue
+def code_at(o):
+    """The code object there. None: there is none. False: a part of it could not be read."""
+    if q(o + 8) != code_type or not 0 < (n := q(o + 16)) < 1 << 20: return None
+    try:
         consts, names, lpn = tup(q(o + 0x18)), tup(q(o + 0x20)), tup(q(o + 0x60))
-        if consts is None or names is None or lpn is None: continue
-        hdr = rd(o + 0x30, 0x30)
-        flags, warm, _es, argc, posonly, kwonly, stack, firstline, nlp, nloc, nplain, ncell, nfree = struct.unpack('<ihhiiiiiiiiii', hdr)
+        if consts is None or names is None or lpn is None: return None
+        flags, warm, _es, argc, posonly, kwonly, stack, firstline, nlp, nloc, nplain, ncell, nfree = struct.unpack('<ihhiiiiiiiiii', rd(o + 0x30, 0x30))
         code = rd(o + 0xb8, 2 * n)
         et = q(o + 0x28)
         etb = rd(et + 32, q(et + 16)) if tname(et) == 'bytes' and q(et + 16) < 1 << 16 else b''
         kinds = q(o + 0x68)
         kb = rd(kinds + 32, q(kinds + 16)) if tname(kinds) == 'bytes' and q(kinds + 16) < 4096 else b''
-        codes.append({
+        return {
             'addr': f'{o:x}', 'qualname': pystr(q(o + 0x80)), 'name': pystr(q(o + 0x78)),
             'filename': pystr(q(o + 0x70)), 'firstlineno': firstline, 'flags': flags, 'warmup': warm,
             'argcount': argc, 'posonly': posonly, 'kwonly': kwonly, 'stacksize': stack,
@@ -124,7 +122,24 @@ for base, size in regions:
             'consts': [val(c) for c in consts], 'names': [pystr(x) for x in names],
             'localsplusnames': [pystr(x) for x in lpn], 'localspluskinds': kb.hex(),
             'code': code.hex() if code else None, 'exceptiontable': etb.hex() if etb else '',
-        })
+        }
+    except (TypeError, AttributeError, struct.error): return False  # rd() gave nothing
+
+pk = struct.pack('<Q', code_type)
+codes, unread, unnamed = [], 0, 0
+for base, size in regions:
+    data = rd(base, size)
+    if not data: continue
+    for mt in re.finditer(re.escape(pk), data):
+        if mt.start() % 8 != 0: continue
+        o = base + mt.start() - 8
+        # The game goes on running: an object can go while it is read, and its name with it
+        found = steady(lambda: code_at(o), lambda code: code is None or code and code['qualname'] is not None)
+        if found is None: continue
+        if not found: unread += 1; continue
+        unnamed += found['qualname'] is None
+        codes.append(found)
 with open(out, 'w', encoding='utf-8', newline='\n') as f:
     json.dump(codes, f)
 print(f'{len(codes)} code objects -> {out}', file=sys.stderr)
+if unread or unnamed: print(f'{unread} code objects could not be read, {unnamed} have no name that can be read', file=sys.stderr)

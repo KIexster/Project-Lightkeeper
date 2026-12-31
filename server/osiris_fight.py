@@ -659,11 +659,10 @@ class Fight:
 
     def fired(self):
         """In Eye of Horus the weapon reloads itself, from what he has in reserve."""
-        import combat
         s = self.session
         if self.eye_until and self.on and s.slot in s.ammo:
-            _, weapon, loaded, reserve = s.ammo[s.slot]
-            more = max(0, min(reserve, combat.magazine(weapon)[0] - loaded))
+            uid, _, loaded, reserve = s.ammo[s.slot]
+            more = max(0, min(reserve, s.perks.size(uid) - loaded))
             s.ammo[s.slot][2:] = loaded + more, reserve - more
 
     def shot(self, eid, hit, weak, amount=0.0, linear=False):

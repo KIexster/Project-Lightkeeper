@@ -12,14 +12,18 @@ import time
 import missions
 import strikes
 
-# For a whole match (TroveGameplayEventData, type 0). The others are about other players, or half of the map: Proliferating Echoes, Lockdown,
-# Close Range Support
-SPLIT, HUNTING, STREAM, AMMO, SUPER = 2, 3, 4, 5, 6
-WHOLE = SPLIT, HUNTING, STREAM, AMMO, SUPER
-# For a while (type 1): Danger Zone, Counterattack, Restricted Submission, Plasma Trap
+# For a whole match (TroveGameplayEventData, type 0; the live game called them Emergency Modifiers). Not here: 7, Lockdown: nothing says which half of the map
+# is closed
+ECHOES, SPLIT, HUNTING, STREAM, AMMO, SUPER, CLOSE = 1, 2, 3, 4, 5, 6, 8
+# Those that a match can have: "enable" in the table, and the same five are in the notice of the live game (docs/shifting_gates.md). So SPLIT and SUPER never come
+WHOLE = ECHOES, HUNTING, STREAM, AMMO, CLOSE
+# Close Range Support, from its text: "Lightbearers gain +50% shield and +10% damage bonus when within 15m of an ally."
+ALLY, SHIELD, FORCE = 15.0, 1.5, 1.1
+# A few seconds after the beginning (type 1; the live game called them Emergencies): Danger Zone, Counterattack, Restricted Submission, Plasma Trap
 DANGER, WEAPONS, ONE, PLASMA = 101, 102, 103, 104
+SUDDEN = WEAPONS, ONE, PLASMA  # and of these it can have
 BEGIN = 6.0  # when it comes: seconds of the match (from a recording)
-LASTS = 60.0  # how long it stays, in seconds; ours. Counterattack (WEAPONS) stays until the end, as in a recording
+LASTS = 60.0  # how long Danger Zone stays, in seconds; ours. The others stay until the end of the match (official notes of 6 November 2025)
 WARNING, SEAL = 20.0, 0.05  # Danger Zone: seconds to get out, and how much of his health a second costs afterwards; ours
 POOL, BURN, EVERY = 3.0, 0.05, 0.5  # Plasma: how far it reaches (ours: as far as one sees it), how much of his health it costs (ours) and how often
 # (BuffInfo 1813, GapTime)
@@ -52,7 +56,7 @@ class Surprises:
 
     def begin(self, start):
         """start: time.time() of the first second of the match."""
-        self.plan = [(start + BEGIN, random.choice((DANGER, WEAPONS, ONE, PLASMA)))]
+        self.plan = [(start + BEGIN, self.trove.draw("surprise").choice(SUDDEN))]
         if self.trove.event == SUPER:
             self.quicken(2.0)
 
@@ -78,6 +82,8 @@ class Surprises:
             self.over()
         if self.carried and now >= self.drop:
             self.put_down()
+        if self.kind == WEAPONS and self.trove.sector:
+            self.look()
         if self.kind == PLASMA:
             if now >= self.moves:
                 self.spill(now)
@@ -92,11 +98,11 @@ class Surprises:
 
     def come(self, kind):
         self.over()
-        self.kind, self.ends = kind, math.inf if kind == WEAPONS else time.time() + LASTS
+        self.kind, self.ends = kind, time.time() + LASTS if kind == DANGER else math.inf
         self.session.log(f"shifting gates: event {kind}")
         self.session.set_props(self.trove.data, {"dungeonEventID": kind})
         if kind == DANGER:
-            self.sector = random.choice("ABC")
+            self.sector = self.trove.draw("closed").choice("ABC")
             self.session.set_props(self.trove.data, {"destructArea": self.trove.SECTORS[self.sector]})
         elif kind == ONE:
             self.trove.banks(third=True)
@@ -137,12 +143,14 @@ class Surprises:
     # ---- plasma ----
     def spill(self, now):
         self.clear()
-        self.moves = now + MOVE
-        things = missions.script(self.trove.place)
+        turn = int(time.time() // MOVE)  # the same pools for all players
+        self.moves = now + (turn + 1) * MOVE - time.time()
+        things = missions.script(self.trove.map)
         places = [key for key, thing in things.items() if thing["Type"] == "BuffAreaMachine"
                   and things.get(thing["Edit"].get("parent"), {}).get("Edit", {}).get("editName") == POOLS[self.trove.sector]]
-        far = [key for key in places if not self.trove.near(missions.place(things[key]), POOL + 2.0)]  # none appears under his feet
-        for key in random.sample(far, min(len(far), int(len(places) * SHARE))):
+        for key in self.trove.draw(f"pools {self.trove.sector} {turn}").sample(places, int(len(places) * SHARE)):
+            if self.trove.near(missions.place(things[key]), POOL + 2.0):  # none appears under his feet
+                continue
             known = things[key]["Property"]
             self.there.append(self.session.create_in_space("BuffAreaMachine", {
                 **missions.ids(things, key), "Status_state": ACTIVE,
@@ -153,17 +161,18 @@ class Surprises:
     # ---- weapons ----
     def supply(self):
         """Three weapons under a cover, at one of three places."""
-        things = missions.script(self.trove.place)
-        key = random.choice([key for key, thing in things.items() if thing["Type"] == "Destructible"
+        things = missions.script(self.trove.map)
+        key = self.trove.draw("weapons " + self.trove.sector).choice([key for key, thing in things.items() if thing["Type"] == "Destructible"
                              and (name := SHELL.match(thing["Edit"].get("editName") or "")) and name[1] == self.trove.sector])
-        known = things[key]["Property"]
-        self.shell = self.put(things, key, charid=NOTHING, Status_state=READY, maxhp=100.0, hp=100.0, camp=3,
+        known, (gone, taken) = things[key]["Property"], self.trove.match.covers.setdefault(self.trove.sector, [False, set()])
+        self.shell = None if gone else self.put(things, key, charid=NOTHING, Status_state=READY, maxhp=100.0, hp=100.0, camp=3,
                               **{name: known[name] for name in ("shapeType", "shapeArgs", "shapeOffset") if name in known})
-        self.there.append(self.shell)
+        self.there += [self.shell] if self.shell else []
         for child, thing in things.items():
             if thing["Edit"].get("parent") == key:
                 if thing["Type"] == "InteractWeaponEntity":
-                    self.arms[self.weapon(things, child, False)] = child
+                    if child not in taken:
+                        self.arms[self.weapon(things, child, gone)] = child
                 else:
                     self.there.append(self.put(things, child))
 
@@ -177,20 +186,33 @@ class Surprises:
         return self.put(things, key, sunshinePrefabID=prefab, **(strikes.usable(number, 0, None, pickUpLiteTransformID=int(form)) if free else {}))
 
     def hit(self, eid):
-        """Whether the player has hit the cover. Then it is gone."""
+        """Whether the player has hit the cover. Then it is gone, for everybody."""
         if eid != self.shell or not eid:
             return False
-        self.shell, things = None, missions.script(self.trove.place)
+        self.trove.match.covers[self.trove.sector][0] = True
+        self.uncover()
+        return True
+
+    def look(self):
+        """What others have done with it."""
+        gone, taken = self.trove.match.covers.get(self.trove.sector, (False, ()))
+        if gone and self.shell:
+            self.uncover()
+        for eid in [eid for eid, key in self.arms.items() if key in taken and eid != self.carried]:
+            del self.arms[eid]
+            self.session.remove_entity(eid)
+
+    def uncover(self):
+        eid, self.shell, things = self.shell, None, missions.script(self.trove.map)
         self.session.set_props(eid, {"hp": 0.0, "Status_state": BROKEN})
         arms, self.arms = self.arms, {}
         for eid, key in arms.items():
             self.session.remove_entity(eid)
             self.arms[self.weapon(things, key, True)] = key
-        return True
 
     def lay(self, key):
         """A weapon of the fight with a boss lies there. key: of the level script."""
-        self.others[self.weapon(missions.script(self.trove.place), key, True)] = key
+        self.others[self.weapon(missions.script(self.trove.map), key, True)] = key
 
     def tidy(self):
         """That fight is over."""
@@ -203,11 +225,15 @@ class Surprises:
         """He takes one."""
         if not (eid in self.arms and not self.shell or eid in self.others) or self.carried:
             return
-        key, things = self.arms.get(eid) or self.others[eid], missions.script(self.trove.place)
+        key, things = self.arms.get(eid) or self.others[eid], missions.script(self.trove.map)
+        taken = self.trove.match.covers[self.trove.sector][1] if eid in self.arms else set()
+        if key in taken:
+            return  # somebody was faster
         form = ARMS[things[key]["PrefabID"]][0]
         self.own = strikes.arm(self.session, form, eid, {"belongEtsName": things[key]["script"], "entityType": "InteractWeaponEntity",
                                                     "entityKey": key}, loaded=True)
         if self.own:
+            taken.add(key)
             self.carried, self.form, self.drop = eid, form, time.monotonic() + CARRY
             self.session.set_props(eid, {"visible": False})
 

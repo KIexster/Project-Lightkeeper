@@ -120,6 +120,18 @@ def dungeon(gameplay):
     return place if place and raid(place) and missions.script(place) else None
 
 
+def fair_level(gameplay, place):
+    """Three Leviathan variants use the same fixed level. The Challenge shares maps but uses a different power rule."""
+    rule = combat.table("ActivityRuleData").get(str(gameplay), {})
+    if rule.get("gameplayType") == TYPE and place in (rule.get("dungeonList") or ()):
+        scene = combat.table("CombatSceneData").get(rule.get("combatSceneId"), {})
+        if scene.get("powerEffectType") == 3 and not scene.get("dynamicLevel") and scene.get("level"):
+            level = scene["level"][0]
+            if str(level) in combat.table("RoleTeamLevelData"):
+                return level
+    return None
+
+
 def scripts():
     """For DRGATE_LEVELS (enemies.py)."""
     return [*SCRIPTS]
@@ -273,6 +285,11 @@ class Leviathan:
         self.plan = {PROW: self.prow, NARROW: self.narrow, CORNERED: self.cornered, ENDGAME: self.grand if self.place == GRAND else self.endgame}[
             part(self.place)]()
         self.until = time.monotonic() + 1.0
+
+    def welcome(self, one):
+        """Somebody comes back after a lost connection, with nothing in his hands."""
+        one.back = start(self.place)
+        self.session.set_attr(self.data, ["avatarFragmentData", one.avatar_id.decode()], {"fragmentNumMap": dict.fromkeys(ELEMENTS, 0)})
 
     def tick(self, now):
         if self.charges:
@@ -891,7 +908,7 @@ class Leviathan:
                 self.keeper.session.combat.fall(*self.session.back)
             for brazier in done:
                 self.burn(brazier, spots[brazier], elements[brazier], "小火")
-            while self.keeper.session.combat.dead:
+            while self.keeper.session.crew.down:
                 yield 0.4
 
     def lose(self):
@@ -954,7 +971,7 @@ class Leviathan:
 
     def won(self):
         self.finish()
-        while self.session.combat.dead:
+        while self.session.crew.down:
             yield 0.5
         yield 1.0
         self.session.strikes.won()

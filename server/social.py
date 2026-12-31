@@ -157,6 +157,7 @@ class Connection:
     def close(self):
         if self.aid and connections.get(self.aid) is self:  # not when he is back already
             del connections[self.aid]
+            chat.Chat(sys.modules[__name__], self.aid).hung_up()
             moved(self.aid, False)
         self.over = True
 

@@ -22,6 +22,9 @@ import strikes
 import weaponry
 
 RANKS = {"Elite": 0.4, "Head": 0.182}  # MonsterPrefab.rank of who has a shield, and which share of the health it is
+MISSIONS = {  # DungeonData key -> {prefab: which share of the health}. Theirs is Solar whatever ActivityRuleData says: recordings of these missions
+    601901: {"M2_Fallen_Captain_Rifle_Elite_Hp1.5": 165 / 522},
+    601301: {"Common_Fallen_Servitor_Default_Elite": 0.2, "Common_Fallen_Vandal_Rifle_Elite": 0.2}}
 NAMES = {"arc": 1, "solar": 2, "void": 3}  # UConst.ElementType, for shieldType
 TAGS = "Principal", "Vice"  # the first of the two elements of an activity, and the second one
 WAVE = 3.0  # seconds: who comes together has the same element. That it is so is from the recording; which one the groups have is ours
@@ -183,6 +186,9 @@ class Shields:
         if prefab.get("shinkaShieldType"):
             full = Shinka(prefab_id, health).full
             return {"shield": full, "maxshield": full, "finalValue": {"maxHP": health, "maxShield": full}}
+        if share := MISSIONS.get(self.session.dungeon, {}).get(prefab_id):
+            full = share * health
+            return {"shieldType": NAMES["solar"], "shieldTag": TAGS[0], "shield": full, "maxshield": full, "finalValue": {"maxHP": health, "maxShield": full}}
         share = RANKS.get(prefab.get("Property", {}).get("rank"))
         if not (share and prefab.get("shieldModifierAvaliable") and prefab.get("shieldEffects") and (found := self.elements())):
             return {}
@@ -209,6 +215,30 @@ class Shields:
         self.shinkas.pop(eid, None)
         self.session.mutated.remove(eid)
 
+    def alarm(self, eid):
+        """Prey 1118. Restore an elemental shield or give a non-regenerating shield, without healing."""
+        session = self.session
+        if session.monsters.get(eid, 0) <= 0 or eid in self.shinkas:
+            return
+        health = session.full[eid]
+        amount = health * 0.25
+        shield = self.on.get(eid)
+        if shield and shield.element is not None:
+            shield.now = min(shield.full, shield.now + amount)
+            session.set_props(eid, {"shield": shield.now})
+        else:
+            self.on[eid] = Shield(None, amount)
+            session.set_props(eid, {"shield": amount, "maxshield": amount, "finalValue": {"maxHP": health, "maxShield": amount}})
+
+    def absorb(self, eid, shield, amount):
+        """A hit on an Alarm shield has no elemental multiplier or burst."""
+        caught = min(shield.now, amount)
+        shield.now -= caught
+        self.session.set_props(eid, {"shield": shield.now})
+        if not shield.now:
+            del self.on[eid]
+        return caught
+
     def tower_shield(self, eid, rank, tag):
         """Bulwark waves specify the element. Use scaled HP and the leader share for bosses."""
         element = NAMES.get(tag.lower())
@@ -230,6 +260,9 @@ class Shields:
         shield = self.on.get(eid)
         if not shield:
             return amount, {}
+        if shield.element is None:
+            caught = self.absorb(eid, shield, amount)
+            return amount - caught, {KEY_ON_SHIELD: True, KEY_CAUGHT: caught}
         element = tower_element
         if element is None:
             element = gifts.element(self.session, how if isinstance(how, str) else None) or 0
@@ -246,6 +279,7 @@ class Shields:
             self.session.set_props(eid, {"shield": shield.now})
             if shield.now <= 0:
                 self.session.perks.cracked(eid, how, same=element == shield.element)
+                self.session.triumphs.happened("BreakShield", sameElement=int(element == shield.element))
                 self.session.entity_call("Behavior.RpcNotifyShieldExplode", element == shield.element, 1.0, self.session.avatar_id.decode(), eid=eid)
                 if element == shield.element:
                     shown[KEY_BURST] = BURST * shield.full * self.session.perks.bursting(how)
@@ -256,6 +290,8 @@ class Shields:
         shield = self.on.get(eid)
         if not shield:
             return amount
+        if shield.element is None:
+            return amount - self.absorb(eid, shield, amount)
         rates = combat.table("DamageHPShieldData").get(str(WEAPON[False]), {}).get("rate") or PLAIN
         health, rate = (rates[at] for at in OTHER)
         shield.hit = time.monotonic()
@@ -346,7 +382,7 @@ class Shields:
             if not self.session.camps.guest(eid):
                 self.mend(eid, shield, now)
         for eid, shield in self.on.items():
-            if self.session.camps.guest(eid):  # its owner does that
+            if shield.element is None or self.session.camps.guest(eid):  # Alarm never regenerates. A guest shield has another owner.
                 continue
             quiet = now - shield.hit - QUIET
             if shield.now < shield.full and quiet > (0.0 if shield.now else EMPTY):

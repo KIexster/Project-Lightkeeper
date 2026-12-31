@@ -27,6 +27,8 @@ import rewards
 
 KINDS = {1: "active", 2: "challenge", 3: "experience", 4: "cultivate"}  # UConst.SeasonQuestType, and what their properties are called
 ADVENTURES, CASUAL = 1, 5  # gamePlayGroup: strikes and what is like them; the races and other things for in between
+MATCHES = {11, 12, 13, 14, 15}  # gameplayType: against other players. Together in the target that wants wins in one of them
+PVP = 2  # their gamePlayGroup: the only one that a target asks a pvpResult of
 FISHING = 33  # the gameplayType that the casual points know it under
 COMPARE = {"==": operator.eq, "!=": operator.ne, ">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
 MINUTE = 60.0
@@ -59,7 +61,7 @@ def moment(text):
 def group(gameplay):
     """Which kind of activity the quests take it for."""
     kind = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
-    return ADVENTURES if kind in missions.TEAMS else CASUAL if str(kind) in combat.table("SeasonCasualGamepalyData") else None
+    return PVP if kind in MATCHES else ADVENTURES if kind in missions.TEAMS else CASUAL if str(kind) in combat.table("SeasonCasualGamepalyData") else None
 
 
 def fits(facts, condition):
@@ -90,7 +92,7 @@ READ = {"EndlessTowerLevelUp": lambda season, c: nine.highest(season.session.ava
         "SeasonPlaytimeAdd": lambda season, c: int(season.state()["minutes"]),
         "SeasonLevelChange": lambda season, c: season.state()["level"],
         "SeasonStageUp": lambda season, c: season.state()["stage"],
-        "BPLevelUp": lambda season, c: season.session.battlepass.level(),
+        "BPLevelUp": lambda season, c: season.session.battlepass.reached(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
         "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: handbook.strong(season.session, c),
         "EmanarePointActivation": lambda season, c: season.session.emanare.points(),
@@ -182,6 +184,7 @@ class Season:
         if event in ("ReceiveReward", "GamePlaySucceed"):
             blessing.count(self.session, event, number, **facts)
         self.events.happened(event, facts, number)
+        self.session.goals.happened(event, facts, number)
         self.session.battlepass.happened(event, number, **facts)
         if event not in ("KillMonster", "ReceiveReward"):  # those the Triumphs hear of with more to say about them (killed, rewarded)
             self.session.triumphs.happened(event, number, **facts)
@@ -192,14 +195,16 @@ class Season:
         if new:
             self.check()
 
-    def won(self, gameplay, seconds, **facts):
-        """He has finished an activity. facts: what there is to say about it besides."""
+    def won(self, gameplay, seconds, team=None, **facts):
+        """He has finished an activity. team: who was on his side, if that are not all who were in it. facts: what there is to say about it besides."""
         row = combat.table("ActivityRuleData").get(str(gameplay), {})
         kind = row.get("gameplayType")
         roles, player = combat.table("RoleData"), self.session.characters.role
         role = roles.get(player, {})
         element = role.get("elementType")
-        others = self.session.crew.others()
+        others = self.session.crew.others() if team is None else [one for one in team if one is not self.session]
+        if others:
+            self.session.handbook.diaries.happened("TeamWithOther", 1, {})
         same = sum(roles.get(one.characters.role, {}).get("elementType") == element for one in others) if element else 0
         self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds,
                       totalTime=seconds, gamePlayDifficulty=row.get("difficulty"), roleId=player,

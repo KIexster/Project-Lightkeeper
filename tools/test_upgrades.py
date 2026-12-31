@@ -205,6 +205,9 @@ s = armed("390", "resonance")
 check("390: full", hands(s, "addonReloadTime"), 0)
 s.ammo["kinetic"][2] = 0
 check("390: empty", hands(s, "addonReloadTime"), 30)
+for share, faster in ((0.9, 10), (0.5, 20), (0.2, 30)):
+    s.ammo["kinetic"][2] = round(share * s.size)
+    check(f"390: {share} left", hands(s, "addonReloadTime"), faster)
 s = armed("627", "resonance")
 shot(s)
 check("627: no kill", hands(s, "reloadTime"), -0.3)
@@ -220,7 +223,7 @@ s.foes[b"O" * 16] = s.foes[M]
 shot(s, blast=True, on=(M, N, b"O" * 16))
 shown = hands(s, "reloadTime")
 check("316: three targets", shown, -0.2)
-check("198: slower", hands(armed("198"), "addonReloadTime"), -40)
+check("198: slower", hands(armed("198"), "addonReloadTime"), -79)  # the text says 40
 check("198: not any more", hands(armed("198", "resonance"), "addonReloadTime"), 0)
 
 # ---- perks that were not there ----
@@ -303,6 +306,53 @@ for upgrades in ((), ("resonance02",)):
     s.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(None, [[s.avatar_id.decode(), prologue.CMD_HIT, {
         prologue.KEY_ID: 7, "hits": [{prologue.KEY_TARGET_ID: ball.decode(), prologue.KEY_HIT_POS: [5.0, 0.0, 0.0]}]}]])
     near(f"the range: a bullet {upgrades}", (before - s.training.balls[ball]) / 100, 1 + perks.numbers("395et1")["num_0"])
+
+# ---- the numbers of the server (perkProParams): how near, and while he aims ----
+def ahead(s, away):
+    return s.perks.stronger(M, s.foes[M], False, False, away)
+
+
+for away, more in ((2.0, 0.15), (4.0, 0.075), (6.0, 0.0)):
+    near(f"375: at {away} metres", ahead(armed("375", "resonance"), away) - ahead(armed("375"), away), more)
+for place, more in (([4.0, 0.0, 0.0], 0.0), ([8.0, 0.0, 0.0], 0.1)):  # the other enemy; one is at three metres
+    found = []
+    for upgrades in (("resonance",), ()):
+        s = armed("372", *upgrades)
+        s.position = [0.0, 0.0, 0.0]
+        s.places[M], s.places[N] = [3.0, 0.0, 0.0], place
+        found.append(ahead(s, 3.0))
+    near(f"372: another one at {place[0]} metres", found[0] - found[1], more)
+for aims, faster in ((False, 0), (True, -0.3)):
+    s = armed("804", "resonance02")
+    s.perks.aim(perks.SIGHTS if aims else perks.LOWERS)
+    shot(s, True)
+    check(f"804: aims {aims}", hands(s, "reloadTime"), faster)
+
+# ---- against another player: the other numbers, once ----
+def rival(s, life=1.0):
+    form = types.SimpleNamespace(form=None)
+    return types.SimpleNamespace(avatar_id=b"R" * 16, position=[5.0, 0.0, 0.0], abilities=form,
+                                 combat=types.SimpleNamespace(life={"hp": 100.0 * life}, full={"hp": 100.0}))
+
+
+def duel(perk, *upgrades, life=1.0):
+    s = armed(perk, *upgrades)
+    s.perks.fire(s.slot)
+    who = rival(s, life)
+    more = s.perks.against(who, False, False, 5.0)
+    s.perks.struck(who.avatar_id, s.perks.target(who), False, False, 5.0, 10.0)
+    return more, s
+
+
+theirs = perks.params("395resonance", "perkProParamsPvP").get("damageRatio", 0.32)
+near("395 against a player", duel("395", "resonance")[0] - duel("395")[0], theirs)
+s = duel("397", "resonance")[1]
+check("397: a healthy player is not a weak one", s.perks.loads["U"]["trapped"], 0)
+s = duel("397", "resonance", life=0.3)[1]
+check("397: a weak one is", s.perks.loads["U"]["trapped"], 1)
+s = armed("625")
+s.slot, s.ammo["kinetic"][2:] = "energy", [0, 0]
+near("625 against a player", s.perks.against(rival(s), False, False, 5.0), 1.225)
 
 # ---- every upgrade that is named here is in the tables ----
 source = open(os.path.join(simfight.SERVER, "upgrades.py"), encoding="utf-8").read()

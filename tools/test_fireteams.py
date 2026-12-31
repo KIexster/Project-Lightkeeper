@@ -78,7 +78,7 @@ class Fireteams(unittest.TestCase):
             self.assertEqual(one.has["Team_teamID"], "0_" + data["leaderID"])
             numbers = [entry["teamNo"] for entry in data["teamMemberDict"].values()]
             self.assertEqual(len({*numbers}), len(members))
-            self.assertTrue(all(entry["aid"] == str(entry["uid"]) for entry in data["teamMemberDict"].values()))  # without it the client does not count him
+            self.assertTrue(all(entry["aid"] == entry["uniSDKId"] == str(entry["uid"]) for entry in data["teamMemberDict"].values()))  # without `aid` the client does not count him, without `uniSDKId` his portrait does not show that he speaks
             self.assertEqual({eid: entry["id"] for eid, entry in data["teamMemberDict"].items()}, {eid: eid for eid in ids})
             self.assertEqual(data["teamMemberDict"], members[0].has["Team_teamData"]["teamMemberDict"])  # all see the same
         if len(members) == 1:
@@ -121,6 +121,32 @@ class Fireteams(unittest.TestCase):
             self.assertEqual(self.heard(self.a, "Team.InviteRequestResult")[-1][0], code)
             self.assertEqual(self.b.has["Team_teamInviteData"], {})
         self.check(self.a)
+
+    def test_who_may_ask_him(self):
+        """The settings: anyone, friends, nobody. They are saved, and the client gets them back at the login."""
+        import gate
+        known, saved = {"2": {}}, []
+        self.enterContext(patch.object(friends, "of", lambda aid: known.get(aid, {})))
+        self.enterContext(patch.object(gate, "DB", types.SimpleNamespace(save=lambda: saved.append(1))))
+        for call, name, ask, reply, none, only, fine in (
+                (self.b.cs_Team__BanInviteOption, "Team_banInvite", lambda: self.invite(self.a, self.b), "Team.InviteRequestReply",
+                 fireteams.WANTS_NONE, fireteams.ONLY_FRIENDS, fireteams.WAITING),
+                (self.b.cs_Team__BanJoinOption, "Team_banJoin", lambda: self.a.cs_Team__RequestJoinTeam(self.a.avatar_id, 2), "Team.RequestJoinTeamReply",
+                 fireteams.J_WANTS_NONE, fireteams.J_ONLY_FRIENDS, fireteams.J_WAITING)):
+            known["2"] = {}
+            self.assertEqual(strikes.team("x", self.b.avatar, "h104")[name], fireteams.ANYONE)
+            for value, code in ((fireteams.NOBODY, none), (fireteams.FRIENDS, only)):
+                call(self.b.avatar_id, value)
+                ask()
+                self.assertEqual(self.heard(self.a, reply)[-1][0], code)
+                self.assertEqual(strikes.team("x", self.b.avatar, "h104")[name], value)
+            known["2"] = {"1": {}}
+            ask()
+            self.assertEqual(self.heard(self.a, reply)[-1][0], fine)
+            for wrong in (7, "2", None, True):
+                call(self.b.avatar_id, wrong)
+            self.assertEqual(self.b.avatar[name], fireteams.FRIENDS)
+        self.assertEqual(len(saved), 4)
 
     def test_nobody_answers(self):
         self.invite(self.a, self.b)
@@ -708,10 +734,12 @@ class Fireteams(unittest.TestCase):
         self.assertEqual((room[0], [one.has["Chat_teamChannelId"] for one in (self.b, self.c)]), ("T", [room] * 2))
         self.a.cs_Team__RequestChangeLeader(None, self.b.avatar_id.decode())
         self.assertEqual({one.has["Chat_teamChannelId"] for one in (self.a, self.b, self.c)}, {room})
+        self.assertEqual({one.has["Chat_teamVoiceRoomId"] for one in (self.a, self.b, self.c)}, {"A" + room})
         self.a.cs_Team__RequestQuitTeamFromRPC(None)
         self.assertEqual([one.has["Chat_teamChannelId"] for one in (self.a, self.b, self.c)], ["", room, room])
         self.c.cs_Team__RequestQuitTeamFromRPC(None)
         self.assertEqual([one.has["Chat_teamChannelId"] for one in (self.b, self.c)], ["", ""])
+        self.assertEqual([one.has["Chat_teamVoiceRoomId"] for one in (self.b, self.c)], ["", ""])
         self.join(self.a, self.b)
         self.assertNotIn(self.a.has["Chat_teamChannelId"], ("", room))
 

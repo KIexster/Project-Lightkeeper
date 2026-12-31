@@ -230,8 +230,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
           - `0x51` = push
           - `0x56` = ack
           - `0x55` = ack list (u32 sns)
-          - `0x83`/`0x84`/`0x86` = probes and window, as in the original KCP
-          - `0x85`/`0x87` = a large segment split into an FEC group: `conv cmd group(2) idx(2) piece`. Joining the pieces except the last one (parity) gives back the segment.
+          - a set high bit (seen as `0x82`, `0x83`, `0x85`, `0x87`) = a piece of a large segment, see [network.md](network.md#a-large-segment-in-pieces). What was taken for a command here is the first byte of its length.
           - `0xa8`/`0xb8` unidentified.
         - **Plain messages at the start:**
           - C sn0: `02 00 00 00 00 00`

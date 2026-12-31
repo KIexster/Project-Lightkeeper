@@ -30,7 +30,7 @@ class LiftTests(unittest.TestCase):
         platforms.time = SimpleNamespace(monotonic=lambda: self.now)
         platforms.asyncio = SimpleNamespace(get_running_loop=lambda: SimpleNamespace(call_later=lambda *args: SimpleNamespace(cancel=lambda: None)))
         self.session = SimpleNamespace(
-            crew=SimpleNamespace(here=lambda: []), avatar_id=b"me", position=(0.0, 100.0, 0.0), arrived=True, combat=SimpleNamespace(dead=False), story=[], step=-1, mission=0,
+            crew=SimpleNamespace(here=lambda: [], down=False), avatar_id=b"me", position=(0.0, 100.0, 0.0), arrived=True, combat=SimpleNamespace(dead=False), story=[], step=-1, mission=0,
             trove=SimpleNamespace(goal=None), guids={b"lift": 7}, create_in_space=self.create, set_props=lambda *args: None, set_attr=lambda *args: None,
             entity_call=lambda *args, **more: None, call=lambda *args, **more: None, log=lambda *args: None, gets_somewhere=lambda: None)
         self.session.platforms = self.all = platforms.Platforms(self.session)
@@ -136,6 +136,64 @@ class LiftTests(unittest.TestCase):
             self.session.position = (x, 60.0, 0.0)
             step.tick(None, platforms.STEP)
             self.assertEqual(self.over, over, x)
+
+    def test_descent(self):
+        quest, idx = lifts.DESCENT
+        space, script, name, _ = lifts.LIFTS[quest][0]
+        self.quests.here = lambda: space
+        steps.level = lambda n: {"lift": {**THINGS["lift"], "Edit": {"editName": name}}} if n == script else {}
+        lifts.place(self.quests, quest, [], idx)
+        node = {"Type": "TaskWaitEtsSignal", "Param": {"idx": idx}}
+        step = steps.work(quest, node)(self.quests, quest, idx, node)
+        step.later = lambda delay, what: what()
+        step.begin()
+        step.tick(None, platforms.STEP)
+        self.assertFalse(self.over)
+        self.session.position = tuple(STOPS[1])
+        self.session.combat.dead = True
+        step.tick(None, platforms.STEP)
+        self.assertFalse(self.over)
+        self.session.combat.dead = False
+        step.tick(None, platforms.STEP)
+        step.tick(None, platforms.STEP)
+        self.assertEqual(self.over, [idx])
+
+    def test_pistons(self):
+        for quest, (space, script) in lifts.PISTONS.items():
+            self.all.leave()
+            self.quests.here = lambda: space
+            steps.level = lambda n: {"piston": {**THINGS["lift"], "Edit": {"editName": "跳跳乐移动平台1"}}, **THINGS} if n == script else {}
+            lifts.place(self.quests, quest, [], 1)
+            piston = self.all.all[b"lift"]
+            lifts.place(self.quests, quest, [], 2)
+            self.assertIs(self.all.all[b"lift"], piston)
+            self.assertEqual(piston.key, "piston")
+            self.assertTrue(piston.has((0.19, 101.0, -4.31)))
+            self.assertFalse(piston.has((4.0, 101.0, 4.0)))
+            self.assertFalse(piston.has((0.0, 110.0, 0.0)))
+            self.go(14)
+            self.assertTrue(60 < piston.pos[1] < 100)
+            self.go(20)
+            self.assertEqual((piston.at, piston.to), (1, 0))
+
+    def test_mine_arena(self):
+        self.quests.here = lambda: 602605
+        arena = {str(i): {**THINGS["lift"], "Edit": {"editName": f"10Boss平台{i}"},
+                         "MovingEnt": {"destPositions": [{"Property": {"pos": STOPS[1]}}], "moveTotalTime": 4.0}}
+                 for i in range(1, 5)}
+        steps.level = lambda n: arena if n == "JarenQuest02_2" else {}
+        self.session.create_in_space = lambda kind, props, place: props["entityKey"].encode()
+        self.session.guids = {key.encode(): int(key) for key in arena}
+        lifts.place(self.quests, 20434, [], 501)
+        self.assertFalse(self.all.all)
+        lifts.place(self.quests, 20434, [], 601)
+        self.assertEqual([p.at for p in self.all.all.values()], [1] * 4)
+        self.go(7)
+        lifts.place(self.quests, 20434, [601], 602)
+        self.assertEqual([p.at for p in self.all.all.values()], [0] * 4)
+        self.all.leave()
+        lifts.place(self.quests, 20434, [601, 602], 603)
+        self.assertEqual([p.at for p in self.all.all.values()], [0] * 4)
 
     def test_updrafts(self):
         """Each is there once, with what the client has to know, and again after a travel."""

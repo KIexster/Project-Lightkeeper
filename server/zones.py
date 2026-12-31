@@ -69,7 +69,7 @@ def points(room):
     """The places to capture, in their order: [key]."""
     things = missions.script(room)
     found = [key for key, thing in things.items() if thing["Type"] == POINT]
-    return sorted(found, key=lambda key: re.sub(r"\D", "", name(things[key])))
+    return sorted(found, key=lambda key: int(re.sub(r"\D", "", name(things[key])) or -1))
 
 
 def phases(room, cast, wave):
@@ -126,8 +126,8 @@ class Zone:
                     "beginTextureKey": "", "newNodeDesc": "", "completeNodeDesc": ""}]}}, gate.PROP_AMAP)
 
     def count(self, number):
-        """So many are done."""
-        for name, value in (("bbValueList", [float(number)]), ("finishList", [int(number >= self.number)])):
+        """So many are done. Without targetValueList the client leaves its number as it is."""
+        for name, value in (("bbValueList", [float(number)]), ("targetValueList", [self.number]), ("finishList", [int(number >= self.number)])):
             self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node, name], value)
 
     def done(self):
@@ -165,7 +165,7 @@ class Zone:
         """Whether he stands in it."""
         thing, position = missions.script(self.room)[self.keys[self.at]], self.session.position
         x, y, z = missions.place(thing)
-        return bool(position) and not self.session.combat.dead and abs(position[1] - y) < 5.0 and math.hypot(
+        return bool(position) and not self.session.crew.down and abs(position[1] - y) < 5.0 and math.hypot(
             position[0] - x, position[2] - z) < (thing["Property"].get("effectRadius") or 5.0)
 
     def among(self, inside):

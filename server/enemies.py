@@ -27,6 +27,7 @@ import bootcamp
 import bulwark
 import camps
 import combat
+import den
 import exploration
 import frontlines
 import gate
@@ -112,6 +113,7 @@ class Enemy:
         self.gun = combat.gun(prefab_id, fight.scene, fight.level)
         self.blows = combat.blows(prefab_id, fight.scene, fight.level)
         self.shot = self.shots = 0  # of a burst
+        self.helped = set()  # the sessions of the players who have hit it
         self.warns, self.warnings = False, 0  # it misses on purpose, and how often it will
         self.shoots = 0.0  # when it shoots or strikes again
         self.again, self.rests = {}, 0.0  # the skills of combat.SECRET come later than that: when each of them, and when the next one
@@ -122,6 +124,7 @@ class Enemy:
         self.bursts = next((name for name in passive if name in combat.BURSTS), None)  # the skill with which it blows itself up
         self.walker = None  # the legs and the core of the one that has them (walker.py)
         self.dazed = 0.0  # until then it does nothing (shields.py)
+        self.least = 0.0  # no hit takes more than what is above that (servitor.py)
         self.immune, self.led = False, False  # nothing hurts it; it only does what the boss's part says (strikes.py)
         self.marches = False  # it goes on, whoever it sees (bulwark.py)
         self.hosted = False  # the player's client moves it (chase.py)
@@ -134,6 +137,7 @@ class Enemy:
         self.wait = math.inf  # when it goes on; it cannot walk before the client has asked for its states
         self.fresh = True  # it has not chosen anybody yet
         self.whom, self.eyes = None, {}  # whom it goes for: a guest of the mission (crew.py), or None for its host; what it sees of each of them
+        self.bait, self.picks = None, 0.0  # the bot next to that player whom it goes for instead (bots.py), and when it chooses again
         self.turning = False
         self.group, self.level, self.by = None, fight.level, set()  # of the place, the same for several players (camps.py); who has hurt it
         self.seen = self.lost = 0.0  # since when it sees the player, or does not see him any more
@@ -258,7 +262,7 @@ class Enemies:
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
             self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *combat.bosses(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
-                *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
+                *scripts, *haven.THINGS, den.SCRIPT, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
                 # those of the quests that say which enemy stands at a certain spot
@@ -532,8 +536,8 @@ class Enemies:
                     self.choose(enemy, group)
 
     def target(self, enemy):
-        """The session of the player that it goes for."""
-        return enemy.whom or self.session
+        """The session of the player that it goes for, or a bot."""
+        return self.session.crew.bots.bait(enemy) or enemy.whom or self.session
 
     def fly(self, ship, start, end):
         """A ship that is flying (below) sets off as soon as the client has it."""
@@ -650,7 +654,7 @@ class Enemies:
             for e in alive:
                 # The client forgets a player who is farther away than an enemy sees, and does not say so. The 10 metres are
                 # for a player who comes: he must not be there for the client already, and not yet for us
-                if e.sees and math.dist(e.pos, self.target(e).position) > e.sight + 10:
+                if e.sees and math.dist(e.pos, (e.whom or self.session).position) > e.sight + 10:
                     self.look(e, 0, e.whom)
             seen = [e for e in alive if e.in_sight and not self.target(e).combat.dead]
             seen, spot = [e.notices(self.target(e).position) for e in seen], self.target(seen[0]).position if seen else None

@@ -1,6 +1,7 @@
 # Clans
 
-A clan ("Pack") with its page, the Pack Hunt and the Post Benediction. Server: `server/clan.py`, `server/hunt.py`, `server/wish.py`. Test: `tools/test_clan.py`.
+A clan ("Pack") with its page, its home (the Wolf Den), its hangar, the SPI Drill, the shop, the Pack Hunt and the Post Benediction. Server: `server/clan.py`,
+`server/den.py`, `server/hangar.py`, `server/drill.py`, `server/hunt.py`, `server/wish.py`. Test: `tools/test_clan.py`.
 
 ## How the client sees it
 
@@ -19,13 +20,76 @@ A clan ("Pack") with its page, the Pack Hunt and the Post Benediction. Server: `
 | Joining | the leader can want to be asked | everybody can join while there is room (30) | **Ours** |
 | Pack Hunt | 721 areas in 15 rings, with fights and traders | 721 areas with 18 gates and five bosses | solo clears, no traders |
 | Action points | one a day, more for opened chests and for 100 Lumia Leaves each | the same, and 20 when a week begins | no table for a weekly number is known. **Ours** |
-| A leader who leaves | not known | who has been there the longest leads it | **Ours** |
+| A leader who leaves | not known | the highest rank leads it, and of those who has been there the longest | **Ours** |
+| Level of a new hangar | 1 | 2 | the Practice Range opens at 2, and here one can be alone in a clan. **Ours** |
+| Upkeep of the hangar | materials; without them the SPI Drill stops, and after a week the clan is in danger | none | **Ours**, clans are small here |
+| Limits in the shop of the clan | not known: for a member or for all | for each member | **Ours** |
+| Who offers what in the Wolf Den | two people, the choices are the game's | building, looks, Practice Range and login place at one, shop and page at the other | not known. **Ours** |
+| Visits | by invitation | the same; the leader can open or close the home, 16 fit in | how long and how many at once is **ours** |
+| What a visitor can do | not known | look around and buy | |
+| Weekly rewards not taken | by mail: the tables name a letter for each | the same; their contribution still counts for the stages of the old week, and the clan gets its part if he is in one | whether it counts on live is not known. **Ours** |
 | Post Benediction | a member gives a Light Crystal to another | the same, with the limits of `GuildWishCommonData` | |
-| Practice Range | after level 2 of the hangar | open with the clan ([training.md](training.md)) | there is no hangar yet |
+| Practice Range | after level 2 of the hangar | the same ([training.md](training.md)) | |
 
-**Not there yet:** the hangar and its levels, the shop of the clan, challenges, wars, home, and sending a member away.
+**Not there yet:** wars, talents, asking before one joins, the list of the visitors who are there, flags, the lift, the
+bonfires and the lights to collect in the Wolf Den.
+Web: [How to Start and Leave Packs](https://game8.co/games/Destiny-Rising/archives/546671) (founding, access to the Wolf Den, what one keeps),
+[All Destiny Rising Currencies](https://dving.net/guides/destiny-rising/all-currencies-explained) (SPI Coins, the drill, the exchange). For amounts, ranks and
+people: searched, found nothing. They are from the client's tables.
+
+## The Wolf Den
+
+Space 1015. Each clan has its own copy (`copies.py`, the number of the clan). The map leads there, the page of the clan, and an invitation.
+
+- `WorldGuildHomeDataEntity` says whose home it is: name, level of the hangar, prosperity, looks. The client makes the five buildings from it by itself: an entity
+  `ClanBuilding` from the server is an error (`create unregisted entity`). The furniture (`Furniture`) is made by the server.
+- **Building.** `GuildHome.ReqReadyEditGuildHomeUGCContent(area)` asks for one of three areas: outdoors, hangar, looks. The client waits until
+  `GuildHome_ugcContents[area].editingMemId` is its own player, and then has the pieces itself. So the server takes its own away from him, and gives them back when he
+  is done. `ReqSaveGuildHomeUGCContent` brings all pieces of the area. Only what the clan has made counts, and nothing twice. The others see it after that.
+- Whoever has no right to build gets the preview mode of the game (`GuildHome_editingType` 2): he can try, and nothing is saved.
+- Before the first time the game shows its terms for buildings, once for each player.
+- Furniture is made from the materials of the Pack Hunt (`ClanHouseFurniture`: price, the level that opens it, how many). It gives prosperity, whether it stands
+  somewhere or not: so says the help of the game. A set costs what is in it.
+- The level script `Clan_House` has two people, a table for the Pack Hunt, one for visitors, benches and a flag. `tools/gamedata.py` saves it like the others.
+
+## Hangar, ranks and the SPI Drill
+
+- `ClanHangarLevelData`: a level needs prosperity and materials. It opens furniture and looks, and brings more room (30 to 50 members) and a faster drill.
+- Ranks are in `GuildPostData`: 1 leads, 2 to 7 are officers whose number grows with the hangar, 99 is a member. What a rank may do is in `GuildPrivilegeData`, and the
+  leader can change part of it. Nobody can do anything to somebody who is as high as himself. The last leader stays the leader.
+- Materials can be traded (`ClanMoneyExchangeData`), also while making furniture, if the player agrees.
+- **SPI Drill:** the coins come with every full hour of the clock: the page counts down to it ("+32 in 49:19"). The store of a member is full after 72 hours. This goes on while
+  he does not play. If the clock moves back, collecting coins or upgrading the hangar preserves the last counted hour. The shop is number 303 of `VendorType`, and its goods and prices are those of `VendorItem`.
 
 [Pack chat](social.md#chat) follows current membership. Ten messages count for the Chapter 6 Handbook.
+
+## Challenges and the level (server/goals.py)
+
+The page Challenges has two halves, and both come from the client's own tables. Web search (2026-12-31) found nothing about how it was on the live game.
+
+- **Personal Weekly Challenge** (`ClanSelfChallengeData`): seven goals. Log in (once a day), adventures (seven a week), an activity in a fireteam with members,
+  a Pack Hunt, and once a week each: the Den, the Practice Range and the Pack Shop. `finishCount` counts the week, `dayFinishCount` the day, and as long as
+  `waitGainCount` is not 0 the button says that there is something to take (`GuildChallenge.ReqAcquireSelfChallenge`). It gives SPI coins, experience for the
+  clan (item 2300001) and contribution.
+- **Contribution** (`ClanChallengeExpData`): rewards at 250, 500, 750 and 1,000. The client takes all with `ReqAcquireChallengeExpAllStage`. Which ones he has had is
+  a set of bits (`gainExpStageData`, number of the reward - 1) that is empty after each login, see `Goals.tick`. Materials go to the clan, the rest is his.
+- **Level** (`ClanLevelData`, `exp` counts from 0 at each level): a new level gives materials for the Hangar. As soon as `seasonLevel` is not 0, the page shows the
+  levels of the season (`ClanSeasonLevelData`) instead.
+- **Pack Seasonal Challenge** (`ClanChallengeData`): goals for all members together. `p1` of a condition is a target of the quests (`TargetListenData`). A target
+  with the value 3 counts once for each third time of a member, and a `distinct` one once for each member. The client can ask for a certain
+  contribution this week before a member takes his part (`GuildCommonData.SEASON_CHALLENGE_SELF_REWARD_NEED_WEEK_EXP`), but that is 0 in this version.
+- **What makes the page look again:** it reads the goals when a change arrives, but before it has the new value, so it was always one claim behind. After each change
+  the server sends one bit of `gainExpStageData` once more as it is. The bar of the level only moves after the window with the rewards has been open; that window comes for
+  the names that `RewardSourceData` has: `Guild_Self_Challenge`, `Guild_Challenge_Exp` and `Guild_Challenge`. When it is full the client shows "Raise Pack Rank" by itself.
+
+Ours: the last season with goals is the sixth, so the seventh has those. The levels of the season begin when level 10 is reached. A fight at 701 to 705 counts as a
+large stronghold. What a member has done this week stays his when he changes clans, so nobody is paid twice.
+
+**What comes by mail** (seen in the game, 2026-12-31): with a new week, each personal reward that somebody has not taken (`selfMailId`) and each stage of the
+contribution that he had reached (`mailID`); and for all members a letter at each new level (`ClanLevelData.selfMailId`, and that of the season's levels). The
+tables name the letters, and the client has their texts. It writes "claim your rewards" for a new level, too, but the rewards of a level are materials for the
+clan, so they go straight into its store and the letter is empty. The letters are written when he is next in the game and in a clan or looks at the page. A Pack Hunt
+counts for the goal once something is explored or collected, also while he is away, and not when it is called off.
 
 ## Passing the walls
 

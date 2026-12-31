@@ -1,14 +1,53 @@
 # Shifting Gates
 
-`server/trove.py`, with the quests in `contracts.py`, the detectors in `detectors.py`, the Prime Anomalies in `anomaly.py` and `trials.py`, and the
+`server/trove.py`, with what the players of a match have together in `rivals.py`, the quests in `contracts.py`, the detectors in `detectors.py`, the Prime Anomalies in `anomaly.py` and `trials.py`, and the
 events in `surprises.py`. The tutorial is `lesson.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it
 is "Trove", `gameplayType` 20.
 
-Six fireteams of three collect Data for eight minutes. **Here is one player and nobody else**, so he plays against the clock.
+Six fireteams of three collect Data for eight minutes. Whoever is alone here plays against the clock.
+
+## Against other fireteams
+
+In a three-client test with 15 bots, the client reported a missing `CancelTimer` in `ModelComponent.ClearAll` during cleanup. All three players received results and returned to Haven.
+
+`server/rivals.py`. Whoever starts 7000101 or 7000103 looks for others who want the same (`matches.py`), 18 at most. Who is in a fireteam stays with it. Everybody else is a
+team of his own as long as there are camps left (101 to 104, 115 and 116, `ActivityRuleData.teamCamp`), so two strangers are rivals.
+
+The teams are spread over three sectors. So this is not as in a strike, where everything runs in the session of one player (`crew.py`): each has his own
+course of the match, in the same copy of the place, and `rivals.Match` has what is the same for all:
+
+- **The clock.** It starts when everybody is there, or after a minute.
+- **What chance decides**: the event of the match, the surprise, which bosses come and where, the closed sector, the pools of plasma (`Match.draw`).
+- **The score of each team**, with its place. Everybody hears all of them. `preScore` is what the whole team carries.
+- **The enemies.** The first one who comes near a group has it, and the others are its guests, as in the open world (`camps.py`). If he goes to another sector it goes on with them.
+- **Data on the ground.** Everybody in the sector sees it, and whoever is there first has it.
+- **Fighting each other**, once the gates are open. Players keep their own strength, because they fight enemies as well (`Pvp.enter(fair=False)`). A hit takes
+  as big a share of a rival as it does in the other matches. Who is defeated loses 25 pieces of Data as always, and a nucleus, and the rivals can take them.
+- **Coming back after a lost connection** (`rivals.lost`, `Match.rejoin`). Whoever logs in again while the match has at least a minute left goes from Haven to the bottom of the tower,
+  in his old team, and through a gate again. What he has stored, the rivals he has defeated and his kills still count. Of the Data that he carried he loses as much as if he had died, but
+  nothing lies there. The clock of the match runs without anybody, so it also works for somebody who was alone. Whoever left by the door does not come back. All of that is ours.
+
+The page with the result counts the rivals that somebody has defeated (`trovePlayerKill`).
+
+The quests are the same for everybody in a sector (`contracts.Deed`): spheres that one has shot are gone for all, the Data lies there once, and who comes
+later finds what is left. Points are held together by a fireteam; while rivals stand in one, too, nobody holds it. The weapons under a cover are there once as
+well: whoever shoots the cover opens it for all, and each weapon is for whoever takes it first. When the last player leaves a sector, what was begun there
+begins anew. That rivals share them follows from the one place that all are in; the rules for a point and for an empty sector, and that "Quest complete" is
+only for the fireteam that did it, are ours.
+
+The Prime Anomalies are the same for everybody, too (`anomaly.Fight`). Whoever goes through a gate first has the boss and those who come with him, and the next
+ones are his guests, as with the enemies of a sector. All see the same lenses, traps and points of his arena, and anybody can shoot or hold them. If the first one
+dies or leaves, somebody else has the fight; if nobody is there, the boss keeps his wounds. The client's list says which fireteams are there (`camps` in
+`bossStatus`). One nucleus and one lot of Data lie there. Ours: the boss gets another sixth of his full health for each player who comes, up to six; the weapons
+for a fight (skulls, rocket launchers) are there once for each player; and rivals can hold the points of the Shrieker together.
 
 ## A match
 
+0. The loading screen draws the event of the match like a wheel. That takes 5 seconds after everything is loaded; then the client says 100 (`Match.SyncMatchLoadingProgress`), and only then the
+   server closes it (`Strikes.loaded`), after 10 seconds at the latest.
 1. He begins at the bottom of the tower. In his first match the client shows Donovan's film (`iec_trove02_intro`) by itself.
+   It keeps `TroveS2IECPlayed_<id of his entity>` in its own settings (`TroveDataEntity.ShowTroveRandomEventTip`), so a character has the same id at every login
+   (`gate.entity`). With a new one each time the film came again after a lost connection, and the server did not wait for it.
 2. The lift takes him to the top. 30 seconds after the beginning (and the film) the six gates there open. Each leads into another sector.
 3. Enemies leave Data. He picks it up, not more than 100, and stores all of it at a Transmission Terminal.
 4. Two gates in each sector lead to the other two. They go only one way, and the level script says where in their names, "A1(→B1)".
@@ -90,11 +129,26 @@ beginning (`gameplayEvent`):
 
 | | |
 |---|---|
+| 1 Proliferating Echoes | who dies loses all of the Data that he carries, not only 25, and half as much again lies there (`extraRatio` 0.5) |
 | 2 Data Split | enemies leave twice as much |
 | 3 Hunting Ground | a third Prime Anomaly, together with the others |
 | 4 Data Stream | the detectors throw out twice as much, and there are some in the last part, too |
-| 5 Ammo Emissary | High-Value Targets come and leave heavy ammunition |
+| 5 Ammo Emissary | High-Value Targets guarantee heavy ammunition. The normal heavy ammo roll is half as likely during the event (local fraction). The tutorial keeps the ordinary rates. |
 | 6 Super Powered | the Super comes back twice as fast |
+| 8 Close Range Support | 50% more shield and 10% more damage within 15 metres of somebody of his team |
+
+1 and 8 count for players and bots alike. Their numbers are from the texts of the client ("Lightbearers drop all Data on death, and the quantity dropped is
+multiplied by 1.5"; "Lightbearers gain +50% shield and +10% damage bonus when within 15m of an ally"). Ours: that the shield stays as full as it was when the
+bonus comes or goes, so nobody gains by going to and fro; that an ally who is down does not count; and that the 10% count on top of cards and artifacts.
+
+7, Lockdown ("half of the map will be locked down"), is not here: nothing says which half.
+
+What the live game says about them. The [notice of 3 November 2025](https://www.playdestinyrising.com/news/20251103/41118_1268688.html) for the season "Vex
+Incursion" lists them all by name: five Emergency Modifiers, chosen while the match is made (1, 3, 4, 5 and 8), and three Emergencies (102, 103 and 104). These eight
+are the ones with `enable` in the client's table, so only they are drawn here. 2, 6 and 101 work, but never come. Of 1 it says "Lightbearers will drop all of their
+Data upon being defeated", of 8 "additional shield and damage bonus while within 15m of an ally", without numbers. The
+[notes of 6 November 2025](https://www.playdestinyrising.com/patches/20251106/41119_1269429.html): an Emergency will "last for the entire match". No guide or video
+that we found shows the two in a match.
 
 One of the second kind comes six seconds after the beginning (`dungeonEventID` of the `TroveDataEntity`: the client says what it is):
 
@@ -108,7 +162,7 @@ One of the second kind comes six seconds after the beginning (`dungeonEventID` o
 The level script `S2_New_Trove` has all places (its folder "突发事件资源"): 58 for pools, three in each sector for the weapons, and the third
 terminals. What the rockets and the skulls do to an enemy is in `FixPerkData` (o1027, o1031).
 
-Counterattack stays until the end, as in the recorded match. Ours: that the others stay for a minute, which pools are there at the same time, how far they reach and how much they hurt, how a closed
+They stay until the end of the match, as the notes say; only 101 goes after a minute. Ours: which pools are there at the same time, how far they reach and how much they hurt, how a closed
 sector hurts, what a blow with the sword does, and that he can keep a weapon for 40 seconds.
 
 ## Catapults
@@ -131,13 +185,55 @@ map (`tempEntrance_type` 3) calls `Task.TryTeleport`. Donovan-17 leads him throu
 6. The second terminal, and the top of the tower with the chest.
 
 Ours: which enemies stand in a group and how many (the level script has a Dreg, an Acolyte and a Knight as examples), when Donovan says which line, and
-that the nucleus takes 20 seconds and not 30, and leaves 50 pieces of Data. In the live game two rivals wait after the boss (his lines 22 to 24). They are not there.
+that the nucleus takes 20 seconds and not 30, and leaves 50 pieces of Data. Two rivals wait on the return from the Ogre. The tutorial uses the two Robot roles at the
+kill reward markers, with the fireteam bot models and weapon effects. They stand still, shoot within 25 metres every two seconds for 25 damage,
+and drop eight Data each. These are local rules. The player can also run past them and bank at B1. If the ambush costs the last Data,
+the tutorial drops a replacement at the terminal.
 
 ## Rewards
 
-Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`): 400
-for the first place, and 50 to 550 for what one has stored (1, 101, 151, 301, 400, 501 and 701 pieces of Data). From 200 points on it is level 2, then
-400, 700 and 900. In the recorded match 529 pieces of Data and the first place gave the reward of level 6; why is not known. As there are no other fireteams the player is always first, so it is never less than 3.
+Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`, read from the
+running game): 400, 300, 200 and 100 for the first four places, 20 for each defeated rival, and 50 to 550 for what the team has stored (1, 101, 151, 301, 400, 501 and 701 pieces of
+Data). The client counts in the same way (`TroveDataEntity.GetExtraRewardPlayerData`). From 200 points on it is level 2, then
+400, 700 and 900. In the recorded match 529 pieces of Data and the first place gave the reward of level 6; why is not known.
+
+## Bots
+
+`server/raiders.py`, tested by `tools/test_raiders.py`. Bots take all empty places of the six fireteams, 17 of them if one player is alone, because the
+activity has `enableAI` and the live game did the same (16 of 18 players in the recording). Players come first.
+
+- They walk, look and shoot as the bots of the other matches (`server/pvpbots.py`, `docs/bots.md`).
+- A bot goes from one group of enemies to the next, and to a terminal when he has enough. He takes Data from the ground after it has lain there for four
+  seconds, and now and then goes through a gate to another sector. His Data counts for his fireteam in the same way as a player's.
+- After a player starts a point quest, bots within 45 metres can approach, hold or contest it.
+  Helpers stay within 45 metres of their player when choosing a point. Players get credit first
+  when standing with their bots. A bot that finishes a golden point quest refills its shield.
+  The distance and decision to help are local rules.
+- Up to two rival bots within 90 metres can head to a working detector in a sector with a player.
+  They wait within 15 metres for actual drops. The ordinary four-second pickup delay still applies.
+  Deposits and nearby Data take priority. The distances and crowd limit are local choices.
+- He shoots at rivals he meets. Who defeats him gets 20 points and finds up to 25 pieces of Data; if he defeats a player, that one loses his in the same way.
+- Those in the fireteam of a player go where he goes, help him against enemies that fight already, and leave the Data on the ground to him.
+- Enemies choose between a player and the bots near him, as in a strike. If they kill a bot, some of his Data lies there.
+- Where no player is there are no enemies. There a bot waits as long as a fight would take, and has the Data that such a group is worth.
+- In matches without the game (`test_a_whole_match`, four times) the fireteams of bots stored between 150 and 330 pieces.
+- A match goes on, with its bots, when its first player leaves.
+- Whoever is still down three seconds after the end is revived: on the map with REVIVE the client never opens the result.
+
+After a player starts a chest or sphere quest, helpers in that camp can take a nearby objective.
+Both the helper and its player must be within 45 metres to set out. Helpers split up and wait
+two seconds on arrival. A helper within six metres then opens the chest or breaks the sphere through
+the shared quest rules. It leaves the Data on the ground. A player can finish the same objective
+first. Leaving the sector or moving too far from the target cancels the helper's task.
+
+A helper follows its player into a Prime Anomaly fight, returning with the player on exit. It
+appears beside its player at the gate and regroups if separated by more than 20 metres.
+It can shoot visible vulnerable enemies, including the boss, without adding a player's share
+of health. The player still handles puzzle objects, collects the nucleus and takes it back.
+A boss killed by a helper leaves the usual nucleus and Data instead of ordinary enemy loot.
+
+All of how they play is ours: the live bots were on the server. They do not start quests, and
+the server knows no walls, so they can run through one.
 
 ## Where it comes from
 
@@ -180,6 +276,7 @@ happened there. What is different from match to match cannot be told from it.
 | `TroveDataEntity.troveScore` | `{camp: {campID, teamScore, preScore, ranking, blueprints}}`. `preScore` is what he carries |
 | `TroveDataEntity.showIcons`, `hideIcons` | what the map shows, by the keys of `Ets2Data/TroveMapIconData`. Gates and terminals need nothing, and `hideIcons` takes one away. `showIcons` (`{key: 1}`) is for what comes and goes, the quests and the detectors: with a gate or a terminal in it the client fails, and shows none of the others either |
 | `Trove_areaFlag` of the player | 1 Arcology, 2 Ice Field, 3 Aeronautic Campus: opens the list on the left |
+| `avatarInfo` of the `TroveDataEntity` | besides what every strike has: `id`, `inSpace` and `level`; without `inSpace` the page with the teams shows only empty places (`TroveScorePopResProxy.setTeamInfo`) |
 | `camp` of the player | 101, the first of `ActivityRuleData.teamCamp`. After the match it is 2 again |
 | buff 1718 | its stacks are the Data that he carries |
 | `OccupyPointPVE` | `statusCode` (`UConst.OccupyStatus`), `entityIDList` with the player, and `CProgress_point`, `_rate` (per second) and `_refreshTime`: the client counts on by itself |
@@ -221,12 +318,11 @@ all the same.
 
 ## Not there yet
 
-- The other fireteams, and so the ranking: he is always first.
+- Bots do not initiate quests or enter a Prime Anomaly fight on their own. Sphere hits by helpers have no projectile.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
-- Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
-  half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
+- Lockdown: nothing says which half of the map is closed, and the client has it switched off.
 - The server now sends the selected deck's passive `TroveCardData.addSkills` records during ordinary matches.
   It removes them on exit or deck changes and leaves weapon slots alone. The client effects still need verification,
   including whether they stack with the existing server effects.

@@ -9,12 +9,14 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import simfight  # noqa: E402
+import arsenal  # noqa: E402
 import combat  # noqa: E402
 import ironbar  # noqa: E402
 import matches  # noqa: E402
 import missions  # noqa: E402
 import prologue  # noqa: E402
 import pvp  # noqa: E402
+import season  # noqa: E402
 import social  # noqa: E402
 import strikes  # noqa: E402
 
@@ -26,7 +28,7 @@ class IronBar(unittest.TestCase):
     def setUp(self):
         self.proto, self.now = types.SimpleNamespace(transport=types.SimpleNamespace(sendto=lambda *args: None), sessions={}), 1000.0
         clock = types.SimpleNamespace(monotonic=lambda: self.now, time=time.time)
-        for module in ironbar, pvp, combat:
+        for module in ironbar, pvp, combat, arsenal:
             change = patch.object(module, "time", clock)
             change.start()
             self.addCleanup(change.stop)
@@ -72,8 +74,19 @@ class IronBar(unittest.TestCase):
         for one in self.players:
             one.strikes.gameplay, one.dungeon = gameplay, place
         self.bar.begin(b"data")
-        self.go(ironbar.READY + 0.2)
+        self.go(ironbar.ready(self.players[0].dungeon) + 0.2)
         self.match = self.bar.match
+
+    def test_begins_after_the_film(self):
+        """Also the usual ones: every map of theirs has a film of 11 or 14.5 seconds, and the client is black 5 more."""
+        for one in self.players:
+            one.strikes.gameplay, one.dungeon = CLASH, 400102
+        self.bar.begin(b"data")
+        self.go(15.5)
+        self.assertIsNone(self.bar.match.game)
+        self.go(1)
+        self.assertTrue(self.bar.match.game)
+        self.assertEqual((ironbar.ready(400301), ironbar.ready(400401)), (19.5, 5.0))  # the last one has none
 
     def test_clash(self):
         self.other(CLASH, 400102)
@@ -103,7 +116,7 @@ class IronBar(unittest.TestCase):
 
     def begin(self):
         self.bar.begin(b"data")
-        self.go(ironbar.READY + 0.2)
+        self.go(ironbar.ready(self.players[0].dungeon) + 0.2)
         self.match = self.bar.match
         self.red, self.blue = self.match.team.values()
 
@@ -115,7 +128,7 @@ class IronBar(unittest.TestCase):
         self.assertEqual({ironbar.draw(IRON_BAR) for _ in range(100)}, {400101, 400201})
         self.assertEqual(strikes.game(IRON_BAR), "ironbar")
         self.assertEqual((ironbar.maps(CLASH), ironbar.maps(RUMBLE)), ([400102], [400104]))
-        self.assertEqual([strikes.game(play) for play in (CLASH, RUMBLE, 1100301, 1100603)], ["ironbar", "ironbar", None, None])  # Elimination; Arsenal Unleashed
+        self.assertEqual([strikes.game(play) for play in (CLASH, RUMBLE, 1100301, 1100603)], ["ironbar"] * 4)  # Elimination; Arsenal Unleashed
         self.assertEqual([matches.size(play) for play in (IRON_BAR, CLASH, RUMBLE)], [12, 12, 6])
 
     def test_teams(self):
@@ -148,10 +161,12 @@ class IronBar(unittest.TestCase):
             self.assertEqual((len(first.members), first.open), (12, False))
             self.assertIs(look(2), other)
 
-    def test_offline_nobody_would_come(self):
+    def test_offline_there_are_only_bots(self):
         for offline in True, False:
             self.a.offline = offline
-            self.assertEqual(bool(self.a.strikes.known(IRON_BAR)), not offline)
+            self.assertTrue(self.a.strikes.known(IRON_BAR))
+            with patch.object(ironbar, "BOTS", ()):  # a mode without them
+                self.assertEqual(bool(self.a.strikes.known(IRON_BAR)), not offline)
 
     def test_both_buttons_look_for_opponents(self):
         self.a.crew.guests, self.a.offline = [], False
@@ -159,11 +174,115 @@ class IronBar(unittest.TestCase):
         self.assertTrue(self.a.strikes.voting)
 
     def test_who_is_alone_goes_on_looking(self):
+        with patch.object(ironbar, "BOTS", ()):
+            self.assertEqual(matches.Party(self.a.strikes, [IRON_BAR]).wait(), math.inf)
         party = matches.Party(self.a.strikes, [IRON_BAR])
-        self.assertEqual(party.wait(), math.inf)
+        self.assertLess(party.wait(), 60)  # then come bots
         party.members.append(self.players[1].strikes)
         self.a.offline = False
         self.assertLess(party.wait(), 60)
+
+    def arsenal(self, place):
+        self.other(1100603, place)
+        self.go(15)
+        return self.match.rules
+
+    def test_arsenal_maps_and_weapons(self):
+        self.assertEqual(set(ironbar.maps(1100603)), {400122, 400222})
+        self.assertEqual(matches.size(1100603), 12)
+        rules = self.arsenal(400122)
+        self.assertEqual(self.match.game.wins, 80)
+        self.assertEqual(len(rules.stations), 4)
+        self.assertEqual({s.form for s in rules.stations}, {"10038", "10039"})
+        self.assertTrue(all(s.eid is None for s in rules.stations))
+        for one in self.players:
+            self.assertEqual(one.ammo["kinetic"][1], "pvp1000")
+            self.assertIn(210010, one.abilities.known["SkillLite_skillData"])  # its own shot (WeaponData.weaponSkillLiteID): else the fire button does nothing
+            self.assertEqual(one.abilities.known["Slot_slotData"][0]["skillID"], 210010)
+        self.go(25)
+        station = next(s for s in rules.stations if s.eid)
+        who = self.players[1]
+        who.position = station.spot
+        eid = station.eid
+        self.assertTrue(who.strikes.use(eid))
+        self.assertEqual(who.ammo[strikes.HAND][1], "pvp1002")
+        self.a.position = station.spot
+        self.assertFalse(rules.take(self.a, eid))
+        who.combat.dead = True
+        self.go(0.2)
+        self.assertNotIn(who, rules.held)
+        self.assertEqual(who.slot, "kinetic")
+        self.go(31)
+        self.assertIsNotNone(station.eid)
+        self.assertTrue(all(s.eid for s in rules.stations))
+
+    def test_arsenal_cannon_and_core(self):
+        rules = self.arsenal(400222)
+        self.go(60)
+        red, blue = (team[0] for team in self.match.team.values())
+        p = red.others.pvp
+        red.cs_Weapon__OnSetWeapon(None, "energy")
+        self.assertEqual(red.slot, "kinetic")
+        self.assertTrue(p.hit(blue.avatar_id, {}, True, None))
+        self.assertLess(blue.combat.life["shield"], blue.combat.full["shield"])
+        core = next(s for s in rules.stations if s.form == "10039")
+        red.position = core.spot
+        red.arrived = False
+        self.assertFalse(rules.take(red, core.eid))
+        red.arrived = True
+        self.assertTrue(rules.take(red, core.eid))
+        self.assertEqual(red.ammo[strikes.HAND][1:], ["pvp1003", 1, 0])
+        self.assertTrue(p.hit(blue.avatar_id, {}, True, None))
+        self.assertEqual(self.match.game.points[p.camp], 1)
+        red.cs_SuperAbility__OnExitTransform(None)
+        self.assertNotIn(strikes.HAND, red.ammo)
+
+    def test_arsenal_two_players_at_one_station(self):
+        rules = self.arsenal(400222)
+        self.go(30)
+        station = next(s for s in rules.stations if s.eid)
+        first, other = self.players[:2]
+        first.position = other.position = station.spot
+        eid = station.eid
+        with patch.object(self.match.session, "set_props", wraps=self.match.session.set_props) as told:
+            self.assertTrue(rules.take(first, eid))
+        self.assertTrue(any(call.args[0] == eid and call.args[1].get("visible") is False for call in told.call_args_list))  # it does not float there any more
+        self.assertFalse(rules.take(other, eid))
+        self.go(29)
+        self.assertIsNone(station.eid)
+        self.go(2)
+        self.assertIsNotNone(station.eid)
+        self.assertFalse(rules.take(first, station.eid))
+        self.assertTrue(rules.take(other, station.eid))
+        self.assertEqual(len(rules.held), 2)
+        other.others.pvp.leave()
+        self.assertNotIn(other, rules.held)
+        self.assertIn(first, rules.held)
+        self.assertEqual(other.ammo["kinetic"][1], "aw16t01")
+
+    def test_arsenal_leave_and_finish(self):
+        old = self.a.ammo
+        rules = self.arsenal(400222)
+        self.go(60)
+        self.assertEqual({s.form for s in rules.stations}, {"10037", "10039"})
+        station = next(s for s in rules.stations if s.form == "10037")
+        self.a.position = (9999, 0, 0)
+        self.assertFalse(rules.take(self.a, station.eid))
+        self.a.position = station.spot
+        self.assertTrue(rules.take(self.a, station.eid))
+        self.a.ammo[strikes.HAND][2] = 0
+        self.go(0.2)
+        self.assertIn(self.a, rules.held)
+        self.go(1.1)
+        self.assertNotIn(self.a, rules.held)
+        guest = self.players[1]
+        guest.others.pvp.leave()
+        self.assertEqual(guest.ammo["kinetic"][1], "aw16t01")
+        self.assertNotIn(210010, guest.abilities.known["SkillLite_skillData"])
+        self.assertNotIn(guest, rules.original)
+        self.match.finish()
+        self.assertIs(self.a.ammo, old)
+        self.assertFalse(rules.original)
 
     def test_the_beginning(self):
         self.begin()
@@ -280,7 +399,7 @@ class IronBar(unittest.TestCase):
         victim.combat.life = {"hp": 250.0, "shield": 500.0}
         self.assertFalse(victim.others.pvp.hurt(by, 5000.0, "aw16t01", False))
         self.assertTrue(self.match.feed.first)
-        self.go(ironbar.READY + 0.2)
+        self.go(ironbar.ready(self.players[0].dungeon) + 0.2)
         self.assertTrue(victim.others.pvp.hurt(by, 5000.0, "aw16t01", False))
 
     def test_a_fall_ends_a_streak(self):
@@ -294,6 +413,9 @@ class IronBar(unittest.TestCase):
     def test_medals_assists_and_streaks(self):
         self.begin()
         (a, c), (b, d) = self.red, self.blue
+        heard = []
+        for one in self.players:
+            one.triumphs.happened = lambda event, number=1, one=one, **facts: heard.append((one, event))
         b.others.pvp.hurt(c, 10.0, "aw16t01", False)
         b.others.pvp.hurt(a, 5000.0, "aw16t01", True)
         mine = [call[1] for call in a.calls if call[0] == "Dungeon.SyncMyKillInfo"]
@@ -301,6 +423,7 @@ class IronBar(unittest.TestCase):
         self.assertEqual([(len(mine), mine[0]["point"], mine[0]["firstKill"], mine[0]["killerID"])], [(1, 1, True, a.avatar_id.decode())])
         self.assertEqual([(info["point"], info["killerID"]) for info in helped], [(0, a.avatar_id.decode())])
         self.assertEqual([self.match.person(one)["assistNum"] for one in (a, c)], [0, 1])
+        self.assertEqual([one for one, event in heard if event == "FinishAssist"], [c])
         for _ in range(2):
             self.match.killed(d, a, "aw16t01", False)
         for one in self.players:
@@ -334,6 +457,31 @@ class IronBar(unittest.TestCase):
                 self.assertEqual([self.prizes(one) for one in team], [[(IRON_BAR, reward)]] * 2)
         names = [call[0] for call in self.a.calls]
         self.assertLess(names.index("prize"), names.index("Dungeon.Succeed"))  # the board lists it
+
+    def test_quests_and_triumphs_hear_the_result(self):
+        for points, wanted in ({101: 5, 102: 3}, [ironbar.SUCCESS, ironbar.FAIL]), ({101: 4, 102: 4}, [ironbar.DRAW] * 2):
+            self.begin()
+            heard = {}
+            for one in self.players:
+                one.season.happened = lambda event, number=1, one=one, **facts: heard.setdefault(one, {}).setdefault(event, []).append(facts)
+            self.match.game.points = points
+            self.go(340)
+            for team, result in zip((self.red, self.blue), wanted):
+                for one in team:
+                    facts, = heard[one]["GamePlaySucceed"]  # once
+                    self.assertEqual((facts["pvpResult"], facts["gamePlayType"], facts["gamePlayGroup"]), (result, 11, season.PVP))
+                    self.assertEqual(facts["teamNum"], 2)  # his own side, not the opponents
+                    self.assertEqual(heard[one]["CompleteDungeon"], [{"gameplayId": IRON_BAR}])
+                self.assertEqual(sum(heard[one]["GamePlaySucceed"][0]["mvp"] for one in team), 1)
+
+    def test_who_has_left_gets_no_result(self):
+        self.begin()
+        heard, gone = [], self.red[0]
+        for one in self.players:
+            one.season.happened = lambda event, number=1, one=one, **facts: heard.append(one)
+        gone.others.pvp.leave()
+        self.match.finish()
+        self.assertEqual({*heard}, {*self.players} - {gone})
 
     def test_no_prizes_where_the_tables_have_none(self):
         self.other(CLASH, 400102)

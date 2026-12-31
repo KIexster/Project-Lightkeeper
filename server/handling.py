@@ -16,9 +16,11 @@ RELOAD, HANDLING, STEADY, PRECISE, RANGE, WARHEAD = (  # points, up to 100 or 20
 RATE = "incFireSpeed"  # a share: 0.3 is 30 % more shots
 TIMES = (RELOAD_TIME, AIM_TIME, DRAW, STOW)
 
-ALWAYS, STACKS, LOW, FIGHTING, OWN, ALONE = "always", "stacks", "low", "fighting", "own", "alone"
+ALWAYS, STACKS, LOW, FIGHTING, OWN, ALONE, AIMS = "always", "stacks", "low", "fighting", "own", "alone", "aims"
+FLIES = 11, 15, 16  # WeaponData.gunType of bows, rocket and grenade launchers: what they shoot has a speed (120)
 # perk -> when, and what: (attribute, which number, 1 or -1)
-# STACKS: as often as perks.GROWS has it. LOW: with less health than the number. FIGHTING: after that many seconds of a fight. ALONE: with nobody near
+# STACKS: as often as perks.GROWS has it. LOW: with less health than the number. FIGHTING: after that many seconds of a fight. ALONE: with nobody near.
+# AIMS: while he aims with it
 TURNS = {
     "102": (ALWAYS, [(AIM_TIME, "num_0", -1)]),  # Snapshot Sights
     "104": (ALWAYS, [(DRAW, "num_0", -1), (STOW, "num_0", -1)]),  # Quickdraw
@@ -41,6 +43,12 @@ TURNS = {
     "207": (OWN, [(PRECISE, "num_0", 1), (AIM_TIME, "num_1", -1)]),
     "185": (OWN, [(AIM_TIME, "num_1", 1)]),  # Dharana: until the first shot
     "613": (OWN, [(PRECISE, "num_0", 1)]),
+    "404": (ALWAYS, [(RATE, "num_0", 1)]),  # with a teammate near it is num_1, see wanted
+    "118": (AIMS, [(PACES[1], "num_0", 1), ("advAdsorb", "advAdsorb", 1), ("advAdsorbNormal", "advAdsorbNormal", 1)]),  # Moving Target
+    "120": (AIMS, [(RANGE, "num_0", 1), (WARHEAD, "num_2", 1)]),
+    "126": (OWN, [(RANGE, "num_1", 1), (PRECISE, "advPrecision", 1)]),  # Box Breathing
+    "361": (AIMS, [(PRECISE, "num_0", 1), (STEADY, "num_0", 1), (RATE, "num_1", 1), (PACES[1], "speedRatio", 1)]),
+    "ctaw20s01_01": (AIMS, [(RATE, "num_0", 1)]),
     "373": (OWN, [(RATE, "num_3", 1), (RELOAD_TIME, "num_3", -1)]),
     "619": (OWN, [(RATE, "num_0", 1), (RANGE, "num_1", 1), (RELOAD, "num_3", 1)]),
 }
@@ -70,6 +78,9 @@ class Handling:
             return int(perks.fighting(now) >= p.get("num_0", 0.0))
         if when == ALONE:
             return int(not self.session.nine.gifts.near(self.session.position, combat.NEAR))
+        if when == AIMS:
+            return int(perks.aims is not None and uid == perks.hand and (what != WARHEAD or combat.table("WeaponData").get(
+                self.session.weapons[uid]["weaponID"], {}).get("gunType") in FLIES))
         if when == STACKS:
             stacks, until = perks.grown.get((uid, perk), (0, 0.0))
             return stacks if until > now else 0
@@ -79,6 +90,8 @@ class Handling:
             return min(stacks, int(p.get("num_1", 1))) if until > now else 0
         if perk == "207":
             return int(perks.until.get((uid, perk), 0.0) > now)
+        if perk == "126":
+            return int(perks.calmly(uid, now))
         if perk == "185":
             return int(uid in perks.loaded and not load["shots"])
         if perk == "613":
@@ -94,9 +107,18 @@ class Handling:
         for slot, ammo in list(self.session.ammo.items()):
             for perk, p in perks.of(ammo[0]).items():
                 for what, number, way in TURNS.get(perk, (None, ()))[1]:
+                    number = "num_1" if perk == "404" and perks.company() else number
                     value = p.get(number, 0.0) * way * self.often(ammo[0], perk, p, what, now)
                     if value:
                         found[f"{what}@{'multi' if what in TIMES else 'add'}@Perk{perk}@{slot}"] = round(value, 4)
+                        if what in PACES:  # that is his own, not the weapon's
+                            found[f"{what}@add@Perk{perk}@entity"] = found.pop(f"{what}@add@Perk{perk}@{slot}")
+        if self.session.dungeon == 360001:
+            found["incBaseSpeed@add@Snowball@entity"] = self.session.crew.lead.acts.gift_bonus("speedRatio")
+        if self.session.dungeon in (200601, 200605) and self.session.crew.lead.acts.darkness:
+            # Weight of Darkness. Our penalty between lanterns, separate from bonuses and their cap.
+            for pace in ("incSprintSpeed", "incFlexibleSpeed"):
+                found[f"{pace}@add@Darkness@entity"] = -0.2
         return self.paced(found)
 
     @staticmethod

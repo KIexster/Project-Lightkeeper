@@ -422,6 +422,7 @@ class Quests:
         if not self.told:  # after the login
             for number in (int(number) for number, (_, heard) in self.calls().items() if heard):
                 self.call("Communication.BitsetAutoSyncFunc", "rewardRecord", number, True)
+        self.session.handbook.diaries.happened("ArriveSpace", 1, dict(idType="map", idValue=self.session.spaceno))
         self.session.handbook.check()
         self.enclose()
         if self.away():
@@ -592,6 +593,7 @@ class Quests:
         elif self.there(quest):
             if self.runs(quest):
                 lifts.place(self, quest, saved["done"], node["Param"].get("idx"))
+                trackers.trail(self, quest, node["Param"].get("idx"))
             self.show_things(quest, node)
             self.offer()
             if not self.runs(quest):
@@ -1182,6 +1184,8 @@ class Handlers:
         self.set_attr(self.avatar_id, path + ["clientBB", key], 1)
 
     def cs_Task__SetTopTask(self, eid, quest, *rest):
+        if type(quest) is not int or quest < 0:
+            return
         self.quests.track(quest, asked=True)
 
     def cs_Task__PassTask(self, eid, quest, *rest):
@@ -1191,6 +1195,8 @@ class Handlers:
         self.quests.follow(quest) if enter else self.quests.leave()
 
     def cs_Destination__DestFogUnlock(self, eid, place, *rest):
+        if type(place) is not int or place <= 0:
+            return
         exploration.lift_fog(self, place)
 
     def cs_Task__TryTeleport(self, eid, quest, *rest):

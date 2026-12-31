@@ -3,8 +3,8 @@
 #  - handshake datagrams: conv(4) + 2-byte step (ff00, 0001, 0002, 0003, 0004) + session/cookie bytes
 #  - KCP segments: conv(4) cmd(1) frg(1) wnd(2) ts(4) sn(4) una(4) len(4) data; several per datagram
 #      cmd 0x51 push, 0x56 ack, 0x55 ack list (len bytes of u32 sns), others printed raw
-#  - FEC pieces (cmd 0x85/0x87): conv(4) cmd(1) group(2) idx(2) + piece; the pieces of a group except
-#    the last (parity) concatenate to ordinary segments
+#  - a large segment in pieces: conv(4), 0x8000 + length (2, high byte first), group(2), number (2, low six bits), piece;
+#    the last piece is a spare one (docs/network.md)
 # Push segments are put in sn order per direction and joined over frg into messages.
 import pickle, struct, sys, datetime, collections
 pk = pickle.load(open(sys.argv[1], 'rb')); rip = bytes(map(int, sys.argv[2].split('.'))); rport = int(sys.argv[3])
@@ -29,18 +29,17 @@ def segments(t, d, b):
         if cmd == 0x51: push[d].setdefault(sn, (t, frg, data))
         off += 24 + ln
 def piece(t, d, b):
-    grp = (d, b[4], b[5:7]); idx = struct.unpack_from('<H', b, 7)[0]
-    fec[grp][idx] = (t, b[9:])
+    length, (group, idx) = struct.unpack_from('>H', b, 4)[0] & 0x7FFF, struct.unpack_from('<HH', b, 6)
+    fec[(d, group, length, len(b) - 10)][idx & 0x3F] = (t, b[10:])
 for t, d, b in dgrams:
     if len(b) >= 6 and b[4:6] in (b'\xff\x00', b'\x00\x01', b'\x00\x02', b'\x00\x03', b'\x00\x04') and len(b) == 30:
         handshake.append((t, d, b)); continue
-    if len(b) >= 9 and b[4] in (0x85, 0x87): piece(t, d, b); stats[(d, 'fec ' + hex(b[4]))] += 1; continue
+    if len(b) > 10 and b[4] & 0x80 and not b[0] & 1: piece(t, d, b); stats[(d, 'piece')] += 1; continue
     segments(t, d, b)
-for grp, ps in fec.items():
-    idxs = sorted(ps)
-    if len(idxs) < 2: continue
-    joined = b''.join(ps[i][1] for i in idxs[:-1])
-    segments(ps[idxs[0]][0], grp[0], joined)
+for (d, group, length, size), ps in fec.items():
+    count = -(-length // size)
+    if all(i in ps for i in range(count)):
+        segments(ps[0][0], d, b''.join(ps[i][1] for i in range(count))[:length])
 print('handshake:')
 for t, d, b in handshake: print(' ', ft(t), d, b.hex())
 print('segment counts:', dict(stats))

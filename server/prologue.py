@@ -45,6 +45,7 @@ from missions import some
 CMD_START, CMD_EFFECT, CMD_HIT, CMD_SKILL = 1, 2, 3, 5
 CMD_NEWS = 23  # something of a skill has got somewhere, or is made: see Traits.told
 KEY_ID, KEY_BULLET = 1, 14  # in a CMD_EFFECT: its number, which a CMD_HIT repeats, and what was shot (BulletData)
+KEY_SOURCE = 3  # in a CMD_EFFECT: the number of the skill (CMD_START) or of the bullet that has made it
 KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a position and a unit vector
 KEY_SKILL = 10  # in a CMD_START
 LINEAR = 5  # GunTypeData: a linear fusion rifle
@@ -194,7 +195,7 @@ SWAPS, BLACK = 1.0, 2.0  # seconds until a thing with a button is there for sure
 #           come when the first one has less than this share of its health, and leave when the step is over; a third value is the
 #           place the first one goes to then. `guard`: while the first one lives, nothing hurts the others
 #   freezes the scene of a movie leaves the player in slow motion, which we have to end
-#   hold    seconds to go through, with the objective `text` at `at` and `waves`: (after how many seconds, enemies)
+#   hold    seconds to go through, with the objective `text` at `at` and `waves`: (after how many seconds, enemies). A fight can have `waves`, too
 # and before that, if it has them:
 #   quest   the title of the objectives from here on
 #   zev     the place the Ghost appears at
@@ -397,6 +398,7 @@ class Prologue:
         self.grenades = set()  # the numbers of those in the air
         self.position, self.yaw = None, 0.0  # where the player is, and which way he looks
         self.mission = None  # the dungeon whose story runs
+        self.practice = self.next_practice = None
         self.step = -1
         self.node = None  # id of the objective on screen
         self.zev, self.militia, self.sights = zev.Zev(self), militia.Militia(self), sights.Sights(self)
@@ -408,7 +410,7 @@ class Prologue:
         self.fight = []  # the enemies of this step
         self.helpers, self.to_come = [], []  # and the `help` that has come, and that has not
         self.back, self.floor = None, -1000.0
-        self.doors = {}  # those of the first mission: key in the level script -> entity id
+        self.doors = {}  # those of the first two missions: key in the level script -> entity id
         self.things = {}  # what lies there: key in the level script -> entity id
         self.waiting = []  # the Walker, hidden until its fight, and a skiff for its model
         self.actors = {}  # the enemies that wait behind the scenes: entity id -> where the film leaves them
@@ -433,7 +435,7 @@ class Prologue:
 
     @property
     def story(self):
-        return story_of(self.mission)
+        return self.practice or story_of(self.mission)
 
     @property
     def beginner(self):
@@ -442,7 +444,9 @@ class Prologue:
 
     def begin_mission(self, dungeon):
         """The player is on the way to another place. dungeon: DungeonData key, None in the open world."""
-        before, self.mission, self.step = self.mission, dungeon if story_of(dungeon) else None, -1
+        self.practice = missions.practice(dungeon) if dungeon and dungeon == self.next_practice else None
+        self.next_practice = None
+        before, self.mission, self.step = self.mission, dungeon if self.practice or story_of(dungeon) else None, -1
         if self.mission or before and not dungeon:  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
         self.end_node()  # he can leave in the middle. A step of the next mission with the same number would not be shown
@@ -539,7 +543,11 @@ class Prologue:
             self.hush()
             self.say(VOICE + step["talk"])
         elif "go" in step:
-            self.start_node(NODE_TARGET_POS, self.quest, step["go"], **target(step["at"], step.get("range", 4)))
+            text = step["go"]
+            if "paired" in step and len(self.crew.members()) > 1:
+                text = "Hold both consoles together. Leave one player at the first console."
+                self.later(0.2, self.step, self.there)  # the two may already be in place
+            self.start_node(NODE_TARGET_POS, self.quest, text, **target(step["at"], step.get("range", 4)))
         elif "fight" in step:
             self.fight = self.act(step["enemies"]) or (
                 self.wake if "loads" in self.story[self.step - 1] else self.enter)(step["enemies"])
@@ -552,10 +560,13 @@ class Prologue:
             self.to_come = list(step.get("help", []))
             self.show_fight(step["fight"])
         elif "hold" in step:
-            self.start_node(NODE_TARGET_POS, self.quest, step["text"], **target(step["at"], 1))
-            for wait, enemies in step["waves"]:
-                self.later(wait or 0.1, self.step, functools.partial(self.reinforce, enemies))
+            text = step["text"]
+            if "totems" in step and len(self.crew.members()) > 1:
+                text = "Hold both totems at the same time for 12s. One player per side."
+            self.start_node(NODE_TARGET_POS, self.quest, text, **target(step["at"], 1))
             self.later(step["hold"], self.step, self.held)
+        for wait, enemies in step.get("waves", ()):
+            self.later(wait or 0.1, self.step, functools.partial(self.reinforce, enemies))
         for wait, guide in step.get("guides", []):
             self.later(wait, self.step, functools.partial(self.explain, guide))
         if "panel" in step:
@@ -680,7 +691,7 @@ class Prologue:
 
     def held(self):
         """A fight or the time of a defence is over; a dead player gets up first."""
-        if self.combat.dead:
+        if self.crew.down:
             self.later(1, self.step, self.held)
         else:
             self.next_step()
@@ -692,10 +703,11 @@ class Prologue:
             if enemy[1] in SKIFFS:
                 self.bring(enemy)
 
-    # ---- the doors and the ships of the first mission ----
+    # ---- the doors and the ships of the first two missions ----
     def set_doors(self, doors):
         for key, opened in doors.items():
-            thing = missions.script(M1).get(key)
+            things = missions.script(self.mission)
+            thing = things.get(key)
             if thing is None:  # its level script has not been saved (tools/gamedata.py)
                 continue
             shut, up = (strikes.SHUT, strikes.OPEN) if thing["Type"] == "EffectDoor" else (SHUTTER_DOWN, SHUTTER_UP)
@@ -704,7 +716,7 @@ class Prologue:
                 self.set_props(self.doors[key], {"Status_state": state})
             else:
                 self.doors[key] = self.create_in_space(thing["Type"], {
-                    **missions.ids(missions.script(M1), key), "charid": thing["Property"]["charid"], "Status_state": state}, thing["Property"]["position"])
+                    **missions.ids(things, key), "charid": thing["Property"]["charid"], "Status_state": state}, thing["Property"]["position"])
 
     def ship(self, cls, prefab_id, key, position, yaw=None, **more):
         """A ship of the Fallen. Nobody can hurt it."""
@@ -784,6 +796,8 @@ class Prologue:
         """Back to the place that DungeonData names, unless the quest has somewhere else to go."""
         dungeon = self.mission
         self.end_node()
+        if self.practice:
+            return self.go_out()
         bootcamp.finished(self, dungeon)
         self.quests.won(dungeon)
         if self.mission == dungeon:
@@ -938,7 +952,16 @@ class Prologue:
 
     def there(self):
         """The player is where he is to go. Once is enough, also if he has to wait for Zev."""
-        if "both" in self.story[self.step] and self.zev.points:
+        step = self.story[self.step]
+        if "sword_crossing" in step:
+            duel = self.acts.duel
+            if not duel or not duel.own or duel.holder.combat.dead or not duel.holder.position:
+                return
+            if math.dist(duel.holder.position, step["at"]) >= step["range"]:
+                return
+        if "materials" in step or "zone" in step:
+            return  # the final pickup or capture advances the drill
+        if ("both" in step and self.zev.points) or ("paired" in step and not self.acts.consoles(step)):
             if not self.meets:
                 self.meets = True
                 self.later(0.1, self.step, self.met)
@@ -975,6 +998,9 @@ class Prologue:
     def gets_somewhere(self):
         """The player is in another place now, on his feet or on a platform."""
         self.bring_back()
+        acts = self.crew.lead.acts
+        if "sword_crossing" in acts.step and acts.duel and acts.duel.turned_back(self, acts.step["back"]):
+            return
         if self.crew.host:
             self.crew.moved()
             return
@@ -1041,7 +1067,7 @@ class Prologue:
 
     def pad(self, things, key, at):
         """One of the launch pads. The client does the rest."""
-        self.create_in_space(things[key]["Type"], {
+        return self.create_in_space(things[key]["Type"], {
             **missions.ids(things, key), **{name: things[key]["Property"][name] for name in PAD_KNOWS if name in things[key]["Property"]},
             "Status_state": PAD_WORKS}, at)
 
@@ -1225,6 +1251,8 @@ class Prologue:
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
         if strikes.HAND in self.ammo:  # he still has a weapon in his hands that he has found (strikes.arm)
             slot = strikes.HAND
+        elif self.others.pvp.arsenal:
+            slot = "kinetic"
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
         self.perks.swap(slot)
@@ -1463,6 +1491,7 @@ class Prologue:
                 self.unfreeze()
             if command == CMD_START and data.get(KEY_SKILL) != JUMP_SKILL:
                 self.abilities.cast(data.get(KEY_SKILL), data.get(KEY_ID))
+                self.publicevents.cast(data.get(KEY_SKILL), data.get(KEY_ID))
             if command == CMD_EFFECT:
                 self.abilities.spell(data)
             if self.characters.role == cn_tarik.ROLE:
@@ -1475,6 +1504,8 @@ class Prologue:
                 self.strike(data[KEY_FROM], data[KEY_DIRECTION], SWORD_REACH, SWORD_WIDTH, SWORD_DAMAGE)
             if command == CMD_EFFECT and (data.get(KEY_BULLET) == GRENADE or combat.explodes(data.get(KEY_BULLET))):
                 self.grenades.add(data.get(KEY_ID))
+            if command == CMD_EFFECT:
+                self.publicevents.flies(data.get(KEY_SOURCE), data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)
@@ -1498,7 +1529,7 @@ class Prologue:
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
-                    elif self.crew.lead.mutated.hit(monster):
+                    elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):
@@ -1529,10 +1560,10 @@ class Prologue:
             amount, weak = self.combat.strength(self.weapons.get(uid, {"weaponID": weapon}), grenade, prefab, hit)
             place = hit.get(KEY_HIT_POS) or self.position
             enemy, away = types.SimpleNamespace(prefab_id=prefab, pos=place, eid=monster), math.dist(self.position, place)
-            self.perks.target = life
+            self.perks.board = life
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away)
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
-            self.perks.target = None
+            self.perks.board = None
             return amount
         return cost
 
@@ -1595,7 +1626,7 @@ class Prologue:
         if enemy:
             amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             amount = self.prey.taken(monster, enemy, amount, weak, how)
-            amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy) * self.perks.exposed(monster)
+            amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy) * self.trove.force * self.perks.exposed(monster)
             if enemy.walker:
                 amount = enemy.walker.hit(combat.spot(enemy.prefab_id, hit[combat.KEY_HIT_PART]) or "" if combat.KEY_HIT_PART in hit else None, amount)
             amount = lead.acts.struck(monster, enemy, hit, amount, self)
@@ -1609,7 +1640,10 @@ class Prologue:
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
             if whole > 0 and camps.of(enemy):
                 enemy.by.add(self)
+            if whole > 0 and hasattr(enemy, "helped"):
+                enemy.helped.add(self)
             amount = self.prey.fatal(monster, enemy, hp, amount + shown.get(shields.KEY_BURST, 0.0))
+            amount = min(amount, max(0.0, hp - getattr(enemy, "least", 0.0)))
             left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
             amount = max(0.0, hp - left)  # some bosses stop at a certain health: that is no kill
             self.strikes.dealt(enemy, min(hp, amount))
@@ -1640,6 +1674,7 @@ class Prologue:
                 self.strikes.kills += 1
                 self.nine.gifts.killed(monster, enemy, weak, how)
                 self.perks.killed(monster, enemy, weak, how)
+                self.perks.share()
                 self.feats.killed(enemy, how)
                 self.traits.killed(monster, how)
                 self.abilities.osiris.killed(monster, how)

@@ -17,6 +17,7 @@ import random
 import time
 
 import gate
+import goals
 import rewards
 import shops
 
@@ -223,6 +224,8 @@ def work(clan, hunt, roleid, mine, way):
     cell, times, when = way["cell"], way["times"], way["since"] + way["far"] + way["work"]
     number = point_of(hunt, cell)
     point, way["did"] = POINTS[number], True
+    if avatar := gate.DB.avatars().get(roleid):  # not when he sets out: he can call it off, and has his action points again
+        goals.did(avatar, goals.HUNT)
     mine["finished"] = True  # first completed action, independent of collecting the reward
     if way["what"] == "explore":
         hunt["explored"][cell] = {"who": int(roleid), "time": when}
@@ -337,6 +340,8 @@ class Hunt:
         point, who = POINTS[point_of(hunt, cell)], self.session.clan.roleid()
         with gate.DB.whole():
             hunt["used"][cell] = {"times": {who: 1}, "time": {who: time.time()}}
+            if point_of(hunt, cell) in goals.LARGE:
+                self.session.goals.happened("GuildTreasureActionFinish", {"actionType": goals.STRONGHOLD})
             bag = clan.setdefault("bag", {})
             for item, amount in point.yields.items():
                 bag[str(item)] = bag.get(str(item), 0) + amount
@@ -416,7 +421,7 @@ class Hunt:
     def gain(self, which):
         """Action points for the chests that he has opened. More than MOST are lost: the client asks him before."""
         mine = self.mine()
-        if not self.session.clan.state() or which not in CHESTS or which in mine["claimed"] or mine["chests"] < CHESTS[which][0]:
+        if not self.session.clan.state() or type(which) is not int or which not in CHESTS or which in mine["claimed"] or mine["chests"] < CHESTS[which][0]:
             return self.refuse(f"no action points {which!r}")
         mine["claimed"].append(which)
         mine["action"] = min(MOST, mine["action"] + CHESTS[which][1])

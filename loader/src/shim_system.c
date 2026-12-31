@@ -135,6 +135,7 @@ static SYSV int sh___sched_cpucount(size_t sz, const uint64_t *set) {
 
 // ---- fd_set helpers (fortified FD_SET/FD_ISSET) ----
 static SYSV void sh___FD_SET_chk(int fd, uint64_t *set, size_t sz) { set[fd / 64] |= 1ull << (fd % 64); }
+static SYSV void sh___FD_CLR_chk(int fd, uint64_t *set, size_t sz) { set[fd / 64] &= ~(1ull << (fd % 64)); }
 static SYSV int sh___FD_ISSET_chk(int fd, const uint64_t *set, size_t sz) { return (int)((set[fd / 64] >> (fd % 64)) & 1); }
 
 // ---- randomness ----
@@ -273,7 +274,7 @@ const shim_entry shims_system[] = {
     SHIM(sched_get_priority_min), SHIM(sched_getparam), SHIM_AS(sched_setparam, sh_zero),
     SHIM_AS(sched_getscheduler, sh_zero), SHIM_AS(sched_setscheduler, sh_zero), SHIM(sched_rr_get_interval),
     SHIM(__sched_cpualloc), SHIM(__sched_cpufree), SHIM(__sched_cpucount),
-    SHIM(__FD_SET_chk), SHIM(__FD_ISSET_chk),
+    SHIM(__FD_SET_chk), SHIM(__FD_CLR_chk), SHIM(__FD_ISSET_chk),
     SHIM(arc4random_buf), SHIM(getentropy), SHIM(syscall), SHIM(prctl), SHIM(__system_property_get),
     SHIM(__assert2), SHIM(android_set_abort_message), SHIM(__stack_chk_fail), SHIM(__get_h_errno), SHIM(__errno),
     SHIM(openlog), SHIM(closelog), SHIM(setjmp), SHIM(longjmp),

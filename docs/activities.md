@@ -5,6 +5,18 @@ Run `python -I tools/activities.py` in a prepared checkout for the new routes, o
 It counts start numbers, including difficulty variants and individual tournament maps. It omits test entries
 and activities that need a linked quest sequence.
 
+Character practice uses five quest maps that have no activity queue. Enter 602404 for
+Antonio's labyrinth, 602405 for Tariq's labyrinth, or 602706, 604602 and 300502 for
+Tariq's three combat routes. Prepare loads their level scripts. Only courses with a start
+and a fight appear. The server builds the patrols and objectives from the level markers.
+Finishing practice leaves through the map exit without reporting a quest victory.
+Ordinary quest travel to the same places keeps its own steps.
+
+For the [Shifting Gates tutorial](shifting_gates.md#the-tutorial), enter 7000102.
+Start at the Aeronautic Campus, bank Data, cross to the Ice Field, defeat the Ogre
+and carry the nucleus until translation finishes. Bank Data again at B1 to return
+to the tower. You can fight the two opponents on the way or pass them.
+
 Front Lines shortcuts use the number of the first fight in each three-fight group.
 Both routes in each of six areas are listed when all three fights and the boss
 have local levels. They require chapter four. The shortcut takes you to the first
@@ -41,8 +53,27 @@ could not load a match card for 1500293. There is no strike settlement on this p
 For solo combat practice, start Snowball with 1110101 or choose an Iron Tournament final
 map with 320501, 320502 or 320503. The tournament takes a dungeon number from the event
 table and checks the parent activity lock. These use mission objectives, normal weapons
-and the ordinary mission exit. Snowball pickups, team scoring, tournament rounds and event
-payouts remain open. The launcher omits maps without a start or enemy encounters.
+and the ordinary mission exit. Snowball also offers nine optional five-shot cannons at
+the weapon markers. The level names the pickup sites, and the transformation and weapon
+tables give the cannon and its magazine. All nine are available from the start locally.
+Each lasts until it is emptied, dropped or the course ends. Use a snow pile near a
+launcher before firing the last shot to refill the cannon. The 26 piles within ten
+metres of launcher sites each give one full refill. The range, amount and availability
+are local rules.
+
+In Snowball practice, open one gift at either base to increase direct hit damage for the
+rest of the course. Each new tier replaces the previous offer after three more waves,
+up to tier five after twelve waves. Missing an offer does not block later ones.
+The level supplies 44 red and blue team box sites across the five tiers. The bonus
+uses the red damage and speed ratios and the green health ratio in SnowBallBoxData,
+replacing the previous bonus.
+Damage rises by 25% per tier up to 125%. Speed rises by 10% per tier and shares the
+40% movement cap with equipment bonuses. Older preparations use the same ratios.
+Maximum health rises by 5% per tier up to 25%. Taking a gift adds the increase
+to current health without healing earlier damage. Leaving restores the original cap.
+The wave schedule, one shared claim per tier and combining both colors are practice rules.
+The six temporary boxes, golden drop effects, team scoring, tournament
+rounds and event payouts remain open. The launcher omits maps without a start or enemy encounters.
 
 Iron Games (1120101) and the qualifier (1120201) share the Legacy square
 and its entrance. In these solo drills, clear the two sides of the square and
@@ -51,7 +82,9 @@ the qualifier on the right with Cabal. The groups use Legacy placements and
 enemy types. These routes do not award tournament points or advance rounds.
 
 Guild Campaign practice uses three layouts from the local placement table.
-In 6010102 and 6010108, defeat the Captain and advance to the second zone. In 6010103,
+In 6010102, 6010105 and 6010108, hold each of the two quest points after clearing its patrol.
+The bar pauses when you leave and resumes when you return. The local hold time uses
+the Shifting Gates capture rate. Without both quest points, the drill keeps the patrols. In 6010103,
 clear three groups and reach the cart.
 
 Seven more Guild Campaign drills use local quest markers. Defeat the first patrol,
@@ -60,7 +93,11 @@ are 6010101, 6010104 and 6010107. The defense layout is 6010105. The two escort
 layouts, 6010106 and 6010109, start at the first fight. In 6010110 the last Captain
 is a miniboss. Missing or mismatched quest markers keep the route off the list.
 
-The opponents and wave order are local approximations. These drills omit collection,
+The collection drills finish with 20 parts. Approach the four bundles where the last patrol stood.
+They use a standard pickup with the Guild Materials model and can fly to you together.
+Walk over the marked spot if a bundle does not register.
+Expired bundles return until picked up.
+The opponents, wave order and drop positions are local approximations. These drills omit
 cart movement, guild scoring, event rewards and other players.
 
 Arena practice uses the dungeon number from a local queue, for example `400201`.
@@ -83,7 +120,9 @@ server starts the selected activity once per session. Choose an existing charact
 the prologue. The normal character locks still apply. To stop automatic starts, close
 the server, run `Remove-Item Env:DRGATE_ACTIVITY` and start the server again.
 
-For Shadowshaper Duels use `8000101` to visit Wu Ming or append the opponent number from
+Use `8000101/1` for a Shadowshaper match with a bot using the starter deck.
+For a private [Shadowshaper duel](duels.md#private-duels), both players send `/duel` in the same private chat.
+For Shadowshaper Duels against a character use `8000101` to visit Wu Ming or append the opponent number from
 the list, for example `8000101/2070`. The number is the numeric part of the NPC prefab ID.
 The launcher checks the activity unlock and first difficulty level. Choose Duel and the
 difficulty after arrival. A quest can temporarily move someone away from their usual spot.
@@ -123,9 +162,13 @@ each objective, deals lethal damage to the enemies and checks that the server ad
 with films or other scripted actions still skip to settlement. This does not test pathfinding,
 client UI, damage balance or whether a player can finish every fight.
 
-Run `python -I tools/test_extended_launch.py` for the additional `--all` entries. It simulates a high-level player,
-starts each route, advances tower rooms and checks the return to Haven for active matches. Most fights stop at entry.
-It does not verify unlock requirements or rewards.
+Run `python -I tools/test_extended_launch.py` for the additional `--all` entries. It simulates a high-level player
+and checks the return to Haven for active matches. For mission-based strikes, operations, raids and Legendary
+Campaign it advances the objectives, including destructibles, timed holds, capture zones and the train cannon.
+For The Pit it follows the area triggers, carries both orbs and fights through the floor collapse and guard rings.
+Both paths check for one victory notification. The test uses instant movement, simulated time and lethal damage.
+It also advances tower rooms. Separate game modes such as Prey and Leviathan still stop at entry in this test.
+It does not verify pathfinding, client controls, unlock requirements or rewards.
 
 In the client check, Rift 4500101 failed on the match loading screen with a missing
 entry in `ActivityUIHelper.GetComGamePlayData`. Using the ordinary mission transfer instead

@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import crota  # noqa: E402
+import deathsingers  # noqa: E402
 import missions  # noqa: E402
 
 if not all(missions.script(one) for one in (*crota.ABYSS, *crota.CROSSING, *crota.CROTA, 200603, 200607)):
@@ -19,6 +20,42 @@ def check(name, got, want):
     simfight.check(name, float(got), float(want))
 
 
+def handoff():
+    host, guest = simfight.session(), simfight.session()
+    guest.avatar_id = b"G" * 16
+    guest.arrived = True
+    host.crew.guests = [guest]
+    timers, changes = [], []
+    host.later = lambda seconds, step, call: timers.append((seconds, call))
+    host.set_props = lambda eid, props: changes.append(props["carryOwnerID"])
+    host.leviathan.buff = guest.leviathan.buff = lambda *args: None
+    cup = crota.Chalice(host, "cup")
+    cup.eid = b"cup"
+    cup.use(cup.eid, host)
+    cup.use(cup.eid, guest)
+    check("the Chalice must be full to pass it", cup.who is host and cup.light == 1, True)
+    for _ in range(crota.FULL - 1):
+        timers.pop()[1]()
+    delay, expire = timers.pop()
+    check("a teammate nearby has time to take it", delay, crota.PASS_TIME)
+    guest.position = (5.0, 0.0, 0.0)
+    cup.use(cup.eid, guest)
+    cup.use(cup.eid, host)
+    check("no handoff at range or to oneself", cup.who is host and not cup.lit, True)
+    guest.position = host.position
+    cup.use(cup.eid, guest)
+    expire()
+    check("only the giver is Enlightened", cup.lit == [host] and cup.who is guest and cup.light == 1, True)
+    check("the client sees the new carrier", changes[-1] == guest.avatar_id.decode(), True)
+    for _ in range(crota.FULL - 1):
+        timers.pop()[1]()
+    cup.use(cup.eid, host)
+    check("an Enlightened player cannot take it back", cup.who is guest and cup.light == crota.FULL, True)
+    timers.pop()[1]()
+    check("the second player keeps the normal fallback", cup.lit == [host, guest] and not cup.light, True)
+
+
+handoff()
 for dungeon in crota.CROSSING:
     plan, level = missions.plan(dungeon), missions.script(dungeon)
     home, yaw = missions.begin(dungeon)
@@ -54,6 +91,19 @@ for dungeon in crota.CROSSING:
     with patch.object(hero, "later"), patch.object(hero, "held") as finished, patch.object(hero.crew, "standing", return_value=[hero, friend]):
         hero.acts.begin(pairs[0])
         pair = hero.acts.totems
+        with patch.object(hero.crew, "members", return_value=[hero, friend]), patch.object(crota.time, "monotonic", return_value=0) as clock:
+            home_side, other_side = [spot for spot, _ in pair.left.values()]
+            hero.position = friend.position = home_side
+            pair.tick()
+            clock.return_value = 15
+            pair.tick()
+            check("one side alone does not count for a team", len(pair.left), 2)
+            friend.position = other_side
+            pair.tick()
+            clock.return_value = 25
+            friend.position = home_side
+            pair.tick()
+            check("one departure resets both clocks", len(pair.since), 0)
         hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
         with patch.object(crota.time, "monotonic", side_effect=[-10, -1]):
             pair.tick()
@@ -61,7 +111,7 @@ for dungeon in crota.CROSSING:
             pair.tick()
             check("leaving resets the holds", len(pair.since), 0)
         hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
-        with patch.object(crota.time, "monotonic", side_effect=[0, 11, 12]):
+        with patch.object(hero.crew, "members", return_value=[hero, friend]), patch.object(crota.time, "monotonic", side_effect=[0, 11, 12]):
             pair.tick()
             pair.tick()
             check("both players still holding", len(pair.left), 2)
@@ -89,6 +139,43 @@ for dungeon in crota.CROSSING:
             hero.acts.use(duel.sword)
             check("the player holds the sword", bool(duel.own), True)
             if bank != far:
+                hero.mission, hero.step = dungeon, plan.index(over)
+                friend.crew.host, friend.arrived = hero, True
+                friend.position = far
+                duel.use(duel.cup.eid, friend)
+                check("a teammate may charge while the sword is held", duel.cup.light, 1)
+                stale = timers.pop()
+                hero.acts.begin(over)
+                stale()
+                check("the old step cannot add a stack", duel.cup.light, 1)
+                with patch.object(friend, "bring_back"), patch.object(friend.combat, "fall") as fall, patch.object(friend.crew, "moved") as moved:
+                    friend.gets_somewhere()
+                    check("the Chalice crosses safely", moved.call_count, 1)
+                    for _ in range(crota.FULL):
+                        timers.pop(0)()
+                    check("the charge continues on the new step", friend in duel.cup.lit, True)
+                    friend.gets_somewhere()
+                    check("Enlightened crosses safely", moved.call_count, 2)
+                    duel.cup.dim(friend)
+                    friend.gets_somewhere()
+                    fall.assert_called_once_with(*over["back"])
+                    check("an early crossing cannot advance", moved.call_count, 2)
+                    friend.position = home
+                    friend.gets_somewhere()
+                    check("the near bank is safe", moved.call_count, 3)
+                friend.crew.host = None
+                hero.position, friend.position = home, far
+                with patch.object(hero, "next_step") as advance:
+                    hero.there()
+                    check("a teammate cannot cross for the carrier", advance.call_count, 0)
+                    hero.position, hero.arrived = far, True
+                    check("the sword crosses safely", duel.turned_back(hero, over["back"]), False)
+                    hero.combat.dead = True
+                    hero.there()
+                    check("a dead carrier cannot move the checkpoint", advance.call_count, 0)
+                    hero.combat.dead = False
+                    hero.there()
+                    check("the live carrier reaches the far bank", advance.call_count, 1)
                 with patch.object(hero, "later"):
                     hero.acts.begin(after)
                 hero.acts.dead()
@@ -139,6 +226,7 @@ for dungeon in crota.ABYSS:
     fresh.held = lambda: advances.append(True)
     clocks, wipes = [], []
     fresh.crew.wipe = lambda: wipes.append(True)
+    fresh.reinforce = lambda enemies: None  # puzzle fallback when no guardian comes
 
     def show(eid, props):
         if eid == b"raid":
@@ -148,7 +236,9 @@ for dungeon in crota.ABYSS:
                 clocks.append(props["darknessWipeOutConfCountDown"])
 
     fresh.set_props = show
-    fresh.create_in_space = lambda kind, props, spot, *more: placed.append((kind, spot)) or b"chalice"
+    fresh.create_in_space = lambda kind, props, spot, *more: placed.append((kind, spot)) or str(len(placed)).encode()
+    groups = [len(plan[i]["runes"]) for i in stops]
+    check("rune targets follow the hard level", groups == ([0, 3, 3, 4, 5] if dungeon == 200605 else [0] * 5), True)
     for count, i in enumerate(stops, 1):
         fresh.acts.begin(plan[i])
         cup = fresh.acts.altar
@@ -162,6 +252,23 @@ for dungeon in crota.ABYSS:
         check("no extra light from a dead carrier", cup.who is fresh and cup.light == 1, True)
         for _ in range(crota.FULL):
             timers.pop(0)()
+        if plan[i]["runes"]:
+            good = [eid for eid, (_, right) in cup.shots.items() if right]
+            wrong = next(eid for eid, (_, right) in cup.shots.items() if not right)
+            check("two decoys", len(good), len(plan[i]["runes"]) - 2)
+            fresh.acts.hit(wrong, None)
+            with patch.object(fresh.crew, "standing", return_value=[fresh, other]):
+                fresh.acts.hit(good[0], None, fresh)
+                check("the reader needs the other player", len(cup.shots), len(good) + 2)
+                for eid in good[:-1]:
+                    fresh.acts.hit(eid, None, other)
+                    check("used rune cannot count twice", fresh.acts.hit(eid, None, other), False)
+                check("one more marked rune needed", cup.ready, False)
+                if count != 5:
+                    fresh.acts.hit(good[-1], None, other)
+            if count == 5:
+                fresh.acts.hit(good[-1], None, fresh)
+            check("the last hit clears decoys", cup.ready and not cup.shots, True)
         check("he can bring the light to the lantern", cup.lit == [fresh] and len(advances) == count, True)
         fresh.acts.begin(plan[i + 1])
         fresh.acts.use(cup.eid, other)
@@ -171,6 +278,32 @@ for dungeon in crota.ABYSS:
             timers.pop()()
             check("arrival cancels the timer", clocks[-2:] == [60, 0] and not wipes, True)
         check("one point and no light left", counts == list(range(1, count + 1)) and not cup.lit and cup.eid is None, True)
+    if dungeon == 200605:
+        fresh.acts.begin(plan[stops[1]])
+        cup = fresh.acts.altar
+        marks = []
+        with patch.object(fresh.crew, "standing", return_value=[fresh, other]), patch.object(
+                other, "set_props", side_effect=lambda eid, props: marks.append((eid, other.crew.alone, props))):
+            fresh.acts.use(cup.eid, other)
+            for _ in range(crota.FULL):
+                timers.pop(0)()
+            target = next(eid for eid, (_, right) in cup.shots.items() if right)
+            check("only the guest reader gets the clue", marks == [(target, True, {"GuideUI_visible": 1})], True)
+            with patch.object(fresh, "set_props") as shared:
+                fresh.acts.dead(other)
+                shared.assert_any_call(target, {"GuideUI_visible": 1})
+        fresh.acts.begin({})
+        fresh.acts.begin(plan[stops[-1]])
+        cup = fresh.acts.altar
+        fresh.acts.use(cup.eid)
+        for _ in range(crota.FULL):
+            timers.pop(0)()
+        late = next(iter(cup.shots))
+        fresh.acts.begin(plan[stops[-1] + 1])
+        check("no late rune after timeout", not cup.shots and not fresh.acts.hit(late, None), True)
+        fresh.acts.begin({})
+        timers.pop()()
+        check("a partial altar earns nothing", len(counts), 5)
     fresh.acts.begin(plan[stops[0]])
     fresh.acts.use(fresh.acts.altar.eid)
     fresh.acts.begin(plan[stops[0] + 1])
@@ -182,13 +315,37 @@ for dungeon in crota.ABYSS:
     fresh.acts.over()
     timers.pop()()
     check("leaving cancels a pending fill", fresh.acts.altar is None and not timers and len(advances) == 5, True)
+    fresh.acts.begin(plan[stops[0]])
+    cup = fresh.acts.altar
+    fresh.acts.use(cup.eid)
+    for _ in range(crota.FULL - 1):
+        timers.pop()()
+    fresh.acts.use(cup.eid, other)
+    fresh.acts.begin(plan[stops[0] + 1])
+    for call in timers:
+        call()
+    timers.clear()
+    check("a handoff leaves the receiver carrying to the lamp", cup.who is other and cup.light == 1 and cup.lit == [fresh], True)
+    fresh.acts.begin({})
+    check("handoff lights one lamp and clears both buffs", len(advances) == 6 and counts[-1] == 1 and not cup.lit and not cup.light, True)
     timed = [step for step in plan if step.get("darkness")]
     check("fifteen crossings in darkness", len(timed), 15)
+    other.dungeon, other.crew.host = dungeon, fresh
+    fresh.acts.begin(timed[0])
+    for player in (fresh, other):
+        pace = player.handling.wanted(0)
+        check("the whole team feels the darkness", pace.get("incSprintSpeed@add@Darkness@entity") == -0.2
+              and pace.get("incFlexibleSpeed@add@Darkness@entity") == -0.2, True)
+    fresh.acts.begin({})
+    timers.pop()()
+    check("arrival removes the penalty", all(not any("@Darkness@" in key for key in player.handling.wanted(0))
+                                              for player in (fresh, other)), True)
     fresh.acts.begin(timed[0])
     timers.pop()()
     check("a missed lantern resets the clock after a wipe", len(wipes) == 1 and clocks[-2:] == [60, 60], True)
     fresh.acts.over()
     timers.pop()()
+    check("leaving clears the speed penalty", not any("@Darkness@" in key for key in other.handling.wanted(0)), True)
     check("no darkness after leaving", len(wipes) == 1 and not timers and clocks[-1] == 0, True)
 
 for dungeon in crota.CROTA:
@@ -617,6 +774,7 @@ for dungeon in (200603, 200607):
     check("Ir Yut: original roster", who == collections.Counter(missions.listed(dungeon)), True)
     check("no empty fights", all(step["enemies"] for step in plan if "enemies" in step), True)
     check("four reinforcement waves", len(fight["help"]), 4)
+    check("only hard mode has two damage windows", "ir_yut" in fight, dungeon == 200607)
     check("only hard mode has a phantom phase", len(guards), int(dungeon == 200607))
 
 _, pair, _ = guards[0]
@@ -653,14 +811,35 @@ def spawn(group):
 session.reinforce = spawn
 acts = session.acts
 acts.step, acts.wards, acts.cries = fight, list(guards), []
+timers, losses = [], []
+session.later = lambda delay, step, callback: timers.append(callback) if delay == deathsingers.WINDOW else None
+session.crew.wipe = lambda: losses.append("wipe")
+session.strikes.lost = lambda: losses.append("failed")
+deathsingers.opening(acts)
 session.monsters[boss] = acts.hurt(boss, 0.0)
 check("a lethal hit stops at half health", session.monsters[boss], 50.0)
 check("only phantoms protect her", acts.guards == {b"0", b"1"} and enemies[boss].immune, True)
 acts.gone(b"0")
 check("one still protects her", enemies[boss].immune, True)
+check("the second clock waits for both phantoms", len(timers), 1)
 session.damage(boss, {}, 1000.0)
 check("a hit while shielded does no damage", session.monsters[boss], 50.0)
 acts.gone(b"1")
 check("vulnerable despite other helpers", enemies[boss].immune, False)
 check("no second shield", acts.hurt(boss, 0.0), 0.0)
+check("second opening starts", len(timers), 2)
+timers[0]()
+check("the first timeout cannot end the second opening", not losses, True)
+session.monsters[boss] = 0
+timers[1]()
+check("defeating her beats the clock", not losses, True)
+
+session.monsters[boss], acts.wards, session.helpers = 81.0, list(guards), []
+deathsingers.opening(acts)
+timers[-1]()
+check("first timeout brings phantoms at current health", enemies[boss].immune and session.monsters[boss] == 81.0, True)
+acts.gone(b"1")
+acts.gone(b"0")
+timers[-1]()
+check("second timeout wipes and ends the attempt", losses == ["wipe", "failed"], True)
 simfight.done()

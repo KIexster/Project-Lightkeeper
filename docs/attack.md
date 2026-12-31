@@ -42,3 +42,18 @@ create-avatar path. Those inner bounds were read instead and are present on the 
 frag cap `LONGEST` (`gate.py` ~584), zstd decompress bounded (~702/711), `finite(args)` (~762),
 pre-login method gate `BEFORE` (~764). The in-game load is covered by the two-guest real game and the
 30-simulated-player run.
+
+## tools/attack_game.py and tools/attack_social.py (handoff, not yet run live)
+
+`attack_game.py` (inside the game) and `attack_social.py` (the second service) were written but NOT yet
+run against a server (claude-3 ran out of weekly budget). They compile. What each still needs:
+
+- `attack_game.py`: two throw-away accounts signed up through the door, `owner` written onto simplayers'
+  characters, then two `guest.py` tunnels (honest + attacker). First live run will likely need small
+  fixes around: the per-account single-avatar login (one honest + one attacker, separate accounts, is
+  the design), the `attacker_put_out` heuristic (replace with "seconds since each one's last packet"),
+  and the social-storm needing a pre-seeded full table (see `attack_social.full_table`).
+- `attack_social.py`: fuzz cases are written; the open TODO is the GUEST identity passed to
+  `social.serve` (test_chat passes `gate.players.HOST`; a guest must be a real `players.Player` bound to
+  the connection, as `door.serve` does). Run as HOST first to shake out parsing, then switch to a guest
+  identity to confirm the spoofed-`aid` case cannot act as another player.

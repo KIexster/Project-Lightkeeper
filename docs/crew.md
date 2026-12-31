@@ -113,4 +113,4 @@ One player is the **host**: the mission runs in his session, as it does for a si
   players through `server/rivals.py`. The campaign is not missing here: its activities (`ActivityRuleData`, `gameplayType` 17) are for one player in the live
   game (`maxTeamAvatarNum` 1).
 - Bots in Operation Cordon and other modes with rules of their own outside PvP and Shifting Gates (`matches.Party.fill`), and the items listed under "Still to
-  come" in [bots.md](bots.md) (PvP bots do not use grenades, abilities or weapon stations yet; the question window when `enableAI` is not set is not there yet).
+  come" in [bots.md](bots.md) (bots throw one ability each since 2026-12-31, but use no Super and no weapon stations; the question window when `enableAI` is not set is not there yet).

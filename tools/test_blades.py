@@ -131,9 +131,9 @@ def strike(s, skill, charged, left):
 
 
 for role in ("h301", "h204"):
-    for sword, light, blow, whole in (("aw12a02", 110000, 110002, 5), ("aw12a05", 110001, 110003, 3), ("aw12s02", 110000, 110005, 5), ("aw12b01", 110000, 110002, 5)):
+    for sword, light, blow, whole in (("aw12a02", 110000, 110002, 3), ("aw12a05", 110001, 110003, 3), ("aw12s02", 110000, 110005, 6), ("aw12b01", 110000, 110002, 3)):
         for left in (60, 6, 5, 4, 3, 2, 1, 0):
-            for what, skill, sharp, price in (("light", light, False, 1), ("heavy", blow, False, 3), ("charged", blow, True, whole)):
+            for what, skill, sharp, price in (("light", light, False, 1), ("heavy", blow, False, whole), ("charged", blow, True, whole)):
                 s = hero(role, weapon=sword)
                 s.show_ammo = types.MethodType(prologue.Prologue.show_ammo, s)
                 check(f"{role} {sword} {what} with {left}", strike(s, skill, sharp, left), min(price, left))

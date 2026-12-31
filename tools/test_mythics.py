@@ -486,7 +486,7 @@ def energy(s):
 BLADE = dict(gun=SWORD)
 LIGHT, CHARGE = cut, lambda s: cut(s, True)
 line("287resonance", "energy after a charged hit on a weak enemy", 0.5, 0.0, lambda s: (s.monsters.__setitem__(M, 4e8), energy(s), CHARGE(s), s.given)[3], **BLADE)
-line("287resonance02", "bullets for a charged kill", -4, -5, rounds(lambda s: (CHARGE(s), kill(s)), 40), **BLADE)
+line("287resonance02", "bullets for a charged kill", -2, -3, rounds(lambda s: (CHARGE(s), kill(s)), 40), **BLADE)
 
 
 line("331resonance", "a light hit six seconds after a charged one", 1 + perks.numbers("331et1")["num_1"], 1.0, CHARGE, lambda s: cut(s, dt=perks.numbers("331et1")["num_2"] + 1), **BLADE)
@@ -509,7 +509,7 @@ native("652", "the third light hit", 1.2, 1.2, times(3, LIGHT), **BLADE)
 native("652", "charged after five light ones", 1.8, 2.0, times(5, LIGHT), CHARGE, **BLADE)
 native("652", "charged once more", 1.0, 1.0, times(5, LIGHT), CHARGE, CHARGE, **BLADE)
 native("652", "charged once more after a kill", 1.8, 2.0, times(5, LIGHT), CHARGE, KILL, CHARGE, **BLADE)
-line("652resonance", "bullets, a strong one killed by a charged blow", 0, -5, times(5, LIGHT), rounds(lambda s: (CHARGE(s), kill(s)), 40), who=STRONG, **BLADE)
+line("652resonance", "bullets, a strong one killed by a charged blow", 0, -3, times(5, LIGHT), rounds(lambda s: (CHARGE(s), kill(s)), 40), who=STRONG, **BLADE)
 
 
 def parry(number):
@@ -537,14 +537,14 @@ line("656resonance", "a charged hit that leaves less than 30 %", 1.25, 0.0, lamb
 native("657", "light", 1.4, 1.5, LIGHT, **BLADE)
 native("657", "swing", 0.2, 0.25, swings, **BLADE)
 native("657", "energy comes back so much faster", 0.5, 0.5, lambda s: s.mythics.whet(), **BLADE)
-line("657resonance", "bullets for a charged blow", -4, -5, rounds(lambda s: (CHARGE(s), s.mythics.tick(clock[0] + 0.1)), 40), **BLADE)
+line("657resonance", "bullets for a charged blow", -2, -3, rounds(lambda s: (CHARGE(s), s.mythics.tick(clock[0] + 0.1)), 40), **BLADE)
 native("659", "light after three light ones", 1.6, 1.75, times(4, LIGHT), **BLADE)
 native("659", "charged after a charged one", 2.2, 2.5, CHARGE, CHARGE, **BLADE)
 native("659", "charged after a charged one, another enemy", 1.0, 1.0, CHARGE, lambda s: cut(s, True, on=(N,)), **BLADE)
 line("659resonance", "the first charged one", 1.3, 1.0, CHARGE, **BLADE)
 native("660", "charged", 1.5, 1.6, CHARGE, **BLADE)
-native("660", "bullets for it", -6, -6, rounds(CHARGE, 40), **BLADE)
-line("660resonance", "bullets, with a kill", -5, -6, rounds(lambda s: (CHARGE(s), kill(s)), 40), **BLADE)
+native("660", "bullets for it", -4, -4, rounds(CHARGE, 40), **BLADE)
+line("660resonance", "bullets, with a kill", -3, -4, rounds(lambda s: (CHARGE(s), kill(s)), 40), **BLADE)
 
 
 def twice(s):
@@ -558,7 +558,7 @@ def twice(s):
     return total
 
 
-line("630resonance02", "bullets for four strong charged blows", -12, -20, twice, **BLADE)
+line("630resonance02", "bullets for four strong charged blows", -8, -12, twice, **BLADE)
 
 for skill, blow in ((110000, 1), (110001, 1), (110002, 1), (next(int(k) for k, v in combat.table("SkillLite/SkillInfo").items() if isinstance(v, dict)
                                                                 and v.get("clsName") == "SkillSword" and v.get("FireType") == 14), 0)):

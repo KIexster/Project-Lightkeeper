@@ -533,9 +533,9 @@ the players and bots that `Perks.company` finds.
 **Swords.** A blow comes as a CMD_SKILL with the phase 3 and without the number of a shot, so no blow used to be counted. Now each one is
 (`Abilities.wields`), light or heavy, but not the parry.
 
-A blow takes ammunition when it is struck, whether it hits or not (`Blades.spend`): `CostBulletNum` of its row in `SkillInfo`, which is 1 for a light one, 5 for the heavy one of
-most swords and 3 for that of a lightweight one. The rest is what players of the live game say: without all the energy a heavy blow takes 3 at most, and with it 5 at most (the
-table has 6 for Partridge Sky and the vortex frames). With less than that left it takes what there is and is as strong as ever. With nothing left a light blow does 80 % of its damage and
+A blow takes ammunition when it is struck, whether it hits or not (`Blades.spend`). A light one takes 1. A heavy one takes 6 with an exotic sword
+and 3 with any other, whether the sword has all its energy or not. This is what a player of the live game says. `CostBulletNum` of `SkillInfo` has the same 1 and the 6 of Partridge Sky, but only the
+lightweight sword has 3 there: that of the others is 5. With less than that left it takes what there is and is as strong as ever. With nothing left a light blow does 80 % of its damage and
 a heavy one none (`EmptyBulletDampingRate`). 660 costs one more, 630resonance02 half, and 652resonance gives back what the blow has taken. The client does not count the ammunition of a
 sword by itself, so `bulletNumMask` always has the number for it.
 

@@ -16,20 +16,21 @@ FLAMES, RADIUS = "e20001", 3.0  # how the ground burns, and how far (the client'
 EVERY = 0.5  # seconds between two burns (BuffInfo 733, GapTime)
 APART = 1.5  # OURS: two bursts that are nearer to each other than this light one fire
 FULL = "Weapon_swordFull"
-SWORD, CHARGED, UNCHARGED = 12, 5, 3  # WeaponData.gunType; see price
+SWORD = 12  # WeaponData.gunType
+EXOTIC, HEAVY_EXOTIC, HEAVY = 127, 6, 3  # WeaponData.gunQualityType; what a heavy blow takes, see price
 
 
 def sword(weapon):
     return (combat.table("WeaponData").get(weapon) or {}).get("gunType") == SWORD
 
 
-def price(skill, charged):
-    """How much ammunition a blow takes: CostBulletNum of its skill (1 for a light one, 5 for the heavy one of most swords, 3 for a lightweight one).
-    What the players of the live game say, no table has it: a heavy one without all the energy takes 3, and none takes more than 5. The table has 6 for
-    those of Partridge Sky and of the vortex frames."""
+def price(weapon, skill):
+    """How much ammunition a blow takes, with and without the energy of the sword: 1 for a light one, 6 for a heavy one with an exotic sword and 3 with any
+    other. CostBulletNum of the skill says the same, but 5 for the heavy one of most swords: there we follow a player of the live game."""
     conf = abilities.info(skill)
-    whole = int(conf.get("CostBulletNum", 1))
-    return min(whole, CHARGED if charged else UNCHARGED) if conf.get("FireType") == abilities.HEAVY else whole
+    if conf.get("FireType") == abilities.HEAVY:
+        return HEAVY_EXOTIC if (combat.table("WeaponData").get(weapon) or {}).get("gunQualityType") == EXOTIC else HEAVY
+    return int(conf.get("CostBulletNum", 1))
 
 
 def splinter(weapon, charged):
@@ -63,7 +64,7 @@ class Blades:
         """A blow has been struck. With less ammunition than it needs it takes what there is, and is as strong as ever."""
         s = self.session
         ammo, charged = s.ammo[slot], s.perks.heavy and s.perks.charged
-        self.spent = min(ammo[2], s.mythics.price(ammo[0], price(skill, charged), charged))
+        self.spent = min(ammo[2], s.mythics.price(ammo[0], price(ammo[1], skill), charged))
         ammo[2] -= self.spent
         self.dull = 1.0 if self.spent else 1 - abilities.info(skill).get("EmptyBulletDampingRate", 0.0)
         s.show_ammo(slot)

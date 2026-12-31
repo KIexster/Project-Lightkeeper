@@ -62,6 +62,8 @@ add_executable(drloader
   src/audio_sl.c
   src/audio_out.c
   src/cclive.c
+  src/voice.c
+  src/voice_device.c
   src/video_player.c
   src/asm_sysv.S
 )

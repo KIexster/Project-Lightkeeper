@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
     bool run_init = true, run_app = true;
     int run_seconds = 30, width = 0, height = 0;  // 0: not given
     bool fullscreen = false;
-    const char *break_sym = NULL, *probe_at = NULL;
+    const char *break_sym = NULL, *probe_at = NULL, *voice_file = NULL;
     const char *trace_at[32]; int ntrace = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--lib-dir") && i + 1 < argc) snprintf(g_opt.lib_dir, sizeof g_opt.lib_dir, "%s", argv[++i]);
@@ -137,6 +137,9 @@ int main(int argc, char **argv) {
             extern bool g_touch_keys;
             g_touch_keys = true;
         }
+        else if (!strcmp(argv[i], "--voice")) { extern bool g_voice; g_voice = true; }
+        else if (!strcmp(argv[i], "--voice-tone") && i + 1 < argc) { extern int g_voice_tone; g_voice_tone = atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--voice-probe") && i + 1 < argc) voice_file = argv[++i];
         else if (!strcmp(argv[i], "--log-level") && i + 1 < argc) g_log_level = atoi(argv[++i]);
         else if (argv[i][0] != '-' && nlibs < 16) libs[nlibs++] = argv[i];
         else { usage(); return 2; }
@@ -164,6 +167,12 @@ int main(int argc, char **argv) {
     if (run_app) prefetch_start();
     if (g_opt.apk_path[0] && !apk_open(g_opt.apk_path)) return 1;
 
+    if (voice_file) {
+        int voice_probe(const char *path);
+        int code = voice_probe(voice_file);
+        stub_report();
+        return code;
+    }
     elf_lib *loaded[16];
     for (int i = 0; i < nlibs; i++) {
         char path[1200];

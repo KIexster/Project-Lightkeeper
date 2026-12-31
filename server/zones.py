@@ -126,8 +126,8 @@ class Zone:
                     "beginTextureKey": "", "newNodeDesc": "", "completeNodeDesc": ""}]}}, gate.PROP_AMAP)
 
     def count(self, number):
-        """So many are done."""
-        for name, value in (("bbValueList", [float(number)]), ("finishList", [int(number >= self.number)])):
+        """So many are done. Without targetValueList the client leaves its number as it is."""
+        for name, value in (("bbValueList", [float(number)]), ("targetValueList", [self.number]), ("finishList", [int(number >= self.number)])):
             self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node, name], value)
 
     def done(self):

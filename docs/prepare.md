@@ -47,7 +47,7 @@ What makes a generation useless: an update of the game (another APK, library or 
 when a tool writes files in another way and the old ones are wrong. For a table that is new in `gamedata.py` it is not needed.
 
 Files that were made before there was a record have none, and nobody can tell which game they are of. One can play with them as before. The first time that
-one presses the button in **Settings**, all of it is made again, once.
+one presses the button in **Settings**, all of it is made again, once. The old ones are not mixed in (see "What the new files lack").
 
 `--fresh` makes all of it again although it is whole.
 
@@ -68,6 +68,32 @@ such tables yet. One that only brought missing files was. So:
 `DestinyCardGroupData` and `MutatedShieldSkillItemData` come only when somebody has opened a page (`launcher.md`). `gamedata.py`, run by hand, still writes into
 the files in use, and then writes the record again. If those files are of another game or not whole, it removes the record instead, and **Prepare** makes them again. When **Prepare** makes files again for the same game, it
 keeps the ones that only the player could bring. With another version they are gone, like all the others.
+
+### The names of the calls
+
+`rpc_names.json` comes from the scripts that the client has loaded at that moment, and it loads those of a page when somebody opens it. So two dumps of the same
+game do not have the same names: on 2026-12-31 one that was made while somebody played had 229,580, and the one of **Prepare** 225,597. 4,469 were missing,
+half of them methods of classes such as `ActivityPVETowerContentUI`, `PeakBoardMainUI` and `ArchiveRoleRelicUI`, and among them two calls that the server
+answers (`Trove.GetAllTaskReward`, `Space.TakeDownloadReward`). 486 were new, and no number had two names.
+
+So for the same game (a record that can be used, and a file as the record says) the names are joined: a new name stays as it is, and an old one is added if its number is
+free and is the one that belongs to the name (`rpcnames.index`). `gamedata.py`, run by hand, does the same.
+
+### What the new files lack
+
+Only files in the record are kept. When there was no record, or somebody has put a file into `tables/` after it was written, nobody can tell which game that
+file is of. It is not mixed in. It goes to `runtime/prepare/previous` with the others, and `prepare.py` says `left N files and M names …`. The
+list is in `runtime/prepare/left.txt`. After a change of version there is no such line, because the old files are then of another game.
+
+On 2026-12-31 there was no record, and 54 tables were left behind: 41 that `gamedata.py` does not make (somebody had made them with `tables.py`; the server does not read
+them), two that need the page of Mutated Shield, and 11 skills of enemies that did not load this time.
+
+Who knows that they are of this copy of the game can copy them from `previous` to `runtime/` with everything closed, without replacing what is there, and
+then write the record again, so that they are kept from then on:
+
+```powershell
+python -I -c "import sys; sys.path.insert(0, 'tools'); import generation; generation.refresh('runtime', 'dump')"
+```
 
 ## How a new one takes the place of the old one
 
@@ -111,14 +137,27 @@ Only one `prepare.py` can run in a folder (`runtime/prepare/lock`; Windows opens
 
 It needs about 600 MB for a while (`next`), and `previous` keeps about 200 MB.
 
+### A read that does not go well
+
+The game goes on running while `pydump.py` reads about 84,000 code objects out of its memory, for two minutes. On 2026-12-31 one of them had no name that could be
+read, `rpcnames.py` ended with a `TypeError` at it, and `prepare.py` only said `rpc_names.json is still missing`. The same try a second time went well. Now:
+
+- `pydump.py` reads such an object again, up to four times in all with 20 ms between (`steady.py`). Then it goes on without what it could not read, and says how many there were.
+- `rpcnames.py` passes over an object without a name.
+- If one of the three tools that work on the dump still ends with an error, `gamedata.py` makes one more dump. After the second one it goes on, and the check of the files says what is missing.
+- `prepare.py` names the file of the table above that has the error.
+
+A page cache in `pydump.py` must be emptied before an object is read again, or the second read gives the same as the first.
+
 ## The lines for the launcher
 
-`step N 6 TEXT` for each step; before them `resumed` or `repaired`; at the end `reused`, `done` or `failed TEXT` (exit code 1).
+`step N 6 TEXT` for each step; before them `resumed` or `repaired`; at the end `reused`, `done` or `failed TEXT` (exit code 1). Before `done` there can be
+`left TEXT` (see "What the new files lack"); the launcher does not show it yet.
 
 ## Tests
 
 `python -I tools/test_prepare.py` needs neither the game nor its data: a made-up copy, and a client that only writes the files. It has the first time, the same version
-again, missing and half files, stops in both times, a new version, the power off before every single move of the exchange, files in use, and the saves.
+again, missing and half files, stops in both times, a new version, the power off before every single move of the exchange, files in use, names and files that the new ones lack, reads that do not go well, and the saves.
 
 In the game (1.3.61482375, data 202612222252, 2026-12-29), with an empty `runtime/`: the first time 4.5 minutes; everything was killed one minute into the loading of the second
 one; the next try said `resumed` and did only the second one, 12 minutes; then 1547 files were in use. Once more: `reused` after half a second. With `SpaceData.json` gone and half an `opmap.json`: `repaired`,
@@ -126,6 +165,8 @@ only the first time, 4 minutes. The save beside them was the same, byte for byte
 
 ## Still open
 
+- The repeated reads, the second dump and the joined names are tested without the game only.
+- The launcher does not show `left`. Who uses only the launcher finds it in `runtime/prepare/left.txt`.
 - Tested with one real version of the game only. The change of version is tested with made-up copies.
 - Two preparations do not bring exactly the same skills of the enemies: 239 and 240 of them, once. `gamedata.py` has no list of all of them, so one that did not load is not noticed.
 - **Play** does not compare the version. Who changes the game by hand, and not with the launcher, has to press **Check**. The launcher could compare `game` of the record when it opens; it would have to read

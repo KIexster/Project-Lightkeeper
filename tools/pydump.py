@@ -4,7 +4,8 @@
 # exception table. The output holds the game's own scripts in compiled form: it belongs in runtime/
 # and is never committed. Used by tools/opmap.py to rebuild NetEase's opcode numbering.
 import ctypes, ctypes.wintypes as w, json, os, re, struct, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: there is a dis.py
+from pages import Pages
 from steady import steady
 k = ctypes.WinDLL('kernel32', use_last_error=True)
 class MBI(ctypes.Structure):
@@ -16,10 +17,11 @@ k.ReadProcessMemory.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctyp
 pid = int(sys.argv[1]); out = sys.argv[2]
 h = k.OpenProcess(0x0410, False, pid)
 
-def rd(a, n):
+def read(a, n):
     b = ctypes.create_string_buffer(n); got = ctypes.c_size_t()
     if not a or not k.ReadProcessMemory(h, ctypes.c_void_p(a), b, n, ctypes.byref(got)) or got.value != n: return None
     return b.raw
+rd = Pages(read)
 def q(a):
     b = rd(a, 8); return struct.unpack('<Q', b)[0] if b else 0
 def i32(a):
@@ -134,7 +136,9 @@ for base, size in regions:
         if mt.start() % 8 != 0: continue
         o = base + mt.start() - 8
         # The game goes on running: an object can go while it is read, and its name with it
-        found = steady(lambda: code_at(o), lambda code: code is None or code and code['qualname'] is not None)
+        right = lambda code: code is None or code and code['qualname'] is not None
+        if not right(found := code_at(o)):
+            with rd.straight(): found = steady(lambda: code_at(o), right)
         if found is None: continue
         if not found: unread += 1; continue
         unnamed += found['qualname'] is None

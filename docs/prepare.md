@@ -11,7 +11,7 @@ server overrides, temporary save and generated data.
 
 ## A generation and its record
 
-A generation is `tables/`, `levels/`, `rpc_names.json` and `opmap.json` in `runtime/`. Beside them, `runtime/prepared.json` says:
+A generation is `tables/`, `levels/`, `rpc_names.json`, `opmap.json` and `tables.zip` in `runtime/`. Beside them, `runtime/prepared.json` says:
 
 | Field | What |
 |---|---|
@@ -40,8 +40,49 @@ It is the game's own data: it stays in `runtime/`.
 | a time that was finished before it was stopped | goes on after it | `resumed` … `done` |
 | another copy of the game, another `OUTPUT`, or no record | both times | `done` |
 
-The game gives all that it has in one time; one table alone cannot be asked for. So a single missing table costs a whole time, about four or about
-twelve minutes.
+The game gives all that it has in one time; one table alone cannot be asked for. So what only the game can bring costs a whole time. The next two
+sections say how that is avoided, and the third one how such a time is shorter.
+
+### New tables come from `tables.zip`
+
+Until 2026-12-31, every change of the server that reads one more table made **Prepare** start the game again: 20 commits in the two days before did that.
+But the client had shown the table the last time, too; nobody had written it down. Now `tables.py --library` keeps all tables of the dump, as they are in the
+game (about 810 of them, 7 MB). `generation.from_library` takes a new name from there in less than a second.
+
+- A name that is not in the library was not in the client either, so it is `absent`, as after a time of the game.
+- One that was there before and is not in the library (somebody had opened its page) needs the game, as before. So do those in `gamedata.LIVE`, the names of the calls, and
+  all of the second time.
+- `gamedata.py`, run by hand, does not write the library: the client can have tables that the server has changed.
+- The library is made the next time that the game runs. A lost or damaged one does not start the game by itself.
+
+### Another folder with the same game
+
+A new worktree or clone has an empty `runtime/`. If `prepare.py` finds no files of this copy of the game there, it looks in `runtime/prepare/previous`, in `runtime/` beside
+the `dump/` that it was given, and in the checkout that the worktree belongs to. A generation of the same game and the same `OUTPUT` is copied, and each
+copy compared with the SHA-256 of its record. What it lacks is made here. The other folder is only read. `--fresh` takes nothing over.
+
+So going back to the version of the game before does not need the game either.
+
+### Only what is missing
+
+If the second time only has to bring some files, `DRGATE_MISSING` tells the server so, and the client is not asked for what is there: 55 things instead of 1,123 with
+the files of 2026-12-31. Some skills come with an enemy that does not name them (the tanks), so if a skill is gone, all enemies are shown again.
+The scripts of the game are not read again then, either (`gamedata.py --late`): the tables and names that come from them are there.
+
+Shorter in a whole one, too: two programs read the game at the same time (`gamedata.READERS`; more would need too much memory), many small reads come from pages that are kept (`pages.py`), and the
+enemies show a blow each second instead of every three. 
+Measured on 2026-12-31 on one computer, with files that Windows had already read:
+
+| What | Before | Now |
+|---|---|---|
+| all of it (`--fresh`, empty `runtime/`) | 21.6 minutes | 12.0 minutes |
+| three level scripts and one script of a quest are gone | 12 minutes (2026-12-29) | 3.1 minutes |
+| two tables are gone | 4 minutes (2026-12-29) | 5 seconds, no game |
+| an empty worktree, the main checkout has files of the same game | 21.6 minutes | 20 seconds, no game |
+| nothing to do | 0.5 seconds | 1.4 seconds |
+
+The files of the whole one were the same as those of the old way, each table and level script, with the same 272 skills. In a first try an enemy left one second after its last blow, and the
+last skill of a tank was not loaded; now it stays for three seconds more, as before.
 
 What makes a generation useless: an update of the game (another APK, library or set of patches), and a higher `OUTPUT`. Raise that number
 when a tool writes files in another way and the old ones are wrong. For a table that is new in `gamedata.py` it is not needed.
@@ -147,7 +188,7 @@ read, `rpcnames.py` ended with a `TypeError` at it, and `prepare.py` only said `
 - If one of the three tools that work on the dump still ends with an error, `gamedata.py` makes one more dump. After the second one it goes on, and the check of the files says what is missing.
 - `prepare.py` names the file of the table above that has the error.
 
-A page cache in `pydump.py` must be emptied before an object is read again, or the second read gives the same as the first.
+`pydump.py` keeps pages of the memory (`pages.py`). An object that is read again is read without them, or the second read would give the same as the first.
 
 ## The lines for the launcher
 
@@ -161,7 +202,7 @@ again, missing and half files, stops in both times, a new version, the power off
 
 In the game (1.3.61482375, data 202612222252, 2026-12-29), with an empty `runtime/`: the first time 4.5 minutes; everything was killed one minute into the loading of the second
 one; the next try said `resumed` and did only the second one, 12 minutes; then 1547 files were in use. Once more: `reused` after half a second. With `SpaceData.json` gone and half an `opmap.json`: `repaired`,
-only the first time, 4 minutes. The save beside them was the same, byte for byte.
+only the first time, 4 minutes (that was before `tables.zip`). The save beside them was the same, byte for byte.
 
 On 2026-12-31, the same version, in a folder of its own. Without a record: `done` after 22 minutes, `left 54 files and 4468 names`, all the old files in `previous` as they were.
 Then the command above took them over, a wrong name was put in the place of `OnTeleportIn`, and `SpaceData.json` was deleted: `repaired`, only the first time, 5 minutes. No

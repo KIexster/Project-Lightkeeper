@@ -548,6 +548,7 @@ class Strikes:
             self.session.mutated.leave()
         self.fixed_prey = False
         self.course, self.level = None, None
+        self.session.banner.clear()
         self.ironbar.leave()
         self.step, self.since = -1, 0.0  # since: when this step began
         self.node, self.count, self.number = None, 0, 1  # the objective on the screen, its counter and what that goes up to
@@ -1128,6 +1129,7 @@ class Strikes:
         self.revives, self.slips = REVIVES, (None, 0)
         if self.data not in self.session.in_space:
             self.create_run(now)
+        self.session.banner.arrive()
         self.session.set_props(self.data, {"startTime": now, "endTime": now + 1e6, "playerAvatarCnt": len(self.players()), "isDungeonStart": 1})
         if not self.started and self.gameplay not in bulwark.PRACTICE:
             for one in self.team:
@@ -1812,6 +1814,7 @@ class Strikes:
         if self.cordon:
             self.session.cordon.tick(now)
         self.ironbar.tick(now)
+        self.session.banner.tick(now)
         if self.boss:
             self.boss.tick(now)
         for event in self.events[:]:

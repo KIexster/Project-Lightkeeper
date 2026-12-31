@@ -867,7 +867,7 @@ class Combat:
         amount = bullet.get("maxHitDamageMonster", 25.0) * grown * hit.get(PELLETS, 1)
         near, far = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0)
         if near < far and away > near:  # CombatUtils._CalcWeaponHitDistanceRatio
-            least = bullet.get("minDamageRatio", 1.0)
+            least = min(1.0, bullet.get("minDamageRatio", 1.0) + self.session.weaponry.farthest(mine))
             amount *= max(least, 1 - (away - near) * (1 - least) / (far - near))
         return amount * (bullet.get("hitRatio", 1.0) if weak else 1.0), weak
 
@@ -882,6 +882,7 @@ class Combat:
         self.session.emanare.tick(now)
         self.session.handling.tick(now)
         self.session.exotics.tick(now)
+        self.session.upgrades.tick(now)
         self.session.feats.tick(now)
         self.session.overshield.tick(now)
         self.session.traits.tick(now)

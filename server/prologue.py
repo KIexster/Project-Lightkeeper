@@ -15,6 +15,7 @@ import math
 import os
 import random
 import time
+import types
 
 import abilities
 import blades
@@ -35,6 +36,7 @@ import scenery
 import sights
 import strikes
 import towers
+import training
 import unsheathed
 import walker
 import zev
@@ -1241,13 +1243,18 @@ class Prologue:
         """Another magazine for the weapons with this ammoType (WeaponData): 1 primary, 3 heavy."""
         for slot, ammo in self.ammo.items():
             if table("WeaponData").get(ammo[1], {}).get("ammoType", 1) == kind and slot != strikes.HAND:
-                size, reserve = magazine(ammo[1])
+                size, reserve = self.magazine(slot), magazine(ammo[1])[1]
                 if self.beginner and kind == 3:  # in the recording a brick gives 2 to 10, and he never has more than at the start
                     ammo[3] = min(ammo[3] + random.randint(*BRICK), size + reserve - ammo[2])
                 else:
                     ammo[3] = min(ammo[3] + size, reserve)
                 self.show_ammo(slot)
                 self.perks.picked(slot)
+
+    def magazine(self, slot):
+        """How many bullets the magazine of this weapon holds."""
+        uid, weapon, *_ = self.ammo[slot]
+        return magazine(weapon)[0] if weapon in BULLETS else self.perks.size(uid)
 
     def show_ammo(self, slot, reloaded=False):
         """The bullets of a weapon, as the live server tells the client. Those in the magazine (bulletNumMask) come with the
@@ -1272,8 +1279,8 @@ class Prologue:
 
     def cs_Weapon__OnReloadEnd(self, eid, slot, *rest):
         if slot in self.ammo:
-            _, weapon, loaded, reserve = self.ammo[slot]
-            self.reload(slot, min(magazine(weapon)[0] - loaded, reserve), loaded)
+            _, _, loaded, reserve = self.ammo[slot]
+            self.reload(slot, min(self.magazine(slot) - loaded, reserve), loaded)
             self.show_ammo(slot, reloaded=True)
 
     def cs_Weapon__OnSingleReloadEnd(self, eid, *rest):
@@ -1283,8 +1290,10 @@ class Prologue:
         if slot not in self.ammo:
             return
         _, weapon, loaded, reserve = self.ammo[slot]
-        before, room = self.shells.setdefault(slot, loaded), magazine(weapon)[0] - loaded
-        taken = max(0, min(int(combat.weapon(weapon)[0].get("singleReloadNum") or 1), room, reserve))
+        before, room = self.shells.setdefault(slot, loaded), self.magazine(slot) - loaded
+        each = self.upgrades.single(slot, self.ammo[slot][0], int(combat.weapon(weapon)[0].get("singleReloadNum") or 1))
+        reserve = self.ammo[slot][3]
+        taken = max(0, min(each, room, reserve))
         if taken < min(room, reserve):
             self.ammo[slot][2:] = loaded + taken, reserve - taken
         else:
@@ -1294,8 +1303,8 @@ class Prologue:
 
     def reload(self, slot, taken, before):
         """He has reloaded: so many bullets go from the reserve into the magazine, where `before` were left when he began."""
-        _, weapon, loaded, reserve = self.ammo[slot]
-        self.nine.gifts.reloaded(before / max(1, magazine(weapon)[0]))
+        _, _, loaded, reserve = self.ammo[slot]
+        self.nine.gifts.reloaded(before / max(1, self.magazine(slot)))
         more = min(self.perks.reloaded(slot), reserve - taken)
         if taken + more > 0:
             self.feats.reloaded(slot)
@@ -1550,9 +1559,9 @@ class Prologue:
                         pass
                     elif exploration.hit(self, monster):
                         pass
-                    elif self.training.hit(monster, self.crack(hit, grenade) if armed else None,
-                                           hit.get(KEY_HIT_POS), data.get(KEY_ID)):
-                        pass
+                    elif monster in self.training.balls:
+                        life = self.training.balls[monster] / training.TARGET["hp"]
+                        self.training.hit(monster, self.practise(monster, hit, grenade, life) if armed else None, hit.get(KEY_HIT_POS), data.get(KEY_ID))
                     elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
                             self.shoot(monster, hit, grenade)
@@ -1562,6 +1571,23 @@ class Prologue:
                             self.shoot(monster, hit, grenade, 1.0 if burst else share)
                 if self.characters.role == cn_tarik.ROLE and data.get(KEY_ID) not in self.abilities.spells:
                     cn_tarik.impact(self, data.get(KEY_ID), data)
+
+    def practise(self, monster, hit, grenade, life):
+        """The same for a target of the range, which also shows what the perks do. life: which share of its health is left."""
+        uid, weapon, *_ = self.ammo.get(self.slot, (None, None))
+        if not weapon:
+            return None
+
+        def cost(prefab):
+            amount, weak = self.combat.strength(self.weapons.get(uid, {"weaponID": weapon}), grenade, prefab, hit)
+            place = hit.get(KEY_HIT_POS) or self.position
+            enemy, away = types.SimpleNamespace(prefab_id=prefab, pos=place, eid=monster), math.dist(self.position, place)
+            self.perks.board = life
+            amount *= self.perks.stronger(monster, enemy, weak, grenade, away)
+            self.perks.struck(monster, enemy, weak, grenade, away, amount)
+            self.perks.board = None
+            return amount
+        return cost
 
     def splinter(self, effect, hit):
         """One of the bursts of a sword: which bullet it is, and the fire that a charged one leaves on the ground."""

@@ -489,6 +489,15 @@ class Abilities:
         slot = self.known.get("Slot_slotData", {}).get(PARRY)
         return bool(slot) and time.monotonic() - self.swung > self.whets
 
+    def sharpen(self, points=None):
+        """The sword gets so much of its energy back, or all."""
+        if slot := self.known.get("Slot_slotData", {}).get(PARRY):
+            parry, now = info(slot["skillID"]), time.monotonic()
+            seconds, most = self.whets, float(slot["maxEnergy"])
+            has = most if points is None else min(most, most * min(1.0, (now - self.swung) / seconds) + points)
+            self.swung = now - seconds * has / most - (0.01 if has >= most else 0.0)
+            self.charge(parry, has)
+
     @property
     def whets(self):
         """How many seconds a sword takes to get all its energy back: the cd of its parry. OURS: that Charge Efficiency makes it faster in the

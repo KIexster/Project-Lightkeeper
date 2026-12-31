@@ -66,6 +66,7 @@ import emanare
 import enchant
 import enemies
 import exotics
+import upgrades
 import exploration
 import feats
 import fishing
@@ -393,6 +394,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.training = training.Training(self)
+        self.upgrades = upgrades.Upgrades(self)  # before the perks, too
         self.den = den.Den(self)
         self.goals, self.banner = goals.Goals(self), banner.Banner(self)
         self.buffs, self.blades = buffs.Buffs(self), blades.Blades(self)

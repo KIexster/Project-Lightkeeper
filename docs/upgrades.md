@@ -460,6 +460,11 @@ one of the season the stars begin anew with one (`WeaponElevationUtils._GetTarge
 weapon can only have one that is an adept mod. All mods of one kind are refined together: `WeaponModule_refiningLevel`, {kind: level}; the page waits for this
 property. From level 11 on some of the mods themselves are part of the price (`sameModuleNum`). In a fight the server uses their shares for the damage of all
 hits, body shots, precise hits and explosions, against weak and strong enemies, and by the distance. That they are added up is ours.
+`attr` of a mod says how often each of its lines counts, {line: times}: as often as the mod is refined (`GetAttrValStr` in the client). What the lines
+change of a weapon in his hands (reload, draw, aim, zoom, stability, range, rate) goes to the client in `Attribute_attrSyncValueDict`, like that of perks.
+
+**Mod Echo** (`perkEchoLevel` of a mythic weapon, 1 to 10): the client's text is "Weapon Damage", with `damageAdd` of `WeaponPerkEchoData`. The server adds it
+to the shares of the mods; that it is a sum is ours. `WeaponPerkEcho.Activate`, which raises the level, is not there yet.
 
 A weapon that comes to the player also has the perks of its kind now, `fixPerk` and `masterWorkPerk` (`WeaponData.fixPerkPropID`, `featurePerk`), as in the
 recordings: the second one is shown first under *Traits & Perks*, and counts for the Power.
@@ -498,6 +503,17 @@ the `var` of its `AttributeData`. `reloadTime`, `aimTime`, `switchInTime` and `s
 Ours: how long "for a short time" is, and that 346 looks at 15 metres around him.
 The enhanced forms of 132, 136, 163 and 609 number their values in another way than the plain ones (`perks.RENAMED`); a hit with one of
 these used to raise a KeyError in the server.
+
+**Perk upgrades** (`server/upgrades.py`, tested by `tools/test_upgrades.py`). A mythic weapon that is adept has them in `resonancePerk`,
+`{"395et1": ["395resonance", "395resonance02"]}`: rows of `PerkItemData` like the perks themselves. `perks.py` puts them with the other perks of the weapon and
+tells `Upgrades` of every shot, hit, kill, reload and change of weapon. It also has the perks 198, 312, 618, 622, 625 and 630, which some upgrades build on.
+396, 390resonance02 and 609resonance02 make the magazine larger (`capacity`, `multi`), and so do the lines of mods and of the resonance with 2004: the client
+and the server have to agree on the number (`Upgrades.larger`, rounded up). The targets of the range take the damage with the perks, too (`practise`).
+Where `perkProParams` say more than the text, they count: 372resonance looks at 5 metres, 375resonance gives 15 % within 3 metres and half of it within 5, 390resonance has three steps,
+198 costs 39 points of reload speed (79 enhanced, the text says 20 and 40), e221 takes 24.8 % off the time between two shots, and the enhanced 396 has 60 %, 36 % and 25
+(`perks.TRUE`; `descParam` has others). 804resonance02 needs a precise hit while he aims; its row says 4 %, the text 30 %, and we follow the text.
+Against another player the upgrades have the numbers of `perkProParamsPvP`, like the perks. Ours: three precise hits in a row wake 312; the steps of 390resonance are thirds
+of the magazine; what an upgrade adds is added up with everything else. Not there: the upgrades of 633, 803 and 803resonance02 (a perfect draw).
 
 **Parts and what perks always do** (`server/fittings.py`). Barrels, sights, magazines, grips and the nodes of a catalyst have `perkProperty`: its
 entries lead over `PerkProData.customParam` to a row of `ParamReviseData`, with so much more of an attribute (`AttrsModify`), or with other numbers of
@@ -559,7 +575,8 @@ other. Not there: that a defeated player counts for several kills (All Comers We
 perk does to somebody who stands near the one who was hit, and the more stacks that 217 has against players (8, not 6).
 
 **Not there yet:** what exotic weapons do besides (see below).
-What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
+What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), charged damage (2197)
+and the least damage of an explosion (2172) of their lines.
 Forging and inheriting are switched off in this client.
 
 ### Exotic Resonance
@@ -579,7 +596,7 @@ and one to four that are rolled. The numbers are in `WeaponExoticResonanceData`,
 taken yet. The pages only look again when a slot, its `starLevel` or that list changes on its own.
 
 Ours: which attributes a kind of weapon can have (swords have some of their own, blast radius and the like only launchers). The server counts those that
-change the damage of a hit; the rest is up to the client. No recording has this page. The talents of the third slot count for the Power; what they do in a
+change the damage of a hit, and sends the client those that change the weapon in his hands (`Resonance.parts`). No recording has this page. The talents of the third slot count for the Power; what they do in a
 fight is in the next part (07s01, 07s02 and 08s02 only).
 
 ### Exotic Refinement
@@ -613,14 +630,17 @@ weapon itself, `perkList` may have a second one. With them the nodes of the cata
 | 08s05 | each precise hit makes the enemy take 20 % more from it, up to 5 times, for 8 seconds. Node: when the enemy dies, up to 3 of them go over to those within 6 m |
 | SUROS Regime (01s02) | 50 % more with the second half of the magazine, and such a kill may bring his health back. Node: after such a kill the first half of the next magazine is as strong |
 | 01s01, 08s02, 10s04 | nodes: more after 2 and 4 seconds of firing; more with the last shot of three (talent: and with the others after three precise ones); more precise damage after a lightning bolt |
+| 02s02 | each kill fills the magazine and does 20 % more damage for 5 seconds, up to 5 times. Nodes: 6 times and 10 seconds; 2 or 3 of them stay. e221: at the most, twice the magazine and a quarter less between two shots (`intervalRatio`) |
+| 06s02, 01s01 | a kill fills the magazine; so does ammunition that he picks up |
+| e189, e217 | the heavy weapon that he takes gets a full magazine and up to 2 stacks of Concerto; a reload makes the fires of 07s02 hurt 50 % more |
 | e218, e219, e180 | a precise kill brings a bullet, and the rest of the magazine does twice the precise damage; a reload after kills makes it stronger, up to 45 %, and loads the other weapons; two kills in a row load all of them |
 
-Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several"; that
-half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
+Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several";
+that the shares of e189 are those of the first weapon; that half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
 
 **Not there, because the texts have no number for it:** the lightning of 08s05, 10s04 and 16s06, the void projectiles of 02s01, the poison of 11s02, the chains of
-05s01, 06s01 and 11s01, the explosions of 03s01 and 08s03, and what the reload of 07s02 sets off. **Because the server does not know it:** hip fire or aiming
-(08s04, 20s01, e209), and the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.
+05s01, 06s01 and 11s01, the explosions of 03s01 and 08s03, and what the reload of 07s02 sets off
+(e217 has numbers for the blast in `PerkProData`, `ratio` 6 and less with more bullets left, but not of what). **Because the server does not know it:** the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.
 
 **Not there yet:** how one gets a catalyst (the wish list, the kills that
 its task counts): they come from Synthesis and from rewards that have them.

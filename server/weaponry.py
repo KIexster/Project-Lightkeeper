@@ -26,6 +26,12 @@ PRICE = 0.8  # WEAPON_INFUSION_GLIMMER_RATIO: Glimmer for each point
 EVERY, BODY, PRECISE, EXPLOSION, LOW, HIGH, CLOSE, HALFWAY, FAR = 1410, 1428, 1427, 1409, 1439, 1440, 1433, 1443, 1434
 ELITE = 2  # MonsterPrefab.numericTier
 RACES = {"Fallen": 1113, "Cabal": 1111}  # and against these
+CAPACITY = 2004  # how much a magazine holds
+FARTHEST = 2171  # how much of the damage is left from far away
+# What they change of a weapon in his hands. That is the client's part, but it does it only for the numbers on the weapon's page
+HANDS = {"reloadTime", "switchInTime", "aimTime", "prepareTime", "aimFactor", "stabilityCoe", "addonOperationalCoe", "advPrecision", "addonHitRange",
+         "advWarheadSpeed", "advExplosionRange", "advSwingSpeed", "advSwordHitRange", "advDefenseResistance", "advDefenseLasts", "incFireSpeed", "capacity"}
+HOW = {"ValueExtra": "add", "ValueMultiply": "multi"}  # attrFunc -> as Attribute_attrSyncValueDict has it
 
 
 def quality(weapon):
@@ -84,16 +90,29 @@ def mod_power(mod):
                               + sum(combat.table("WeaponModuleAttrData").get(str(attr), {}).get("power", 0) for attr in mod["attr"]))
 
 
-def changes(mods):
-    """What these mods change: {attribute: how much} (AttributeComponent.OnWeaponModuleChanged)."""
-    total = collections.Counter()
+def parts(mods):
+    """What each line of these mods changes: [(attribute, "add" or "multi", how much)] (AttributeComponent.OnWeaponModuleChanged)."""
+    found = []
     for mod in mods:
         for row, key, value in perks(mod):
             if key == "value1":
-                total.update(dict.fromkeys(row.get("attrID", ()), row[key][value] * mod["refining"]))
+                found += [(attribute, HOW.get(row.get("attrFunc")), row[key][value] * mod["refining"]) for attribute in row.get("attrID", ())]
         for data in (combat.table("WeaponModuleAttrData").get(str(attr), {}) for attr in mod["attr"]):
-            total[data.get("attrID")] += data.get("eachValue", 0) * mod["refining"]
+            found.append((data.get("attrID"), HOW.get(data.get("attrFunc")), data.get("eachValue", 0) * mod["refining"]))
+    return found
+
+
+def changes(mods):
+    """What these mods change together: {attribute: how much}."""
+    total = collections.Counter()
+    for attribute, _, value in parts(mods):
+        total[attribute] += value
     return total
+
+
+def echo(weapon):
+    """How much more the hits of a weapon hurt with its Mod Echo."""
+    return combat.table("WeaponPerkEchoData").get(str(weapon.get("perkEchoLevel", 0)), {}).get("damageAdd", 0.0)
 
 
 class Weaponry:
@@ -203,7 +222,8 @@ class Weaponry:
                 + self.session.resonance.power(weapon) + self.session.catalysts.power(weapon["weaponID"]))
 
     def extra(self, weapon, prefab_id, away, precise, explosion):
-        """How much more a hit of this weapon hurts, thanks to its mods, its resonance and its catalyst. That the bonuses are added up is ours."""
+        """How much more a hit of this weapon hurts, thanks to its mods, its Mod Echo, its resonance and its catalyst. That the bonuses are added
+        up is ours."""
         prefab = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {})
         more, rank = changes(self.fitted(weapon).values()), prefab.get("numericTier", 1)
         more.update(self.session.resonance.changes(weapon["weaponID"]))
@@ -211,7 +231,27 @@ class Weaponry:
                                          (catalysts.CLOSE, away <= combat.NEAR)) if true]
         attributes = (EVERY, EXPLOSION if explosion else PRECISE if precise else BODY, LOW if rank <= ELITE else HIGH,
                       CLOSE if away <= combat.NEAR else HALFWAY if away <= combat.FAR else FAR, RACES.get(prefab.get("Property", {}).get("race")))
-        return sum(more[one] for one in attributes) + self.session.catalysts.extra(weapon["weaponID"], *facts)
+        return sum(more[one] for one in attributes) + echo(weapon) + self.session.catalysts.extra(weapon["weaponID"], *facts)
+
+    def farthest(self, weapon):
+        """How much more of the damage is left from far away."""
+        return changes(self.fitted(weapon).values())[FARTHEST] + self.session.resonance.changes(weapon["weaponID"])[FARTHEST]
+
+    def hands(self):
+        """What the mods and the resonance change of the weapons that he has with him: {as in Attribute_attrSyncValueDict: how much}."""
+        found = collections.Counter()
+        for slot, ammo in list(self.session.ammo.items()):
+            weapon = self.session.weapons.get(ammo[0], {})
+            for attribute, how, value in parts(self.fitted(weapon).values()) + self.session.resonance.parts(weapon.get("weaponID")):
+                name = combat.table("AttributeData").get(str(attribute), {}).get("var")
+                if name in HANDS and how:
+                    found[f"{name}@{how}@Mods@{slot}"] += value
+        return {key: round(value, 4) for key, value in found.items() if value}
+
+    def larger(self, weapon):
+        """How much more its magazine holds."""
+        return sum(value for attribute, how, value in parts(self.fitted(weapon).values()) + self.session.resonance.parts(weapon.get("weaponID"))
+                   if attribute == CAPACITY and how == "multi")
 
     def fits(self, weapon, slot, mod):
         """Whether the mod belongs into this slot of this kind of weapon."""
@@ -258,7 +298,9 @@ class Weaponry:
             self.levels[str(number)] = level
             for uid in mods.keys() - {*used}:
                 mods[uid]["refining"] = level
-                session.set_attr(session.avatar_id, ["Backpack_weaponModuleData", uid, "refining"], level)
+                mods[uid]["attr"] = rewards.refined(mods[uid])
+                for name in ("attr", "refining"):
+                    session.set_attr(session.avatar_id, ["Backpack_weaponModuleData", uid, name], mods[uid][name])
             session.set_attr(session.avatar_id, ["WeaponModule_refiningLevel", number], level)  # the page waits for this
             session.rewards.tell()
             gate.DB.save()

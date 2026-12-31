@@ -1212,13 +1212,13 @@ class Strikes:
     def player(self, **more):
         """What the client shows of a player in the state of the strike and in its result."""
         avatar = self.session.avatar
-        return {"uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role,
+        return {"id": self.session.avatar_id.decode(), "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role,
                 "camp": self.session.trove.camp if self.game is self.session.trove else 2, "guildId": "", "guildBriefName": "",
                 "score": float(self.kills), "killNum": self.kills, "deadNum": self.deaths,
                 "assistNum": 0, "likeDict": {}, "plaqueID": 0, "talentNum": 1, "roleDressID": 0, "stickersData": {}, "skinColor": {},
                 "reliquaryDressID": 0,
                 # Without these the pages with the teams of Shifting Gates stay empty (TroveScorePopResProxy.setTeamInfo)
-                **({"id": self.session.avatar_id.decode(), "inSpace": True, "level": avatar.get("teamLevel", 1)} if self.game is self.session.trove else {}), **more}
+                **({"inSpace": True, "level": avatar.get("teamLevel", 1)} if self.game is self.session.trove else {}), **more}
 
     def dealt(self, enemy, damage):
         """The player has hurt an enemy."""

@@ -1,7 +1,7 @@
 # Other players in the same place
 
-`server/others.py`, tested by `tools/test_others.py`. Whoever is in the same place (a place of the open world, such as Haven; a mission is the
-player's own) is an entity of the class `Avatar` for the others. Seen in the game on 2026-12-26 with two clients (Season 7) on one PC:
+`server/others.py`, tested by `tools/test_others.py`. Whoever is in the same place (a place of the open world such as Haven, or a shared mission;
+`there()` also includes mission bots and Shifting Gates rivals) is an entity of the class `Avatar` for the others. Seen in the game on 2026-12-26 with two clients (Season 7) on one PC:
 each shows the other in Haven with body, clothes, weapon and name, and neither reports an error. Before that with somebody who does not exist
 (`DRGATE_GHOST=1`), who also walks.
 
@@ -19,17 +19,19 @@ first window asks which one, the second gets the one that is left. A character i
 ## Copies of a place
 
 `server/copies.py`, tested by `tools/test_copies.py`. The live game had several copies of each place of the open world. The client calls them lines
-(`IsInitiativeSwitchLine`), and `SpaceData.maxAvtCnt` says how many players fit into one: 60 in Haven, 16 in the open areas.
+(`IsInitiativeSwitchLine`), and `SpaceData.maxAvtCnt` says how many players fit into one: 60 in Haven, 16 in the open areas (and 16 if the table has no entry, `copies.FEW`).
 
 - A copy is a number from 1, and only there while somebody is in it. Whoever plays alone is always in number 1.
 - Players see each other only in the same copy. Its chat is a channel of its own: `S100101` for the first Haven, as before, `S100101_2` for the
   second. The world chat, whispers and friends do not care about copies.
-- `copies.join(session, friend)` takes a player to where another one is, into the same copy, if there is room. Fireteams will need it (#183).
-- **What is ours**: a new player comes to where the most others are and there is still room. Whoever travels inside of a place stays in his copy, if
-  others are there. The client does not show the number of the copy, and there is no way yet to choose one.
-- `DRGATE_PLACE_SIZE` is for tests: with 1, everybody has his own Haven.
+- `copies.join(session, friend)` takes a player to where another one is, into the same copy, if there is room. Fireteams use it ([fireteams.md](fireteams.md)).
+- **What is ours**: a new player comes to the copy with the most of his fireteam mates that still has room, and otherwise to where the most others are.
+  Whoever travels inside of a place stays in his copy, if others are there or no other copy has room. Players who are still loading and silent ones (until the
+  server closes their session after two minutes) still hold a seat in their copy; offline players and a player's own old connection do not count. The client does
+  not show the number of the copy, and there is no way yet to choose one.
+- `DRGATE_PLACE_SIZE` sets how many fit into a copy for tests: with 1, everybody has his own Haven.
 
-What is not shared yet: enemies, public events and all that belongs to a mission are still each player's own.
+Enemies and public events in the same copy are shared below; missions together are in [crew.md](crew.md).
 
 ## The Sparrow of another player
 
@@ -74,8 +76,7 @@ In Haven, Bravo saw Fena wave Goodbye, perform Fisticuffs and nod Yes. The cloak
 In Jiangshi, with the roles reversed, Fena saw Bravo punch, cast both abilities and activate a Super with a blue burst.
 These checks cover what the observer sees. They do not establish damage or shared enemy state.
 
-Not there yet: enemies that are the same for all, and fireteams. Who comes later sees a player standing, whatever
-he is doing.
+Who comes later sees a player standing, whatever he is doing.
 
 ## The same enemies
 

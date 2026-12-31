@@ -148,6 +148,9 @@ class Gwynn(Kit):
             if self.energy:
                 self.later(0.6, self.launch)
 
+    def empowers(self):
+        return (self.DANCE,) if self.energy >= self.full() else ()
+
     def launch(self):
         """Void Dance sends them to the enemies ahead."""
         count, self.amounts[self.SPIRITS] = int(self.energy), 0.0
@@ -253,6 +256,13 @@ class Tan(Kit):
         self.well = None  # [where it is, until when]
         self.bright = False  # whether this Sunset is an enhanced one
 
+    def needs(self, kind):
+        return self.full(kind) * (1 - self.n("h2_01") * self.many("cheaper"))
+
+    def empowers(self):
+        kind, skill = (self.DAWN, self.SUNRISE) if self.traits.dusk is False else (self.DUSK, self.SUNSET)
+        return (skill,) if self.amounts[kind] >= self.needs(kind) else ()
+
     def flare(self, more):
         dusk = self.traits.dusk is not False
         for skill, active in ((self.DUSK, dusk), (self.DAWN, not dusk)):
@@ -267,7 +277,7 @@ class Tan(Kit):
     def cast(self, skill, place):
         if skill in (self.SUNSET, self.SUNRISE):
             mine = self.DUSK if skill == self.SUNSET else self.DAWN
-            needs = self.full(mine) * (1 - self.n("h2_01") * self.many("cheaper"))
+            needs = self.needs(mine)
             bright = self.amounts[mine] >= needs
             if bright:
                 self.take("cheaper")
@@ -488,6 +498,13 @@ class Estela(Kit):
 
     def has(self):
         return [("resonance", None, self.resonance, math.inf)]
+
+    def empowers(self):  # as soon as it is an Illusion of the highest level
+        return (self.ILLUSION,) if self.skills.corruption.amount >= self.n("a1_04") else ()
+
+    def pictures(self):  # with the level that an Illusion would have
+        level = self.skills.corruption.level
+        return {self.ILLUSION: f"108a1_{level}"} if level else {}
 
     def summons(self, monster):
         """How much harder what she has summoned hits. The fifth talent for the Super is in talents.py."""
@@ -758,6 +775,13 @@ class Hidden(Kit):
         self.turned = set()  # (effect, enemy): whom this one has hit already. The sixth talent lets it turn once more
         self.holes = 0
         self.spell = None  # the effect that hits now
+
+    def empowers(self):
+        paid = self.annihilates and self.energy >= self.n("b1_12")
+        return (self.PROJECTION, self.TRAVERSAL) if paid else (self.TRAVERSAL,) if self.empowered else ()
+
+    def pictures(self):  # OURS: that of Void Annihilation, which the ability brings then. The client has no other one for it
+        return {self.TRAVERSAL: "115b1"} if self.empowered else {}
 
     @property
     def annihilates(self):

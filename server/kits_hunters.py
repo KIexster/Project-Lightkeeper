@@ -46,6 +46,10 @@ class Siorra(Kit):
         if self.talent(6):
             self.night(self.n("t2_02"))
 
+    def empowers(self):
+        strikes = self.offered.get(self.SHROUD, [0])[0] in (self.STRIKE, self.CROSS)
+        return (self.SHROUD,) if self.energy >= (1 if strikes else self.full()) else ()  # Phantom Strike takes whatever Night Energy there is
+
     def behind(self, monster):
         """Whether she is at the back of an enemy. OURS: anywhere in the half behind him."""
         enemy = self.session.enemies.find(monster)
@@ -218,6 +222,12 @@ class Jaren(Kit):
         self.protected = False  # whether this Blazing Shot is an enhanced one
         self.volley = {}  # enemy with a Wanted Mark -> how often this Blazing Shot has hit him
         self.extra = 0  # bullets of Light that this Super has added
+
+    def empowers(self):
+        return (self.SHOT, self.EVASION) if self.energy >= self.full() else ()
+
+    def pictures(self):  # that of Blazing Shot is the same with the totem
+        return {self.EVASION: "303a2_special"} if self.energy >= self.full() else {}
 
     @property
     def stag(self):
@@ -551,6 +561,21 @@ class Wolf(Kit):
     def pace(self):
         return self.n("s1_11") * self.many("dash")
 
+    def has(self):
+        return [("bar", None, 1, math.inf)]
+
+    def empowers(self):
+        return (self.STRIKE, self.FLAMES)[:2 if self.trait(1) else 1] if self.energy >= self.full() and not self.skills.form else ()
+
+    def enhance(self):
+        for one in self.empowers():
+            if one not in self.offered:
+                self.offer(one, self.BETTER[one])
+
+    def notify(self):
+        self.enhance()  # also if it was full before: in his Super there are other buttons
+        super().notify()
+
     def nature(self, more):
         before = self.energy
         self.gain(more)
@@ -558,9 +583,7 @@ class Wolf(Kit):
             self.skills.refund(self.STRIKE, 1.0)
             if self.trait(1):
                 self.skills.refund(self.FLAMES, 1.0)
-            if not self.skills.form:
-                for one in (self.STRIKE, self.FLAMES)[:2 if self.trait(1) else 1]:
-                    self.offer(one, self.BETTER[one])
+            self.enhance()
 
     def ability(self, monster, skill, spell):
         return 1 + self.n("b1_02") if skill in (self.STRIKE, self.BETTER[self.STRIKE]) and self.enhanced.get(skill) else 1.0
@@ -708,6 +731,14 @@ class Helhest(Kit):
                     one.favor("drone", 1.2, mend=self.mending, by=self.session)
 
     @property
+    def supplies(self):
+        """How many Data Fragments become ammunition."""
+        return self.n("t4_01" if self.talent(4) else "b1_05")
+
+    def empowers(self):  # as soon as a drone is there
+        return (self.BOOST,) if self.energy >= self.supplies else ()
+
+    @property
     def mending(self):
         level = self.drone(self.HEAL)
         return self.n("a1_12" if level == 1 else "a1_13") * (1.5 if level > 2 else 1.0) * self.better if level else 0.0
@@ -772,7 +803,7 @@ class Helhest(Kit):
                 self.strike(monster, self.n("a2_10") * self.many(what, monster), self.SALVO, self.SALVO)
         if self.talent(2) and any(what == "analysis" and self.many(what, who) for what, who in list(self.stacks)) and self.cooled("data", self.n("t2_03")):
             self.gain(self.n("t2_04"))
-        needs = self.n("t4_01" if self.talent(4) else "b1_05")
+        needs = self.supplies
         if self.energy >= needs and any(self.drone(one) for one in (self.BOOST, self.HEAL)):  # OURS: at once, without going to the drone
             self.gain(-needs)
             self.session.rewards.lay(rewards.HEAVY_AMMO, self.session.position)
@@ -1118,6 +1149,9 @@ class Tariq(Kit):
         self.back = 0  # how many the scimitars have gone through on their way back
         self.effect, self.marked = None, 0.0  # what hits now, and what the marks of all whom it hits are worth (the third trait)
         self.blessed = 0.0  # how much stronger Gales' Intendment has made this Cyclone Ablaze
+
+    def empowers(self):
+        return (self.BLADES, self.VORTEX) if self.session.feats.passive.get("solar_ready") else ()
 
     @property
     def marks(self):

@@ -9,6 +9,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here
 from fighters import (BOSS, COMMON, ELITE, M, N, PLACES, abilities, cast, check, clock, done, gun, hero, hit, kits, lost, seen, shoot, shot_at, told,  # noqa: E402
                       together, value, wait)
 
+import corruption  # noqa: E402
+
 # ---- everybody with everything: no error, and nothing that does not end ----
 WEAPONS = {"h102": (14, 15), "h103": (7, 9), "h104": (3, 10), "h105": (8, 5), "h108": (2, 16), "h109": (11, 20), "h115": (14, 15), "h202": (2, 16),
            "h204": (6, 12), "h205": (4, 9), "h206": (14, 13), "h207": (1, 12), "h210": (3, 20), "h211": (3, 5), "h301": (1, 12), "h303": (8, 9),
@@ -47,6 +49,54 @@ for role, skills in SPELLS.items():
             check(f"{role}: guard {guard}", 0 < guard <= 1, 1)
             check(f"{role}: numbers", all(math.isfinite(one) for one in [*s.monsters.values(), *s.combat.life.values()]), 1)
             check(f"{role}: energy", all(0 <= one <= s.kit.full(skill) for skill, one in s.kit.amounts.items()), 1)
+
+# ---- a passive that is charged: the client is told which ability it makes stronger, until that is used ----
+GLOWS = {"h103": (6, [219], 219), "h104": (100, [1814], 1814), "h108": (None, [2212], None), "h115": (None, [1415], 1415), "h204": (100, [1811], 1811),
+         "h206": (50, [1632, 1638], None), "h301": (24, [950], None), "h303": (None, [1895, 1896], 1896), "h308": (120, [1052, 1053], 1052),
+         "h309": (48, [1055], None), "h311": (None, [452, 1159], 1159)}
+
+
+PICTURES = {"h108": {2212: (9, "108a1_3")}, "h115": {1415: (9, "115b1")}, "h303": {1895: (9, "303a2_special")}}  # the buttons that get another one
+
+
+def glows(s):
+    """What is on the buttons that glow. The client must have a record of a buff for each of them."""
+    s.traits.tick(clock[0])
+    found = s.kit.glowing()
+    for button in kits.GLOW:
+        check(f"{s.kit.role}: the client knows of button {button}", (s.avatar_id, kits.GLOW[button]) in s.buffs.on, button in found)
+    return sorted(what for what, _ in found.values())
+
+
+for role, (most, skills, use) in GLOWS.items():
+    s = seen(role, range(1, 7), (1, 2, 3), 5, 0)
+    kit = s.kit
+    check(f"{role}: nothing glows at first", role in ("h108", "h303") or not glows(s), 1)  # these two begin with all of it
+    if role == "h108":
+        s.abilities.corruption.amount = 100.0
+    elif role == "h115":
+        kit.light(kit.n("b1_05"))
+    elif role == "h308":
+        kit.nature(most)
+    elif role == "h311":
+        s.feats.passive["solar_ready"] = True
+    elif role == "h104":
+        kit.gain(most, kit.DUSK)
+    else:
+        kit.gain(most or kit.full())
+    found = glows(s)
+    check(f"{role}: what glows when it is charged is {found}", found == sorted(skills), 1)
+    check(f"{role}: the pictures on the buttons are {s.kit.drawn}", s.kit.drawn == PICTURES.get(role, {}), 1)
+    if use and role != "h311":
+        cast(s, use)
+        wait(s, 0.7)
+        check(f"{role}: used, and now {glows(s)}", role == "h115" or not glows(s), 1)
+        check(f"{role}: used, and now with {s.kit.drawn}", not s.kit.drawn, 1)
+s = seen("h108", range(1, 7), (1, 2, 3), 5, 0)
+for level, need in enumerate((0.0, *map(kits.number, corruption.NEEDS))):
+    s.abilities.corruption.amount = need
+    glows(s)
+    check(f"h108: the picture with {need}", s.kit.drawn.get(2212, (9, None))[1] == (level and f"108a1_{level}" or None), 1)
 
 # ---- charges ----
 for role, rows in kits.CHARGES.items():

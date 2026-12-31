@@ -125,6 +125,10 @@ class Jolder(Kit):
         self.strength = True  # whether the next throw can get Starlight's Strength
         self.attacked = NEVER
 
+    def empowers(self):
+        enough = self.share() > self.n("t3_01") if self.talent(1) else self.energy >= self.full()  # Indomitable: the mark on the bar
+        return (self.SLAM,) if enough else ()
+
     @property
     def most(self):
         return int(self.steps("g1_02", "g1_06", "g1_07", "g1_07", "g1_08") + self.n("t3_12") * self.talent(4))
@@ -367,6 +371,9 @@ class Maru(Kit):
 
     def has(self):
         return [("engulfs", None, 1, self.engulfs), ("split", None, int(self.splits), math.inf)]
+
+    def empowers(self):
+        return (self.ENGULF, self.CANNON) if self.share() >= 0.5 else ()
 
     @property
     def splits(self):

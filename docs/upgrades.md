@@ -236,6 +236,11 @@ says of every enemy that it cannot see him. It ends that state itself when he sh
 Siorra's Shroud, so nothing of it was seen, and the enemies went on shooting at her. Now they lose her at once and forget her after half a second. Phantom Touch does not end the
 invisibility, a shot (that misses, too) and Phantom Strike do. Ours: her look, which is that of Umeko's Void (there is none for Siorra), and the half second.
 
+**A passive that is charged.** `Kit.empowers` names the abilities that it makes stronger if he uses them now. The client has two buffs for it that only let a button glow: 1724 for the
+second ability and 3506 for the first one (`kits.GLOW`, `LogicEffect.ShowButtonEnhancementEffect`). Some buttons get another picture as well (`Kit.pictures`): Emergency Evasion of Jaren,
+Illusion of Estela, with the level that it would have, and Void Traversal of Ikora the Hidden. Wolf has other skills on them. For everybody else the client has no other picture.
+No message changes one, so a hotfix calls what the client itself uses for a buff (`hotfix.picture`). Ours: that Void Traversal gets the picture of Void Annihilation, which it brings then.
+
 **Siorra's abilities.** Phantom Strike (951, effect 835) needs its button back after each use: Phantom Touch gives it back, and a kill out of the invisibility, three times at most. Her Super brings
 Shadow Cross along (1160, effect 590), which `SkillLiteTransformData` does not name (`abilities.BESIDES`). Night Energy grows with the level of the ability: 170 for a point at level 1, 850 at
 level 18. Phantom Touch taunts: any hit of a weapon on that enemy counts as precise; whom nothing can taunt is Exposed instead. Ours: that this is so for all of the body, as we do not

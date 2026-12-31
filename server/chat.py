@@ -490,7 +490,7 @@ class Handlers:
     """For GateSession: the client learns from the game server which channels there are."""
     def accuse(self, uid, reason, more, what=""):
         """The game says "report sent" by itself, whatever comes of it."""
-        why = ": ".join(filter(None, (players.REASONS.get(reason, "other") if type(reason) is int else "other", players.text(more), what and f"({what})")))
+        why = ": ".join(filter(None, (players.REASONS.get(reason, f"reason {reason}") if type(reason) is int else "other", players.text(more), what and f"({what})")))
         players.report(self, str(uid), why, said(self, uid))
 
     # CommonReportUI. Of these, only who, why and his own words count; names and messages in there are what his game says, not what the server knows

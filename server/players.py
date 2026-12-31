@@ -378,7 +378,7 @@ def command(wish, by):
     return answer
 
 
-REASONS = {1: "?"}
+REASONS = {}  # of ReportOptionsData
 
 
 def report(session, aid, why, lines):

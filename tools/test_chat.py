@@ -11,7 +11,6 @@ from simsocial import IGC, SAF, Player, character, same
 
 import chat
 import friends
-import players
 import social
 
 
@@ -478,7 +477,7 @@ async def main():
     first.cs_Accuse__ReportRecruitName(None, 99, 0, "", 2)
     reports = gate.DB.data["reports"]
     same("two reports", [(one["by"], one["who"], one["why"]) for one in reports],
-         [("Ana", "Bo", players.REASONS[1] + ": so rude"), ("Ana", "Bo", "other: (the text of a fireteam search)")])
+         [("Ana", "Bo", "reason 1: so rude"), ("Ana", "Bo", "reason 99: (the text of a fireteam search)")])
     same("with his own words", (reports[0]["lines"][-1:], "never wrote" in str(reports)), (words[-1:], False))
     same("nothing of that in the log", [line for line in log if "so rude" in line], [])
 

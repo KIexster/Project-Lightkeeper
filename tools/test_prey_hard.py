@@ -98,9 +98,17 @@ class Hard(unittest.TestCase):
         self.session.strikes.won.assert_called_once()
         self.assertEqual(self.session.avatar["hardest"], {"3001101": 20000})
 
+    def test_a_clear_counts_for_the_triumphs(self):
+        """The mutators he had count before the victory."""
+        with patch.object(self.prey, "fulfilled") as fulfilled:
+            self.session.strikes.won.side_effect = lambda: fulfilled.assert_called_once_with()
+            self.course([1000, 2000, 10])
+            self.session.strikes.won.assert_called_once()
+
     def test_a_chest_only_after_two_rounds(self):
         self.course([1000, 100])
         self.assertEqual(self.hard.passed, 1)
+        self.assertFalse(self.session.triumphs.happened.called)  # and nothing for the Triumphs
         self.session.strikes.lost.assert_called_once()
         self.session.strikes.won.assert_not_called()
 

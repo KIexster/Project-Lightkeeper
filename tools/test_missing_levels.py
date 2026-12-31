@@ -4,7 +4,7 @@ import math
 import os
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402, F401
@@ -15,6 +15,7 @@ import missions  # noqa: E402
 import trove  # noqa: E402
 
 MATCH = next(int(key) for key, rule in combat.table("ActivityRuleData").items() if 490101 in (rule.get("dungeonList") or []))
+SURROUNDED = {"gamePlayID": next(int(key) for key, rule in combat.table("ActivityRuleData").items() if rule.get("dungeonList") == [601301])}
 
 
 class Missing(unittest.TestCase):
@@ -35,6 +36,24 @@ class Missing(unittest.TestCase):
                 self.assertIsNone(trove.dungeon(MATCH))
                 log.assert_called_once()
                 self.assertIn(name, log.call_args.args[0])
+
+    def test_the_player_is_told(self):
+        exists, s = os.path.exists, simfight.session()
+        s.entity_call = Mock()
+        with patch.object(gate, "LOGF"):
+            for name, start in ((missions.names(490101)[0], lambda: s.strikes.match(MATCH)), (trove.ENEMIES, lambda: s.strikes.match(MATCH)),
+                                ("M3", lambda: s.quests.pass_mission(10153, SURROUNDED))):
+                missions.lacks.cache_clear()
+                s.entity_call.reset_mock()
+                with self.subTest(name), patch.object(s.quests, "finish"), patch.object(s.quests, "active", return_value={"10153": {"node": "x"}}), \
+                        patch.object(missions.os.path, "exists", lambda path: name + ".json" not in str(path) and exists(path)):
+                    start()
+                    s.entity_call.assert_any_call("ShowTips", missions.INCOMPLETE, {}, eid=s.avatar_id)
+            missions.lacks.cache_clear()
+            s.entity_call.reset_mock()
+            with patch.object(s.quests, "finish"), patch.object(s.quests, "active", return_value={"10153": {"node": "x"}}):
+                s.quests.pass_mission(10153, SURROUNDED)
+            self.assertNotIn("ShowTips", [call.args[0] for call in s.entity_call.call_args_list])
 
 
 class Ponds(unittest.TestCase):

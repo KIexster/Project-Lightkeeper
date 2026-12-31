@@ -14,4 +14,16 @@ checks the price, weekly limit and contents in ShopProductData before granting
 ten Lumia Leaves. It sends the weekly record and wallet update before the purchase
 result and receipt. A full wallet leaves the gift unclaimed. The claim resets
 on Monday at 04:00 server time. Run Prepare again if the product table is missing.
-Other ShopCenter offers, including paid purchases, remain unsupported.
+Other ShopCenter offers, including paid purchases, remain unsupported, except those of the next section.
+
+## Journey Bundle
+
+`server/journey.py`. Read from the client's scripts and tables; there is no recording of it, and it was not tried in the game yet.
+
+- The bundles are the rows of ShopProductData with `pageID` JourneyGiftPackage. Each costs Lumia Leaves, opens with a phase of the season
+  (`unlockCond`) and can be bought once a season. `ShopCenter.OnBuy(product, 1)`; the answer is that of the weekly gift, and
+  `ShopCenter_seasonRecord` has {product: 1}.
+- The gifts are for having bought 0 (the free one), 3, 6, 9, 12 and 14 of them (JourneyGiftRewardData): `ShopCenter.ReceiveJourneyGiftReward(number)`.
+  `ShopCenter_journeyBuyNum` is how many he has bought, `ShopCenter_receivedJourneyReward` a list of the gifts that he has had. Its listener
+  hears only a change inside the list.
+- Ours: that the count and the gifts begin anew with a season, as the limit of the bundles does.

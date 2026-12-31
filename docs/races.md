@@ -109,6 +109,29 @@ The local rules give a 30% speed penalty for two seconds and bring the mine back
 Overlapping mines cannot stack the penalty. Belts and mines expire independently.
 The client drives the bots and the server applies this penalty only to the player.
 
+## What the quests and Triumphs count
+
+`TargetListenData` has the names (`customEnum`). What counts "a total of" times comes at once (`CustomEnumTrigger`), what is asked of a single race with the
+finish (`GamePlaySucceed`), and only if he has reached it:
+
+| Name | When |
+|---|---|
+| `sparrowRacingBoostNum` | the client reports it: he has used a unit of nitro |
+| `sparrowRacingBoostTimeWithFirst` | the client reports it at the finish: so many units are left, and he is the first (17531 asks for 3) |
+| `sparrowRacingMaxSpeedTime` | the client reports it: so many seconds at full speed at a stretch (17530 asks for 15) |
+| `sparrowRacingPickBottle` | he takes a bottle |
+| `sparrowRacingHitEnemy` | he drives into an enemy |
+| `sparrowRacingFlawlessTurn` | a corner without a mistake |
+| `sparrowRacingFinishTime`, `sparrowRacingRank` | the finish only |
+
+The first three come with `TargetListen.TriggerCustomEnumDict({name: value})`, at most every three seconds (`SparrowRaceAchiManager`, read from the client during a
+race on 2026-12-31). Belts are not in it. The result comes two seconds after
+the end, so whoever is the last at the finish can miss a unit used just before it, in what is asked of a single race; the totals are right. At the end the client also reports the places where he got slower than 75 and faster than 100
+(`SparrowRace.ReportSpeedRecord`); nothing uses that yet.
+
+Nothing counts these yet: the snowballs and places of the snow races (31901 and 31903 to 31906: `sparrowRacingSnowFireNum`, `sparrowRacingSnowFrozenNum`,
+`sparrowRacingSnowRank`) and the cups (30801 to 30806: `sparrowRacingCup`).
+
 ## Ours
 
 The names of the bots, the row of bottles and the Goblins on the other tracks, and that nothing hurts the player or his Sparrow during a race. A checkpoint

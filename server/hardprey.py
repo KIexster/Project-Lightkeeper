@@ -477,6 +477,7 @@ class Hard:
             return
         game.together(*prey.start(place))
         yield 3.0
+        game.fulfilled()
         session.strikes.won()
 
     # ---- the extra task ----

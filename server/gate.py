@@ -2016,6 +2016,7 @@ class GateDb:
             self.data = json.load(open(path, encoding="utf-8"))
         self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
         self.due = None  # when what may wait is saved
+        self.calm, self.cost = False, 0  # with players from outside every save waits a little (soon); seconds that the last one took
 
     @contextlib.contextmanager
     def whole(self):
@@ -2032,16 +2033,25 @@ class GateDb:
     def save(self):
         self.wanted = bool(self.held)
         if not self.held:
-            self.write()
+            self.soon() if self.calm else self.write()
 
     def soon(self):
         """For what is no loss if the server stops now, and comes by the hundred: one save a second later for all of it. The client says of
         every new artifact that he has seen it; with a save for each (70 ms with 4,204 artifacts) its pings waited behind them for
         half a minute, and it said "Network unstable" (error 11250)."""
-        self.due = self.due or time.monotonic() + 1
+        self.due = self.due or time.monotonic() + max(1, 10 * self.cost)
 
     def write(self):
-        self.due = None
+        """All players are in one file, and while it is written nobody gets an answer: 1 ms for one of them, 145 ms for twenty with 4,000 artifacts each,
+        549 ms for 300 accounts with 1,000. So an open server takes at most a tenth of its time for it (soon). It is always all of one moment: if the
+        server is killed, everybody is back at the same second, and nobody has half a reward."""
+        self.due, start = None, time.monotonic()
+        try:
+            self.replace()
+        finally:
+            self.cost = time.monotonic() - start
+
+    def replace(self):
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(saved(self.data))
@@ -2261,7 +2271,7 @@ class GateUdp(asyncio.DatagramProtocol):
             if getattr(self, "heart", None):
                 self.heart.beat = t
             if DB.due and t > DB.due:
-                DB.save()
+                DB.write()
             for key, s in list(self.sessions.items()):
                 try:
                     if s.crew.door:

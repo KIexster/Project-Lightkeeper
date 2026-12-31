@@ -270,7 +270,8 @@ def route(host, method, path, headers, body):
         if wish == {"do": "close"}:  # whoever stops the server lets it say goodbye first; then it can be ended at any time
             if door.DOOR:
                 door.DOOR.close()
-            gate.DB.save()
+            gate.DB.calm = False
+            gate.DB.write()
             return 200, "application/json", b'{"done": true}'
         done = players.command(wish, players.HOST)
         if door.DOOR and done.get("invite"):
@@ -432,7 +433,7 @@ async def main():
         await voice.NODE.start(0)
         log(f"voice: the node is at {voice.NODE.address}")
     if a.open:
-        players.MOST = a.most
+        players.MOST, gate.DB.calm = a.most, True
         address, _, port = a.open.rpartition(":") if a.open.count(":") == 1 or "]:" in a.open else (a.open, "", "")
         way = door.Door(folder, log, a.name)
         if a.public:

@@ -6,6 +6,7 @@ import copy
 import json
 import os
 import sys
+import tempfile
 import time
 import types
 import unittest
@@ -592,6 +593,27 @@ class Owned(Clans):
 
 
 class Saves(unittest.TestCase):
+    def test_an_open_server_takes_its_time(self):
+        """All players are in one file: with a save for each reward of each of them the server would do nothing else."""
+        with tempfile.TemporaryDirectory() as folder:
+            db = gate.GateDb(os.path.join(folder, "db.json"))
+            db.calm = True
+            with patch.object(gate.time, "monotonic", return_value=100.0):
+                with db.whole():
+                    db.save()
+                db.save()
+                self.assertEqual((os.path.exists(db.path), db.due), (False, 101.0))  # once for all of it
+                db.write()
+                self.assertTrue(os.path.exists(db.path) and db.due is None)
+                db.cost = 0.5
+                db.save()
+                self.assertEqual(db.due, 105.0)
+            db.calm = False
+            db.data["x"] = 1
+            db.save()
+            with open(db.path, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["x"], 1)
+
     def test_soon(self):
         """What may wait is saved together, and is not lost when something else is saved before."""
         db = gate.GateDb(os.devnull + "/none")

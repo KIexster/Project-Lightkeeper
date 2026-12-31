@@ -68,6 +68,23 @@ So 20 and 30 in one place are fine. **60 are not**: most pings are good, but som
 
 The launcher lets 20 in as long as the host does not choose otherwise. One player in a full Haven is about 0.2 Mbit/s of the host's upload; in a mission it is far less (not measured).
 
+## The save
+
+All accounts are in one file, which is written whole, and while that happens nobody gets an answer. Measured with copies of a real character (12 KB) and made-up artifacts:
+
+| Accounts, whether they play or not | the file | one save |
+|---|---|---|
+| 20 | 0.3 MB | 3 ms |
+| 300 | 4.8 MB | 43 ms |
+| 20 with 1,000 artifacts each | 4.2 MB | 35 ms |
+| 20 with 4,000 each | 16 MB | 145 ms |
+| 300 with 1,000 each | 63 MB | **549 ms** |
+
+Solo, each reward is saved at once. An open server collects for a second, or for ten times as long as the last save took, so a tenth of its time at most goes there. It is always the state of
+one moment: a server that is killed loses that long, for everybody alike, and never half a reward. The simulated players above have almost nothing in their saves, so this does not show there.
+
+**It gets worse with every account, not only with those who play.** With some hundreds of full ones each account needs a file of its own, so that only who has changed is written. Not built.
+
 ## When the server stands still
 
 Everything in the gate runs in one thread. While it reads tables from a slow disk (the first time after a start, or when games read from the same disk) it

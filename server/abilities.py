@@ -210,6 +210,7 @@ class Abilities:
 
     def spell(self, data):
         """An effect of the player begins."""
+        self.session.exotics.bonds.flies(data)
         if KEY_SPELL in data and KEY_ID in data:
             number, skill = data[KEY_ID], info(self.skills.get(data.get(KEY_PARENT)))
             if skill.get("FireType") == 0:  # the ray of a trace rifle has one, too, but it is a shot

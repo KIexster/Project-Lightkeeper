@@ -413,6 +413,9 @@ class IronBar(unittest.TestCase):
     def test_medals_assists_and_streaks(self):
         self.begin()
         (a, c), (b, d) = self.red, self.blue
+        heard = []
+        for one in self.players:
+            one.triumphs.happened = lambda event, number=1, one=one, **facts: heard.append((one, event))
         b.others.pvp.hurt(c, 10.0, "aw16t01", False)
         b.others.pvp.hurt(a, 5000.0, "aw16t01", True)
         mine = [call[1] for call in a.calls if call[0] == "Dungeon.SyncMyKillInfo"]
@@ -420,6 +423,7 @@ class IronBar(unittest.TestCase):
         self.assertEqual([(len(mine), mine[0]["point"], mine[0]["firstKill"], mine[0]["killerID"])], [(1, 1, True, a.avatar_id.decode())])
         self.assertEqual([(info["point"], info["killerID"]) for info in helped], [(0, a.avatar_id.decode())])
         self.assertEqual([self.match.person(one)["assistNum"] for one in (a, c)], [0, 1])
+        self.assertEqual([one for one, event in heard if event == "FinishAssist"], [c])
         for _ in range(2):
             self.match.killed(d, a, "aw16t01", False)
         for one in self.players:

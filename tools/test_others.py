@@ -422,6 +422,43 @@ same("a ghost", [one.others.public["name"] for one in a.others.shown.values()], 
 heard(a)
 tick(0.1)
 same("it walks", methods(a), ["update_aoi_info"])
+# a crowd: with more than eight who see him, his steps wait for the next tick and go together with those of the others
+os.environ.pop("DRGATE_GHOST")
+crowd = [player(str(100 + n), (float(n), 0.0, 0.0)) for n in range(others.CROWD + 4)]
+alive(*proto.sessions.values())
+tick()
+tick()
+me, *rest = crowd
+heard(me)
+for one in rest:
+    one.position = one.position[0], 5.0, 0.0
+    one.others.moved(1.0)
+    one.others.moved(2.0)
+same("nothing at once", methods(me), [])
+tick(0.1)
+(method, body), = heard(me)
+steps = [gate.pb_parse(step) for step in gate.pb_parse(body)[1]]
+same("one message with everybody, each once", (method, sorted(step[1][0] for step in steps)), ("update_aoi_info", sorted(me.guids[one.avatar_id] for one in rest)))
+same("the newest", {gate.pb_float(step[6][0]) for step in steps}, {2.0})
+tick(0.1)
+same("and only once", heard(me), [])
+rest[0].others.moved(1.0)
+del proto.sessions["101"]
+me.others.shown.pop(rest[0].avatar_id)
+tick(0.1)
+same("nothing of somebody who has left", heard(me), [])
+rest[1].others.moved(1.0)
+rest[1].spaceno, before = 9982, rest[1].spaceno
+tick(0.1)
+same("nor where somebody is who has just gone to another place", heard(me), [])
+rest[1].spaceno = before
+rest[1].others.moved(1.0)
+me.others.reset()
+same("and no old steps after a journey of his own", me.others.walked, {})
+for one in crowd:
+    proto.sessions.pop(one.avatar["roleid"], None)
+tick()
+
 os.environ["DRGATE_GHOST"] = "ride"
 a.others.reset()
 a.others.ghost = None

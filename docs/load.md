@@ -1,0 +1,41 @@
+# How many players the server holds
+
+`tools/simplayers.py` lets many players in without the game. Each one does what the client does over the same UDP link: handshake, key, login with a
+character, Haven, ten steps a second, the pings. It starts a server and a save of its own and only speaks to loopback.
+
+```
+python -I tools/simplayers.py --count 60 --seconds 30 --every 0.5
+python -I tools/simplayers.py --count 30 --profile play      # where the server's time goes: profile.txt in the folder that it names
+```
+
+With `--fill SAVE` and `--join FOLDER` they come into a server that real games play on as well.
+
+## What it showed (December 31, 2026, on one PC, the players on the same one)
+
+Everybody stands in Haven and walks. A copy of Haven has 60 places (`SpaceData.maxAvtCnt`).
+
+| Players | Before | Now |
+|---|---|---|
+| 12 | 99 % of a processor, a ping takes 4.4 s | 26 %, 0.03 s |
+| 20 | 99 %, 5.5 s | |
+| 40 | only 30 come in | 41 %, 0.04 s |
+| 60 | | 56 %, 0.03 s; in after 0.3 s |
+| 100 (in two copies) | | 86 %, 0.17 s; in after 1.5 s, the last one after 12 s |
+
+What it was:
+
+- **The save.** At every small progress the save of all players is written. `json.dump` goes piece by piece, `json.dumps` gives the same text in a ninth of
+  the time (7.2 ms and 0.8 ms with twelve new characters). It still grows with the number of characters.
+- **The steps.** Each step of everybody went to everybody as a message of its own: with 20 players, 3,800 a second. If more than `others.CROWD` (8) see
+  somebody, his steps wait for the next tick now (0.1 s at most) and go together with those of all the others. With fewer nothing has changed.
+- **The tables of the game.** `gate.game_table` read the file each time, a hundred times at a login. It keeps them now, until the file changes.
+
+A login still stops the server for about 0.2 s, because the first arrival in Haven goes through all quests, Triumphs and diaries. When 60 come within six
+seconds, as after a restart of the server, the last one waits for 13 seconds. So 100 is the end for this server, and 60 is comfortable.
+
+## What it does not say
+
+- They only stand in Haven and walk. Fights, missions, matches and public events are not in it.
+- Loopback loses nothing and has no delay. Real connections do.
+- Their characters are new. A player with thousands of artifacts has a much larger save (70 ms for each time it is written, before this change).
+- The server is one process on one processor, whatever the PC has.

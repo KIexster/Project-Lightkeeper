@@ -328,8 +328,20 @@ class Moderators(Case):
         self.assertFalse(players.report(who, "1", "me", []))
         self.assertFalse(players.report(who, "77", "nobody", []))
         self.assertEqual([players.report(who, "5", "rude", ["x"] * 30) for _ in range(6)], [True] * 5 + [False])
-        one = players.command({"do": "reports"}, players.HOST)["reports"][0]
+        one = players.command({"do": "reports", "all": True}, players.HOST)["reports"][0]
         self.assertEqual((one["account"], one["who"], len(one["lines"])), ("Ben", "Bee", 10))
+
+    def test_the_reports_get_through(self):
+        """All that there can be, in letters that JSON writes with six characters each, for somebody on another computer."""
+        gate.DB.data["reports"] = [{"time": n, "by": "Ж" * 16, "by id": "1", "who": "Ж" * 16, "account": "Ben", "why": "Ж" * 200, "lines": ["Ж" * 500] * 9 + [f"last {n}"]}
+                                   for n in range(players.REPORTS)]
+        players.known()[self.ben.id]["role"] = "moderator"
+        short = players.command({"do": "reports", "all": True}, self.ben)  # "all" is only for the host
+        self.assertLess(len(json.dumps(short)), 128 << 10)
+        self.assertEqual([one["time"] for one in short["reports"]], [*range(180, 200)])
+        self.assertEqual((len(short["reports"][-1]["lines"]), short["reports"][-1]["lines"][-1]), (3, "last 199"))
+        self.assertEqual(len(players.command({"do": "reports", "all": True}, players.HOST)["reports"]), 200)
+        self.assertEqual(len(gate.DB.data["reports"][0]["lines"]), 10)  # the save keeps everything
 
     def test_mute(self):
         gate.DB.data["avatars"].update({"5": {"roleid": "5", "name": "Bee", "owner": self.ben.id}})

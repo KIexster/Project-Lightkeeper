@@ -43,7 +43,9 @@ def wish_of(a):
         wish["code"] = a.who
     elif a.do == "everybody":
         wish["on"] = a.who == "on"
-    elif a.do not in ("list", "invites", "reports", "acts"):
+    elif a.do == "reports":
+        wish["all"] = True
+    elif a.do not in ("list", "invites", "acts"):
         wish.update(who=a.who, why=a.why)
         if a.do == "role":
             wish["role"] = a.role

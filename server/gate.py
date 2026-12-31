@@ -333,7 +333,7 @@ KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silen
 STALLED = 1.5  # seconds without a turn of the ticker until Heart keeps the links alive in its place
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
-PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
+PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52  # 0x52: assumed, the real client was never seen to send it
 MSS = 960
 AHEAD = 4096  # segments that may come before the one we wait for
 BEFORE = {"LoginSAuth", "LoginDirectly", "DebugLogin", "ReqAvatarLogin", "ReqCreateAvatar", "AccountName.FetchNames", "ReqClientRecorderUploadRate"}  # what a guest without a character may call

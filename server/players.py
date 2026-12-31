@@ -313,7 +313,7 @@ def text(value, most=200):
 
 def command(wish, by):
     """What the host (HOST), an admin or a moderator (Player) wants: {"do": ...}, mostly with "who", an id or the name of an account, and "why".
-    list, kick, mute and ban (with "hours", or for ever), unmute, reports; admins: unban, acts (what has been done), reset (a new recovery code for
+    list, kick, mute and ban (with "hours", or for ever), unmute, reports (the newest 20 with the last three lines of each; the host gets everything with "all"); admins: unban, acts (what has been done), reset (a new recovery code for
     somebody who has forgotten his password); the host: invite ("many"), invites, no invite ("code"), everybody ("on": sign up without an invite),
     role ("role"). Nobody can do anything to somebody of his own rank or above."""
     mine = ABOVE if by is HOST else rank(by.id) if isinstance(by, Player) and here.get(by.id) is by and not banned(known().get(by.id, {})) else 0
@@ -324,8 +324,12 @@ def command(wish, by):
         return {"players": [{"id": eid, "name": saved["name"], "characters": characters(eid), "online": eid in here, "role": saved.get("role", "player"),
                              "banned": saved["banned"] if banned(saved) else 0, "muted": saved["muted"] if holds(saved.get("muted")) else 0,
                              "first": saved["first"], "last": saved.get("last", saved["first"])} for eid, saved in known().items()]}
-    if do in ("acts", "reports"):
-        return {do: gate.DB.data.get(do, [])}
+    if do == "acts":
+        return {"acts": gate.DB.data.get("acts", [])}
+    if do == "reports":  # the launcher asks every few seconds, and what is longer than social.BIGGEST never gets to a moderator elsewhere
+        found = gate.DB.data.get("reports", [])
+        return {"reports": found if by is HOST and wish.get("all") is True else
+                [{**one, "lines": [text(line) for line in one["lines"][-3:]]} for one in found[-20:]]}
     if do == "invite":
         fresh = new_invite(wish.get("many") is True)
         return {"invite": fresh} if fresh else {"error": "There are too many open invites."}

@@ -28,6 +28,7 @@ STANDS, CROWD, SPOTTED = 0.5, 3, 6.0
 # For perks with allies: how near they have to be where the text only says "nearby" (266, 402 and 404 name 15 metres); how long a teammate's fall
 # helps (632); how much of his health a kill gives back for each ally (192); and how many are a full fireteam where no activity says it
 NEARBY, MOURNS, SOOTHES, TRIO = 15.0, 10.0, 0.1, 3
+RAISES, SIGHTS, LOWERS = 40, 41, 42  # commands of cs_State__Handle: the weapon up in third person, looking through the sights, and down again
 SHARED = "215", "291", "640"  # the kills of nearby teammates count for these as well: Flash Mob, Solidarity, United Front
 WITH_ALLIES = "169", "192", "402", "404", "632", "633"  # their "resonance" forms are another effect, and not there
 # Perks that get stronger when something happens: perk -> (what, how much for each time, how often at most, for how many seconds, for which hits).
@@ -128,6 +129,7 @@ class Perks:
         self.wounds, self.marks = [], {}  # [(when, share of his health)]; enemy -> {uid: when a weapon has hit it}
         self.shot, self.same, self.shots = True, [None, 0], 0  # whether the last shot has hit; who was hit how often in a row; how many shots
         self.precise, self.targets = [], {}  # times of precise hits; enemy -> when it was hit
+        self.aims = None  # since when he aims
         self.many, self.before = 1, 0  # how many enemies the bullet has hit, and the one before
         self.eager, self.fired, self.shield = 0.0, time.monotonic(), []  # for Eager Aspirant; his last shot; how often Disturbance still helps
         self.heavy, self.charged, self.landed = False, False, False  # the hit is a heavy blow; the last of those was charged; and has hit
@@ -193,6 +195,18 @@ class Perks:
             found = seen if anyone else [one for one in me.strikes.fireteam.mates() if one in seen]
         return [one for one in found if one is not me and one.arrived and one.others.pvp.camp == me.others.pvp.camp and (fallen or not one.combat.dead)
                 and (radius is None or math.dist(one.position, me.position) <= radius)]
+
+    def aim(self, command, how=None):
+        """His client says that he aims, or no longer. With isAuto it is only the weapon that goes up by itself for a shot from the hip."""
+        if command == LOWERS:
+            self.aims = None
+        elif command == SIGHTS or command == RAISES and not (isinstance(how, dict) and how.get("isAuto")):
+            self.aims = self.aims or time.monotonic()
+
+    def calmly(self, uid, now):
+        """Whether he has aimed with this weapon for as long as Box Breathing wants, without a shot."""
+        p = self.of(uid).get("126")
+        return bool(p and uid == self.hand and self.aims is not None and now - max(self.aims, self.fired) >= p["num_0"])
 
     def full(self):
         """Whether nobody else fits into his fireteam. Alone nobody is one."""
@@ -326,6 +340,8 @@ class Perks:
             more += p["num_4"] * load["shot unstable"]
         if (p := n("ctaw03s02_02") or n("ctaw03s02")) and not blast:
             more += p.get("num_1", p["num_0"]) * load["rest"]
+        if p := n("126"):  # Box Breathing
+            more += p["num_2"] * (weak and load["calm"])
         more += session.exotics.stronger(uid, known, load, monster, weak, bool(load["shot lower"]))
         # swords
         blow = self.heavy and self.charged
@@ -413,6 +429,8 @@ class Perks:
                 more += p["num_0"] * (1.0 - min(1.0, (ammo[2] + ammo[3]) / max(1, sum(combat.magazine(ammo[1])))))
         # Voodoo Doll, and one that makes a body shot the more like a precise one the emptier the magazine is
         like = 1.0 if (p := n("616")) and health < p["num_0"] else 1.0 - min(1.0, left / size) if "628" in known else 0.0
+        if "e209" in known and not load["scoped"] and health < (known["e209"]["num_0"] if tier <= 2 else known["e209"]["num_1"]):
+            like = 1.0
         if like and not weak and not blast:
             more += like * (1.0 + more) * (combat.weapon(session.weapons[uid]["weaponID"])[1].get("hitRatio", 1.0) - 1.0)
         return max(0.0, 1.0 + more)
@@ -431,6 +449,7 @@ class Perks:
             if (p := known.get("295")) and load["precise before"] and random.random() < p["num_0"]:  # it has missed; for a body shot see struck
                 self.load(slot, 1, free=True)
         load["precise before"], load["precise now"] = load["precise now"], 0
+        load["scoped"], load["calm"] = int(self.aims is not None), int(self.calmly(uid, now))
         load["shot armed"] = load["armed"] if load["until"] > now else 0  # the same for everybody whom this bullet hits
         if load["shots"] and not load["shot kills"]:
             load["no kill"] += 1

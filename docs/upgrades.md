@@ -469,7 +469,25 @@ What they do is from the texts, the numbers are `descParam`. The guide of Theria
 each ally gives back a tenth of his health (192); full is what the activity allows (`maxTeamAvatarNum`), three in the open world, and never one alone; and that a downed one counts as a place taken.
 Not there: 266, which has no numbers, and the "resonance" forms of these, which are other effects.
 
-**Not there yet:** perks for hip fire and aiming (the server does not know when he aims), and what exotic weapons do besides (see below).
+**Aiming.** The client says it by `State.Handle`: 41 when he looks through the sights, 42 when he stops (run of 2026-12-31, the button pressed twice).
+40 with `isAuto` is only the weapon that goes up by itself for a shot from the hip in third person; without `isAuto` we take it for aiming (not seen).
+It also sends `Plog.SyncClientWeaponState` with `fps`/`tps` and `hip`/`ots`/`ads`, which fits.
+
+| Perk | What it does while he aims |
+|---|---|
+| 118 Moving Target | walks faster |
+| 120 | range; what bows, rocket and grenade launchers shoot is faster |
+| 126 Box Breathing | after two seconds without a shot: range, and more precise damage for the next one |
+| 361 | precision, stability, rate of fire |
+| `ctaw20s01_01`, `aw20s01_talent` | rate of fire; precise damage |
+| `e209` | only from the hip: a body shot at a weak enemy counts like a precise one |
+| `aw08s04`, `ctaw08s04`, `ctaw08s04_02`, `aw08s04_talent` | hits from the hip: more damage and a faster reload; aimed precise hits: more precise damage and precision |
+
+118 and 126 are the same in the guide of Theria Games (link above); for the others: searched, found nothing. Ours: `aw08s04` is at its most after five hits.
+Not there: the zoom of 120, the target lock of 118, how much slower 361 makes him, what goes through an enemy (`ctaw20s01`, `aw20s01_talent`), and `e108`/`ctaw01s02_02`: it hits
+60 % harder but shoots slower, and without the slower rate (we do not know the normal one) it would be too strong.
+
+**Not there yet:** what exotic weapons do besides (see below).
 What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
 

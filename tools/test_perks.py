@@ -431,6 +431,7 @@ check('05s03_02 over', shot(s, True), 1)
 s = cat('aw08s04', 'ctaw08s04_01')
 check('08s04_01 full', shot(s), 1.3)
 s.ammo['kinetic'][2] = 2
+s.exotics.dues.clear()
 check('08s04_01 empty', shot(s), 1)
 s = cat('aw10s01', 'ctaw10s01_01', 'ctaw10s01_02')
 el = combat.table('WeaponData')['aw10s01']['elementType']
@@ -671,4 +672,71 @@ check('a raid is for six: three are not full', s.perks.full(), False)
 s.crew.others = lambda: [near] * 5
 check('six are', s.perks.full(), True)
 check('the resonance of one is not the perk', len(perks.perks({'perkList': ['633resonance']})), 0)
+
+# ---- aiming (State.Handle: 41 through the sights, 40 the weapon up, 42 down) ----
+def aims(s, command=perks.SIGHTS, *how):
+    s.cs_State__Handle(s.avatar_id.decode() if isinstance(s.avatar_id, bytes) else s.avatar_id, command, *how)
+
+
+for e in ('', 'et1'):
+    T, p = ' enhanced' if e else '', num('126' + e)
+    s = fight('aw01a10', '126', enhanced=bool(e))
+    clock[0] += 9
+    check('126 from the hip' + T, shot(s, True), 1)
+    aims(s)
+    check('126 at once' + T, shot(s, True), 1)
+    check('126 after two seconds' + T, shot(s, True, dt=2.1), 1 + p['num_2'])
+    check('126 the next shot begins again' + T, shot(s, True), 1)
+    check('126 not for the body' + T, shot(s, dt=2.1), 1)
+    aims(s, perks.LOWERS)
+    aims(s)
+    check('126 down and up again' + T, shot(s, True, dt=1.5), 1)
+s = fight('aw01a10', '126')
+aims(s, perks.RAISES, {'isAuto': True})
+check('the weapon goes up by itself: that is not aiming', s.perks.aims is None, True)
+aims(s, perks.RAISES, {'isAuto': False})
+check('in third person he can aim, too', s.perks.aims is not None, True)
+for odd in (None, 5, 'x', []):
+    aims(s, perks.RAISES, odd)
+aims(s, perks.LOWERS)
+check('and stops', s.perks.aims is None, True)
+aims(s)
+s.perks.reset()
+check('in another place he does not aim yet', s.perks.aims is None, True)
+
+s = fight('aw08s04')
+p = num('aw08s04')
+got = [shot(s) for _ in range(7)]
+check('08s04 the first', got[0], 1)
+check('08s04 grows', got[1], 1 + p['num_1'] / 5)
+check('08s04 most', got[6], 1 + p['num_1'])
+aims(s)
+clock[0] += 5
+got = [shot(s, True) for _ in range(7)]
+check('08s04 aimed: the first, the other one is over', got[0], 1)
+check('08s04 aimed: most', got[6], 1 + p['num_4'])
+check('08s04 aimed: not for the body', shot(s), 1)
+found = s.exotics.hands()
+check('08s04 precision', found['advPrecision@add@Exotic@kinetic'], p['num_5'])
+aims(s, perks.LOWERS)
+[shot(s) for _ in range(5)]
+check('08s04 both at once', shot(s, True), 1 + p['num_1'] + p['num_4'])
+check('08s04 loads faster', s.exotics.hands()['reloadTime@multi@Exotic@kinetic'], -p['num_2'])
+s.perks.reloaded('kinetic')
+check('08s04 over with the magazine', shot(s), 1)
+s = cat('aw08s04', 'ctaw08s04')
+shot(s)
+kill(s)
+check('ctaw08s04 a kill: at once the most', shot(s), 1 + p['num_1'])
+s = cat('aw08s04', 'ctaw08s04_02')
+[shot(s) for _ in range(5)]
+s.perks.reloaded('kinetic')
+check('ctaw08s04_02 stays', shot(s), 1 + p['num_1'])
+p, s = num('e209'), fight('aw08s06', 'e209')
+like = combat.weapon('aw08s06')[1].get('hitRatio', 1.0)
+check('e209 healthy', shot(s), 1)
+s.monsters[M] = s.full[M] * (p['num_0'] - 0.05)
+check('e209 weak: like a precise hit', shot(s), like)
+aims(s)
+check('e209 only from the hip', shot(s), 1)
 done()

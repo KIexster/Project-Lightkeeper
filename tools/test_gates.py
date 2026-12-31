@@ -30,6 +30,7 @@ def match(event=0):
 class Ammo(unittest.TestCase):
     def test_emissary(self):
         session = Mock()
+        session.crew.lead.banner.heavy.return_value = 1.0  # no banner
         game = session.trove = trove.Trove(session)
         game.match = Mock(event=surprises.AMMO)
         game.data, game.sector, game.ends = b"match", "A", START + 480

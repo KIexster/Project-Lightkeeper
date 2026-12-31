@@ -193,4 +193,55 @@ check("Sweet Business: two seconds", found[25], 1.25)
 check("Sweet Business: four seconds", found[-1], 1.5)
 check("Sweet Business: a pause", shot(s, dt=1.0), 1.0)
 random.random = dice
+
+# ---- Cursed Thrall: aw02s02 with e221 and its catalyst ----
+s = fight("aw02s02", "e221")
+size = combat.magazine("aw02s02")[0]
+s.ammo["kinetic"][2] = 1
+kill(s)
+check("aw02s02: a kill fills it", s.ammo["kinetic"][2], size)
+check("aw02s02: one kill", round(shot(s), 3), 1.2)
+[kill(s) for _ in range(6)]
+check("aw02s02: five at most", round(shot(s), 3), 2.0)
+check("e221: twice the magazine", s.ammo["kinetic"][2], 2 * size - 1)
+check("e221: rate", s.exotics.hands().get("incFireSpeed@add@Exotic@kinetic"), 0.2)
+clock[0] += 5.1
+check("aw02s02: five seconds", round(shot(s), 3), 1)
+check("e221: no longer", s.exotics.hands() == {}, True)
+s = fight("aw02s02", nodes=node("aw02s02", "ctaw02s02"))
+[kill(s) for _ in range(3)]
+clock[0] += 60
+check("ctaw02s02: two stay", round(shot(s), 3), 1.4)
+
+# ---- others ----
+s = fight("aw06s02")
+s.ammo["kinetic"][2] = 1
+kill(s)
+check("aw06s02: a kill fills it", s.ammo["kinetic"][2], combat.magazine("aw06s02")[0])
+s = fight("aw01s01")
+s.ammo["kinetic"][2] = 1
+s.perks.picked("kinetic")
+check("aw01s01: ammunition loads it", s.ammo["kinetic"][2] > 1, True)
+s = fight("aw07s01", "e189")
+[kill(s) for _ in range(3)]
+s.slot = "energy"
+s.perks.swap("energy")
+check("e189: the heavy weapon is full", s.ammo["energy"][2], combat.magazine("aw03a04")[0])
+check("e189: two go over", (s.exotics.glow["U"], s.exotics.glow["V"]) == (1, 2), True)
+s.dealt = []
+s.shoot(M, {combat.KEY_HIT_POS: [5.0, 0.0, 0.0]}, False)
+check("e189: it hurts more", s.dealt[0][1] > 100, True)
+s = fight("aw07s02", "e217")
+shot(s)
+before = s.exotics.fires[M][2]
+reload(s)
+check("e217: fires hurt more", round(s.exotics.fires[M][2] / before, 3), 1.5)
+
+# ---- the attributes of the resonance reach the weapon in his hands ----
+s = fight("aw08s05")
+s.resonance.state["slots"]["aw08s05"] = {"1": {"isUnlocked": True, "starLevel": 1, "fixedAffix": {"affixId": 100205, "value": -0.15},
+                                             "randomAffixList": [{"affixId": 100202, "value": 15.0}, {"affixId": 300202, "value": 0.15}]}}
+check("resonance: aiming", s.weaponry.hands().get("aimTime@multi@Mods@kinetic"), -0.15)
+check("resonance: handling", s.weaponry.hands().get("addonOperationalCoe@add@Mods@kinetic"), 15.0)
+check("resonance: from far away", s.weaponry.farthest(s.weapons["U"]), 0.15)
 done()

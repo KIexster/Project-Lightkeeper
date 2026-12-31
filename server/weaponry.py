@@ -235,14 +235,14 @@ class Weaponry:
 
     def farthest(self, weapon):
         """How much more of the damage is left from far away."""
-        return changes(self.fitted(weapon).values())[FARTHEST]
+        return changes(self.fitted(weapon).values())[FARTHEST] + self.session.resonance.changes(weapon["weaponID"])[FARTHEST]
 
     def hands(self):
-        """What the mods change of the weapons that he has with him: {as in Attribute_attrSyncValueDict: how much}."""
+        """What the mods and the resonance change of the weapons that he has with him: {as in Attribute_attrSyncValueDict: how much}."""
         found = collections.Counter()
         for slot, ammo in list(self.session.ammo.items()):
             weapon = self.session.weapons.get(ammo[0], {})
-            for attribute, how, value in parts(self.fitted(weapon).values()):
+            for attribute, how, value in parts(self.fitted(weapon).values()) + self.session.resonance.parts(weapon.get("weaponID")):
                 name = combat.table("AttributeData").get(str(attribute), {}).get("var")
                 if name in HANDS and how:
                     found[f"{name}@{how}@Mods@{slot}"] += value
@@ -250,7 +250,7 @@ class Weaponry:
 
     def larger(self, weapon):
         """How much more its magazine holds."""
-        return sum(value for attribute, how, value in parts(self.fitted(weapon).values())
+        return sum(value for attribute, how, value in parts(self.fitted(weapon).values()) + self.session.resonance.parts(weapon.get("weaponID"))
                    if attribute == CAPACITY and how == "multi")
 
     def fits(self, weapon, slot, mod):

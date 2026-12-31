@@ -466,7 +466,7 @@ and one to four that are rolled. The numbers are in `WeaponExoticResonanceData`,
 taken yet. The pages only look again when a slot, its `starLevel` or that list changes on its own.
 
 Ours: which attributes a kind of weapon can have (swords have some of their own, blast radius and the like only launchers). The server counts those that
-change the damage of a hit; the rest is up to the client. No recording has this page. The talents of the third slot count for the Power; what they do in a
+change the damage of a hit, and sends the client those that change the weapon in his hands (`Resonance.parts`). No recording has this page. The talents of the third slot count for the Power; what they do in a
 fight is in the next part (07s01, 07s02 and 08s02 only).
 
 ### Exotic Refinement
@@ -500,9 +500,13 @@ weapon itself, `perkList` may have a second one. With them the nodes of the cata
 | 08s05 | each precise hit makes the enemy take 20 % more from it, up to 5 times, for 8 seconds. Node: when the enemy dies, up to 3 of them go over to those within 6 m |
 | SUROS Regime (01s02) | 50 % more with the second half of the magazine, and such a kill may bring his health back. Node: after such a kill the first half of the next magazine is as strong |
 | 01s01, 08s02, 10s04 | nodes: more after 2 and 4 seconds of firing; more with the last shot of three (talent: and with the others after three precise ones); more precise damage after a lightning bolt |
+| 02s02 | each kill fills the magazine and does 20 % more damage for 5 seconds, up to 5 times. Nodes: 6 times and 10 seconds; 2 or 3 of them stay. e221: at the most, twice the magazine and 20 % faster shots |
+| 06s02, 01s01 | a kill fills the magazine; so does ammunition that he picks up |
+| e189, e217 | the heavy weapon that he takes gets a full magazine and up to 2 stacks of Concerto; a reload makes the fires of 07s02 hurt 50 % more |
 | e218, e219, e180 | a precise kill brings a bullet, and the rest of the magazine does twice the precise damage; a reload after kills makes it stronger, up to 45 %, and loads the other weapons; two kills in a row load all of them |
 
 Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several"; that
+e221 fills the larger magazine at once, and that the shares of e189 are those of the first weapon; that
 half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
 
 **Not there, because the texts have no number for it:** the lightning of 08s05, 10s04 and 16s06, the void projectiles of 02s01, the poison of 11s02, the chains of

@@ -14,6 +14,7 @@ BURST = 3  # Crimson: shots of one burst
 ENDS, ENDS_LAST = 3, 8.0  # from the text of aw08s02_talent: precise last shots in a row, and seconds
 TICK, BURNS = 0.25, 5.0  # from the text of aw07s02: seconds
 HARVEST = 3  # OURS: with so many kills e219 is at its most
+TOLD = {"aw02s02": {"num_0": 5.0, "num_1": 0.2, "num_2": 5}, "aw06s02": {}, "aw01s01": {}}  # their texts have the numbers, but descParam does not
 MULTI = 2, 3.0  # OURS: kills in so many seconds are a multikill (e180)
 
 
@@ -35,12 +36,14 @@ class Exotics:
         self.fires = {}  # enemy -> [until when, when it hurts next, how much, how far it spreads when the enemy dies]
         self.since = {}  # uid -> since when he fires without a pause
         self.until = {}  # (uid, perk) -> until when something holds
+        self.curse = {}  # uid -> [stacks of Cursed Thrall (aw02s02), until when]
+        self.lent = 0.0  # how much each stack is worth that a heavy weapon has got
         self.faster = {}  # uid -> how much faster it fires until the next reload
 
     def known(self, weapon):
         """{perk: its numbers}: what every such weapon has, and the talent if its slot is open."""
         perk, found = own(weapon), {}
-        if perk and (n := perks.numbers(perk)):
+        if perk and ((n := perks.numbers(perk) or TOLD.get(perk)) or perk in TOLD):
             found[perk] = n
         row = combat.table("WeaponExoticResonanceData").get(weapon, {})
         level = self.session.resonance.talent(weapon)
@@ -55,6 +58,16 @@ class Exotics:
         count, until = self.marks.get(monster, (0, NEVER))[:2]
         return count if until > time.monotonic() else 0
 
+    def cursed(self, uid, known, now):
+        """How many stacks of its curse a weapon has. A catalyst lets some of them stay."""
+        count, until = self.curse.get(uid, (0, NEVER))
+        kept = (known.get("ctaw02s02_02") or known.get("ctaw02s02") or {"num_0": 0})["num_0"]
+        return count if until > now else min(count, int(kept))
+
+    def given(self, uid):
+        """What the Vivid does that a heavy weapon has got from another (e189)."""
+        return self.glow.get(uid, 0) * self.lent
+
     # ---- how much harder a hit is ----
     def stronger(self, uid, known, load, monster, weak, lower):
         """lower: whether the bullet was one of the second half of the magazine."""
@@ -62,6 +75,10 @@ class Exotics:
         if p := known.get("aw21s01"):  # Concerto: Vivid
             share = (known.get("ctaw07s01_02") or known.get("ctaw07s01") or {"num_1": p["num_0"]})["num_1"]
             more += self.glow.get(uid, 0) * (share + known.get("aw07s01_talent", {}).get("num_1", 0.0))
+        else:
+            more += self.given(uid)
+        if p := known.get("aw02s02"):
+            more += p["num_1"] * self.cursed(uid, known, now)
         if p := known.get("aw01s02"):
             more += p["num_0"] * (lower or load["inherits"] > 0)
         if p := known.get("aw08s05"):
@@ -103,13 +120,29 @@ class Exotics:
         if p := known.get("aw07s02"):
             weapon = self.session.weapons[uid]
             base = combat.weapon(weapon["weaponID"])[1].get("maxHitDamageMonster", 25.0) * combat.better(weapon)
-            self.light(monster, base * p["num_1"], known.get("ctaw07s02", {}).get("num_0", 0.0))
+            self.light(monster, base * p["num_1"] * (1 + self.until_burns(uid, known, now)), known.get("ctaw07s02", {}).get("num_0", 0.0))
         if "aw08s02_talent" in known and load["shots"] % BURST == 0:
             load["ends"] = load["ends"] + 1 if weak else 0
             if load["ends"] >= ENDS:
                 load["ends"], self.until[uid, "aw08s02_talent"] = 0, now + ENDS_LAST
         if "ctaw10s04_01" in known and weak and len(self.session.perks.precise) > 1:  # e203: quick precise hits make a storm
             self.until[uid, "ctaw10s04_01"] = now + known["ctaw10s04_01"]["num_0"]
+
+    def until_burns(self, uid, known, now):
+        """How much more a fire hurts after a reload has set the burning ones off (e217)."""
+        return known["e217"]["num_0"] if self.until.get((uid, "e217"), NEVER) > now else 0.0
+
+    def swap(self, slot, uid):
+        """He takes another weapon into his hands. e189: the heavy one gets a full magazine and some of the Vivid."""
+        session = self.session
+        for other, ammo in list(session.ammo.items()):
+            known = session.perks.of(ammo[0])
+            if other != slot and slot == "energy" and "e189" in known and self.glow.get(ammo[0]):
+                session.perks.load(slot, 1.0)
+                share = (known.get("ctaw07s01_02") or known.get("ctaw07s01") or {"num_1": known["aw21s01"]["num_0"]})["num_1"]
+                count = min(int(known["e189"]["num_0"]), self.glow[ammo[0]])
+                self.glow[ammo[0]] -= count
+                self.glow[uid], self.lent = count, share
 
     def light(self, monster, amount, spreads):
         """It burns, or goes on doing so. OURS: that a second fire does not come on top."""
@@ -124,6 +157,15 @@ class Exotics:
             if self.glow.get(uid):
                 magazine.load(slot, 1.0)
             self.shine(uid, known)
+        if p := known.get("aw02s02"):
+            longer = known.get("ctaw02s02_01", {"num_0": p["num_2"], "num_1": p["num_0"]})
+            count = min(int(longer["num_0"]), self.cursed(uid, known, now) + 1)
+            self.curse[uid] = [count, now + longer["num_1"]]
+            magazine.load(slot, 1.0)
+            if count >= longer["num_0"] and (q := known.get("e221")):
+                magazine.overfill(slot, q["num_0"], 1.0 + q["num_0"])
+        if "aw06s02" in known:
+            magazine.load(slot, 1.0)
         if p := known.get("aw01s02"):
             if lower and random.random() < p["num_1"]:  # how much health the text does not say
                 magazine.mend()
@@ -156,6 +198,12 @@ class Exotics:
             self.session.perks.gifts[uid, "e219"] = p["num_0"] * min(HARVEST, load["kills"]) / HARVEST
             self.session.perks.others(slot, 1.0)
         self.faster.pop(uid, None)
+        now = time.monotonic()
+        if (p := known.get("e217")) and self.fires:
+            if not self.until_burns(uid, known, now):
+                for fire in self.fires.values():
+                    fire[2] *= 1 + p["num_0"]
+            self.until[uid, "e217"] = now + BURNS
         if p := known.get("aw07s02_talent"):
             self.faster[uid] = p["num_0"] * empty
         return {"inherits": 1} if load["bequeaths"] else {}
@@ -165,8 +213,16 @@ class Exotics:
 
     def hands(self):
         """What the client has to know (handling.py)."""
-        return {f"{handling.RATE}@add@Exotic@{slot}": round(self.faster[ammo[0]], 4)
-                for slot, ammo in list(self.session.ammo.items()) if self.faster.get(ammo[0])}
+        found, now = {}, time.monotonic()
+        for slot, ammo in list(self.session.ammo.items()):
+            known = self.session.perks.of(ammo[0])
+            more = self.faster.get(ammo[0], 0.0)
+            if (p := known.get("e221")) and "aw02s02" in known:
+                most = known.get("ctaw02s02_01", {"num_0": known["aw02s02"]["num_2"]})["num_0"]
+                more += p["num_1"] * (self.cursed(ammo[0], known, now) >= most)
+            if more:
+                found[f"{handling.RATE}@add@Exotic@{slot}"] = round(more, 4)
+        return found
 
     def tick(self, now):
         """Ten times a second."""

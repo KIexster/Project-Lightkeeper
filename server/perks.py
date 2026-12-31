@@ -217,7 +217,7 @@ class Perks:
         uid, now = self.hand, time.monotonic()
         known = self.of(uid)
         if not known:
-            return 1.0 + self.session.upgrades.lent(uid, self.loads[uid])
+            return 1.0 + self.session.upgrades.lent(uid, self.loads[uid]) + self.session.exotics.given(uid)
         session, more, n = self.session, 0.0, known.get
         health = self.health(monster)
         size, left, load = self.size(uid), self.left(uid), self.loads[uid]
@@ -722,6 +722,7 @@ class Perks:
                     self.grown.pop((one, "165"), None)
                 self.loads[one]["focus"] = 0
         self.session.upgrades.swap(slot, uid, now)
+        self.session.exotics.swap(slot, uid)
         if (p := self.of(uid).get("121")) and now - self.stowed.get(uid, now) >= p["num_0"]:  # Auto-Loading Holster
             self.load(slot, 1.0)
         if self.stowed.pop(uid, None) is not None:
@@ -755,7 +756,7 @@ class Perks:
         """He has found ammunition for a weapon."""
         ammo = self.session.ammo[slot]
         known, size = self.of(ammo[0]), self.size(ammo[0])
-        if "e158" in known or "297" in known and ammo[2] <= size / 2:  # one of an exotic weapon; Low-ammo Phobia
+        if known.keys() & {"e158", "aw01s01"} or "297" in known and ammo[2] <= size / 2:  # one of an exotic weapon; Low-ammo Phobia
             self.load(slot, 1.0)
         if (p := known.get("117")) and ammo[3]:  # Overflow
             more = min(ammo[3], max(0, round(size * (1.0 + p["num_0"])) - ammo[2]))

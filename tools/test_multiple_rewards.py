@@ -86,6 +86,20 @@ class Chest(unittest.TestCase):
                     path, value, _ = [call[0][1:] for call in self.session.set_attr.call_args_list if call[0][1][0] == "Gameplay_lmWeeklyItemLimit"][-1]
                     self.assertEqual((path[1], value), (5, cores))
 
+    def test_a_choice_is_never_less_than_none(self):
+        """A chest where he may choose: 100 of one thing and -99 of another are one in all, but no choice."""
+        drops = {"a": {"dropID": 11, "dropWeight": 1}, "b": {"dropID": 12, "dropWeight": 1}}
+        self.rewards.give, self.rewards.tell = Mock(), Mock()
+        with patch.object(rewards, "entry", lambda table, key: {"clsParam": {"reward": 1}} if table == "ItemData" else drops), \
+                patch.object(self.rewards, "pay", return_value=True) as pay:
+            for index in {"a": 100, "b": -99}, {"a": 0.5, "b": 0.5}, {"a": 0}, {"c": 1}, {"a": 2}:
+                self.rewards.use(5, 1, {"index": index})
+            pay.assert_not_called()
+            for index in {"a": 1}, {"a": 1, "b": 0}:  # what he takes none of does no harm
+                self.rewards.use(5, 1, {"index": index})
+                self.rewards.give.assert_called_once_with(OpenChooseBoxItem={(11, None): 1})
+                self.rewards.give.reset_mock()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -700,6 +700,43 @@ class Applications(Clans):
         self.assertIs(second.clan.state(), state)
         json.dumps(self.db.data)
 
+    def test_invited(self):
+        first, second, state = self.shy()
+        answer = lambda: next(call[1:] for call in reversed(first.calls) if call[0] == "Guild.RespInviteAvatarJoinGuild")
+        self.assertTrue(first.clan.invite({"id2": 2}))
+        self.assertEqual(answer(), (1, {"id2": 2}, state["id"]))
+        self.assertFalse(first.clan.invite({"id2": 2}))  # he has just been
+        self.assertEqual(answer(), (3, {}, state["id"]))
+        self.player(3)
+        first.clan.invite({"id3": 3})
+        self.assertEqual(set(first.known[first.avatar_id]["Guild_lastInviteMemTimes"]), {"id2", "id3"})
+        self.assertTrue(second.clan.invited(state["id"], True))  # though others have to ask
+        self.assertIs(second.clan.state(), state)
+        self.assertIn(("Guild.OnJoinGuild", state["id"], False), second.calls)
+        self.assertEqual(list(state["called"]), ["3"])  # his own is used up
+        self.now += 61
+        self.assertFalse(first.clan.invite({"id2": 2}))  # he is in one
+        self.assertEqual(answer(), (1, {}, state["id"]))
+        self.assertFalse(second.clan.invite({"id3": 3}))  # no right to
+        self.assertEqual(second.calls[-1], ("Guild.RespInviteAvatarJoinGuild", 4, {}, state["id"]))
+        json.dumps(self.db.data)
+
+    def test_invitation_refused_or_old(self):
+        first, second, state = self.shy()
+        first.clan.invite({"id2": 2})
+        self.assertTrue(second.clan.invited(state["id"], False))
+        self.assertFalse(second.clan.invited(state["id"], False))
+        self.now += 61
+        first.clan.invite({"id2": 2})
+        self.now += 86401
+        self.assertTrue(second.clan.invited(state["id"], True))  # too late: he asks
+        self.assertIsNone(second.clan.state())
+        self.assertEqual(list(state["applied"]), ["2"])
+        for whom in (None, [], {}, {"id9": 9}, {1: 2}, {"id2": None}, {"id2": [2]}):
+            self.assertFalse(first.clan.invite(whom))
+        for which in (None, 5, "x", ["x"]):
+            self.assertFalse(second.clan.invited(which, True))
+
     def test_who_may(self):
         first, second, state = self.shy()
         third = self.player(3)

@@ -61,6 +61,7 @@ add_executable(drloader
   src/gate_key.c
   src/audio_sl.c
   src/audio_out.c
+  src/audio_in.c
   src/cclive.c
   src/voice.c
   src/voice_device.c

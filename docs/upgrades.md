@@ -595,7 +595,7 @@ real server, as shares of a plain shot. That this is how to read them, Polaris L
 Ours, all at the top of the file: how long the fire of 03s01 and 08s03 burns and how often it hurts (5 seconds, every half second: that of the Two-Tailed Fox), and that five hits are its most; the
 0.8 seconds until 03s01 explodes and its 3 m; how long Riskrunner stays charged (5 seconds), how often it makes a chain (a quarter of the shots), and that this goes to three more within 8 m; that three quick hits
 are a storm, one every 2 seconds at most; that twelve hits of 16s06 bring lightning, 3 m wide; and that every arrow of 11s02 is a poisoned one (the server does not know how far the
-bow was drawn). The list of [VG247](https://vg247om.pages.dev/posts/destiny-rising-exotic-weapons-list) says the same about what they do, without numbers. One sees the damage, but not the lightning
+bow was drawn). A copy of VG247's list (https://vg247om.pages.dev/posts/destiny-rising-exotic-weapons-list) says the same about what they do, without numbers. One sees the damage, but not the lightning
 itself: which effects it has on the client is not known. Against other players none of this counts yet, but the damage that a charged Riskrunner adds.
 Tested with simulated fights (`tools/test_exotics.py`).
 

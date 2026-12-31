@@ -19,6 +19,7 @@ import re
 import time
 
 import artifacts
+import blades
 import camps
 import emanare
 import gate
@@ -29,6 +30,7 @@ STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WOR
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
 KEY_START_POS, KEY_FROM_ENTITY = 33, 157  # the same: where a hit comes from, and from whom
 CHEST = 1.2  # metres above the ground: where a hit is shown
+BURST, BULLET = "burst", "bullet"  # in a hit of an explosion that came with others: where it was, and the bullet that burst (prologue.bursts)
 PELLETS = "pellets"  # in a hit of a shotgun: how many of a shot it stands for (prologue.pellets)
 
 # How hard a place is (CombatSceneData), by the first four digits of its number: Jiangshi, the Red Sea. A mission has
@@ -857,7 +859,11 @@ class Combat:
                  * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)
                     + self.session.fittings.extra(mine.get("uid"), explosion, gun.get("elementType"))))
         if explosion:
-            return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
+            if BURST not in hit:
+                return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
+            burst = table("BulletData").get(str(hit.get(BULLET)), bullet)
+            faded = blades.fades(burst, math.dist(hit[BURST], hit.get(KEY_HIT_POS) or hit[BURST]))
+            return burst.get("maxExplosiveDamageMonster", 0.0) * grown * faded * hit.get(PELLETS, 1), False
         amount = bullet.get("maxHitDamageMonster", 25.0) * grown * hit.get(PELLETS, 1)
         near, far = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0)
         if near < far and away > near:  # CombatUtils._CalcWeaponHitDistanceRatio

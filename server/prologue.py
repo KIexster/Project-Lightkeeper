@@ -18,6 +18,7 @@ import time
 import types
 
 import abilities
+import blades
 import cn_tarik
 import bootcamp
 import combat
@@ -50,7 +51,9 @@ KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a 
 KEY_SKILL = 10  # in a CMD_START
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
+KEY_PHASE, OVER = 57, (5, 6)  # in a CMD_SKILL: how far a skill has got; it has ended, by itself or because its time was up
 KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
+KEY_BURSTS = 48  # in a CMD_HIT (KEY_MULTI_EXPLODE_INFO_DICT): several explosions, see bursts
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
     21, 27, 40, 51, 87, 103, 168
@@ -374,12 +377,27 @@ def hits_in(data):
             yield data
         elif isinstance(data.get(KEY_PELLETS), dict):
             yield from pellets(data[KEY_PELLETS])
+        elif isinstance(data.get(KEY_BURSTS), list):
+            yield from bursts(data[KEY_BURSTS])
+            yield from hits_in({key: value for key, value in data.items() if key != KEY_BURSTS})
         else:
             for value in data.values():
                 yield from hits_in(value)
     elif isinstance(data, list):
         for value in data:
             yield from hits_in(value)
+
+
+def bursts(found):
+    """Explosions that come together, as those of the splinters of a sword: [[[where, how many of them there], [[position, part, enemy], ...]], ...].
+    One record for each enemy of each, with how many hit it."""
+    for (spot, count), reached in found:
+        parts = {}
+        for place, part, who in reached:
+            if who not in parts or math.dist(place, spot) < math.dist(parts[who][0], spot):
+                parts[who] = place, part
+        for who, (place, part) in parts.items():
+            yield {KEY_TARGET_ID: who, KEY_HIT_POS: place, combat.KEY_HIT_PART: part, combat.PELLETS: count, combat.BURST: list(spot)}
 
 
 def target(position, reach):
@@ -1506,6 +1524,8 @@ class Prologue:
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_EFFECT:
                 self.publicevents.flies(data.get(KEY_SOURCE), data.get(KEY_ID))
+            if command == CMD_SKILL and data.get(KEY_PHASE) in OVER:
+                self.abilities.ended(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)
@@ -1517,36 +1537,38 @@ class Prologue:
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
                     self.explain(RELOAD)
             if command == CMD_HIT:
-                grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
                 self.abilities.osiris.bullet = data.get(KEY_ID)
                 if self.characters.role == cn_tarik.ROLE:
                     self.feats.volley = data.get(KEY_ID, self.shot)
-                self.traits.many = len({hit[KEY_TARGET_ID] for hit in hits_in(data)})
+                self.traits.reaches(data.get(KEY_ID), {hit[KEY_TARGET_ID].encode() for hit in hits_in(data)})
                 self.perks.many = max(self.perks.many, self.traits.many)
+                armed = self.abilities.armed(data.get(KEY_ID))
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
+                    if burst := combat.BURST in hit:
+                        self.splinter(data.get(KEY_ID), hit)
+                    grenade = burst or data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
                     if self.others.pvp.hit(monster, hit, grenade, data.get(KEY_ID) if data.get(KEY_ID) in self.abilities.spells else None):
                         pass
-                    elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
+                    elif self.legacy.hit(monster, self.crack(hit, grenade) if armed else None):
                         pass
                     elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
-                            monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):
+                            monster, self.crack(hit, grenade) if armed else None, self):
                         pass
                     elif exploration.hit(self, monster):
                         pass
                     elif monster in self.training.balls:
                         life = self.training.balls[monster] / training.TARGET["hp"]
-                        shot = data.get(KEY_ID) not in self.abilities.spells
-                        self.training.hit(monster, self.practise(monster, hit, grenade, life) if shot else None, hit.get(KEY_HIT_POS), data.get(KEY_ID))
+                        self.training.hit(monster, self.practise(monster, hit, grenade, life) if armed else None, hit.get(KEY_HIT_POS), data.get(KEY_ID))
                     elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
                             self.shoot(monster, hit, grenade)
                     else:
                         share = self.abilities.hit(data.get(KEY_ID), monster, hit)
                         if share:
-                            self.shoot(monster, hit, grenade, share)
+                            self.shoot(monster, hit, grenade, 1.0 if burst else share)
                 if self.characters.role == cn_tarik.ROLE and data.get(KEY_ID) not in self.abilities.spells:
                     cn_tarik.impact(self, data.get(KEY_ID), data)
 
@@ -1567,6 +1589,16 @@ class Prologue:
             return amount
         return cost
 
+    def splinter(self, effect, hit):
+        """One of the bursts of a sword: which bullet it is, and the fire that a charged one leaves on the ground."""
+        uid, weapon, *_ = self.ammo.get(self.slot, (None, None))
+        self.abilities.wield(effect)
+        if bullet := blades.splinter(weapon, self.perks.charged) if self.perks.heavy else None:
+            hit[combat.BULLET] = bullet
+            if self.perks.charged:
+                spot, foot = hit[combat.BURST], self.places.get(hit[KEY_TARGET_ID].encode())
+                self.blades.light([spot[0], min(spot[1], foot[1]) if foot else spot[1], spot[2]], uid, weapon)
+
     def crack(self, hit, grenade):
         """What a hit of the weapon costs a thing that is as hard as an enemy."""
         uid, weapon, *_ = self.ammo.get(self.slot, (None, None))
@@ -1578,6 +1610,8 @@ class Prologue:
             closed = enemy.walker.closed if enemy.walker else self.crew.lead.acts.closed(monster)
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
+            if not weak and not grenade and self.traits.usable and self.traits.kit.torso(monster):
+                amount, weak = amount * combat.weapon(weapon)[1].get("hitRatio", 1.0), True
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away, monster)
             amount *= self.traits.gun(monster, weapon, weak) * self.abilities.osiris.gun(weak, monster)

@@ -97,7 +97,7 @@ versions and in no text (`204_t4_11`, a shorter recharge time for Jolder).
 |---|---|
 | Ikora, trait 2 | Nova Bomb hurts more for each enemy that it reaches |
 | Tan-2, talent 1 | more damage in Duskstar, hits hurt less in Dawnstar |
-| Attal, trait 1 and talent 6 | Mint heals him during the Super; more damage after Mint Mend in the Super |
+| Attal, trait 1 and talent 6 | Mint heals during the Super; more damage after Mint Mend in the Super, for Attal, too |
 | Estela, talent 1; Siorra, talent 2; Jaren, trait 2 and talent 2 | hits give health: of enemies with Misfortune, of those with Corrupt (and when one of them dies), with abilities, after Emergency Evasion |
 | Maru, trait 3 | who dies in his Super makes it longer |
 | Finnala, trait 1; Ning Fei, trait 1; Efrideet, talent 1 | a kill gives an ability energy back (and Efrideet health) |
@@ -132,7 +132,7 @@ Siorra (Corrupt).
 | Ikora the Hidden, trait 2 | an ability gives one, each hit with an ability a smaller one; if she has one already, it heals her, too |
 | Rossi-11 | each thread that hits; Passive Energy, 1 for each hit with an ability, becomes one every 2 seconds (talent 3: twice as much; trait 3: below half of the health it heals, too) |
 | Jolder | the whole of it with the Super |
-| Siorra, trait 2 | the first hit ends her invisibility and gives one for 3 seconds |
+| Siorra, trait 2 | the end of her invisibility gives one for 3 seconds |
 | Gwynn, trait 3 | half of what Void Dance heals too much. The same for the Void Spirits |
 
 Ours for these: that Jolder stays in her barrier for its 20 seconds, and that all Passive Energy goes at once.
@@ -193,6 +193,26 @@ how near "through the barrier" is, below which health somebody can be finished o
 enemy (`Kit.hold`), but no boss. Tested with simulated fights (`tools/test_kits.py`: every ability with every talent, and numbers of each character), and each of the 21
 characters has used all abilities on the practice range of the game without an error of the client.
 
+**The six steps after the sixth talent** (`halo_1` to `_6`: Gwynn, Tan-2, Estela, Jaren and Ning Fei; `Kit.halo`). They did nothing before:
+
+| | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|
+| Gwynn | Void Dance: more for each Spirit | stronger Rending Wound | a cut into a wounded enemy gives a Spirit | Penetrating Shot hurts the wounded more | hits hurt less after Soul Assault | one more cut |
+| Tan-2 | more for both Phosphorus | half a Flare makes the next ability an enhanced one | Super energy | more precise damage, hits hurt less | the favor of the Well stays 3 s after a turn | a shot with Umbral Star explodes |
+| Estela | Ahamkara's Will strengthens the Illusions | Misfortune's Guide twice | more for each Will | and hits hurt less, and she is faster | Super energy for each Sacrifice | Accidents grow with Resonance |
+| Jaren | Welling Light of a hand cannon stays, and does more | three hits give energy back | the same for a shotgun | a stronger Wanted Mark | hits hurt less in Emergency Evasion, and it is longer | more damage and more bullets in the Super |
+| Ning Fei | the clone stays longer and is faster | the clone gives energy to Lightning Strike | more behind the barrier | the clone appears where the strike lands | hits hurt less | a stronger staff, abilities ready in the Super |
+
+**Levels.** A number of `SkillLiteParamData` has a list with one entry for each level of its ability; `Kit.n` reads the one that he has. 17 numbers of 11 characters had always been
+read as those of level 1. Energy that a talent gives back while the ability still runs was lost when it ended (`Skills.refund`); now it stays.
+
+**Without effect here, and why:** what makes Illusions and clones hold out longer or draw fire (enemies do not attack them); taunting for others (enemies only look for players); that somebody
+cannot be silenced (nobody does that here); Cassian's faster throw near a flame (the client's own); icons for Cassian's states (the client has none).
+
+Ours: Siorra and Wolf finish off whoever has 5 % of the health or less, but no boss; Finnala's trait 2 holds an enemy for a second (the 9 of the text would hold him for good); Maru's
+Engulf takes all its energy in the 8 seconds that the game gives it; Tariq knocks out for a second whom both blows of the scimitars hit; Jolder gets 4 Rage for a hit; and a Super that takes less
+energy lasts longer instead, as its energy runs with the time here. `tools/test_points.py` measures each of the 308 talents, traits and steps of Weapon Mastery that the client does not do itself.
+
 **What one sees of them** (`server/scenery.py`). The client draws nothing that somebody puts up until the server creates it. There are four ways:
 
 - **Barriers, bubbles, panels, the cage:** an entity `SummonedShieldEntity` with its row of `SkillLite/SkillShieldInfo`. The client stops the bullets of enemies at it, lets those
@@ -209,6 +229,18 @@ The dome of Jolder's Super also needs `Summon_ownerID`. The client sets `isDurin
 Where a thing belongs, the client says: event 23 of `HandleTotalSkillLiteEventFromRPC` is
 `{64: [effect, entity, skill], 205: {9: {pos}, 13: {pos, direction}, 5: {aimTarget}}}`, 9 for where a projectile has landed and 13 for what the skill makes.
 Other players in the same place see it all, but who comes later does not see the barriers and summons that are there already.
+
+**What the client shows of a state** (`server/buffs.py`). The icon with its time comes from `BuffLite_syncBuffData[cid]` and `BuffLite_detailBuffData[cid]`; what it looks like is in
+`SkillLite/BuffInfo`. **Invisible** is more than a buff: `State.EnterStateFromRPC("Invisible", ...)` makes the body and the weapons transparent and takes the player off the radar, and the client
+says of every enemy that it cannot see him. It ends that state itself when he shoots or uses an ability, and tells us so (state command 121). The server had only sent the button of
+Siorra's Shroud, so nothing of it was seen, and the enemies went on shooting at her. Now they lose her at once and forget her after half a second. Phantom Touch does not end the
+invisibility, a shot (that misses, too) and Phantom Strike do. Ours: her look, which is that of Umeko's Void (there is none for Siorra), and the half second.
+
+**Siorra's abilities.** Phantom Strike (951, effect 835) needs its button back after each use: Phantom Touch gives it back, and a kill out of the invisibility, three times at most. Her Super brings
+Shadow Cross along (1160, effect 590), which `SkillLiteTransformData` does not name (`abilities.BESIDES`). Night Energy grows with the level of the ability: 170 for a point at level 1, 850 at
+level 18. Phantom Touch taunts: any hit of a weapon on that enemy counts as precise; whom nothing can taunt is Exposed instead. Ours: that this is so for all of the body, as we do not
+know which parts are the torso, that behind somebody is anywhere in the half behind him, and that Phantom Strike arrives within 1.5 seconds. `osiris_fight.py` had written the energy of Osiris
+into the ability buttons of everybody at each change of the place: Phantom Strike had no charge after it.
 
 **Speed.** Measured in the game: `incBaseSpeed`, which some texts and artifacts have, changes nothing in the client (running stays at 7 m/s). `incSprintSpeed`, `incFlexibleSpeed`
 and `incSquatSpeed` do: 0.2 makes 6.9 m/s into 8.4. `server/handling.py` sets these three instead, 0.4 at most (OURS), also for the artifacts 1594 and 1538, which did nothing before.
@@ -454,6 +486,14 @@ stands still (613); that each enemy hit by a light blow counts for 286 and 629; 
 only the next shot tells that it was one. Of 173 to ot108 the
 server only does the damage and the bullets: not the faster blows (331, e212), the energy of the sword (629) or the larger explosion and faster shots (373).
 Tested with simulated fights (`tools/test_perks.py`), not in the game yet.
+
+**Swords that do more than strike** (`server/blades.py`, tested by `tools/test_blades.py`). A heavy attack with Partridge Sky (`aw12s02`) throws ten splinters. The client
+reports their bursts together, in key 48 of a hit (`KEY_MULTI_EXPLODE_INFO_DICT`): `[[[where, how many burst there], [[position, part, enemy], ...]], ...]`
+(`prologue.bursts`). `FixPerkData` has no blast damage for a sword; that of a splinter is in `BulletData`: 2104 with all the energy of the sword, 2105 without it.
+A splinter does less to the edge of its blast (`EXPLODE_BEGIN_DECAY_DIS` and so on). With all the energy the ground burns, too: 5 seconds, 3 metres, twice a second.
+The blade glows (`Weapon_swordFull`) while a sword has all its energy, and how fast that comes back follows from the parry's `cd` and from `advChargeEfficiency`.
+The nodes of the catalyst count. Ours: that `burnDamageRatio` is what the flames do in a second, that two bursts within 1.5 metres light one fire, and in which measure
+Charge Efficiency makes the energy come back faster.
 
 **In his hands** (`server/handling.py`, 23 perks). How fast a weapon is reloaded, aimed, drawn and fired, how steady and how precise it is: the
 client does that, and takes changes from the server in `Attribute_attrSyncValueDict`, `{"attribute@how@who@slot": value}`. The attributes are

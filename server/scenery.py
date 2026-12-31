@@ -19,6 +19,10 @@ LOCAL = "Summon_summoneds"
 OWNED = {1}
 CLONE = 10141  # SkillLite/BuffInfo: the body of a Clone of Ning Fei
 PIECE, OVERLAP = 2.0, 0.6  # OURS: seconds of an effect that lasts, and how long it is there together with the next piece
+# Barriers whose owner the client has to know. It looks for him in the Summon component, so in Summon_ownerID and not in ownerID. The dome of Jolder's Super
+# (SkillShield1) says at its end that the Super (229) is over, but only to its owner: without him the client never lets her use it again. The Gale Barrier of
+# Tariq (110) goes with him.
+OWNED = {1, 106, 110}
 OURS = 2  # camp: that of a player. The client knows no 1, and in any other a barrier is red, as that of an enemy
 
 
@@ -198,6 +202,16 @@ class Scenery:
         one.caught(enemy, damage, skill, session)
         if one.life <= 0 and self.all.get(key) is one:
             self.gone(key, True)
+
+    def move(self, key, spot, yaw, speed):
+        """A thing of the kind of entity goes there. speed: metres a second, for the client."""
+        import enemies  # it needs gate
+        one = self.all[key]
+        one.spot = tuple(float(value) for value in spot)
+        for who in one.seen:
+            if one.name in who.guids:
+                who.places[one.name] = list(one.spot)
+                who.call("update_aoi_info", gate.pb_field(1, enemies.position_info(who.guids[one.name], list(one.spot), yaw, speed)), quiet=True)
 
     def mend(self, key, share):
         """A barrier gets back a share of its health."""

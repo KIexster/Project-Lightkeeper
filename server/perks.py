@@ -185,6 +185,7 @@ class Perks:
         self.open = {}  # enemy -> (until when everything hurts it more, by how much)
         self.session.exotics.reset()
         self.session.upgrades.reset()
+        self.session.blades.fires = []
 
     # ---- which there are ----
     def of(self, uid, rival=False):
@@ -399,6 +400,8 @@ class Perks:
         if p := n("ctaw08s04_01"):
             more += p["num_0"] * top
         if (p := n("ctaw10s01_01")) and self.matches(monster):
+            more += p["num_0"]
+        if (p := n("ctaw12s02_01")) and self.heavy and blast:
             more += p["num_0"]
         if (p := n("ctaw12s02_02")) and self.heavy and self.charged:
             more += p["num_0"] * (1.0 - health)

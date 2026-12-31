@@ -41,8 +41,10 @@ import archetypes
 import archive
 import artifacts
 import battlepass
+import blades
 import bonuses
 import bounties
+import buffs
 import bulwark
 import camps
 import catalysts
@@ -394,6 +396,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.upgrades = upgrades.Upgrades(self)  # before the perks, too
         self.den = den.Den(self)
         self.goals = goals.Goals(self)
+        self.buffs, self.blades = buffs.Buffs(self), blades.Blades(self)
         self.exotics = exotics.Exotics(self)  # before the perks, which reset it
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
         self.fittings, self.handling = fittings.Fittings(self), handling.Handling(self)
@@ -782,6 +785,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.others.login(props)
             self.handling.reset()
+            self.buffs.reset()
+            self.blades.reset()
             self.avatar_id = there or self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
             self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
@@ -2077,6 +2082,8 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
+                    s.blades.tick(time.monotonic())
+                    s.buffs.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.frontlines.tick(time.monotonic())
                     s.publicevents.tick(time.monotonic())

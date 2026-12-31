@@ -223,7 +223,10 @@ class Triumphs:
             for row, worth in rows().get(target, ()):
                 state["counts"][str(row)] = max(0, state["counts"].get(str(row), 0) + worth)
             before, how = state["counts"].get(key, 0), want.get("handleType")
-            state["counts"][key] = max(before, number) if how in MOST else before + (number if how == ADD else 1)
+            if how in MOST and want.get("isSubRepeat"):  # the Triumph asks for it several times: how often it was enough
+                state["counts"][key] = before + (number >= want.get("targetValue", 1))
+            else:
+                state["counts"][key] = max(before, number) if how in MOST else before + (number if how == ADD else 1)
             new = True
         if new:
             self.check()

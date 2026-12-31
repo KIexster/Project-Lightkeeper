@@ -24,8 +24,9 @@ class Test(unittest.TestCase):
                 self.assertEqual((bonfire.stage(at(*when)) or {}).get("stage"), wanted)
 
     def test_the_board_counts_to_midnight(self):
-        for when in (2026, 12, 31, 23, 10), (2026, 12, 31, 23, 59, 30):
-            self.assertEqual(bonfire.stage(at(*when))["curStageEndTime"], at(2027, 1, 1))
+        """The client adds a minute to what is left of the stage COUNTDOWN, so that ends a minute before midnight."""
+        self.assertEqual(bonfire.stage(at(2026, 12, 31, 23, 10))["curStageEndTime"], at(2026, 12, 31, 23, 59))
+        self.assertEqual(bonfire.stage(at(2026, 12, 31, 23, 59, 30))["curStageEndTime"], at(2027, 1, 1))
 
     def test_what_the_client_gets(self):
         told, now = [], [at(2026, 12, 31, 21)]
@@ -42,7 +43,7 @@ class Test(unittest.TestCase):
         self.assertEqual(told, [(bonfire.ENTITY, bonfire.COUNTDOWN)])
         now[0] = at(2026, 12, 31, 23, 59)
         fire.tick()
-        self.assertEqual(told[1:], [{"stage": bonfire.LAST}])
+        self.assertEqual(told[1:], [{"stage": bonfire.LAST, "curStageEndTime": at(2027, 1, 1)}])
         now[0] = at(2027, 1, 1)
         fire.tick()
         self.assertEqual((told[2]["stage"], told[2]["bonfireFlameState"]), (bonfire.FIREWORKS, bonfire.BIG))

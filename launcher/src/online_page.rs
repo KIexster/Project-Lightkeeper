@@ -90,7 +90,8 @@ impl Ui<'_> {
         self.section(c, &mut y, self.tr("WHERE YOU PLAY", "DÓNDE JUEGAS"));
         let alone = self.chosen_server().is_none();
         let heading = self.tr("Solo", "En solitario");
-        let detail = self.tr("On this PC, with your own saves. It needs no internet.", "En este PC, con tus partidas. No necesita internet.");
+        let detail = self
+            .tr("On this PC, with your own saves. It needs no internet.", "En este PC, con tus partidas. No necesita internet.");
         let top = self.row(c, &mut y, true, alone, heading, detail, 160.0);
         if self.corner_button(c, "solo:", right, top, if alone { chosen } else { choose }, !alone).0 {
             self.settings.server.clear();
@@ -213,7 +214,8 @@ impl Ui<'_> {
             y += 23.0;
         }
         y += 12.0;
-        let full = (form.server.is_some() || !form.fields[0].is_empty()) && !form.fields[1].is_empty() && !form.fields[2].is_empty();
+        let full =
+            (form.server.is_some() || !form.fields[0].is_empty()) && !form.fields[1].is_empty() && !form.fields[2].is_empty();
         let label = if form.sign_up { self.tr("SIGN UP", "CREAR CUENTA") } else { self.tr("LOG IN", "ENTRAR") };
         let (mut go, x) = self.corner_button(c, "form go", LIST.x + 560.0, y, label, full && !waiting);
         let (back, _) = self.corner_button(c, "form back", x - 10.0, y, self.tr("BACK", "VOLVER"), true);
@@ -236,7 +238,10 @@ impl Ui<'_> {
         let invite = form.invite();
         if read_invite(&invite).is_none() {
             form.error = self
-                .tr("This is not a whole invite. Copy all of it and paste it again.", "Esta invitación no está entera. Cópiala toda y pégala otra vez.")
+                .tr(
+                    "This is not a whole invite. Copy all of it and paste it again.",
+                    "Esta invitación no está entera. Cópiala toda y pégala otra vez.",
+                )
                 .into();
             return;
         }
@@ -255,7 +260,8 @@ impl Ui<'_> {
         form.knock = None;
         match answer {
             Answer::No { text, .. } => {
-                let nothing = self.tr("It did not work. Try again in a moment.", "No ha funcionado. Prueba otra vez en un momento.");
+                let nothing =
+                    self.tr("It did not work. Try again in a moment.", "No ha funcionado. Prueba otra vez en un momento.");
                 form.error = if text.is_empty() { nothing.into() } else { text };
                 self.form = Some(form);
             }

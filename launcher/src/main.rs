@@ -202,7 +202,12 @@ fn choose_port(wanted: Option<u16>) -> Result<u16, String> {
 
 /// The server opens its UDP port last, when its keys are ready.
 /// False if the player no longer wants to wait in the line of a full server. place: where he is in it, if he is
-fn wait_for_server(mut server: Option<&mut Child>, port: u16, limit: Duration, place: &dyn Fn() -> Option<u32>) -> Result<bool, String> {
+fn wait_for_server(
+    mut server: Option<&mut Child>,
+    port: u16,
+    limit: Duration,
+    place: &dyn Fn() -> Option<u32>,
+) -> Result<bool, String> {
     let mut start = Instant::now();
     while start.elapsed() < limit {
         if let Some(status) = ended(&mut server).map_err(|e| e.to_string())? {

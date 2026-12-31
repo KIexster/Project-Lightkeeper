@@ -204,7 +204,8 @@ class Chat:
             before = self.voices(name, inside)
             inside[self.aid] = {"joinTs": now(), "state": MIC_SHUT}
             self.voice_news(IN_VOICE, name, before)
-        node = nodes.NODE.admit(name, self.aid, lambda one, other: self.together(text, one, other))
+        link = self.social.sessions[self.aid].addr
+        node = nodes.NODE.admit(name, self.aid, lambda one, other: self.together(text, one, other), link.guest.voice if hasattr(link, "guest") else None)
         return {**self.voice_row(name, channel), **({"channelConfig": {"audio_channel_info": node}} if node else {})}
 
     def voice_row(self, name, channel):

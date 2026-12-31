@@ -96,6 +96,7 @@ import perks
 import platforms
 import mentor
 import playercard
+import players
 import prey
 import prologue
 import publicevents
@@ -349,6 +350,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers, others.Handlers, friends.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
+        # Who he is: a player from another computer (door.py), the host at this one, or None: nobody, who may do nothing
+        self.guest = addr.guest.who if hasattr(addr, "guest") else players.HOST if isinstance(addr, tuple) and addr[0] == "127.0.0.1" else None
         ip = ".".join(str(x) for x in prefix[:4])
         self.name = f"{ip}:{prefix[4] << 8 | prefix[5]}"
         self.offline = ip == OFFLINE  # he has chosen to play alone
@@ -1982,7 +1985,7 @@ def udp_socket(host, port):
     that has exited, still getting keepalives) comes back as ICMP port unreachable; by default that
     makes the next receive fail with WSAECONNRESET, and asyncio's proactor then stops reading the
     socket, so the next client is never heard. SIO_UDP_CONNRESET off ignores those reports."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_DGRAM)
     if sys.platform == "win32":
         import ctypes
         off, ret = ctypes.c_uint32(0), ctypes.c_uint32(0)
@@ -2026,9 +2029,20 @@ class Heart(threading.Thread):
         for s in list(self.proto.sessions.values()):
             if s.rcv_nxt and not s.over and not s.crew.empty:  # as the ticker does it
                 try:
-                    self.sock.sendto(s.prefix + s.seg(ACK, 0, now_ms(), s.rcv_nxt - 1), s.addr)
+                    alive = s.prefix + s.seg(ACK, 0, now_ms(), s.rcv_nxt - 1)
+                    s.addr.send_beside(alive) if hasattr(s.addr, "guest") else self.sock.sendto(alive, s.addr)
                 except OSError:  # the next one is half a second away
                     pass
+
+
+class Ways:
+    """The way to a client: straight to a game on this computer, or through the door to a guest (door.Flow)"""
+
+    def __init__(self, transport):
+        self.transport = transport
+
+    def sendto(self, data, addr):
+        addr.send(data) if hasattr(addr, "guest") else self.transport.sendto(data, addr)
 
 
 class GateUdp(asyncio.DatagramProtocol):
@@ -2039,7 +2053,7 @@ class GateUdp(asyncio.DatagramProtocol):
         GateUdp.here = self
 
     def connection_made(self, transport):
-        self.transport = transport
+        self.transport = Ways(transport)
         sock = getattr(transport.get_extra_info("socket"), "_sock", None)  # the transport itself must not be used by another thread
         if sock:
             self.heart = Heart(self, sock)

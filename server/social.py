@@ -37,9 +37,9 @@ def frame(part, command, data):
     return HEAD.pack(HEAD.size + len(body), part, command) + body
 
 
-async def serve(reader, writer):
+async def serve(reader, writer, guest=None):
     """One connection. We speak first: a hello without encryption, and three empty texts for what would belong to it."""
-    connection = Connection(writer)
+    connection = Connection(writer, guest)
     writer.write(struct.pack("<IBBHHH", 12, 0, 0, 0, 0, 0))
     try:
         size, = struct.unpack("<I", await reader.readexactly(4))
@@ -119,7 +119,7 @@ def card(aid, fields):
     return {name: data[name] for name in fields.split(",") if name in data} if fields else data
 
 
-def web(service, path, body):
+def web(service, path, body, guest=None):
     """The answer of a web service. The client asks for it through this one or, for the profile, by HTTPS."""
     data = {}
     if service == "xyq-namecard" and path == "/GetData":
@@ -135,8 +135,9 @@ def web(service, path, body):
 
 
 class Connection:
-    def __init__(self, writer):
+    def __init__(self, writer, guest=None):
         self.writer, self.aid, self.pushed, self.over = writer, None, 0, False
+        self.guest = guest  # players.HOST for the games of this computer, else what the door knows; None is nobody
         self.later = None  # while a question is answered: what is pushed meanwhile comes after the answer
 
     def enter(self, aid):
@@ -216,7 +217,7 @@ class Connection:
         if part == MODULES["igc"] and mail.meant(number, payload) and self.aid in sessions:
             return mail.Mail(sessions[self.aid]).answer(payload)
         if part == MODULES["mesh"]:
-            data = web(payload["service"], payload["uri"], json.loads(base64.b64decode(payload["post_body"] or "") or "{}"))
+            data = web(payload["service"], payload["uri"], json.loads(base64.b64decode(payload["post_body"] or "") or "{}"), self.guest)
             return {"service": payload["service"], "headers": {}, "status_code": 200, "response_body": base64.b64encode(data).decode()}
         return {}
 

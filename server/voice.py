@@ -67,18 +67,19 @@ class Node:
     def number(self, name):
         return self.numbers.setdefault(name, len(self.numbers) + 1)
 
-    def admit(self, name, aid, hears):
+    def admit(self, name, aid, hears, address=None):
         """What the engine needs for its login ("login-session"), or None without a node.
-        `hears(speaker, listener)` is asked again and again while they talk: who has left the room is cut off."""
+        `address`: where a guest finds us (door.py), his own computer passes it on. `hears(speaker, listener)` is asked again and again while they talk: who has left the room is cut off."""
         if not self.address:
             return None
+        address = address or self.address
         channel, player = self.number(("channel", name)), self.number(("player", aid))
         self.hears[channel] = lambda one, other: hears(self.name(one), self.name(other))
         ticket = self.tickets.setdefault((channel, player), secrets.token_hex(16))
         # info is a text with JSON of its own; query_url is where the engine asks who somebody is (who())
-        more = {"uid": aid, "game": 0, "query_url": dict.fromkeys(("http", "https"), f"http://{self.address}/{ticket}")}
+        more = {"uid": aid, "game": 0, "query_url": dict.fromkeys(("http", "https"), f"http://{address}/{ticket}")}
         # ts, sign, eid, stream (a number), nodes and scores must all be there, or the engine refuses (-7)
-        return {"ts": "0", "sign": ticket, "eid": player, "stream": channel, "nodes": [self.address], "scores": [1],
+        return {"ts": "0", "sign": ticket, "eid": player, "stream": channel, "nodes": [address], "scores": [1],
                 "servertype": "", "ccid": 0, "cid": 0, "info": json.dumps(more)}
 
     def name(self, player):

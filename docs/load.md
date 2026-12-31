@@ -54,6 +54,7 @@ priority**, but the work. What helped, again with 60 (normal priority, no game):
 
 - A packet without an answer was sent again after 300 ms, whatever the line needs. When somebody was late, he got everything twice. Now it goes by the measured time, and waits longer
   each time, [as KCP does](https://github.com/skywind3000/kcp); a lost one goes at once when three later ones have come.
+  The real client seldom confirms packets one by one (0x56) and sometimes in a list (0x55); mostly it only says up to where it has everything (`una`), so the time is taken from all three.
 - Every datagram made the server look through all packets on their way. Now only when one can be due.
 - Each step was put together anew for each of the 59 who see it. Now once.
 - From the 16th nearest player on, the steps go out with every third tick. Ours.

@@ -104,6 +104,9 @@ class Again(unittest.TestCase):
         """una: the first one that the client still lacks. If nothing is lost, the answer to a packet says that already"""
         self.one.segments(b"".join(CONV + struct.pack("<BBHIIII", gate.ACK, 0, 128, 0, number, una, 0) for number in numbers))
 
+    def list(self, *numbers, una=0):
+        self.one.segments(CONV + struct.pack("<BBHIIII", gate.ACKLIST, 0, 128, 0, 0, una, 4 * len(numbers)) + struct.pack(f"<{len(numbers)}I", *numbers))
+
     def goes(self, after):
         """What goes out so many ms later: the numbers"""
         self.time += after
@@ -117,13 +120,26 @@ class Again(unittest.TestCase):
         return numbers
 
     def test_a_slow_line_gets_nothing_twice(self):
-        for number in range(30):  # an answer takes 800 ms, as over a bad line; the first ones are sent again, before that is known
+        """Whichever way the client says it: one by one, in a list, or only up to where it has all, as it does most of the time."""
+        for way in (lambda number: self.answer(number, una=number + 1), lambda number: self.list(number, una=number + 1), lambda number: self.list(una=number + 1)):
+            self.setUp()
+            for number in range(30):  # an answer takes 800 ms, as over a bad line; the first ones are sent again, before that is known
+                self.one.send_piece(b"x")
+                self.time += 800
+                way(number)
             self.one.send_piece(b"x")
-            self.time += 800
-            self.answer(number, una=number + 1)
-        self.one.send_piece(b"x")
-        self.assertEqual(self.goes(790), [])
-        self.assertEqual(self.goes(700), [30])
+            self.assertEqual(self.goes(790), [])
+            self.assertEqual(self.goes(700), [30])
+
+    def test_a_list_shows_what_is_lost(self):
+        for _ in range(5):
+            self.one.send_piece(b"x")
+            self.time += 10
+        self.list(1, 2, 4, una=0)
+        self.assertEqual(self.goes(10), [0])
+        self.assertEqual(sorted(self.one.snd_buf), [0, 3])
+        self.one.segments(CONV + struct.pack("<BBHIIII", gate.ACKLIST, 0, 128, 0, 0, 0, 3) + b"\1\2\3")  # half a number
+        self.assertEqual(sorted(self.one.snd_buf), [0, 3])
 
     def test_it_waits_longer_each_time(self):
         self.one.send_piece(b"x")

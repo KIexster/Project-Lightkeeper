@@ -564,14 +564,15 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             data = b[off + 24:off + 24 + ln]
             off += 24 + ln
             self.conv = conv
-            answered = self.snd_buf.pop(sn, None) if cmd in (ACK, ACK2) else None  # before una, which says that this one has come, too
+            come = [sn] if cmd in (ACK, ACK2) else [one for one, in struct.iter_unpack("<I", data[:ln // 4 * 4])] if cmd == ACKLIST else []
+            come = [(one, ent) for one in come if (ent := self.snd_buf.pop(one, None))]  # before una, which says that these have come, too
             self.ack_upto(una)
             if cmd == PUSH:
                 self.pending_acks.append((ts, sn))
                 if self.rcv_nxt <= sn < self.rcv_nxt + AHEAD and sn not in self.rcv_buf:
                     self.rcv_buf[sn] = (frg, data)
-            elif answered:
-                self.has_come(sn, answered)
+            for one, ent in come:
+                self.has_come(one, ent)
         while self.rcv_nxt in self.rcv_buf:
             frg, data = self.rcv_buf.pop(self.rcv_nxt)
             self.rcv_nxt += 1
@@ -587,22 +588,28 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         already, and has not come, is lost and need not wait for that."""
         if ent[1] is None:
             return
-        if ent[2] == 1:  # else nobody knows which one was answered
-            took = (now_ms() - ent[1]) & 0xFFFFFFFF
-            if self.trip is None:
-                self.trip, self.sway = took, took / 2
-            else:
-                self.sway += (abs(took - self.trip) - self.sway) / 4
-                self.trip += (took - self.trip) / 8
-            self.wait = min(LATEST, max(SOONEST, self.trip + 4 * self.sway))
+        self.took(ent)
         for other, one in self.snd_buf.items():
             if other < sn and one[1] is not None and (ent[1] - one[1]) & 0x80000000 == 0:
                 one[3] += 1
                 self.lost |= one[3] >= PASSED
 
+    def took(self, ent):
+        if ent[2] != 1:  # nobody knows which one was answered
+            return
+        took = (now_ms() - ent[1]) & 0xFFFFFFFF
+        if self.trip is None:
+            self.trip, self.sway = took, took / 2
+        else:
+            self.sway += (abs(took - self.trip) - self.sway) / 4
+            self.trip += (took - self.trip) / 8
+        self.wait = min(LATEST, max(SOONEST, self.trip + 4 * self.sway))
+
     def ack_upto(self, una):
-        for sn in [s for s in self.snd_buf if s < una]:
-            del self.snd_buf[sn]
+        """Most of the time the client says only this: all before una have come"""
+        gone = [self.snd_buf.pop(sn) for sn in [s for s in self.snd_buf if s < una]]
+        if gone:
+            self.took(gone[-1])  # the last one: the others may have waited for one that was lost
 
     # ---- KCP output ----
     def seg(self, cmd, frg, ts, sn, data=b""):

@@ -232,7 +232,7 @@ has the text channel gets in. On the page of the fireteam the speaker and the mi
 In a match there is a third choice for the whole side (the client writes "Fireteam" there as well, with another icon). Whoever turns the microphone on is first asked by the
 game for the permission to use it. Seen with two games in Haven and in Iron Bar; that question was not confirmed.
 
-239 (`CmdLeaveAudioChannel`: `channelId`) leaves it, and with 243 (`CmdSyncAudioStatus`: `channelId`, `state`) the client says whether its microphone is open (1) or closed (2).
+239 (`CmdLeaveAudioChannel`: `channelId`) leaves it, and with 243 (`CmdSyncAudioStatus`: `channelId`, `state`) the client says whether its microphone is open (1) or closed (2); all in the room are told.
 
 On live (players' posts and videos, found by search, not opened by us): voice in the fireteam, a switch in the settings, a button on the page of the fireteam. Push to talk, and who heard whom
 in a match: searched, found nothing. Two rooms are what the client has.

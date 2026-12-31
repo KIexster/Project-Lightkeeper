@@ -333,7 +333,24 @@ async def main():
     chat.nodes.NODE.address = None
     hear = lambda one, other: chat.Chat(social, one).together(room, one, other)
     same("who hears whom", (hear("1", "2"), hear("2", "1"), hear("1", "3")), (True, True, False))
+
+    async def voices(who):
+        """The changes of the voice room that he was told of: which, whose, and the microphones as they are then."""
+        return [(one["channelChangeType"], one["aid"], {aid: member["state"] for aid, member in one["channelSummary"]["audioMembers"].items()})
+                for command, one in await who.told() if command == chat.CHANGED and one["channelSummary"]["channelId"] == chat.voice(room)]
+    mic = lambda who, state: who.ask(IGC, chat.MIC, {"channelId": chat.voice(room), "state": state})
+    same("who came was told to those who were there", ([one for one in await voices(a)][-1:], await voices(c)), ([(chat.IN_VOICE, "2", {"1": 2, "2": 2})], []))
+    await voices(b)
+    got = await mic(b, 1)
+    await mic(b, 1)  # the client says it again and again
+    same("his microphone is open", ({aid: one["state"] for aid, one in got["channelInfo"]["audioMembers"].items()}, await voices(a), await voices(b), await voices(c)),
+         ({"1": 2, "2": 1}, [(chat.NEW_MIC, "2", {"1": 2, "2": 1})], [(chat.NEW_MIC, "2", {"1": 2, "2": 1})], []))
+    same("nobody else can say that", (await mic(c, 1), await b.ask(IGC, chat.MIC, {"channelId": room, "state": 1})), (chat.NOT_IN, chat.NOT_IN))
+    await mic(b, 2)
+    same("and shut", await voices(a), [(chat.NEW_MIC, "2", {"1": 2, "2": 2})])
     await b.ask(IGC, chat.LEAVE_VOICE, {"channelId": chat.voice(room)})
+    await b.ask(IGC, chat.LEAVE_VOICE, {"channelId": chat.voice(room)})
+    same("who goes is told once", await voices(a), [(chat.OUT_OF_VOICE, "2", {"1": 2})])
     same("he leaves the voice", (await speak(a, chat.voice(room)), await speak(b, chat.voice(room))), (["1"], ["1", "2"]))
     same("no voice for the world, or for something else", [await speak(a, name) for name in (chat.voice(chat.EVERYWHERE), room, "", "A")], [chat.NOT_IN] * 4)
     session["2"].others = side(None)

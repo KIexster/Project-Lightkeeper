@@ -10,6 +10,7 @@ first window asks which one, the second gets the one that is left. A character i
 
 - Once a second we compare who is there with who is shown. Coming, going, travelling and a lost connection (15 seconds of silence) are one case.
 - Where he is goes on ten times a second, as for an enemy: `update_pos_info` of one is `update_aoi_info` for the others.
+  If more than eight see him, his steps wait for the next tick and go together with those of all the others, in one message ([load.md](load.md)).
 - Only the properties in `PUBLIC` go to others, never what a player owns.
 - Without a weapon, the client shows his name and his dot on the map, but no body: it waits for `EventDoSetWeaponOnReady`. Of others, it takes the
   weapon from `Equip_weaponUid` {slot: uid} and `Equip_showWeaponItems` {slot: {weaponID, dyeColor}} (`EquipComponent.GetEquipDataByUID`).

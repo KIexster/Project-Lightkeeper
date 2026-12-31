@@ -105,7 +105,7 @@ class Player(asyncio.DatagramProtocol):
         parts = [message[i:i + 600] for i in range(0, len(message), 600)] or [b""]  # below 730 the client sends them whole
         for i, part in enumerate(parts):
             b = self.segment(gate.PUSH, len(parts) - 1 - i, gate.now_ms(), self.sn, part)
-            self.unsent[self.sn] = b, time.monotonic()
+            self.unsent[self.sn] = b, time.monotonic(), 0.5
             self.sn += 1
             self.raw(b)
 
@@ -113,9 +113,9 @@ class Player(asyncio.DatagramProtocol):
         now = time.monotonic()
         if self.greeting and now - self.greeting[1] > 1:
             self.hello(self.greeting[0])
-        for sn, (b, at) in list(self.unsent.items()):
-            if now - at > 0.5:
-                self.unsent[sn] = b, now
+        for sn, (b, at, wait) in list(self.unsent.items()):
+            if now - at > wait:  # each time it waits longer, or a slow server would drown in what it has already
+                self.unsent[sn] = b, now, wait * 1.5
                 self.world.resent += 1
                 self.raw(b)
 
@@ -255,7 +255,7 @@ def save(path, count):
     those = whole["avatars"]
     for number in range(count):
         one = str(FIRST + number)
-        those[one] = {"roleid": one, "name": f"Sim{number + 1}", "prefabID": 1, "login_step": gate.LOGIN_STEP_DONE, "tutorial_complete": True,
+        those[one] = {"roleid": one, "name": f"Sim{number + 1}", "prefabID": gate.DEFAULT_PREFAB, "login_step": gate.LOGIN_STEP_DONE, "tutorial_complete": True,
                       "first_game": False, "createTime": int(time.time()), "teamLevel": 60, "role": "h308"}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(whole, f)

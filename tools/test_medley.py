@@ -54,9 +54,14 @@ class Clones(test_ironbar.IronBar):
         self.assertAlmostEqual(chosen()[0][1] - ironbar.time.time(), medley.CHOOSE, delta=1)
         self.go(medley.CHOOSE - 1)
         self.assertIsNone(self.match.game)
+        late = self.red[0]
+        self.match.welcome(late)  # he comes only now: he has the page for the rest of the time
+        self.assertIs(chosen()[-1][0], late)
+        self.assertAlmostEqual(chosen()[-1][1] - ironbar.time.time(), 0.5, delta=0.4)
         self.go(1)
         self.assertTrue(self.match.game)
-        self.assertEqual(len(chosen()), len(self.players))
+        self.match.welcome(late)
+        self.assertEqual(len(chosen()), len(self.players) + 1)  # no page in the match
 
     def test_momentum(self):
         self.begin()

@@ -71,8 +71,7 @@ which they never do in a fight. That is only in this run.
   without the option makes it grey too. `--frame-generation-always` is for tests, and not offered.
 - **Controls:** the game's own mouse and keyboard controls (`--mouse`, see `mouse.md`), or its touch controls
   (`--touch-keys`, see `window.md`).
-- **Voice chat:** off by default (`voice=yes` in `launcher.ini`). On passes `--voice` to the server and `--voice --voice-mic` to the game (see `voice.md`). It is
-  grey if the loader does not have `--voice-mic`, or the copy of the game lacks one of the seven `libAudio*.so`.
+- **Voice chat** has no switch here: it is in the game (see `voice.md`). `--no-voice` among the options for the game goes to the server, too.
 - **Saves:** you play with the selected one. You can make a new one, back up, delete and restore.
 
 The main save is `runtime\gate_db.json`, the one that `drserver.py` uses by itself. The others are

@@ -578,8 +578,29 @@ weapon itself, `perkList` may have a second one. With them the nodes of the cata
 Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several"; that
 half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
 
-**Not there, because the texts have no number for it:** the lightning of 08s05, 10s04 and 16s06, the void projectiles of 02s01, the poison of 11s02, the chains of
-05s01, 06s01 and 11s01, the explosions of 03s01 and 08s03, and what the reload of 07s02 sets off. **Because the server does not know it:** hip fire or aiming
+**Lightning, storms, explosions, fire and poison** (`server/storms.py`, found 2026-12-31). Their texts have no number, but `PerkProData.perkProParams` has those of the
+real server, as shares of a plain shot. That this is how to read them, Polaris Lance shows: its explosion has 3, and 5.25 with the node whose text says "75 % more".
+
+| | |
+|---|---|
+| Polaris Lance (03s01, e220) | a precise hit costs no bullet; after four of them the next shot explodes (3 shots) and burns (0.2 every half second). An elite takes 1.5 times that, a Shinka 2, a boss 2.5. Catalyst: a precise kill explodes, too (1.5); nodes: the fire twice as strong; all explosions 75 % stronger and larger |
+| Riskrunner (06s01, e162) | Arc damage charges it: 50 % more damage, 20 % less Arc damage, longer with each kill, and some shots become chain lightning (1.2, and 0.8 for the next ones) that gives the bullet back. Catalyst: an Arc ability charges it, too; nodes: 75 and 25 %; chains 33 % stronger |
+| The Old Prefect (08s03, e184) | each hit in a row makes the target burn hotter (0.2 every half second for each) and take 5 % more from it. Catalyst: then it explodes (4, 5 m); nodes: 20 % more fire; an explosion twice as strong, half as large again |
+| 08s05 (e216) | the last mark brings lightning (3.6) |
+| Cloudstrike (10s04, e203) | a precise kill brings a bolt (1, 8 m), quick precise hits a storm: 3 within 5 m, and twice 1.5 within 2 m. Node: 30 % more |
+| Le Monarque (11s02, e222) | poison: 0.15 every 0.3 seconds, for 2.4 seconds; a precise hit gives it to all within 4 m; 30 % more for common ones and elites. Nodes: 6 m; 0.2 |
+| Thunderlord (16s06, e204) | a kill brings lightning (3), and so do many hits. After 17 and 33 shots without a pause it fires faster (0.1 and 0.083 seconds) and more precisely. Catalyst: lightning loads 7 bullets; nodes: with 8 hits, and half as strong again; after 7 and 15 shots |
+| Royal Contravene (05s01) | catalyst: who empties the magazine gets a bullet from the reserve for each hit |
+
+Ours, all at the top of the file: how long the fire of 03s01 and 08s03 burns and how often it hurts (5 seconds, every half second: that of the Two-Tailed Fox), and that five hits are its most; the
+0.8 seconds until 03s01 explodes and its 3 m; how long Riskrunner stays charged (5 seconds), how often it makes a chain (a quarter of the shots), and that this goes to three more within 8 m; that three quick hits
+are a storm, one every 2 seconds at most; that twelve hits of 16s06 bring lightning, 3 m wide; and that every arrow of 11s02 is a poisoned one (the server does not know how far the
+bow was drawn). A copy of VG247's list (https://vg247om.pages.dev/posts/destiny-rising-exotic-weapons-list) says the same about what they do, without numbers. One sees the damage, but not the lightning
+itself: which effects it has on the client is not known. Against other players all of it counts, too, with the numbers of `perkProParamsPvP`
+(Polaris Lance half, lightning 0.9 and not 3, poison a third); who is in the way of an explosion may be an enemy or an opponent, but never a teammate. A row without such numbers counts as against enemies.
+Tested with simulated fights (`tools/test_exotics.py`, `tools/test_pvp.py`) and in the game, most of them with hits that we called precise.
+
+**Not there:** the chains of 05s01 and 11s01 (no number, only for what a node adds), the scopes of 05s01, 02s01 (this client does not have the weapon), and what the reload of 07s02 sets off. **Because the server does not know it:** hip fire or aiming
 (08s04, 20s01, e209), and the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.
 
 **Not there yet:** how one gets a catalyst (the wish list, the kills that

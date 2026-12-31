@@ -516,6 +516,7 @@ class Perks:
         load["shots"] += 1
         load["shot lower"] = int(left <= self.size(uid) / 2)
         self.session.exotics.fire(uid, known, load, now, before)
+        self.session.exotics.storms.fire(uid, known, slot, left)
         load["shot follows"], load["follows"] = load["follows"], 0
         load["shot unstable"] = int(left - 1 < self.size(uid) / 2 and load["energy"] > 0)
         load["energy"] -= load["shot unstable"]
@@ -584,6 +585,7 @@ class Perks:
                 self.gifts[uid, "344"] = known["344"]["num_0"] * min(LOCK, self.same[1]) / LOCK
             self.precise = [when for when in self.precise if now - when < known.get("130", {}).get("num_0", RAPID)] + [now] * weak
             self.session.exotics.struck(uid, known, load, monster, weak)
+            self.session.exotics.storms.struck(uid, known, slot, monster, weak, tuple(enemy.pos))
             if (p := known.get("130")) and len(self.precise) >= 3:  # Triple Tap
                 self.precise = []
                 self.load(slot, int(p["num_1"]), free=True)
@@ -689,6 +691,7 @@ class Perks:
             self.kills[uid] = [when for when in self.kills[uid] if now - when < 8.0] + [now]
             quick = sum(now - when < 3.0 for when in self.kills[uid])
             session.exotics.killed(slot, uid, known, load, weak, bool(load["shot lower"]))
+            session.exotics.storms.killed(uid, known, slot, monster, weak, tuple(enemy.pos))
             if (p := known.get("212")) and now - self.loaded.get(uid, NEVER) < 3.0:  # Quick Reflexes
                 self.gifts[uid, "212"] = p["num_0"]
             if (p := known.get("306")) and weak:

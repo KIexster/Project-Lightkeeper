@@ -402,6 +402,7 @@ class Abilities:
         if not self.form:  # the attacks in a Super are not another one
             self.session.nine.gifts.cast(self.place(skill))
             self.session.enchant.cast(self.place(skill))
+            self.session.exotics.storms.cast()
             self.session.feats.cast(self.place(skill), MOVES in (conf.get("funcTagsList") or ()))
         if not self.form or self.place(skill) in ("activeSkill_1", "activeSkill_2"):
             self.session.traits.cast(skill, self.place(skill))

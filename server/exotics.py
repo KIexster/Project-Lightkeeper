@@ -7,6 +7,7 @@ import time
 import combat
 import handling
 import perks
+import storms
 
 NEVER = perks.NEVER
 SPINNING = 0.5  # OURS: with a longer pause between two shots the barrel has stopped
@@ -27,10 +28,13 @@ class Exotics:
     """Of the weapons that a session's player has with him. perks.py tells what happens."""
     def __init__(self, session):
         self.session = session
+        self.storms = storms.Storms(session)
         self.reset()
 
     def reset(self):
         """He comes to another place."""
+        self.storms.reset()
+        self.rows = {}  # uid -> [shots without a pause, when the last one was]
         self.glow = {}  # uid -> stacks of Vivid, until he dies
         self.marks = {}  # enemy -> [stacks of Judgment, until when, how long each holds, (how many go over to others, how far) or None]
         self.fires = {}  # enemy -> [until when, when it hurts next, how much, how far it spreads when the enemy dies]
@@ -68,7 +72,7 @@ class Exotics:
     # ---- how much harder a hit is ----
     def stronger(self, uid, known, load, monster, weak, lower):
         """lower: whether the bullet was one of the second half of the magazine."""
-        more, now = 0.0, time.monotonic()
+        more, now = self.storms.stronger(uid, known) + ("e184" in known and self.storms.worse(monster)), time.monotonic()
         if p := known.get("aw21s01"):  # Concerto: Vivid
             share = (known.get("ctaw07s01_02") or known.get("ctaw07s01") or {"num_1": p["num_0"]})["num_1"]
             more += self.glow.get(uid, 0) * (share + known.get("aw07s01_talent", {}).get("num_1", 0.0))
@@ -100,10 +104,16 @@ class Exotics:
         """A shot. before: when the last one was. load["shots"] has this one already."""
         if now - before > SPINNING or uid not in self.since:
             self.since = {uid: now}
+        self.rows[uid] = [self.row(uid) + 1, now]
         if (p := known.get("aw07s01_talent")) and "aw21s01" in known:
             load["melody"] += 1
             if load["melody"] % p["num_0"] == 0:
                 self.shine(uid, known)
+
+    def row(self, uid):
+        """So many shots without a pause."""
+        count, last = self.rows.get(uid, (0, NEVER))
+        return count if time.monotonic() - last <= SPINNING else 0
 
     def shine(self, uid, known):
         self.glow[uid] = min(int(known["aw21s01"]["num_1"]), self.glow.get(uid, 0) + 1)
@@ -112,9 +122,10 @@ class Exotics:
         """The first hit of a shot."""
         now = time.monotonic()
         if (p := known.get("aw08s05")) and weak:
-            spread = known.get("ctaw08s05")
+            spread, before = known.get("ctaw08s05"), self.stacks(monster)
             self.marks[monster] = [min(int(p["num_1"]), self.stacks(monster) + 1), now + p["num_2"], p["num_2"],
                                    spread and (int(spread["num_0"]), spread["num_1"])]
+            self.storms.judged(uid, known, monster, before, self.marks[monster][0])
         if p := known.get("aw07s02"):
             weapon = self.session.weapons[uid]
             base = combat.weapon(weapon["weaponID"])[1].get("maxHitDamageMonster", 25.0) * combat.better(weapon)
@@ -128,8 +139,6 @@ class Exotics:
             load["ends"] = load["ends"] + 1 if weak else 0
             if load["ends"] >= ENDS:
                 load["ends"], self.until[uid, "aw08s02_talent"] = 0, now + ENDS_LAST
-        if "ctaw10s04_01" in known and weak and len(self.session.perks.precise) > 1:  # e203: quick precise hits make a storm
-            self.until[uid, "ctaw10s04_01"] = now + known["ctaw10s04_01"]["num_0"]
 
     def light(self, monster, amount, spreads):
         """It burns, or goes on doing so. OURS: that a second fire does not come on top."""
@@ -162,6 +171,7 @@ class Exotics:
 
     def gone(self, monster, place):
         """An enemy is dead, whoever it was."""
+        self.storms.gone(monster)
         now, others = time.monotonic(), self.session.nine.gifts
         fire, count, mark = self.fires.pop(monster, None), self.stacks(monster), self.marks.pop(monster, None)
         if fire and fire[0] > now and fire[3]:
@@ -178,6 +188,7 @@ class Exotics:
             self.session.perks.gifts[uid, "e219"] = p["num_0"] * min(HARVEST, load["kills"]) / HARVEST
             self.session.perks.others(slot, 1.0)
         self.faster.pop(uid, None)
+        self.storms.reloaded(uid)
         if "ctaw08s04_02" not in known:
             for which in PAID, SETTLED:
                 self.dues.pop((uid, which), None)
@@ -190,8 +201,8 @@ class Exotics:
 
     def hands(self):
         """What the client has to know (handling.py)."""
-        found = {f"{handling.RATE}@add@Exotic@{slot}": round(self.faster[ammo[0]], 4)
-                 for slot, ammo in list(self.session.ammo.items()) if self.faster.get(ammo[0])}
+        found = {**self.storms.hands(), **{f"{handling.RATE}@add@Exotic@{slot}": round(self.faster[ammo[0]], 4)
+                                           for slot, ammo in list(self.session.ammo.items()) if self.faster.get(ammo[0])}}
         for slot, ammo in list(self.session.ammo.items()):
             paid, settled = self.due(ammo[0], PAID), self.due(ammo[0], SETTLED)
             if not paid and not settled:
@@ -208,6 +219,7 @@ class Exotics:
 
     def tick(self, now):
         """Ten times a second."""
+        self.storms.tick(now)
         for monster, fire in list(self.fires.items()):
             if self.session.monsters.get(monster, 0) <= 0:
                 self.fires.pop(monster, None)

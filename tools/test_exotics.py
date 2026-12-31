@@ -8,6 +8,7 @@ import types
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
 import simfight  # noqa: E402
+import storms  # noqa: E402
 from simfight import check, clock, combat, done  # noqa: E402
 
 M, N, FAR = b"M" * 16, b"N" * 16, b"F" * 16
@@ -192,5 +193,173 @@ check("Sweet Business: at once", found[0], 1.0)
 check("Sweet Business: two seconds", found[25], 1.25)
 check("Sweet Business: four seconds", found[-1], 1.5)
 check("Sweet Business: a pause", shot(s, dt=1.0), 1.0)
+
+# ---- storms.py: lightning, explosions, fire and poison, as shares of a plain shot ----
+
+def same(what, got, want):
+    if got != want:
+        print("     ", what, got, "not", want)
+    check(what, got == want, True)
+
+
+def pays(s, monster=None):
+    """What has been dealt since the last look by all that is not a shot, as so many shots: {enemy: how many}."""
+    plain, found = storms.Foes(s.exotics.storms, "U").plain, {}
+    for who, amount, how in s.dealt:
+        if how is None:
+            found[who] = round(found.get(who, 0) + amount / plain, 3)
+    s.dealt = []
+    return found if monster is None else found.get(monster, 0)
+
+
+def wait(s, seconds):
+    """Time goes by. Returns what that has cost whom."""
+    s.dealt = []
+    for _ in range(round(seconds * 10)):
+        clock[0] += 0.1
+        s.exotics.tick(clock[0])
+    return pays(s)
+
+
+def every(weapon):
+    """All nodes of its catalyst."""
+    return node(weapon, *[f"ct{weapon}{end}" for end in ("", "_01", "_02")])
+
+
+s = fight("aw03s01", "e220")
+s.ammo["kinetic"][2] = 9
+for _ in range(4):
+    shot(s, True)
+same("Polaris Lance: precise hits cost no bullet", s.ammo["kinetic"][2], 9)
+same("Polaris Lance: nothing explodes yet", wait(s, 2), {})
+shot(s)
+same("Polaris Lance: the fifth explodes, and it burns", wait(s, 7), {M: 5.0, N: 5.0})
+shot(s)
+same("Polaris Lance: only that one", wait(s, 7), {})
+for number in range(5):
+    shot(s, number < 4)
+mine = s.weapons.pop("U")
+s.exotics.tick(clock[0] + 1)  # it was due after he had taken the weapon apart
+s.weapons["U"] = mine
+same("Polaris Lance: no explosion of a weapon that is gone", wait(s, 7), {})
+boss = next(k for k, v in combat.table("BasePrefab/MonsterPrefab").items() if v.get("numericTier") == 6)
+s.foes[M].prefab_id = boss
+for _ in range(5):
+    shot(s, True)
+same("Polaris Lance: 2.5 times against a boss", wait(s, 7)[M], 12.5)
+s = fight("aw03s01", nodes=every("aw03s01"))
+for _ in range(5):
+    shot(s, True)
+same("Polaris Lance: with its catalyst", wait(s, 7), {M: 9.25, N: 9.25})
+s.dealt = []
+kill(s, True)
+same("Polaris Lance: a precise kill explodes", pays(s), {M: 2.625})
+kill(s)
+same("Polaris Lance: another one does not", pays(s), {})
+
+s = fight("aw06s01", "e162")
+random.random = lambda: 0.0
+same("Riskrunner: nothing by itself", (shot(s), pays(s)), (1.0, {}))
+same("Riskrunner: the first Arc hit is a whole one", s.exotics.storms.braced(1), 1.0)
+same("Riskrunner: the next one is less", s.exotics.storms.braced(1), 0.8)
+same("Riskrunner: other elements do not count", s.exotics.storms.braced(2), 1.0)
+s.ammo["kinetic"][2] = 9
+same("Riskrunner: charged", shot(s), 1.5)
+same("Riskrunner: lightning goes to the next one", pays(s), {M: 1.2, N: 0.8})
+same("Riskrunner: and gives the bullet back", s.ammo["kinetic"][2], 9)
+clock[0] += 4
+kill(s)
+clock[0] += 4
+same("Riskrunner: a kill makes it last", shot(s), 1.5)
+clock[0] += 6
+same("Riskrunner: it ends", shot(s), 1.0)
+random.random = lambda: 0.999
+s = fight("aw06s01", "e162", nodes=every("aw06s01"))
+s.characters.role = next(role for role, row in combat.table("RoleData").items() if row.get("elementType") == 1)
+s.exotics.storms.cast()
+same("Riskrunner: with its catalyst an Arc ability is enough", shot(s), 1.75)
+same("Riskrunner: and it protects better", s.exotics.storms.braced(1), 0.75)
+
+s = fight("aw08s03", "e184")
+same("The Old Prefect: 5 % more for each hit before", [round(shot(s), 3) for _ in range(7)], [1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.25])
+s.exotics.tick(clock[0])  # what was due while he shot
+same("The Old Prefect: burns for five seconds", wait(s, 7), {M: 10.0})
+same("The Old Prefect: and then no more", shot(s), 1.0)
+s = fight("aw08s03", "e184", nodes=every("aw08s03"))
+for _ in range(5):
+    shot(s)
+same("The Old Prefect: explodes with the fifth", pays(s), {M: 8.0, N: 8.0})
+
+s = fight("aw08s05", "e216")
+for number in range(7):
+    shot(s, True)
+    same(f"08s05: lightning only with the fifth mark ({number + 1})", pays(s), {M: 3.6} if number == 4 else {})
+
+s = fight("aw10s04", "e203")
+s.foes[N].pos[0] = 6.0
+for number in range(3):
+    shot(s, True)
+same("Cloudstrike: the third quick precise hit makes a storm", pays(s), {M: 3.0, N: 3.0})
+same("Cloudstrike: two small bolts each", wait(s, 2), {M: 3.0, N: 3.0})
+s = fight("aw10s04", "e203", nodes=node("aw10s04", "ctaw10s04_02"))
+kill(s, True)
+same("Cloudstrike: lightning where a precise kill was", pays(s), {M: 1.3})
+kill(s)
+same("Cloudstrike: not for others", pays(s), {})
+
+s = fight("aw11s02", "e222")
+shot(s)
+same("Le Monarque: poison, 30 % more for a common one", wait(s, 4), {M: 1.56})
+shot(s, True)
+same("Le Monarque: a precise hit gives it to those near", wait(s, 4), {M: 1.56, N: 1.56})
+
+s = fight("aw16s06", "e204")
+kill(s)
+same("16s06: lightning where one was killed", pays(s), {M: 3.0})
+s.foes[N].pos[0] = 30.0
+found = []
+for _ in range(12):
+    shot(s, dt=0.1)
+    found.append(pays(s, M))
+same("16s06: and with the twelfth hit", found, [0] * 11 + [3.0])
+same("16s06: faster the longer he fires", s.exotics.hands(), {})
+for _ in range(5):
+    shot(s, dt=0.1)
+same("16s06: from the 17th on", s.exotics.hands(), {"incFireSpeed@add@Exotic@kinetic": 0.333, "advPrecision@add@Exotic@kinetic": 10})
+clock[0] += 1
+same("16s06: a pause ends it", s.exotics.hands(), {})
+s = fight("aw16s06", "e204", nodes=every("aw16s06"))
+s.ammo["kinetic"][2:] = [9, 100]
+kill(s)
+same("16s06: with its catalyst", (pays(s), s.ammo["kinetic"][2:]), ({M: 4.5}, [16, 93]))
+
+s = fight("aw05s01", nodes=every("aw05s01"))
+size = combat.magazine("aw05s01")[0]
+for number in range(size):
+    if number != 1:
+        shot(s)
+    else:  # one goes past
+        clock[0] += 0.2
+        s.perks.fire("kinetic")
+        s.ammo["kinetic"][2] -= 1
+same("Royal Contravene: empty", s.ammo["kinetic"][2], 0)
+wait(s, 0.5)
+same("Royal Contravene: a bullet for each hit", s.ammo["kinetic"][2], size - 1)
+
+s = fight("aw03s01", "e220")
+for name in ("e162", "e184", "e203", "aw11s02", "e204"):  # he dies by the very shot: places does not have him any more
+    s.weapons["U"]["perkList"].append(name)
+s.perks.reset()
+s.exotics.storms.braced(1)
+random.random = lambda: 0.0
+place = s.places.pop(M)
+s.monsters[M] = 0
+for _ in range(9):
+    clock[0] += 0.2
+    s.perks.fire("kinetic")
+    s.perks.struck(M, s.foes[M], True, False, 5.0, 100.0)
+kill(s, True, M)
+wait(s, 8)
+same("whoever is gone already does no harm", M in s.places, False)
 random.random = dice
 done()

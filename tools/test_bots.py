@@ -239,7 +239,7 @@ class Foes(Walkers):
         return one
 
     def lost(self, one):
-        return 1000.0 - self.a.monsters[one.eid]
+        return 1000.0 - self.a.monsters.get(one.eid, 0.0)
 
 
 class Shooting(Foes):
@@ -315,6 +315,28 @@ class Shooting(Foes):
         self.near.immune = True
         self.tick(20)
         self.assertEqual(self.lost(self.near), 0)
+
+    def test_one_falls_and_takes_another_along(self):
+        self.far.pos[:] = self.near.pos
+        self.a.monsters[self.near.eid] = self.a.monsters[self.far.eid] = 10.0
+
+        def dies(monster, enemy, by):
+            self.felled.append(enemy)
+            self.a.monsters.clear()
+        self.a.enemy_dies = dies
+        self.throws("h308", 3)
+        self.assertEqual(len(self.felled), 1)
+
+    def test_he_stands_while_he_throws_and_then_comes_along(self):
+        self.throws("h308", 0.1)
+        self.assertGreater(self.bot.throwing, self.now)
+        before = self.bot.position
+        x, y, z = self.a.position
+        self.goes(*((x, y, z + step) for step in range(1, 6)))
+        self.assertLess(self.now, self.bot.throwing)
+        self.assertEqual(self.bot.position, before)
+        self.tick(40)
+        self.assertGreater(math.dist(self.bot.position, before), 1.0)
 
     def test_the_mission_ends_while_he_throws(self):
         self.throws("h308", 0.3)

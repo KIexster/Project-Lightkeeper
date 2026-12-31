@@ -201,6 +201,7 @@ class Bot:
             "Head_faceID": "fh01", "Head_faceCreateData": FACE,
             "SkillLite_skillData": {TRIGGER: {"skillID": TRIGGER, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}, **botthrows.skills(role)}})
         self.characters, self.charged = types.SimpleNamespace(role=role), None  # when he can throw again (botthrows.py)
+        self.throwing = 0.0  # until when he stands because of a throw
 
     dungeon, offline, spaceno, space_id = (property(lambda self, name=name: getattr(self.host, name, None)) for name in ("dungeon", "offline", "spaceno", "space_id"))
 
@@ -405,7 +406,7 @@ class Bots:
                     continue
                 if bot.behind() > LOST:
                     bot.put(*self.beside(number + 1))
-                bot.walk(GAP + APART * number, seconds)
+                bot.walk(GAP + APART * number, 0.0 if now < bot.throwing else seconds)  # he catches up afterwards
                 if bot.waits and leader.landed:  # the player was still in the air when the bot was put beside him, and the client leaves a bot there
                     bot.position = bot.position[0], leader.position[1], bot.position[2]
         for number, bot in enumerate(self.here):  # not in step with each other

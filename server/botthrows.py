@@ -103,7 +103,7 @@ class Throws:
             return False
         bot.charged = now + self.number(throw.recharge) + random.uniform(*LATE)
         bot.again, bot.fired = now + throw.ends + random.uniform(*RESTS), now
-        bot.dodged, bot.to = now, None  # he stands while he throws
+        bot.dodged, bot.to, bot.throwing = now, None, now + throw.ends  # he stands while he throws
         cast, bot.bullet = bot.bullet + 2, bot.bullet + 2 + 8
         self.voice.tells(bot, "State.HandleFromRPC", CAST, {"fireType": 51, "skillID": throw.skill})
         self.tells(bot, (1, {10: throw.skill, 1: cast, 202: True}), (5, {57: 1, 1: cast}))
@@ -182,6 +182,8 @@ class Hunts(Throws):
         return None  # not known: as high as the enemy
 
     def hurts(self, now, bot, one, throw):
+        if not self.squad.open(one):  # the end of one before it in the same blast has taken it along
+            return
         grown = self.squad.grown()
         extra = combat.table("SkillLiteParamData").get(throw.cost, {}).get("RobotExtraRatio", 1.0)
         self.squad.hit(bot, one, self.number(throw.cost) * extra * grown)

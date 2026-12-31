@@ -33,6 +33,16 @@ What it was:
 A login still stops the server for about 0.2 s, because the first arrival in Haven goes through all quests, Triumphs and diaries. When 60 come within six
 seconds, as after a restart of the server, the last one waits for 13 seconds. So 100 is the end for this server, and 60 is comfortable.
 
+## When the server stands still
+
+Everything in the gate runs in one thread. While it reads tables from a slow disk (the first time after a start, or when games read from the same disk) it
+answers nobody. On 2026-12-31 it stood still for about ten and for seven and a half seconds, and both times the client hung up: it does so after some five
+seconds without a word ([port.md](port.md), link keepalive), says nothing any more, and stays on its loading screen. The server closed those sessions 120
+seconds later, which looked like the cause and was not.
+
+`gate.Heart` is a second thread. If the ticker has had no turn for 1.5 seconds, it sends every client the same keepalive (the last ack again) each half
+second, until the ticker is back. It changes nothing in the sessions. The player still waits as long as the server needs. The numbers are **ours**.
+
 ## Several groups at the same time
 
 ```

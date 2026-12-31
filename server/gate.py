@@ -30,6 +30,7 @@ import random
 import socket
 import struct
 import sys
+import threading
 import time
 import traceback
 import json
@@ -319,9 +320,7 @@ SERVER_ZONE = os.environ.get("DRGATE_ZONE", "UTC")  # pytz time zone name sent i
 # count the days from there; the raids open on the fourth
 OPENED = 1756339200
 KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silence before a keepalive
-# Seconds without a word from a client until its session is closed. While it loads a place it says nothing at all, and from a hard disk that others use,
-# too, that took more than 200 (2026-12-31): so it gets more time then. Both are ours
-SILENT, SILENT_LOADING = 120, 600
+STALLED = 1.5  # seconds without a turn of the ticker until Heart keeps the links alive in its place
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
 PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
@@ -450,11 +449,6 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         to send, repeat the ack of the last segment received."""
         if self.rcv_nxt and time.monotonic() - self.last_tx > KEEPALIVE:
             self.send_raw(self.seg(ACK, 0, now_ms(), self.rcv_nxt - 1))
-
-    def gone(self, now):
-        """Whether his client has been silent for too long."""
-        loads = self.avatar_id and not (self.arrived and self.settled)
-        return now - self.last_seen > (SILENT_LOADING if loads else SILENT)
 
     # ---- datagrams from the client ----
     def datagram(self, b):
@@ -2009,8 +2003,31 @@ async def who_plays(was, wait=5):
         await asyncio.sleep(0.1)
 
 
+class Heart(threading.Thread):
+    """Keeps the links alive while the server stands still. Everything here runs in one thread; if that reads tables from a slow disk, nobody hears
+    from it, and after some five seconds the client hangs up and stays on its loading screen for good (docs/load.md). This thread sends the same
+    keepalive meanwhile, and nothing else. It only reads what belongs to the sessions."""
+
+    def __init__(self, proto, sock):
+        super().__init__(name="gate-heart", daemon=True)
+        self.proto, self.sock, self.beat, self.stop = proto, sock, time.monotonic(), threading.Event()
+
+    def run(self):
+        while not self.stop.wait(0.5):
+            if time.monotonic() - self.beat > STALLED:
+                self.pump()
+
+    def pump(self):
+        for s in list(self.proto.sessions.values()):
+            if s.rcv_nxt and not s.over:
+                try:
+                    self.sock.sendto(s.prefix + s.seg(ACK, 0, now_ms(), s.rcv_nxt - 1), s.addr)
+                except OSError:  # the next one is half a second away
+                    pass
+
+
 class GateUdp(asyncio.DatagramProtocol):
-    here = None
+    here = heart = None
 
     def __init__(self):
         self.sessions = {}
@@ -2018,7 +2035,15 @@ class GateUdp(asyncio.DatagramProtocol):
 
     def connection_made(self, transport):
         self.transport = transport
+        sock = getattr(transport.get_extra_info("socket"), "_sock", None)  # the transport itself must not be used by another thread
+        if sock:
+            self.heart = Heart(self, sock)
+            self.heart.start()
         asyncio.get_running_loop().create_task(self.ticker())
+
+    def connection_lost(self, exc):
+        if self.heart:
+            self.heart.stop.set()
 
     def error_received(self, exc):
         LOGF(f"gate UDP: {type(exc).__name__}: {exc}")
@@ -2045,6 +2070,8 @@ class GateUdp(asyncio.DatagramProtocol):
         while True:
             await asyncio.sleep(0.1)
             t = time.monotonic()
+            if getattr(self, "heart", None):
+                self.heart.beat = t
             if DB.due and t > DB.due:
                 DB.save()
             for key, s in list(self.sessions.items()):
@@ -2054,8 +2081,8 @@ class GateUdp(asyncio.DatagramProtocol):
                         continue
                     if s.crew.silent(t):
                         s.crew.abandon()
-                    if s.crew.finished if s.crew.empty else s.gone(t):
-                        s.log("the mission without its host is over" if s.crew.empty else f"session idle for {t - s.last_seen:.0f} s: dropped")
+                    if s.crew.finished if s.crew.empty else t - s.last_seen > 120:
+                        s.log("the mission without its host is over" if s.crew.empty else "session idle for 120 s: dropped")
                         try:
                             s.strikes.stop_looking()
                             s.crew.leave()

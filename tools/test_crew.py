@@ -907,7 +907,7 @@ class Gone(Players):
         for key, one in list(self.proto.sessions.items()):
             if one.crew.silent(now):
                 one.crew.abandon()
-            if one.crew.finished if one.crew.empty else one.gone(now):
+            if one.crew.finished if one.crew.empty else now - one.last_seen > 120:
                 del self.proto.sessions[key]
             elif one.crew.empty:
                 one.crew.carry_on()

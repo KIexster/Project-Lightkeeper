@@ -161,7 +161,8 @@ class Throws:
 
 class Hunts(Throws):
     """Those of the bots in a team (bots.Bots), against enemies. Ours: the numbers of the first level of the ability, and that they grow with the weapon of
-    the player whom he follows, as his shots do."""
+    the player whom he follows, as his shots do. RobotExtraRatio: only six numbers of abilities have it, these two among them, and Robot is the client's
+    name for a bot. So the bots of live most likely had them, and hit so much harder; that it is meant so is our reading. Against players we leave it out."""
     value = "PVEVal"
 
     @property
@@ -182,7 +183,8 @@ class Hunts(Throws):
 
     def hurts(self, now, bot, one, throw):
         grown = self.squad.grown()
-        self.squad.hit(bot, one, self.number(throw.cost) * grown)
+        extra = combat.table("SkillLiteParamData").get(throw.cost, {}).get("RobotExtraRatio", 1.0)
+        self.squad.hit(bot, one, self.number(throw.cost) * extra * grown)
         if throw.lasts:
             kind = throw.lasts
             for number in range(1, int(self.number(kind.lasts) / kind.every) + 1):

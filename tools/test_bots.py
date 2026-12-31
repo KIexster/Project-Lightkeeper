@@ -289,18 +289,17 @@ class Shooting(Foes):
         return self.lost(self.near), self.lost(self.far)
 
     def test_ikora_throws(self):
-        self.assertEqual(self.throws("h102", 0.3), (0, 0))  # still in her hand
+        self.assertEqual(self.throws("h102", 0.6), (0, 0))  # in the air, both well aimed
         self.near.pos[2] += 5.0  # they follow it
-        grown = self.bots.grown()
         self.tick(20)
-        self.assertEqual((self.lost(self.near), self.lost(self.far)), (min(1000.0, 1000.0 * grown), 0))
+        self.assertEqual((self.lost(self.near), self.lost(self.far)), (1000.0, 0))
 
     def test_wolf_throws_and_it_burns(self):
         grown = self.bots.grown()
-        self.assertAlmostEqual(self.throws("h308", 1.2)[0], 230.0 * grown, delta=1)
+        self.assertAlmostEqual(self.throws("h308", 1.2)[0], 1.5 * 230.0 * grown, delta=1)
         self.assertGreater(self.bot.charged, self.now + 11)  # 13 seconds, and not the 26 against players
         self.tick(100)
-        self.assertAlmostEqual(self.lost(self.near), (230.0 + 8 * 18.0) * grown, delta=1)
+        self.assertAlmostEqual(self.lost(self.near), (1.5 * 230.0 + 8 * 18.0) * grown, delta=1)
         self.assertEqual((self.lost(self.far), self.bots.throws.later), (0, []))
 
     def test_a_throw_goes_past(self):

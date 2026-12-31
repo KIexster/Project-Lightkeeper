@@ -605,6 +605,25 @@ class Match(test_ironbar.IronBar):
         self.go(1)
         self.assertEqual((self.lost(), 1143 in self.spells()), (0, True))
 
+    def test_no_following_through_walls(self):
+        bot = self.throws("h102")
+        self.squad.throws.begins(bot, self.a, self.now)
+        self.go(0.5)
+        self.a.position, self.squad.sees = (12.0, 0.0, 10.0), lambda *args: False
+        self.go(2)
+        self.assertEqual((self.spells(), self.lost()), ([923, 927, 924, 928], 0))
+
+    def test_a_new_round_while_he_throws(self):
+        bot = self.throws("h308")
+        self.squad.throws.begins(bot, self.a, self.now)
+        self.go(0.8)
+        self.told.clear()
+        self.squad.gather()
+        self.assertEqual([what[0] for name, *what in self.told if name.startswith("State")], [305])
+        self.assertEqual(self.told[-1][1][0][1:], [15, {1: 3}])
+        self.go(3)
+        self.assertEqual((self.lost(), len(self.told)), (0, 3))
+
     def test_who_leaves_before_it_flies(self):
         for role in "h102", "h308":
             with self.subTest(role):

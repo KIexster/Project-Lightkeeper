@@ -48,7 +48,11 @@ class Throws:
         self.squad, self.later = squad, []  # (when, what, with what): what is in the air
 
     def clear(self):
-        self.later = []
+        """The round or the match is over: nothing goes off any more, and who is still throwing takes his weapon again."""
+        later, self.later = self.later, []
+        for when, what, *rest in later:
+            if what == self.ends:
+                what(when, *rest)
 
     def tick(self, now):
         due = sorted((one for one in self.later if one[0] <= now), key=lambda one: one[0])
@@ -117,8 +121,8 @@ class Throws:
         return [x, (height if height is not None and abs(height - y) < 3.0 else y) + CHEST, z]
 
     def bursts(self, now, bot, whom, throw, body, spell, hand, spot):
-        if whom and not whom.combat.dead and whom in self.squad.opponents(bot) and math.dist(whom.position, spot) < FAR:
-            spot = [whom.position[0], whom.position[1] + CHEST, whom.position[2]]  # it has followed him
+        if whom and not whom.combat.dead and whom in self.squad.opponents(bot) and math.dist(whom.position, spot) < FAR and self.squad.sees(bot, whom):
+            spot = [whom.position[0], whom.position[1] + CHEST, whom.position[2]]  # it has followed him, but not through a wall
         away = max(math.dist(hand, spot), 0.1)
         way = [(b - a) / away for a, b in zip(hand, spot)]
         blast = body + 4 if throw.homes else body + 2

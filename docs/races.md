@@ -126,6 +126,9 @@ The server does not hear how much nitro is left or for how long he is at full sp
 first place with 3 units of nitrogen left", and 17530. At the end the client reports the places where he got slower than 75 and faster than 100
 (`SparrowRace.ReportSpeedRecord`), without a time.
 
+Nothing counts these yet either: the snowballs and places of the snow races (31901 and 31903 to 31906: `sparrowRacingSnowFireNum`, `sparrowRacingSnowFrozenNum`,
+`sparrowRacingSnowRank`) and the cups (30801 to 30806: `sparrowRacingCup`).
+
 ## Ours
 
 The names of the bots, the row of bottles and the Goblins on the other tracks, and that nothing hurts the player or his Sparrow during a race. A checkpoint

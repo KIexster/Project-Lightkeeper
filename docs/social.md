@@ -280,7 +280,7 @@ that either player belongs to a particular guild. Run `tools/test_chat.py` and
 
 ## Not there yet
 
-- Commendations, gold medals, matches of the Crucible.
+- The bar with the [commendations](commendations.md) in a profile, gold medals, matches of the Crucible.
 - The channel of the clan, voice; the timeline (Updates). The Mentor Handbook has its own page (`docs/mentor.md`). That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
 - What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test

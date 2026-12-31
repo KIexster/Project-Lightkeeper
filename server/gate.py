@@ -115,6 +115,7 @@ import synthesis
 import talents
 import traits
 import training
+import den
 import triumphs
 import trove
 import wardrobe
@@ -335,7 +336,7 @@ LINK = ("conv", "sid", "cookie", "cookie2", "rcv_nxt", "rcv_buf", "frags", "snd_
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, publicevents.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
-                  training.Handlers, chase.Handlers, coliseum.Handlers,
+                  training.Handlers, den.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, ironbar.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers, clan.Handlers, hunt.Handlers, wish.Handlers,
@@ -387,6 +388,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.training = training.Training(self)
+        self.den = den.Den(self)
         self.exotics = exotics.Exotics(self)  # before the perks, which reset it
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
         self.fittings, self.handling = fittings.Fittings(self), handling.Handling(self)
@@ -787,7 +789,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if mission:
                 reached = avatar.get("prologue_step")
                 self.enter_dungeon(PROLOGUE_M1, prologue.STORY[prologue.checkpoint(reached)]["back"] if reached else None)
-            elif spaceno:
+            elif spaceno and not (avatar.get("denLogin") and self.den.enter()):  # he may want to begin in the home of his clan
                 self.enter_space(spaceno, SPAWN, 0.0)
 
     def enter_dungeon(self, dungeon, start=None, **more):
@@ -833,6 +835,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan.leave()
         self.trove.leave()
         self.training.leave()
+        self.den.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
@@ -957,6 +960,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         to = game_table("DestinationMapData").get(pin, {})
         if to.get("transportSpace") == training.SPACE:
             self.training.enter()
+        elif to.get("transportSpace") == den.SPACE:
+            self.den.enter()
         elif "transportSpace" in to:
             self.enter_space(to["transportSpace"], to.get("transportPosition", to["Position"])[:3], to.get("transportYaw", 0.0))
         else:
@@ -988,6 +993,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.football.arrive()
         self.haven.arrive()
         self.training.arrive()
+        self.den.arrive()
         self.fishing.arrive()
         self.conditions.arrive()
         self.rewards.arrive()
@@ -1762,6 +1768,9 @@ NPC_CHOICES = {
               (161, "Exchange_FISH")],  # Pandora-7, as in a recording: the draws, Fishing Level, Fishing Ability, Fishing Supplies
     "n2177": [(122, "Vendor_TREASURE_BEACON")],  # Ata: Specialty Exchange
     "n2217": [(135, "Vendor_TROVE")],  # Donovan-17: Donovan's Exchange
+    # In the Wolf Den (den.py). The choices are those of the game for the home of a clan; which of the two offers which is ours
+    "n2197": [(129, "ClanHouseClickOutdoorEdit"), (128, "ClanHouseClickAppearance"), (145, ""), (168, "ClanHouseDefaultSpaceSetting")],
+    "n2198": [(116, "Vendor_HOME"), (166, "Clan_Main")],
     "n2333": [(77, "RenownReward1"), commissions.CHOICE],  # Shira: Your Reputation (Red Sea Rift), the daily commissions
     "n2373": [(122, "Vendor_TREASURE_BEACON_REDSEA")],  # Ahmed: Specialty Exchange
 }

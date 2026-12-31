@@ -789,7 +789,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if mission:
                 reached = avatar.get("prologue_step")
                 self.enter_dungeon(PROLOGUE_M1, prologue.STORY[prologue.checkpoint(reached)]["back"] if reached else None)
-            elif spaceno:
+            elif spaceno and not (avatar.get("denLogin") and self.den.enter()):  # he may want to begin in the home of his clan
                 self.enter_space(spaceno, SPAWN, 0.0)
 
     def enter_dungeon(self, dungeon, start=None, **more):
@@ -1768,6 +1768,9 @@ NPC_CHOICES = {
               (161, "Exchange_FISH")],  # Pandora-7, as in a recording: the draws, Fishing Level, Fishing Ability, Fishing Supplies
     "n2177": [(122, "Vendor_TREASURE_BEACON")],  # Ata: Specialty Exchange
     "n2217": [(135, "Vendor_TROVE")],  # Donovan-17: Donovan's Exchange
+    # In the Wolf Den (den.py). The choices are those of the game for the home of a clan; which of the two offers which is ours
+    "n2197": [(129, "ClanHouseClickOutdoorEdit"), (128, "ClanHouseClickAppearance"), (145, ""), (168, "ClanHouseDefaultSpaceSetting")],
+    "n2198": [(116, "Vendor_HOME"), (166, "Clan_Main")],
     "n2333": [(77, "RenownReward1"), commissions.CHOICE],  # Shira: Your Reputation (Red Sea Rift), the daily commissions
     "n2373": [(122, "Vendor_TREASURE_BEACON_REDSEA")],  # Ahmed: Specialty Exchange
 }

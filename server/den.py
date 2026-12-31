@@ -9,16 +9,22 @@ import time
 import gate
 import hangar
 import haven
+import strikes
 
 SPACE, ENTITY, PIECE = 1015, "WorldGuildHomeDataEntity", "Furniture"
-BUILDING = "ClanBuilding"  # it knows its place itself, by its kind
 SPAWN = (-42.32, 1.6, 26.0), 1.8097  # SpaceData
+SCRIPT = "Clan_House"  # its level script (runtime/levels)
+# What one can do at the things of the script: the choice (InteractData), and the screen that it opens (PanelJumpLogic). By their names, "command
+# table of the Pack Hunt" and "table for visitors", and those of the choices
+TABLES = {"狼群猎域指挥台": (169, "ClanTreasureMap"), "接引桌台": (167, "ClanHouseVisitor")}
+FLAG = "GuildHomeFlag"
 OUTSIDE, INSIDE, HOUSES = 0, 1, 2  # UConst.ClanHouseEditAreaEnum: the furniture, that of the hangar, and how the buildings look
 AREAS = OUTSIDE, INSIDE, HOUSES
 FREE, INVITED, CLOSED = 1, 2, 3  # UConst.GuildVisitState
 WELCOME, FULL, UNINVITED, FAILED = 1, 2, 3, 4  # UConst.GuildVisitResult
 EDITING, PREVIEW = 1, 2  # UConst.GuildHomeEditingType. The second is for those who may not build: they can only try, nothing is saved
 PIECES, FAR = 600, 300.0  # in one area, and metres from the middle. Ours: only against nonsense
+DAYS, GUESTS = 30, 50  # the longest invitation, and how many in one. Ours
 NAME = 14  # characters, as the name of a clan
 TEXTS, NUMBERS = ("furnitureSetID", "ugcUuid"), ("furnitureSetAssetID", "areaID")
 EMPTY = {"ugcData": {"furnitureMap": {}}, "editingMemId": "", "lastEditFinishId": "", "lastEditFinishTime": 0.0, "lastSaveFinishTime": 0.0}
@@ -107,12 +113,12 @@ def props(clan, sessions):
 class Den:
     """The visit of a session's player."""
     def __init__(self, session):
-        self.session, self.building = session, None
+        self.session, self.building, self.trying = session, None, False  # trying: in the preview mode
         self.leave()
 
     def leave(self):
         self.stop()
-        self.houses = {}  # {kind: (its entity, which)}
+        self.trying = False
         self.home, self.data, self.shown = None, None, {}  # which clan's; the entity that says so; {piece: its entity}
 
     @property
@@ -162,25 +168,40 @@ class Den:
             return self.enter() if his else self.out()
         self.data = self.session.create_in_space(ENTITY, {"createTime": time.time(), "gameTime": -1.0, "guildId": clan["id"], **self.about(clan)}, self.session.position)
         self.show()
+        self.fill()
+
+    def fill(self):
+        """The tables, the benches and the flag. (The two people come with the characters of a place, gate.show_people.)"""
+        try:
+            level = strikes.level(SCRIPT)
+        except OSError:
+            return self.session.log(f"den: the level script {SCRIPT} is missing in runtime/levels (tools/gamedata.py makes it)")
+        for key, thing in level.things.items():
+            cls, choice = thing["Type"], TABLES.get(thing["Edit"]["editName"])
+            props = {"belongEtsName": SCRIPT, "instanceID": key, "entityKey": key, "createTime": time.time(), "rotation": list(level.turn(thing))}
+            if choice:
+                props.update(haven.usable(*choice), Status_state=haven.READY)
+            elif cls == haven.SEAT:
+                props.update(haven.usable(haven.SIT), dressID=haven.SEATED, currentUseAvatarID="")
+            elif cls != FLAG:
+                continue
+            eid = self.session.create_in_space(cls, props, level.place(thing))
+            if cls == haven.SEAT:
+                self.session.haven.used[eid] = thing["Property"]
 
     def about(self, clan):
         """What the display over the place says."""
         prosperity = hangar.prosperity(clan)
         return {"guildName": clan["name"], "homeName": home(clan).get("name") or clan["name"], "guildLevel": 1, "guildHangarLevel": hangar.level(clan),
-                "prosperValue": prosperity, "allProsperValue": prosperity, "equipAppearances": worn(clan)}
+                "prosperValue": prosperity, "allProsperValue": prosperity, "equipAppearances": worn(clan)}  # the client makes the buildings
 
     def show(self):
         """The furniture, as entities: what is new comes, what is gone goes. Not in the area where he builds: there his client has its own."""
         clan, session = self.clan, self.session
         if not clan or not self.data:
             return
-        for kind, which in worn(clan).items():
-            eid, now = self.houses.get(kind, (None, None))
-            if now != which:
-                if eid:
-                    session.remove_entity(eid)
-                self.houses[kind] = session.create_in_space(BUILDING, {"AssetID": which, "createTime": time.time()}, SPAWN[0]), which
-        wanted = {(int(area), uuid): one for area, there in home(clan).get("areas", {}).items() if self.building != int(area) for uuid, one in there.items()}
+        hidden = (OUTSIDE,) if self.trying else (self.building,)
+        wanted = {(int(area), uuid): one for area, there in home(clan).get("areas", {}).items() if int(area) not in hidden for uuid, one in there.items()}
         for key, (eid, one) in list(self.shown.items()):
             if wanted.get(key) != one:
                 session.remove_entity(eid)
@@ -205,6 +226,7 @@ class Den:
             self.session.clan.sync()
             return False
         self.stop()
+        self.trying = False
         builders[str(area)], self.building = self.session.clan.roleid(), area
         self.show()
         self.session.set_props(self.session.avatar_id, {"GuildHome_editingType": EDITING})
@@ -213,8 +235,10 @@ class Den:
 
     def preview(self, on):
         clan = self.session.clan.state()
-        if clan and self.home == clan["id"] and self.building is None:
+        if clan and self.home == clan["id"] and self.building is None and on != self.trying:
+            self.trying = on
             self.session.set_props(self.session.avatar_id, {"GuildHome_editingType": PREVIEW if on else 0})
+            self.show()
 
     def stop(self):
         """He builds no more, or has gone."""
@@ -272,6 +296,30 @@ class Den:
             self.session.clan.tell_all()
 
 
+    def invite(self, whom, days):
+        """Others may visit the home for some days. whom: {the id of a character: the number that players see}. The client writes the
+        invitation to each of them itself, as a private message, when the server agrees."""
+        clan, me = self.session.clan.state(), self.session.avatar_id
+        if not clan or not isinstance(whom, dict) or type(days) is not int or not 0 < days <= DAYS or not hangar.may(clan, self.session.clan.roleid(), hangar.VISITS):
+            return False
+        until = time.time() + days * 86400
+        good = {eid: uid for eid, uid in list(whom.items())[:GUESTS] if str(uid) in gate.DB.avatars() and str(uid) not in clan["members"]}
+        invited = home(clan).setdefault("invited", {})
+        for roleid in [roleid for roleid, end in invited.items() if end < time.time()]:
+            del invited[roleid]
+        invited.update({str(uid): until for uid in good.values()})
+        gate.DB.save()
+        self.session.set_props(me, {"GuildHome_lastInviteTime": time.time()})
+        self.session.entity_call("GuildHome.RespInviteAvatarVisit", good, until, eid=me)
+        return bool(good)
+
+    def first(self, wanted):
+        """Whether he wants to be here after the login, and not in Haven."""
+        self.session.avatar["denLogin"] = bool(wanted)
+        gate.DB.save()
+        self.session.set_props(self.session.avatar_id, {"GuildHome_useGuildHomeForLogin": bool(wanted)})
+
+
 class Handlers:
     """The client's calls, for GateSession."""
     def cs_GuildHome__ReqEnterHome(self, eid, *rest):
@@ -306,6 +354,12 @@ class Handlers:
 
     def cs_GuildHome__ReqSetVisitState(self, eid, state=0, *rest):
         self.den.allow(state)
+
+    def cs_GuildHome__ReqInviteAvatarVisit(self, eid, whom=None, days=0, *rest):
+        self.den.invite(whom, days)
+
+    def cs_GuildHome__ReqSetUseGuildHomeForLogin(self, eid, wanted=False, *rest):
+        self.den.first(wanted)
 
     def cs_GuildHome__ReqFurnitureMake(self, eid, wanted=None, *rest):
         done = self.clan.order(wanted, bool(rest and rest[0]))

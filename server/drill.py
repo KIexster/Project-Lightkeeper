@@ -1,8 +1,8 @@
 """The SPI Drill of a clan (docs/clan.md): it digs SPI coins for each member, whether he plays or not, until his store is full. He fetches them
 at the drill in the Wolf Den or on the page of the clan, and buys with them in the shop of the clan (VendorType 303).
 
-ClanHangarLevelData has a speed and a limit for each level of the hangar. The limit is always 72 times the speed: so it is taken as coins in
-an hour, and the store is full after three days. On the live game the drill stood still when a clan could not pay the upkeep of its hangar.
+ClanHangarLevelData has a speed and a limit for each level of the hangar: so many coins come with every full hour of the clock, to which the
+page of the drill counts down ("+32 in 49:19"), and the limit is 72 times that, three days. On the live game the drill stood still when a clan could not pay the upkeep of its hangar.
 There is no upkeep here: ours."""
 import time
 
@@ -22,10 +22,10 @@ def most(clan):
 
 
 def store(clan, roleid, now=None):
-    """The coins that wait for a member. A clock that goes back takes nothing away."""
+    """The coins that wait for a member. (A clock that goes back takes nothing away.)"""
     now, one = now or time.time(), clan["members"][roleid]
     coins, since = one.get("coins", (0, one["joined"]))
-    return min(most(clan), coins + max(0, now - since) * speed(clan) / HOUR)
+    return min(most(clan), coins + max(0, now // HOUR - since // HOUR) * speed(clan))
 
 
 def settle(clan, now=None):
@@ -36,11 +36,11 @@ def settle(clan, now=None):
 
 
 def fetch(clan, roleid, now=None):
-    """The whole coins, which are gone from the store then."""
+    """All of them. The store is empty then."""
     now = now or time.time()
-    have = store(clan, roleid, now)
-    clan["members"][roleid]["coins"] = [have - int(have), now]
-    return int(have)
+    have = int(store(clan, roleid, now))
+    clan["members"][roleid]["coins"] = [0, now]
+    return have
 
 
 def props(clan, members):

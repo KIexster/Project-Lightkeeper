@@ -105,6 +105,7 @@ class Clans(unittest.TestCase):
         who.handbook = types.SimpleNamespace(told={}, check=lambda: None)
         who.clan, who.hunt, who.wish, who.den = clan.Clan(who), hunt.Hunt(who), wish.Wish(who), den.Den(who)
         who.spaceno, who.dungeon, who.arrived, who.position, who.there = 100101, None, True, (0.0, 0.0, 0.0), {}
+        who.haven = types.SimpleNamespace(used={})
 
         def enter_space(spaceno, position, yaw, more=None, copy=None):
             who.den.leave()
@@ -473,10 +474,11 @@ class Owned(Clans):
             for one in state["members"].values():
                 one["joined"] = 0.0
             hour = drill.HOUR
-            self.assertEqual(drill.store(state, "1", hour * 1.55), 15.5)
-            self.assertEqual(drill.fetch(state, "1", hour * 1.55), 15)
-            self.assertEqual(drill.store(state, "1", hour * 1.55), 0.5)  # the rest stays in it
-            self.assertEqual(drill.store(state, "1", 0.5), 0.5)  # a clock that went back
+            self.assertEqual(drill.store(state, "1", hour * 1.55), 10)  # with every full hour
+            self.assertEqual(drill.fetch(state, "1", hour * 1.55), 10)
+            self.assertEqual(drill.store(state, "1", hour * 1.99), 0)
+            self.assertEqual(drill.store(state, "1", hour * 2), 10)
+            self.assertEqual(drill.store(state, "1", 0.5), 0)  # a clock that went back
             self.assertEqual(drill.store(state, "2", hour * 1000), 720)
             drill.settle(state, hour * 2)
             state["hangar"] = 3
@@ -527,6 +529,16 @@ class Owned(Clans):
         self.assertFalse(guest.den.enter(state["id"]))
         self.assertEqual(guest.calls[-1], ("GuildHome.RespVisitGuildHome", state["id"], den.UNINVITED))
         first.den.allow(den.FREE)
+        self.assertTrue(guest.den.enter(state["id"]))
+        guest.den.arrive()
+        guest.den.out()
+        first.den.allow(den.INVITED)
+        for whom, days in (({"id4": 4}, 0), ({"id4": 4}, True), ({"id4": 4}, 99), (["id4"], 3), ({"id9": 9}, 3), ({"id2": 2}, 3)):
+            self.assertFalse(first.den.invite(whom, days))
+        self.assertFalse(guest.den.enter(state["id"]))
+        self.assertFalse(guest.den.invite({"id1": 1}, 3))
+        self.assertTrue(first.den.invite({"id4": 4}, 3))
+        self.assertEqual(first.calls[-1][:2], ("GuildHome.RespInviteAvatarVisit", {"id4": 4}))
         self.assertTrue(guest.den.enter(state["id"]))
         guest.den.arrive()
         self.assertFalse(guest.den.begin(den.OUTSIDE))

@@ -164,6 +164,7 @@ class Clan:
                "post": one["post"], "isCreator": one["post"] == LEADER,
                "clientSettingData": {int(key): value for key, value in self.session.avatar["clan"].get("seen", {}).items()}}
         return {**{"Guild_" + name: value for name, value in own.items()}, "GuildChallenge_selfChallenges": CHALLENGES,
+                "GuildHome_useGuildHomeForLogin": bool(self.session.avatar.get("denLogin")),
                 "Chat_guildChannelId": self.channel(), **self.session.hunt.props(), **self.session.wish.props()}
 
     def members(self, clan, here):
@@ -480,6 +481,9 @@ class Handlers:
 
     def cs_Guild__ReqExchangeMoney(self, eid, given=0, times=0, wanted=0, *rest):
         self.clan.trade(given, times, wanted)
+
+    def cs_GuildTokenAcquire__ReqCollectToken(self, eid, *rest):
+        self.clan.fetch()
 
     def cs_GuildShopVendor__ReqBuyGoods(self, eid, goods=0, times=0, *rest):
         self.entity_call("GuildShopVendor.RespBuyGoods", goods, times, self.clan.buy(goods, times), eid=eid)

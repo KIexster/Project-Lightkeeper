@@ -694,7 +694,7 @@ class Applications(Clans):
         self.assertTrue(second.clan.invited(state["id"], True))  # though others have to ask
         self.assertIs(second.clan.state(), state)
         self.assertIn(("Guild.OnJoinGuild", state["id"], False), second.calls)
-        self.assertEqual(state["called"], {})
+        self.assertEqual(list(state["called"]), ["3"])  # his own is used up
         self.now += 61
         self.assertFalse(first.clan.invite({"id2": 2}))  # he is in one
         self.assertEqual(answer(), (1, {}, state["id"]))

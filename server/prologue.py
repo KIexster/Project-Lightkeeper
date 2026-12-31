@@ -1259,11 +1259,12 @@ class Prologue:
     def show_ammo(self, slot, reloaded=False):
         """The bullets of a weapon, as the live server tells the client. Those in the magazine (bulletNumMask) come with the
         number of the last shot (<< 10): the client counts by itself and is ahead, so it leaves out older news. After a
-        reload they are negative. ammoNum: those in reserve."""
+        reload they are negative; of a sword it does not count, so there it always takes the number. ammoNum: those in reserve."""
         if self.others.pvp.endless(self.ammo[slot][1]):
             self.ammo[slot][3] = self.others.pvp.filled(self.ammo[slot][1], 0, 0)[1]  # whatever took some of it
-        uid, _, loaded, reserve = self.ammo[slot]
-        self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "bulletNumMask"], -loaded if reloaded else self.shot << 10 | loaded)
+        uid, weapon, loaded, reserve = self.ammo[slot]
+        self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "bulletNumMask"],
+                      -loaded if reloaded and not blades.sword(weapon) else self.shot << 10 | loaded)
         self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "ammoNum"], reserve)
 
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
@@ -1531,9 +1532,7 @@ class Prologue:
                 self.abilities.ended(data.get(KEY_ID))
             if command == CMD_SKILL and data.get(KEY_PHASE) == LANDS and self.slot in self.ammo and self.abilities.wields(data.get(KEY_ID)):
                 self.perks.fire(self.slot, data)  # a blow with a sword has no number of a shot
-                if self.perks.heavy and self.perks.charged:
-                    self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
-                    self.show_ammo(self.slot, reloaded=True)
+                self.blades.spend(self.slot, self.abilities.skills.get(data.get(KEY_ID)))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)

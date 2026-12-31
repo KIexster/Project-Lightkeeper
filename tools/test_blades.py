@@ -119,6 +119,28 @@ check("at the edge", lost(s, M, lambda: burst(s, (10, 3.5, M))) / charged, 0.5, 
 check("half of the way down", lost(s, M, lambda: burst(s, (10, 2.45, M))) / charged, 0.75, 1e-5)
 check("nearly in the middle", lost(s, M, lambda: burst(s, (10, 1.4, M))) / charged, 1, 1e-5)
 
+# ---- what a blow takes of the ammunition ----
+def strike(s, skill, charged, left):
+    """A blow with so much left. Returns what it has taken, and its part of the damage."""
+    s.ammo["energy"][2] = left
+    s.abilities.sharpen() if charged else setattr(s.abilities, "swung", clock[0])
+    s.abilities.known["SkillLite_skillData"].setdefault(skill, {"button": 0})
+    rpc(s, prologue.CMD_START, {prologue.KEY_SKILL: skill, 1: 5})
+    rpc(s, prologue.CMD_SKILL, {1: 5, prologue.KEY_PHASE: prologue.LANDS})
+    return left - s.ammo["energy"][2]
+
+
+for role in ("h301", "h204"):
+    for sword, light, blow, whole in (("aw12a02", 110000, 110002, 5), ("aw12a05", 110001, 110003, 3), ("aw12s02", 110000, 110005, 5), ("aw12b01", 110000, 110002, 5)):
+        for left in (60, 6, 5, 4, 3, 2, 1, 0):
+            for what, skill, sharp, price in (("light", light, False, 1), ("heavy", blow, False, 3), ("charged", blow, True, whole)):
+                s = hero(role, weapon=sword)
+                s.show_ammo = types.MethodType(prologue.Prologue.show_ammo, s)
+                check(f"{role} {sword} {what} with {left}", strike(s, skill, sharp, left), min(price, left))
+                check("   the client is told", s.seen.get((s.avatar_id, "Backpack_weaponData", "W", "bulletNumMask"), -1) & 1023, left - min(price, left))
+                if sword != "aw12s02":
+                    check("   its strength", s.abilities.wield(5) / (s.abilities.blow if what != "light" else 1), 1 if left else 0.8 if what == "light" else 0, 1e-6)
+
 # ---- the fire ----
 s = hero("h104")
 heavy(s)

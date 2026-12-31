@@ -238,8 +238,7 @@ class Abilities:
         return effect not in self.spells or info(self.skills.get(effect)).get("clsName") == "SkillSword"
 
     def wields(self, effect):
-        """Whether a skill is a blow with a sword, light or heavy and not its parry. A heavy one with all the energy costs a bullet: the texts of the
-        perks (630resonance02, 652resonance, 657resonance, 660) speak of those that it takes, and 660 of one more."""
+        """Whether a skill is a blow with a sword, light or heavy and not its parry. What it takes of the ammunition is in blades.price."""
         skill = info(self.skills.get(effect))
         if skill.get("clsName") != "SkillSword" or skill["FireType"] == PARRY:
             return False
@@ -249,8 +248,9 @@ class Abilities:
     def wield(self, effect):
         """The blow of a sword that has hit: how much of the sword's damage it does. All of it if it is something else."""
         skill = info(self.skills.get(effect))
-        self.session.perks.heavy = skill.get("clsName") == "SkillSword" and skill["FireType"] == HEAVY
-        return self.blow if self.session.perks.heavy else 1.0
+        blow = skill.get("clsName") == "SkillSword"
+        self.session.perks.heavy = blow and skill["FireType"] == HEAVY
+        return (self.blow if self.session.perks.heavy else 1.0) * (self.session.blades.dull if blow else 1.0)
 
     def hit(self, effect, enemy, hit):
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an

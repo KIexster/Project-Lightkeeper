@@ -6,6 +6,7 @@ of the sword and one for the others."""
 import math
 import time
 
+import abilities
 import buffs
 import combat
 import prologue
@@ -15,6 +16,20 @@ FLAMES, RADIUS = "e20001", 3.0  # how the ground burns, and how far (the client'
 EVERY = 0.5  # seconds between two burns (BuffInfo 733, GapTime)
 APART = 1.5  # OURS: two bursts that are nearer to each other than this light one fire
 FULL = "Weapon_swordFull"
+SWORD, CHARGED, UNCHARGED = 12, 5, 3  # WeaponData.gunType; see price
+
+
+def sword(weapon):
+    return (combat.table("WeaponData").get(weapon) or {}).get("gunType") == SWORD
+
+
+def price(skill, charged):
+    """How much ammunition a blow takes: CostBulletNum of its skill (1 for a light one, 5 for the heavy one of most swords, 3 for a lightweight one).
+    What the players of the live game say, no table has it: a heavy one without all the energy takes 3, and none takes more than 5. The table has 6 for
+    those of Partridge Sky and of the vortex frames."""
+    conf = abilities.info(skill)
+    whole = int(conf.get("CostBulletNum", 1))
+    return min(whole, CHARGED if charged else UNCHARGED) if conf.get("FireType") == abilities.HEAVY else whole
 
 
 def splinter(weapon, charged):
@@ -36,11 +51,22 @@ class Blades:
         self.fires = []  # [where, until when, the uid of the sword]
         self.again, self.number = 0.0, 0
         self.glows = 0
+        self.spent = 0  # what the last blow has taken
+        self.dull = 1.0  # how much of its damage that blow does: with no ammunition left a light one 0.8 and a heavy one nothing
         self.burning = False  # while the flames hurt somebody
 
     def reset(self):
         """He comes to another place, or the client makes him anew."""
         self.fires, self.glows = [], 0
+
+    def spend(self, slot, skill):
+        """A blow has been struck. With less ammunition than it needs it takes what there is, and is as strong as ever."""
+        s = self.session
+        ammo, charged = s.ammo[slot], s.perks.heavy and s.perks.charged
+        self.spent = min(ammo[2], s.mythics.price(ammo[0], price(skill, charged), charged))
+        ammo[2] -= self.spent
+        self.dull = 1.0 if self.spent else 1 - abilities.info(skill).get("EmptyBulletDampingRate", 0.0)
+        s.show_ammo(slot)
 
     def light(self, spot, uid, weapon):
         """The splinter of a charged attack has burst: the ground burns."""

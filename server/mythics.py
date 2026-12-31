@@ -418,14 +418,18 @@ class Mythics:
         self.count[uid, "653"] -= self.blow["653"]
         if n("334") and full is not None and now - full >= self.session.abilities.whets:  # OURS: twice as long for twice the energy
             self.later(0, self.session.abilities.sharpen)
-        if p := n("660"):
-            self.session.ammo[slot][2] = max(0, self.session.ammo[slot][2] - int(p["num"]))
         if p := n("657resonance"):
             self.later(0, lambda: self.back(slot, int(p["num"])))
-        if n("630resonance02") and self.session.upgrades.boosted:  # a blow costs one: half of that is every other one for nothing
-            self.count[uid, "half"] += 1
-            if self.count[uid, "half"] % 2 == 0:
-                self.later(0, lambda: self.back(slot))
+
+    def price(self, uid, cost, charged):
+        """What a blow of a sword takes with these perks. cost: without them."""
+        n = self.session.perks.of(uid).get
+        if not charged:
+            return cost
+        cost += int((n("660") or {}).get("num", 0))
+        if n("630resonance02") and self.session.upgrades.boosted:
+            cost = math.ceil(cost / 2)
+        return cost
 
     def killed(self, slot, uid, known, load, monster, enemy, weak, tier, size, mine, how):
         """An enemy, whoever has killed it, for each of the two weapons."""
@@ -462,7 +466,7 @@ class Mythics:
                     self.back(slot, int(p[number]))
             if self.blow.get("652"):
                 if "652resonance" in known and tier >= STRONG:
-                    self.back(slot, 1 + int(known.get("660", {}).get("num", 0)))
+                    self.back(slot, self.session.blades.spent)
                 self.stacks(uid, "652", int(known["652"]["maxLevel"]), 5.0, self.blow["652"])  # a blow that kills does not take them
                 self.blow["652 kept"] = self.blow.pop("652")
             if p := n("656"):

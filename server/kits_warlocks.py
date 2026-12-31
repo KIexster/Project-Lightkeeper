@@ -1,11 +1,16 @@
 """The kits (kits.py) of Ikora, Gwynn, Tan-2, Attal, Estela, Rossi-11 and Ikora the Hidden."""
 import math
 
+import abilities
+import combat
+import enemies
 import prologue
 from kits import (CROSSBOW, LIGHT_GRENADES, LINEAR, NEVER, ONE, ROCKETS, SCOUT, SHOTGUN, SIDEARM, SIGNATURES, SNIPER, SUPER, TWO, Kit, kind_of,
                   kit)
 
-REACH = 3.0  # OURS: metres to a Void Spirit for Gwynn to pick it up
+# The Void Spirits of Gwynn, as in the customArgs of their prefab npc103: from how many metres she picks one up, and how long it lies there before that
+REACH, RIPE = 6.0, 0.5
+VOID_SOUL = 1955  # SkillLite/BuffInfo: how many she has. With 6 of them the client leaves the others where they are (SummonedVoidSoulNew.HandlePickUp)
 
 
 @kit("h102")
@@ -100,6 +105,7 @@ class Gwynn(Kit):
         self.spirits = 0
         self.rounds = 0  # of her sidearm that have hit
         self.sent = NEVER  # when the client has sent them out by itself
+        self.shown = 0  # how many she has, as the client knows
 
     def spirit(self, spot, count=1):
         if self.skills.form:
@@ -118,9 +124,9 @@ class Gwynn(Kit):
             if self.trait(3):
                 self.traits.shield(spare * self.n("p3_01"), self.n("p2_01"))
 
-    def gather(self, reach):
-        here = self.session.position
-        taken = [one for one in self.lying if math.dist(one[0], here) <= reach]
+    def gather(self, reach, most=99):
+        here, old = self.session.position, self.now - RIPE
+        taken = [one for one in self.lying if math.dist(one[0], here) <= reach and one[1] - self.n("b1_04") <= old][:most]
         self.lying = [one for one in self.lying if one not in taken]
         for one in taken:
             self.scenery.gone(one[2])
@@ -175,7 +181,7 @@ class Gwynn(Kit):
             if self.rounds >= max(1, math.ceil(size * self.n("g1_01"))):
                 self.rounds = 0
                 self.spirit(self.spot(monster))
-        elif kind_of(weapon) == SHOTGUN and pellets >= self.n("g1_02") * 12 and self.cooled("pellets", 0.2):  # OURS: twelve in a shot
+        elif kind_of(weapon) == SHOTGUN and pellets >= self.n("g1_02") * combat.pellets(weapon) and self.cooled("pellets", 0.2):
             self.spirit(self.spot(monster))
 
     def killed(self, monster, how):
@@ -192,8 +198,14 @@ class Gwynn(Kit):
 
     def tick(self, now):
         self.lying = [one for one in self.lying if one[1] > now]
-        if self.lying:
-            self.gather(REACH)
+        if self.lying and (room := math.ceil(self.full(self.SPIRITS) - self.energy)) > 0:  # what there is no room for stays there
+            self.gather(REACH, room)
+        if (count := int(self.energy)) != self.shown or count and (self.session.avatar_id, VOID_SOUL) not in self.scenery.states:
+            self.shown = count
+            if count:
+                self.scenery.state(VOID_SOUL, 3600.0, count, int(self.full(self.SPIRITS)))
+            else:
+                self.scenery.stateless(VOID_SOUL)
         super().tick(now)
 
 
@@ -401,15 +413,38 @@ class Attal(Kit):
                 self.serene(monster)
 
 
+class Vision:
+    """One of Estela's Illusions. one: what corruption.py knows of it: [until when it is there, its level]."""
+    def __init__(self, one, now, key):
+        self.one, self.key = one, key
+        self.again, self.strong = now + 1.0, now + 3.0  # its next attack and its next Intrusion
+        self.spot = None  # where it stands
+
+    @property
+    def level(self):
+        return self.one[1]
+
+
 @kit("h108")
 class Estela(Kit):
-    """Illusions, Accidents and how Misfortune spreads. Her energy is in corruption.py."""
+    """Illusions, Accidents and how Misfortune spreads. Her energy is in corruption.py. What the client shows of them, it shows only if it is told to
+    (docs/upgrades.md)."""
     REVERIE, GUIDE, ILLUSION, ACCIDENT = 2374, 2029, 2212, 403
+    MISFORTUNE = 164  # SkillLite/BuffInfo: how an enemy looks that has it
+    BLOWS = 2328, 3116, 3116  # what an Illusion of each level does when it attacks
+    AIM = 0.6  # its HittimingTime: seconds until the bullet leaves
+    GAP = 0.2  # OURS: seconds between the two bullets of an attack
+    NEXT, AWAY = 3.0, 12.0  # OURS: metres from whom it appears beside, and from how many on it goes there
+    LASER = 1771  # SkillSpell: the beam of Violent Reverie. It is an effect of the player, and the server says where it goes
+    MUZZLE, BODY = 2.5, 1.0  # OURS: metres above the ground where it begins and ends
+    NEAR = 10.0  # OURS: so near it finds an enemy that does not see her
 
     def begin(self):
         self.reverie = NEVER  # until when it is there
-        self.called, self.keys = 0, {}  # how many Illusions there were; those that are there -> their key in scenery.py
-        self.strikes = []  # for each Illusion of corruption.py: [it, its next attack, its next Intrusion]
+        self.eye = None  # where it is
+        self.gazes, self.ray, self.rays = None, 0, abilities.OURS + 100000  # whom its beam is on; the number of the effect, and of the last one
+        self.called, self.aimed = 0, None  # how many Illusions there were; where the next one is to come
+        self.strikes = []  # a Vision for each Illusion of corruption.py
         self.spreads = {}  # enemy -> (how often Misfortune was handed on to him, for how long)
         self.fell = {}  # enemy -> how many Accidents he has had
 
@@ -426,15 +461,60 @@ class Estela(Kit):
     def cast(self, skill, place):
         if place == SUPER:
             self.reverie = self.now + self.n("s1_02")
-            self.every(self.n("s1_06"), self.n("s1_02"), self.beam)
-            self.scenery.summon("reverie", "npc108_s", self.before(3.0), self.n("s1_02"), yaw=self.session.yaw)
+            self.put_up(skill, self.arrive, 1.5)
+        elif skill == self.ILLUSION:
+            self.aimed = None
+            self.put_up(skill, self.aim, 0.8)
+
+    def aim(self, spot, yaw):
+        self.aimed = spot
+
+    # ---- Violent Reverie ----
+    def arrive(self, spot, yaw):
+        """It comes where she has aimed."""
+        left = self.reverie - self.now
+        self.eye = spot or self.before(3.0)
+        self.scenery.summon("reverie", "npc108_s", self.eye, left, yaw=yaw)
+        self.every(self.n("s1_06"), left, self.beam)
+
+    def visible(self, monster):
+        """Whether there is nothing between her and an enemy, as far as we can tell: the client says what each enemy sees."""
+        enemy, lead = self.session.enemies.find(monster), self.session.crew.lead
+        return bool(enemy) and (math.dist(enemy.pos, self.eye) < self.NEAR or bool(
+            getattr(enemy, "eyes", {}).get(None if lead is self.session else self.session, 0) & enemies.IN_SIGHT))
 
     def beam(self):
-        for target in self.near(self.before(3.0), self.n("s1_05"), most=1):
-            for monster in self.near(self.spot(target), self.n("s1_09")):
-                more = (1 + self.n("a2_05") * self.traits.marked(monster)) * (1 + self.n("h0_04") * self.willed(monster))
-                self.minion(monster, self.leveled("s1_07") * more, self.REVERIE, self.REVERIE)
+        found = [one for one in self.near(self.eye, self.n("s1_05")) if self.visible(one)]
+        target = self.gazes if self.gazes in found else found[0] if found else None  # OURS: it stays on whom it has begun with
+        self.gaze(target)
+        for monster in self.near(self.spot(target), self.n("s1_09")) if target else ():
+            more = (1 + self.n("a2_05") * self.traits.marked(monster)) * (1 + self.n("h0_04") * self.willed(monster))
+            self.minion(monster, self.leveled("s1_07") * more, self.REVERIE, self.REVERIE)
 
+    def gaze(self, target):
+        """What is seen of it: it turns to him, fires, and there is a beam."""
+        if target != self.gazes:
+            if bool(target) != bool(self.gazes):
+                self.scenery.order("reverie", "Summon.FireEventToGraph", "ToFire" if target else "ToIdle")
+            self.scenery.have("reverie", {"targetID": target.decode() if target else ""})
+            self.gazes = target
+        me = self.session.avatar_id.decode()
+        if target and not self.ray:
+            self.rays += 2
+            self.ray = self.rays
+            self.skills.spells[self.ray] = self.LASER
+            self.scenery.does((prologue.CMD_EFFECT, {1: self.ray, 3: 0, 11: self.LASER, 2: me, 50: me}))
+        if target:
+            x, y, z = self.spot(target)
+            a, b, c = self.eye
+            self.scenery.does((22, {1: self.ray, 67: {"Event": "UpdateLaserDirectionInfo", "Data": {
+                84: [[a, b + self.MUZZLE, c], [x, y + self.BODY, z]]}}}))
+        elif self.ray:
+            self.scenery.does((10, {1: self.ray}))
+            self.skills.spells.pop(self.ray, None)
+            self.ray = 0
+
+    # ---- Bewitched Illusions ----
     def breathe(self, monster, amount):
         self.minion(monster, amount * self.summons(monster) * (1 + self.n("h0_04") * self.willed(monster)), self.ILLUSION, self.ILLUSION)
         if self.cooled("breath", 1.0):
@@ -443,47 +523,79 @@ class Estela(Kit):
     def illusions(self, now):
         there = self.skills.corruption.illusions
         for one in there:
-            if not any(known[0] is one for known in self.strikes):
-                self.strikes.append([one, now + 1.0, now + 3.0])
+            if not any(known.one is one for known in self.strikes):
                 self.called += 1
-                self.keys[id(one)] = "illusion", self.called
+                self.strikes.append(Vision(one, now, ("illusion", self.called)))
         for known in self.strikes[:]:
-            one, again, strong = known
             targets = self.near(self.session.position, self.n("a1_24"))
             target = next((m for m in targets if self.traits.marked(m)), targets[0] if targets else None)
-            if not any(other is one for other in there):
+            if not any(one is known.one for one in there):
                 self.strikes.remove(known)
-                self.scenery.gone(self.keys.pop(id(one), None))
+                self.scenery.gone(known.key)
                 if self.talent(2) and target:  # Sacrifice
-                    amount = self.leveled(("t3_03", "t3_04", "t3_05")[one[1] - 1]) * (1 + self.n("h0_04") * self.willed(target))
+                    amount = self.leveled(("t3_03", "t3_04", "t3_05")[known.level - 1]) * (1 + self.n("h0_04") * self.willed(target))
                     for monster in self.near(self.spot(target), self.n("t3_06")):
                         self.minion(monster, amount * self.summons(monster), self.ILLUSION, self.ILLUSION)
-            elif target and now >= again:
-                pause, breaths = (("a1_10", "a1_11"), ("a1_12", "a1_13"), ("a1_14", "a1_15"))[one[1] - 1]
-                known[1] = now + self.n(pause) / (1 + self.n("h0_05") * self.willed(target))
-                for _ in range(int(self.n(breaths))):
-                    self.breathe(target, self.leveled("a1_09"))
-                if one[1] == 3 and now >= strong:  # Intrusion
-                    known[2] = now + self.n("a1_16")
-                    self.breathe(target, self.leveled("a1_18"))
-            if one[0] - now > 0.3 and (key := self.keys.get(id(one))):
-                self.stand(key, one)
+                continue
+            if known.one[0] - now > 0.3 and self.ILLUSION not in self.waits:  # until then the client may still say where it is to be
+                self.stand(known)
+            if target and now >= known.again:
+                if known.spot and math.dist(known.spot, self.spot(target)) > self.AWAY:
+                    self.blink(known, self.spot(target))
+                    known.again = now + 0.5
+                else:
+                    self.attack(known, target, now)
 
-    def stand(self, key, one):
-        """An Illusion is beside her. OURS: it stays where it is until she is too far away."""
-        shown = self.scenery.all.get(key)
-        if not shown or math.dist(shown.spot, self.session.position) > 12.0:
-            aside = math.pi / 3 * (1 if key[1] % 2 else -1) + self.session.yaw
-            x, y, z = self.session.position
-            self.scenery.summon(key, ("npc108", "npc108_2", "npc108_3")[one[1] - 1], (x + 3 * math.sin(aside), y, z + 3 * math.cos(aside)),
-                                max(0.1, one[0] - self.now), one[1], self.session.yaw)
+    def attack(self, known, target, now):
+        pause, breaths = (("a1_10", "a1_11"), ("a1_12", "a1_13"), ("a1_14", "a1_15"))[known.level - 1]
+        known.again = now + self.n(pause) / (1 + self.n("h0_05") * self.willed(target))
+        amounts = [self.leveled("a1_09")] * int(self.n(breaths))
+        if known.level == 3 and now >= known.strong:  # Intrusion
+            known.strong = now + self.n("a1_16")
+            amounts.append(self.leveled("a1_18"))
+        self.scenery.moves(known.key, self.BLOWS[known.level - 1], target.decode(), self.later)
+        for n, amount in enumerate(amounts):
+            self.later(self.AIM + n * self.GAP, lambda amount=amount: self.bullet(known, target, amount))
+
+    def bullet(self, known, target, amount):
+        self.called += 1
+        self.scenery.order(known.key, "AttackAccess", target.decode(), f"{self.session.avatar_id.decode()}_{self.called}")
+        self.breathe(target, amount)
+
+    def stand(self, known):
+        """It comes where she has aimed, or beside her. OURS: it stays there until it goes for somebody, or until she is too far away."""
+        shown = self.scenery.all.get(known.key)
+        aside = math.pi / 3 * (1 if known.key[1] % 2 else -1) + self.session.yaw
+        x, y, z = self.session.position
+        beside = x + self.NEXT * math.sin(aside), y, z + self.NEXT * math.cos(aside)
+        if not shown:
+            known.spot, self.aimed = known.spot or self.aimed or beside, None
+            self.scenery.summon(known.key, ("npc108", "npc108_2", "npc108_3")[known.level - 1], known.spot, max(0.1, known.one[0] - self.now),
+                                known.level, self.session.yaw)
+        elif math.dist(known.spot, self.session.position) > self.n("a1_24"):
+            self.blink(known, None, beside)
+
+    def blink(self, known, whom, spot=None):
+        """It is beside somebody at once: on the side from which it comes."""
+        if not spot:
+            x, y, z = whom
+            a, _, c = known.spot
+            far = math.hypot(a - x, c - z) or 1.0
+            spot = x + self.NEXT * (a - x) / far, y, z + self.NEXT * (c - z) / far
+        if known.key in self.scenery.all:
+            self.scenery.order(known.key, "DisplayOnFlash", [list(known.spot), list(spot)])
+            self.scenery.all[known.key].spot = tuple(spot)
+        known.spot = tuple(spot)
 
     def landed(self, monster, skill, spell, base):
         if skill == self.GUIDE and base:
             self.spreads.pop(monster, None)
             self.stack("will", self.n("h0_01"), who=monster)
+            self.scenery.state(self.MISFORTUNE, self.n("a2_04"), who=monster)
             if self.trait(3):  # their Blink
-                for _ in self.strikes:
+                for known in self.strikes:
+                    if known.spot and self.spot(monster):
+                        self.blink(known, self.spot(monster))
                     for _ in range(int(self.n("t4_02"))):
                         self.breathe(monster, self.leveled("a1_09"))
 
@@ -509,6 +621,8 @@ class Estela(Kit):
                 seconds = max(self.n("p1_04"), seconds - self.n("p1_03"))
                 self.spreads[other] = times + 1, seconds
                 self.traits.marks[other] = max(self.traits.marks.get(other, NEVER), self.now + seconds)
+                self.scenery.state(self.MISFORTUNE, seconds, who=other)
+                self.scenery.flash("e108a2_boom", self.spot(other))
                 self.strike(other, self.leveled("p1_02"), self.GUIDE, self.GUIDE)
 
     def tick(self, now):
@@ -518,6 +632,8 @@ class Estela(Kit):
         self.before_now = now
         self.illusions(now)
         super().tick(now)
+        if now >= self.reverie and (self.gazes or self.ray):
+            self.gaze(None)
 
 
 @kit("h109")

@@ -63,6 +63,7 @@ def lost(s, monster, do):
 
 def cast(s, skill):
     s.abilities.cast(skill, 1)
+    s.abilities.happens(1)  # what the client says when he lets go
 
 
 def hit(s, skill, spell, monster=M):
@@ -152,7 +153,7 @@ s = hero("h103", trait=(1,), kind=kits.SHOTGUN)
 s.kit.spirit(PLACES[M])
 check("103: a spirit waits", len(s.kit.lying), 1)
 s.position = PLACES[M]
-wait(s, 0.1)
+wait(s, 0.7)  # it has to lie there for half a second
 check("103: picked up", s.kit.energy, 1)
 s.position = (0.0, 0.0, 0.0)
 cast(s, 219)

@@ -26,6 +26,7 @@ import prologue
 import pvp
 import surprises
 import telesto
+import traits
 
 KEY_ID, KEY_CASTER, KEY_PARENT, KEY_SPELL, KEY_OWNER = 1, 2, 3, 11, 50  # USkillLiteContextKey.LogicContextKeyCode
 CMD_END = 15  # as prologue.CMD_EFFECT: an effect is over
@@ -34,6 +35,13 @@ SUPER_ENERGY, SUPER_SHOOT = 10, 60  # UConst.FireTypeEnum.TRANSFORM_POWER and SU
 LATER = 53, 54, 55  # UConst.SECOND_RELIQUARY_FIRETYPE: a second use that the server offers for a moment. Not yet
 ABILITY_BUTTONS = 9, 10  # UConst.UIEnum
 HEAVY, PARRY = 5, 14  # the same: the heavy blow with a sword and the parry
+# SkillEventEnum: how far the use of a skill is (key 57 of a CMD_SKILL). A skill that can be held begins (CMD_START) when the button goes down; LET_GO is when
+# it comes up again, and at REAL it happens. One that he takes back while he holds it ends with one of BACK, and never had a REAL
+KEY_PHASE, LET_GO, REAL, OVER, BACK = 57, 2, 3, 5, (6, 7, 8)
+GONE = 10, 11, 13, 15  # the commands with which an effect ends
+# SkillInfo.costType (UConst.SkillLiteUseEnergyType): when a use takes its energy. 1: at REAL, 2: at the end, 3: when the button comes up; 0: it has its own way.
+# The client takes one use off by itself at REAL, so what we say before that is taken off twice (the two uses of Jaren's Emergency Evasion)
+AT_ONCE, AT_LET_GO = 0, 3
 EXIT_AFTER = 3.0  # seconds the client has to come out of a Super; it finishes a blow first
 # The effects (spells) that hurt whom they hit: the number that says how much -> their ids. The others fly, look for a target
 # or push. The client's copy of the spells does not say it; it follows from their names and from the descriptions.
@@ -85,6 +93,9 @@ def number(name, level=1):
 VOWS, VOW, AIMS = 1896, 1475, math.radians(17)
 # His Super, High Noon Duel (TransformData): the effect that looks for his target and marks it. It does not begin by itself
 DUEL, DUEL_AIM = 8, 283
+# Estela's: where what she has thrown comes to rest. effect -> the skill (Abilities.lands)
+LANDS = {1547: 2212, 1652: 2374}
+SHOWN = 1771, 1770  # the beam of her Violent Reverie and the flash at its end: only to be seen, the server counts what it does (kits_warlocks.py)
 OURS = 9000000  # the numbers of the effects that we begin: far from those that the client counts
 
 MOVES = 8  # SkillInfo.funcTagsList: a movement ability. The client has no name for it that we know, but all 13 with it move the character
@@ -136,6 +147,8 @@ class Abilities:
         self.session = session
         self.own, self.known = {}, {}  # the skills of the character, and those that the client has got from us
         self.spells, self.skills = {}, {}  # the number of an effect -> its spell, and the skill it comes from
+        self.uses = {}  # the number of an effect -> that of the use of a skill (CMD_START) which it comes from
+        self.waiting = {}  # skill -> [the number of its use, the phase in which it counts]
         self.blasts = set()  # the numbers of those that are explosions of the weapon (telesto.py)
         self.began = {}  # spell -> when he has done it last
         self.swung, self.blow = 0.0, 1.0  # the last heavy blow with a sword, and how much of a light one it was
@@ -175,6 +188,7 @@ class Abilities:
             self.corruption.reset()
         self.inborn.reset()
         self.own = of(role)
+        self.waiting.clear()
         self.charged.clear()
         self.hold(weapon)
 
@@ -219,16 +233,30 @@ class Abilities:
                 self.blasts.add(number)  # what the rifle has fired goes off: an explosion of the weapon
                 return
             self.spells[number], self.skills[number] = data[KEY_SPELL], self.skills.get(data.get(KEY_PARENT))
+            self.uses[number] = self.uses.get(data.get(KEY_PARENT), data.get(KEY_PARENT))
             self.began[data[KEY_SPELL]] = time.monotonic()
+            if data[KEY_SPELL] in LANDS:
+                self.lands(LANDS[data[KEY_SPELL]], data)
             if data[KEY_SPELL] == VOW:
                 self.marked = self.mark()
-            for known in self.spells, self.skills:
+            for known in self.spells, self.skills, self.uses:
                 known.pop(number - 1000, None)  # long gone
+
+    def lands(self, skill, data):
+        """Where something of a skill has come to rest: the place that the effect is for, or that of its parent."""
+        above = data.get(4) if isinstance(data.get(4), dict) else {}
+        spot = next((one for one in (data.get(22), above.get(7), above.get(22), data.get(27), data.get(7), data.get(106)) if traits.fine(one)), None)
+        if spot and 1.0 < math.dist(spot, self.session.position) <= traits.FAR and self.session.traits.usable:
+            self.happens(data[KEY_ID])
+            self.session.traits.kit.placed(skill, tuple(spot), None)
 
     def hit(self, effect, enemy, hit):
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an
         effect of an ability, because those have their own numbers."""
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
+        alive = self.session.monsters.get(enemy, 0) > 0
+        if spell in HURTS:
+            self.happens(effect)
         self.session.perks.heavy = skill.get("clsName") == "SkillSword" and skill["FireType"] == HEAVY
         if self.skills.get(effect) in osiris_fight.SKILLS:
             self.osiris.hit(effect, enemy, hit)
@@ -245,6 +273,8 @@ class Abilities:
             return 0.0
         if spell is None:
             return 1.0
+        if spell in SHOWN:
+            return 0.0
         if self.session.characters.role == cn_tarik.ROLE and cn_tarik.contact(self, effect, enemy, hit):
             return 0.0
         if skill.get("clsName") == "SkillSword":
@@ -267,7 +297,7 @@ class Abilities:
                 if self.session.characters.role == osiris.ROLE and self.form:
                     self.osiris.slash(enemy, hit, cost * stronger)
         self.session.traits.landed(enemy, self.skills.get(effect), cost * (spell in HURTS), spell)
-        if spell in AGAIN and self.session.monsters.get(enemy, 0) <= 0:
+        if spell in AGAIN and alive and self.session.monsters.get(enemy, 0) <= 0:  # not for a body, or for what is no enemy
             self.refund(AGAIN[spell], 1.0)
         if spell in BURNS:
             cost, seconds = map(self.number, BURNS[spell])
@@ -280,6 +310,8 @@ class Abilities:
         if info(sid).get("clsName") == "SkillSword":
             return pvp.sword(self.session.ammo.get(self.session.slot, (None, None))[1]) * (self.blow if info(sid)["FireType"] == HEAVY else 1.0), None
         cost = self.number(HURTS.get(spell))
+        if cost:
+            self.happens(effect)
         if cost and spell in GROWS:
             more, most, seconds = map(self.number, GROWS[spell])
             row, last = self.blows.get(who, (0, 0.0))
@@ -366,10 +398,43 @@ class Abilities:
             return
         if skill in osiris_fight.SKILLS and not self.osiris.cast(skill, effect) or skill == corruption.PASSIVE:
             return
-        self.corruption.cast(skill, self.place(skill))
-        conf = info(skill)
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
+        if (phase := self.counts_at(skill)) is None:
+            self.use(skill)
+        else:
+            self.waiting[skill] = [effect, phase]
+
+    def counts_at(self, skill):
+        """In which phase the use of a skill counts; None if it does at once: that of a weapon, the attacks in a Super, those with a way of their own."""
+        place, kind = self.place(skill), info(skill).get("costType", 1)
+        if self.session.characters.role in (cn_tarik.ROLE, osiris.ROLE) or kind == AT_ONCE or place not in (*kits.SIGNATURES, kits.SUPER):
+            return None
+        if place == kits.SUPER and self.form:
+            return None
+        return LET_GO if kind == AT_LET_GO or form(skill) else REAL  # OURS: a Super that lasts begins as soon as he lets go
+
+    def phase(self, command, data):
+        """The client says how far the use of a skill is (CMD_SKILL), or that an effect is over."""
+        effect, phase = data.get(KEY_ID), data.get(KEY_PHASE)
+        for skill, (waits, needs) in list(self.waiting.items()):
+            if waits == effect:
+                if command in GONE or phase in BACK:
+                    del self.waiting[skill]  # he has taken it back
+                elif phase in (needs, REAL, OVER):
+                    self.happens(effect)
+
+    def happens(self, effect):
+        """A use counts now, if it has not yet: also when something of it does before the client has said so."""
+        effect = self.uses.get(effect, effect)
+        for skill in [skill for skill, one in self.waiting.items() if one[0] == effect]:
+            del self.waiting[skill]
+            self.use(skill)
+
+    def use(self, skill):
+        """The skill happens."""
+        conf = info(skill)
+        self.corruption.cast(skill, self.place(skill))
         self.spend(skill)
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()

@@ -69,7 +69,7 @@ def points(room):
     """The places to capture, in their order: [key]."""
     things = missions.script(room)
     found = [key for key, thing in things.items() if thing["Type"] == POINT]
-    return sorted(found, key=lambda key: re.sub(r"\D", "", name(things[key])))
+    return sorted(found, key=lambda key: int(re.sub(r"\D", "", name(things[key])) or -1))
 
 
 def phases(room, cast, wave):

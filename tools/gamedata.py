@@ -59,7 +59,7 @@ TABLES = {  # what the emulator has them for
     'Shadowshaper Duels': 'DestinyCardData DestinyCardLevelData DestinyCardNPCDiffData DestinyCardGroupData',
     'the Sparrow and the races': 'VehicleParams DressData SparrowRaceData',
     'upgrades': 'CostData RelicScoreData TalentScoreData TalentUnlockData RolePrimeLevelData RoleFragmentData WeaponStarAcquisitionData '
-                'PerkItemData PerkProData ParamReviseData AttributeData ItemComposeData ComposeMaterialData PanelJumpLogic',
+                'PerkItemData PerkProData ParamReviseData AttributeData ItemComposeData ComposeMaterialData PanelJumpLogic WeaponPerkEchoData',
     'weapons that get better': 'WeaponStarData WeaponLevelData GunTypeData WeaponModuleRefiningCostData',
     'artifacts': 'ArtifactStarLevelUpData ArtifactS4LevelUpData ArtifactS4AttrLevelUpData ArtifactS4ClassLevelExpData ArtifactGildExpData '
                  'ArtifactS5SuitData',

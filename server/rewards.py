@@ -258,6 +258,12 @@ def new_mod(item):
             "traitLevel": 0, "traitPerk": "", "getTime": int(time.time()), "usingWeapon": []}
 
 
+def refined(mod):
+    """The attributes of a mod as the client wants them, {attribute: how often it counts}: as often as the mod is refined
+    (GetAttrValStr in ComWeaponModuleTips, where the most is the highest level)."""
+    return {int(attribute): mod["refining"] for attribute in mod.get("attr", ())}
+
+
 def new_weapon(item, gear):
     """A weapon with random perks, one from each group of its AccPerk (PerkDropData)."""
     weapon, data = next(((w, d) for w, d in combat.table("WeaponData").items() if d.get("itemID") == item), (None, {}))
@@ -395,6 +401,8 @@ class Rewards:
                 stone["uid"] = f"{stone['itemID']}_{uid}"
                 avatar["stones"][stone["uid"]] = avatar["stones"].pop(uid)
                 avatar["latestItems"] = [stone["uid"] if thing == uid else thing for thing in avatar.get("latestItems", [])]
+        for mod in avatar.get("mods", {}).values():  # those from before said 1 for each attribute, however far they were refined
+            mod["attr"] = refined(mod)
         osiris.rearm(avatar, gear["Backpack_weaponData"])
         weapons = {uid: weapon for uid, weapon in gear["Backpack_weaponData"].items()
                    if not {uid, weapon["weaponID"]} & {*avatar.get("gone", [])}}  # those he has dismantled
@@ -705,6 +713,7 @@ class Rewards:
             record["perkList"] = perks
         if bag == MOD:
             record["refining"] = self.session.weaponry.levels.get(str(record["id"]), 1)
+            record["attr"] = refined(record)
         # The inventory reads off the uid of an Enchantment Stone what it is (BagMainUI.CreateEnchantItemData)
         record["uid"] = uid = (f"{item}_" if bag == STONE else "") + gate.object_id().hex()
         self.session.avatar.setdefault(saved, {})[uid] = record

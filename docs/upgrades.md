@@ -388,6 +388,11 @@ one of the season the stars begin anew with one (`WeaponElevationUtils._GetTarge
 weapon can only have one that is an adept mod. All mods of one kind are refined together: `WeaponModule_refiningLevel`, {kind: level}; the page waits for this
 property. From level 11 on some of the mods themselves are part of the price (`sameModuleNum`). In a fight the server uses their shares for the damage of all
 hits, body shots, precise hits and explosions, against weak and strong enemies, and by the distance. That they are added up is ours.
+`attr` of a mod says how often each of its lines counts, {line: times}: as often as the mod is refined (`GetAttrValStr` in the client). What the lines
+change of a weapon in his hands (reload, draw, aim, zoom, stability, range, rate) goes to the client in `Attribute_attrSyncValueDict`, like that of perks.
+
+**Mod Echo** (`perkEchoLevel` of a mythic weapon, 1 to 10): the client's text is "Weapon Damage", with `damageAdd` of `WeaponPerkEchoData`. The server adds it
+to the shares of the mods; that it is a sum is ours. `WeaponPerkEcho.Activate`, which raises the level, is not there yet.
 
 A weapon that comes to the player also has the perks of its kind now, `fixPerk` and `masterWorkPerk` (`WeaponData.fixPerkPropID`, `featurePerk`), as in the
 recordings: the second one is shown first under *Traits & Perks*, and counts for the Power.
@@ -431,7 +436,8 @@ Not there yet: `capacityAdv`, the size of the magazine. No script of the client 
 what more range means for the damage from afar; and `weaponStateIncDamage`.
 
 **Not there yet:** perks for hip fire and aiming (the server does not know when he aims), those that need allies, and what exotic weapons do besides (see below).
-What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
+What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), the size of the magazine (2004), charged damage (2197)
+and the least damage of an explosion (2172) of their lines.
 Forging and inheriting are switched off in this client.
 
 ### Exotic Resonance

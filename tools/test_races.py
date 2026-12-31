@@ -12,6 +12,7 @@ import sparrow  # noqa: E402
 import triumphs  # noqa: E402
 
 NITRO = 12105  # "Use nitrogen to accelerate 50 times"
+LEFT, FULL_SPEED = 17531, 17530  # "in first place with 3 units of nitrogen left"; 15 seconds
 
 
 class Race(unittest.TestCase):
@@ -31,32 +32,46 @@ class Race(unittest.TestCase):
     def single(self):
         return [name for event, facts in self.told if event == "CustomEnumTrigger" for name in facts]
 
+    def says(self, **counts):
+        self.me.cs_TargetListen__TriggerCustomEnumDict(self.me.avatar_id, counts)
+
     def faster(self):
-        self.me.cs_State__Handle(self.me.avatar_id, sparrow.SPEEDS_UP)
-        self.me.cs_State__Handle(self.me.avatar_id, sparrow.SLOWS_DOWN)
+        self.says(sparrowRacingBoostNum=1)
 
     def test_nitro(self):
         self.faster()
-        self.faster()
-        self.assertEqual(self.single(), ["sparrowRacingBoostNum"] * 2)
-        self.assertEqual(self.race.did["sparrowRacingBoostNum"], 2)
+        self.says()  # nothing new
+        self.says(sparrowRacingBoostNum=2)
+        self.assertEqual(self.single(), ["sparrowRacingBoostNum"] * 3)
+        self.assertEqual(self.race.did["sparrowRacingBoostNum"], 3)
 
-    def test_a_belt_is_no_nitro(self):
-        self.race.boost("belt")
-        self.now += 0.2
-        self.faster()
+    def test_going_faster_is_no_nitro(self):
+        """A belt does that, too: only what the client reports counts."""
+        self.me.cs_State__Handle(self.me.avatar_id, sparrow.SPEEDS_UP)
         self.assertEqual(self.single(), [])
-        self.now += races.BOOST_SECONDS
-        self.faster()
-        self.assertEqual(self.single(), ["sparrowRacingBoostNum"])
 
-    def test_only_in_the_race(self):
-        for stage, seconds, data in ((races.OVER, 0.0, b"data"), (races.RACING, 90.0, b"data"), (races.RACING, 0.0, None)):
-            self.race.stage, self.racer.seconds, self.race.data = stage, seconds, data
-            self.faster()
+    def test_only_in_a_race(self):
+        self.race.stage = races.COUNTDOWN
+        self.faster()
         self.race.leave()  # somewhere else, on his Sparrow
         self.faster()
         self.assertEqual(self.single(), [])
+
+    def test_nitro_left_counts_for_the_first_only(self):
+        other = Mock(seconds=80.0)
+        self.race.racers[b"bot"] = other
+        self.says(sparrowRacingBoostTimeWithFirst=3)  # not there yet
+        self.racer.seconds = 90.0
+        self.says(sparrowRacingBoostTimeWithFirst=3)  # the second
+        self.assertEqual(self.told, [])
+        other.seconds = 95.0
+        self.says(sparrowRacingBoostTimeWithFirst=3)
+        self.assertEqual(self.told, [("CustomEnumTrigger", {"sparrowRacingBoostTimeWithFirst": 3})])
+
+    def test_nonsense(self):
+        self.says(sparrowRacingBoostNum=10 ** 9, sparrowRacingMaxSpeedTime="15", sparrowRacingCup=1, sparrowRacingRank=1)
+        self.says(sparrowRacingBoostNum=-1, sparrowRacingMaxSpeedTime=None)
+        self.assertEqual(self.told, [])
 
     def test_bottles_enemies_and_corners(self):
         me = self.me.avatar_id.decode()
@@ -92,6 +107,9 @@ class Race(unittest.TestCase):
         self.faster()
         self.faster()
         self.assertEqual(self.me.triumphs.count(NITRO), 2)
+        self.racer.seconds = 90.0
+        self.says(sparrowRacingBoostTimeWithFirst=3, sparrowRacingMaxSpeedTime=15)
+        self.assertEqual([self.me.triumphs.count(number) for number in (LEFT, FULL_SPEED)], [3, 15])
 
 
 if __name__ == "__main__":

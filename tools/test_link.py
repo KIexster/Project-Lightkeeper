@@ -100,8 +100,9 @@ class Again(unittest.TestCase):
         kept, gate.now_ms = gate.now_ms, lambda: self.time
         self.addCleanup(setattr, gate, "now_ms", kept)
 
-    def answer(self, *numbers):
-        self.one.segments(b"".join(CONV + struct.pack("<BBHIIII", gate.ACK, 0, 128, 0, number, 0, 0) for number in numbers))
+    def answer(self, *numbers, una=0):
+        """una: the first one that the client still lacks. If nothing is lost, the answer to a packet says that already"""
+        self.one.segments(b"".join(CONV + struct.pack("<BBHIIII", gate.ACK, 0, 128, 0, number, una, 0) for number in numbers))
 
     def goes(self, after):
         """What goes out so many ms later: the numbers"""
@@ -119,7 +120,7 @@ class Again(unittest.TestCase):
         for number in range(30):  # an answer takes 800 ms, as over a bad line; the first ones are sent again, before that is known
             self.one.send_piece(b"x")
             self.time += 800
-            self.answer(number)
+            self.answer(number, una=number + 1)
         self.one.send_piece(b"x")
         self.assertEqual(self.goes(790), [])
         self.assertEqual(self.goes(700), [30])

@@ -564,13 +564,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             data = b[off + 24:off + 24 + ln]
             off += 24 + ln
             self.conv = conv
+            answered = self.snd_buf.pop(sn, None) if cmd in (ACK, ACK2) else None  # before una, which says that this one has come, too
             self.ack_upto(una)
             if cmd == PUSH:
                 self.pending_acks.append((ts, sn))
                 if self.rcv_nxt <= sn < self.rcv_nxt + AHEAD and sn not in self.rcv_buf:
                     self.rcv_buf[sn] = (frg, data)
-            elif cmd in (ACK, ACK2):
-                self.has_come(sn)
+            elif answered:
+                self.has_come(sn, answered)
         while self.rcv_nxt in self.rcv_buf:
             frg, data = self.rcv_buf.pop(self.rcv_nxt)
             self.rcv_nxt += 1
@@ -581,11 +582,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 msg, self.frags = self.frags, b""
                 self.message(msg)
 
-    def has_come(self, sn):
+    def has_come(self, sn, ent):
         """As KCP does it (github.com/skywind3000/kcp): how long an answer takes says how long to wait for one, and what was sent before something that has come
         already, and has not come, is lost and need not wait for that."""
-        ent = self.snd_buf.pop(sn, None)
-        if not ent or ent[1] is None:
+        if ent[1] is None:
             return
         if ent[2] == 1:  # else nobody knows which one was answered
             took = (now_ms() - ent[1]) & 0xFFFFFFFF

@@ -44,8 +44,7 @@ pub fn read_invite(text: &str) -> Option<(String, String)> {
     let ported = address.rsplit_once(':').is_some_and(|(_, port)| port.parse::<u16>().is_ok_and(|p| p != 0));
     let address = if ported { address.to_string() } else { format!("{address}:{DOOR}") };
     let known = address.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b)) && !address.starts_with(':');
-    let fine =
-        known && print.len() == 26 && print.bytes().all(|b| b.is_ascii_alphanumeric()) && !code.is_empty() && address.len() < 300;
+    let fine = known && print.len() == 26 && print.bytes().all(|b| b.is_ascii_alphanumeric()) && !code.is_empty() && address.len() < 300;
     fine.then(|| (address.to_lowercase(), print.to_uppercase()))
 }
 
@@ -139,9 +138,7 @@ pub fn hear(line: &str) -> Option<Answer> {
     json.get("ready")?;
     let welcome = json.get("welcome").unwrap_or(&Json::Plain(0.0));
     let news = match welcome.get("news") {
-        Some(Json::List(list)) => {
-            list.iter().filter_map(|j| if let Json::Text(t) = j { Some(t.clone()) } else { None }).collect()
-        }
+        Some(Json::List(list)) => list.iter().filter_map(|j| if let Json::Text(t) = j { Some(t.clone()) } else { None }).collect(),
         _ => Vec::new(),
     };
     Some(Answer::In { server: text(welcome, "server"), recovery: text(welcome, "recovery"), news, wait: number(welcome) })
@@ -197,8 +194,7 @@ impl Way {
             return Err(e);
         }
         let answer = Arc::new(Mutex::new(None));
-        let (heard, output, mut input) =
-            (answer.clone(), child.stdout.take().expect("piped"), child.stdin.take().expect("piped"));
+        let (heard, output, mut input) = (answer.clone(), child.stdout.take().expect("piped"), child.stdin.take().expect("piped"));
         thread::spawn(move || {
             let _ = input.write_all(request.as_bytes());
             drop((input, request));
@@ -265,19 +261,9 @@ mod tests {
     #[test]
     fn invites() {
         let print = PRINT.to_string();
-        assert_eq!(
-            read_invite(&format!(" Friend.example:47123/AB12-{PRINT}\n")),
-            Some(("friend.example:47123".into(), print.clone()))
-        );
+        assert_eq!(read_invite(&format!(" Friend.example:47123/AB12-{PRINT}\n")), Some(("friend.example:47123".into(), print.clone())));
         assert_eq!(read_invite(&format!("10.0.0.7/AB12-{PRINT}")), Some(("10.0.0.7:47100".into(), print)));
-        for wrong in [
-            "",
-            "http://10.0.0.7/AB12-ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-            ":1/AB12-ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-            "10.0.0.7:47100",
-            "10.0.0.7/AB-CD",
-            "hello",
-        ] {
+        for wrong in ["", "http://10.0.0.7/AB12-ABCDEFGHIJKLMNOPQRSTUVWXYZ", ":1/AB12-ABCDEFGHIJKLMNOPQRSTUVWXYZ", "10.0.0.7:47100", "10.0.0.7/AB-CD", "hello"] {
             assert_eq!(read_invite(wrong), None);
         }
     }
@@ -315,8 +301,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lightkeeper-online-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut s = Servers::load(&dir);
-        let server =
-            |address: &str| Server { address: address.into(), print: PRINT.into(), name: "Ho\tme".into(), account: "Me".into() };
+        let server = |address: &str| Server { address: address.into(), print: PRINT.into(), name: "Ho\tme".into(), account: "Me".into() };
         s.add(server("a:1")).unwrap();
         s.add(server("b:2")).unwrap();
         let again = Servers::load(&dir);

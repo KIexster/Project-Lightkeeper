@@ -1540,6 +1540,7 @@ impl<'a> Ui<'a> {
             }
         }
 
+
         // Only a link is changed here, never a real folder in dump
         let link = self.game.linked_data();
         let can_prepare = self.checks.preparer.is_some() && self.checks.loader && self.has_game();
@@ -2253,8 +2254,8 @@ mod tests {
             bodies: false,
             refresh: 0,
             way: None,
-            hosting: None,
-            preparer: None,
+                hosting: None,
+                preparer: None,
         };
         p.picture("missing.bmp");
         assert!(!p.can("play"));
@@ -2383,6 +2384,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+
     /// In place of the server: it writes down what it is asked
     fn pretend_server(dir: &std::path::Path, asked: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> Rc<Hosting> {
         use std::io::{Read, Write};
@@ -2466,4 +2468,5 @@ mod tests {
         assert!(p.click("close").close);
         fs::remove_dir_all(dir).unwrap();
     }
+
 }

@@ -131,6 +131,37 @@ for alike_ in 1, 0, 1:
     me.triumphs.happened("BreakShield", sameElement=alike_)
 same("shields with the element of the hit", me.triumphs.count(matching), 2)
 
+healed, caught = (next(n for n in ROW if WANT(n).get("listenEvent") == event) for event in ("MakeRealHeal", "SubTemporaryShieldDamaged"))
+me, hurt = player(), player()
+hurt.combat.life = {"hp": 10.0, "shield": 0.0}
+hurt.combat.full = {"hp": 100.0, "shield": 0.0}
+hurt.combat.heal(30.0, by=me)
+hurt.combat.heal(500.0, by=me)
+hurt.combat.heal(500.0, by=me)
+same("only the health that there was room for", (me.triumphs.count(healed), hurt.triumphs.count(healed)), (90, 0))
+me.combat.life = {"hp": 10.0, "shield": 0.0}
+me.combat.full = {"hp": 100.0, "shield": 0.0}
+me.combat.heal(30.0)
+me.combat.heal(30.0, by=me)
+same("not for oneself", me.triumphs.count(healed), 90)
+me = player()
+me.combat.life, me.combat.full = {"hp": 100.0, "shield": 0.0}, {"hp": 100.0, "shield": 0.0}
+me.combat.wound(None, 5.0, None)
+same("without an overshield", me.triumphs.count(caught), 0)
+me = player()
+me.combat.life, me.combat.full = {"hp": 100.0, "shield": 100.0}, {"hp": 100.0, "shield": 100.0}
+me.overshield.add(60.0, 5.0)
+me.combat.wound(None, 80.0, None)
+same("what the overshield has caught", me.triumphs.count(caught), 60)
+shinka = next(prefab for prefab, row in combat.table("BasePrefab/MonsterPrefab").items() if row.get("Property", {}).get("rank") == "Shinka")
+helping = next(part for n in ROW for part in triumphs.parts(n) if WANT(part).get("listenEvent") == "AssistOrKillMonster"
+               and WANT(part)["condition"] == {"monsterRank": "Shinka"})
+me, mate, stranger = player(), player(), player()
+mate.crew.host = me
+me.crew.guests.append(mate)
+me.triumphs.killed(types.SimpleNamespace(prefab_id=shinka, helped={me, mate, stranger}), False)
+same("who has helped with a kill", [one.triumphs.so_far(helping) for one in (me, mate, stranger)], [1, 1, 0])
+
 # ---- in a row, and parts that are worth more ----
 streak, again = next((n, {worth: part for part, worth in triumphs.parts(n).items()}) for n in ROW
                      if triumphs.parts(n) and WANT(n)["targetValue"] == 7 and "pvpResult" in str([WANT(p) for p in triumphs.parts(n)]))

@@ -583,7 +583,7 @@ class Cassian(Walls):
         here, reached = [tuple(self.session.position)], []
         friends = self.allies(5.0)
         for one in friends:
-            one.session.combat.heal(self.leveled("a2_02"))
+            one.session.combat.heal(self.leveled("a2_02"), by=self.session)
         if friends:  # OURS: the nearest one gets the Stigmata
             nearest = min(friends, key=lambda one: math.dist(one.session.position, self.session.position))
             self.stigmas[nearest] = self.now + self.n("a2_04")
@@ -596,7 +596,7 @@ class Cassian(Walls):
                     reached.append(one[0])
         for center in reached:
             for one in self.party(5.0, center):
-                one.session.combat.heal(self.leveled("a2_02"))
+                one.session.combat.heal(self.leveled("a2_02"), by=self.session)
             if self.trait(3):
                 for monster in self.burst(center, 0.0):
                     self.judge(monster, max(1, self.stages(monster)) if self.talent(6) else 1)

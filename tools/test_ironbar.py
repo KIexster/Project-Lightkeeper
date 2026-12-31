@@ -77,15 +77,15 @@ class IronBar(unittest.TestCase):
         self.match = self.bar.match
 
     def test_begins_after_the_film(self):
-        """Also the usual ones: every map of theirs has a film of 11 or 14.5 seconds."""
+        """Also the usual ones: every map of theirs has a film of 11 or 14.5 seconds, and the client is black 5 more."""
         for one in self.players:
             one.strikes.gameplay, one.dungeon = CLASH, 400102
         self.bar.begin(b"data")
-        self.go(11)
+        self.go(15.5)
         self.assertIsNone(self.bar.match.game)
-        self.go(2)
+        self.go(1)
         self.assertTrue(self.bar.match.game)
-        self.assertEqual((ironbar.ready(400301), ironbar.ready(400401)), (16.0, 5.0))  # the last one has none
+        self.assertEqual((ironbar.ready(400301), ironbar.ready(400401)), (19.5, 5.0))  # the last one has none
 
     def test_clash(self):
         self.other(CLASH, 400102)

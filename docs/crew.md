@@ -5,8 +5,9 @@ Server: `server/crew.py` (together in a mission) and `server/matches.py` (findin
 ## Finding each other
 
 START MATCHING makes a *party* (`matches.Party`). While it is open, everybody who looks for the same comes into it; with a playlist, the parties go for
-what all of them would play. It closes when it is full (`ActivityRuleData.maxTeamAvatarNum`: 3 or 6) or after `enableBotTime`, 14 s: then the live server
-took bots, here the places stay empty. If nobody else is online, or somebody plays Offline, it goes on after 3 s as before.
+what all of them would play. It closes when it is full (`ActivityRuleData.maxTeamAvatarNum`: 3 or 6) or after `enableBotTime`, 14 s: then bots take the empty places where `enableAI` is set
+(`matches.Party.fill`, [bots.md](bots.md)), except in Operation Cordon and other modes with rules of their own outside PvP and Shifting Gates.
+If nobody else is online, or somebody plays Offline, it goes on after 3 s as before.
 
 The client shows the others by itself: `Match_matchCount` is the number in the search ("2/3"), `Match_confirmDict` has everybody for the window with
 READY, `Match_avatarState` who is ready (1) or has said no (2). If somebody says no or is gone, the others look again. The first one of the party is the
@@ -98,12 +99,18 @@ One player is the **host**: the mission runs in his session, as it does for a si
 - **Which ones let somebody in** (`joinAfterStart`): of the raids 13 of 39 activities (`gameplayType` 6), but none of the Leviathan (999); of the hunts (`prey.py`) 8 of 18; not Operation
   Cordon. The Legendary Campaign is for one player (`maxTeamAvatarNum` 1). So the live table says no for most raids, and here it is the same.
 - **Help for a small team** (`solo.py`) follows the number of players: with three the numbers are the live ones.
+- **Fireteams** (`server/fireteams.py`, [fireteams.md](fireteams.md)): up to six players go into activities together and stay together, with a chat channel of their
+  own, invites, join requests, leader transfer, votes to play again or leave together, and two minutes to keep a lost member's place (`fireteams.KEPT`, shorter
+  than the five minutes in `Crew.held`).
+- **Bots** (`server/bots.py`, [bots.md](bots.md)): fill empty places when `matches.Party.fill` runs, in strikes with `enableAI`, in PvP (`server/pvpbots.py`),
+  and in Shifting Gates (`server/raiders.py`, [shifting_gates.md](shifting_gates.md)).
 
 ## Not done yet
 
-- Fireteams: friends who go in together, and stay together.
-- Realm of the Nine, the treasure hunt (`trove.py`). The campaign is not missing here: its activities (`ActivityRuleData`, `gameplayType` 17) are
-  for one player in the live game (`maxTeamAvatarNum` 1).
-- Missions with something that one player has to hold (`matches.HANDS`: a duel, a ride). There the search
-  still takes one player only.
-- Bots in the place of missing players.
+- Modes that still take one player only in `matches.size`: `missions.SOLO_ROUTES`, modes with rules of their own other than `ironbar`, `trove`, `prey`,
+  `leviathan`, and `legacy` (including The Realm of the Nine, `server/nine.py`, [nine.md](nine.md)), and missions outside `strikes.COURSES` with something
+  that one player has to hold (`matches.HANDS`: a duel, a ride). Shifting Gates (`server/trove.py`, [shifting_gates.md](shifting_gates.md)) now takes up to 18
+  players through `server/rivals.py`. The campaign is not missing here: its activities (`ActivityRuleData`, `gameplayType` 17) are for one player in the live
+  game (`maxTeamAvatarNum` 1).
+- Bots in Operation Cordon and other modes with rules of their own outside PvP and Shifting Gates (`matches.Party.fill`), and the items listed under "Still to
+  come" in [bots.md](bots.md) (PvP bots do not use grenades, abilities or weapon stations yet; the question window when `enableAI` is not set is not there yet).

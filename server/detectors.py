@@ -15,6 +15,12 @@ WAVES, NUMBER = (0.0, 25.0, 50.0), 3  # when enemies come, and how many at each 
 ACTIVE = 2  # Status_state
 
 
+def times(ends, event):
+    """When they begin to work in a match that ends then (time.time())."""
+    import trove  # it has this module
+    return [ends - trove.PLAY + FIRST, *([ends - trove.FINAL] if event == surprises.STREAM else [])]
+
+
 class Detector:
     """That of the sector that the player is in, and the clocks of all three. trove: the match (trove.Trove)."""
     def __init__(self, trove):
@@ -27,9 +33,7 @@ class Detector:
     def begin(self, start):
         """start: time.time() of the first second of the match."""
         self.things = self.trove.things
-        self.times = [start + FIRST]
-        if self.trove.event == surprises.STREAM:
-            self.times.append(self.trove.ends - self.trove.FINAL)
+        self.times = times(self.trove.ends, self.trove.event)
 
     def clear(self):
         """It is over, or he leaves the sector."""

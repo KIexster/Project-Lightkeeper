@@ -16,6 +16,7 @@ import types
 
 import bots
 import combat
+import detectors
 import missions
 import pvpbots
 import surprises
@@ -32,6 +33,7 @@ FOLLOWS = (2.0, 5.0)  # seconds until those of his fireteam come after a player 
 AWAY = 45.0  # metres from their player at which those of his fireteam still look for enemies
 THERE = 60.0  # metres: with a player so near, enemies are really there, or have just been killed
 LIES, SPOTS = 4.0, 30.0  # seconds that Data has to lie before a bot takes it, and metres from where he sees it
+KEEN, WAITS = 0.6, 1.5  # how many of them go to a detector that works, and for how many seconds one looks there for the next Data
 HITS = 0.25  # as in the other matches of teams
 DUEL, PEACE = 9.0, (20.0, 40.0)  # seconds that two bots shoot at each other, and until such a bot does it again: they are here for the Data
 SHOOTS = 40.0  # metres: enemies that are not farther away
@@ -61,6 +63,16 @@ def things(sector):
              if thing["Type"] == "DoubleRadarPortal" and (found := re.search(r"→([ABC]\d)", name)) and found[1][0] != sector}
     terminals, gates = [*filter(ours, terminals)], {way: spot for way, spot in gates.items() if ours(spot)}
     return groups, terminals, gates, sorted({*near, *terminals, *gates.values()})
+
+
+@functools.lru_cache(None)
+def posts(sector):
+    """Where one can stand near the detector of a sector: the nearest of the spots that the level script has for the enemies around it."""
+    import trove
+    place = next(iter(trove.combat.table("ActivityRuleData").get("7000103", {}).get("dungeonList") or []), None)
+    miner = next((missions.place(thing) for name, (_, thing) in trove.names(place).items() if name and "矿机" in name and sector in name and name.endswith("区域")), None)
+    near = [spot for name, (kind, spot, *_) in trove.enemies().items() if kind == "BatchSpawn" and re.fullmatch(rf"{sector}-矿机-(基础|额外)-\d", name)]
+    return sorted({tuple(spot) for spot in near if math.dist(spot, miner) < SPOTS}) if miner else []
 
 
 @functools.lru_cache(None)
@@ -274,6 +286,11 @@ class Squad(pvpbots.Squad):
             way = min(gates, key=lambda way: math.dist(gates[way], bot.position))
             return self.set_out(bot, ("gate", way), gates[way])
         around = lead.position if lead else bot.position
+        if self.keen(bot) and (near := [spot for spot in posts(sector) if not lead or math.dist(spot, around) < AWAY]):
+            if bot.errand and bot.errand[0] == "miner" and bot.spot in near:  # there already
+                bot.route = []
+                return None
+            return self.set_out(bot, ("miner", None), random.choice(near))
         those = {name: spot for name, spot in groups.items() if now >= self.free.get((sector, name), 0.0) and (not lead or math.dist(spot, around) < AWAY)}
         if not those:
             if lead and math.dist(bot.position, lead.position) > 6.0:
@@ -286,6 +303,22 @@ class Squad(pvpbots.Squad):
         name = min(those, key=lambda name: math.dist(those[name], around) + random.uniform(0, UNSURE) + CROWD * taken.count(("hunt", name)))
         return self.set_out(bot, ("hunt", name), those[name])
 
+    def works(self):
+        """Since when the detectors work (time.time()), or None."""
+        now = time.time()
+        return next((begins for begins in detectors.times(self.gates.ends, self.gates.event) if begins <= now < begins + detectors.WORKS), None)
+
+    def keen(self, bot):
+        """Whether he goes to the detector. Each time others do."""
+        begun = self.works()
+        return begun is not None and self.gates.draw(f"keen {bot.avatar['name']} {begun}").random() < KEEN
+
+    def share(self, bot):
+        """The Data of the detector falls only where a player is. Elsewhere those who stand there have it in equal parts, from the first one on."""
+        there = [one for one in self.here if one.trove.sector == bot.trove.sector and not one.combat.dead and one.errand == bot.errand and not one.route]
+        number, first = detectors.YIELD * (2 if self.gates.event == surprises.STREAM else 1), there.index(bot)
+        return number // len(there) + (first < number % len(there))
+
     def set_out(self, bot, errand, spot):
         bot.errand, bot.spot = errand, spot
         found = self.ground.way(bot.position, spot) if self.near(bot, THERE) else None  # where nobody sees it the simple way will do
@@ -293,16 +326,17 @@ class Squad(pvpbots.Squad):
 
     def go(self, bot, now, seconds):
         what = bot.errand[0] if bot.errand else None
-        if what in (None, "follow"):
+        if what in (None, "follow") or what == "miner" and self.works() is None:  # it has stopped while he was on his way
             self.think(bot, now)
-        elif what in ("hunt", "gate") and bot.route and self.gates.spots and self.lying(bot, now) and not self.lead(bot):
+        elif what in ("hunt", "gate", "miner") and bot.route and self.gates.spots and self.lying(bot, now) and not self.lead(bot):
             self.think(bot, now)  # he sees Data on his way
         if bot.route:
             self.step(bot, seconds)
             return
         what, about = bot.errand
         if bot.busy is None:
-            bot.busy = now + {"store": STORES, "hunt": random.uniform(*FIGHTS)}.get(what, 0.0)
+            real = what == "miner" and self.gates.inside(bot.trove.sector)
+            bot.busy = now + {"store": STORES, "hunt": random.uniform(*FIGHTS), "miner": WAITS if real else detectors.EVERY}.get(what, 0.0)
             return
         if what == "hunt" and self.near(bot, THERE):  # those enemies are real: he shoots at them, or somebody has killed them already
             if self.foes(bot) and now < bot.busy:
@@ -312,6 +346,8 @@ class Squad(pvpbots.Squad):
             return
         else:
             self.done(bot, what, about, now)
+            if what == "miner" and self.keen(bot):  # he stays, unless he has something better to do
+                return self.think(bot, now)
         bot.errand = None
 
     def done(self, bot, what, about, now):
@@ -327,6 +363,9 @@ class Squad(pvpbots.Squad):
         elif what == "loot":
             if item := match.take(about):
                 self.gets(bot, trove.DATA[item])
+        elif what == "miner":
+            if self.works() is not None and not self.gates.inside(mine.sector):
+                self.gets(bot, self.share(bot) * times)
         elif what == "hunt":
             _, _, elite, number = trove.groups(mine.sector)[about]
             self.free[mine.sector, about] = now + trove.AGAIN

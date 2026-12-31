@@ -199,12 +199,13 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - He shoots at rivals he meets. Who defeats him gets 20 points and finds up to 25 pieces of Data; if he defeats a player, that one loses his in the same way.
 - Those in the fireteam of a player go where he goes, help him against enemies that fight already, and leave the Data on the ground to him.
 - Enemies choose between a player and the bots near him, as in a strike. If they kill a bot, some of his Data lies there.
+- While the detectors work, about six of ten bots stand near one. Where a player is they pick up its Data like everybody else, elsewhere those who stand there share it.
 - Where no player is there are no enemies. There a bot waits as long as a fight would take, and has the Data that such a group is worth.
 - In matches without the game (`test_a_whole_match`, four times) the fireteams of bots stored between 150 and 330 pieces.
 - A match goes on, with its bots, when its first player leaves.
 - Whoever is still down three seconds after the end is revived: on the map with REVIVE the client never opens the result.
 
-All of how they play is ours: the live bots were on the server. They do not go to the quests, detectors and Prime Anomalies, and
+All of how they play is ours: the live bots were on the server. They do not go to the quests and Prime Anomalies, and
 the server knows no walls, so they can run through one.
 
 ## Where it comes from
@@ -290,7 +291,7 @@ all the same.
 
 ## Not there yet
 
-- Bots do not take part in quests, detectors and fights with the Prime Anomalies.
+- Bots do not take part in quests and fights with the Prime Anomalies.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.

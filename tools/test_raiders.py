@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_rivals  # noqa: E402
+import detectors  # noqa: E402
 import enemies  # noqa: E402
 import matches  # noqa: E402
 import missions  # noqa: E402
@@ -238,6 +239,42 @@ class Raiders(unittest.TestCase):
         self.go(trove.PLAY / 20)
         self.assertGreaterEqual(bot.trove.carried + bot.trove.stored, 10)
         self.assertFalse(a.rewards.ground or match.lying())
+
+    def test_detectors(self):
+        """While they work some of the bots stand at them. Without a player in the sector they share what falls, else they pick it up."""
+        match = self.match()
+        match.event = surprises.HUNTING
+        a, = self.players
+        self.enters(a, "A1")
+        a.combat.dead = True  # so that nobody fights with him
+        at = lambda sector: [bot for bot in self.squad.here if bot.trove.sector == sector and bot.errand and bot.errand[0] == "miner"]
+        with patch.object(raiders, "MOVES_ON", 0.0), patch.object(raiders.Squad, "fight", lambda *args: None):
+            self.go(detectors.FIRST - 2)
+            self.assertIsNone(self.squad.works())
+            self.assertFalse(at("A") + at("B") + at("C"))
+            self.go(30)
+            self.assertTrue(at("A") + at("B") + at("C"))
+            for sector in "ABC":
+                for bot in at(sector):
+                    self.assertIn(bot.spot, raiders.posts(sector))
+            self.assertEqual(self.squad.keen(self.squad.here[0]), self.squad.keen(self.squad.here[0]))
+            empty = "B"
+            for bot in self.squad.here:  # five at one where no player is
+                bot.trove.sector, bot.errand, bot.route = None, None, []
+            five = self.squad.here[:5]
+            for bot in five:
+                bot.trove.sector, bot.errand, bot.trove.carried = empty, ("miner", None), 0
+            for bot in five:
+                self.squad.done(bot, "miner", None, self.now)
+            self.assertEqual(sum(bot.trove.carried for bot in five), detectors.YIELD)
+            for bot in five:  # and where a player is
+                bot.trove.sector = "A"
+                self.squad.done(bot, "miner", None, self.now)
+            self.assertEqual(sum(bot.trove.carried for bot in five), detectors.YIELD)
+            self.go(detectors.WORKS)
+            self.assertIsNone(self.squad.works())
+            self.go(20)
+            self.assertFalse(at("A") + at("B") + at("C"))
 
     def test_enemies_go_for_him(self):
         """An enemy chooses between the player and a bot next to him. Its shots hurt the bot, and some of his Data lies there when it has killed him."""

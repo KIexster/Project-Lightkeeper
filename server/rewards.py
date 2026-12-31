@@ -632,6 +632,8 @@ class Rewards:
 
     def pay(self, item, number):
         """The player gives so many of something away. False if he does not have them."""
+        if number < 0:  # it would be given to him
+            return False
         cls, bag, _ = items().get(item, (None, None, 0))
         owned = self.session.avatar.setdefault("items", {})
         left = owned.get(str(item), 0) - number

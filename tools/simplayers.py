@@ -54,13 +54,16 @@ def serve(port, folder):
 
     async def some():  # from the time when all are in until shortly before the end
         async def middle_of_it():
-            while not os.path.exists(os.path.join(folder, "all_in")):
+            logins = os.environ["SIM_PROFILE"] == "logins"
+            while not logins and not os.path.exists(os.path.join(folder, "all_in")):
                 await asyncio.sleep(0.2)
+            await asyncio.sleep(4 if logins else 0)
             watch.enable()
             await asyncio.sleep(8)
             watch.disable()
             with open(os.path.join(folder, "profile.txt"), "w", encoding="utf-8") as f:
                 pstats.Stats(watch, stream=f).sort_stats("tottime").print_stats(45)
+                pstats.Stats(watch, stream=f).sort_stats("cumtime").print_stats(70)
         task = asyncio.create_task(middle_of_it())
         await both_of_them(task)
 
@@ -89,6 +92,7 @@ class Player(asyncio.DatagramProtocol):
         self.hello(b"\xff\x00")
 
     def hello(self, step):
+        self.greeting = step, time.monotonic()
         self.raw(gate.make_conv(True) + step + secrets.token_bytes(24))
 
     def raw(self, b):
@@ -107,6 +111,8 @@ class Player(asyncio.DatagramProtocol):
 
     def again(self):
         now = time.monotonic()
+        if self.greeting and now - self.greeting[1] > 1:
+            self.hello(self.greeting[0])
         for sn, (b, at) in list(self.unsent.items()):
             if now - at > 0.5:
                 self.unsent[sn] = b, now
@@ -123,7 +129,9 @@ class Player(asyncio.DatagramProtocol):
             elif b[4:6] == b"\x00\x02":
                 self.hello(b"\x00\x03")
             elif b[4:6] == b"\x00\x04":
-                self.call("seed_request")
+                if self.greeting:
+                    self.call("seed_request")
+                self.greeting = None
             return
         at, news = 0, False
         while at + 24 <= len(b):
@@ -206,7 +214,7 @@ class Player(asyncio.DatagramProtocol):
             elif method == PONG:
                 self.pings.append(time.monotonic() - gate.mpack.unpack(f[11][0])[0])
         elif name == "update_aoi_info":
-            self.seen += 1
+            self.seen += len(f.get(1, ()))
 
     def arrive(self):
         for name, *args in (("State.LeaveState", "Loading"), ("SetSpaceChangeFinished", True), ("Space.OnTeleportDone", False),
@@ -312,7 +320,7 @@ def main():
     ap.add_argument("--body", type=int, default=0, help="bytes of animation with each step, as the client sends them")
     ap.add_argument("--listen", type=int, default=2, help="how many of them read everything that comes")
     ap.add_argument("--spot", type=float, nargs=3, default=(-31.0, 5.7, 110.0))
-    ap.add_argument("--profile", action="store_true", help="where the server's time goes: profile.txt (it is slower with it)")
+    ap.add_argument("--profile", choices=("logins", "play"), help="where the server's time goes at that: profile.txt (it is slower with it)")
     ap.add_argument("--serve", help=argparse.SUPPRESS)
     a = ap.parse_args()
     folder = a.serve or os.path.join(ROOT, "runtime", "load", time.strftime("%m%d-%H%M%S"))
@@ -320,7 +328,7 @@ def main():
         os.makedirs(folder)
     os.environ["DRGATE_DB"] = os.path.join(folder, "gate_db.json")
     if a.profile:
-        os.environ["SIM_PROFILE"] = "1"
+        os.environ["SIM_PROFILE"] = a.profile
     global gate, NAMES, ALLOW, ROLES, PONG
     import gate
     if a.serve:

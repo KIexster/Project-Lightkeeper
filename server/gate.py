@@ -1806,18 +1806,24 @@ def pb_float(v):
 
 
 MISSING = set()  # the tables that we have asked for
+READ = {}  # those that we have read: {path: (the time of the file, whether Osiris is in it, the table)}. A login asks for a hundred
 
 
 def game_table(name):
-    """A data table of the game, its keys as str; empty if the user has not made it."""
+    """A data table of the game, its keys as str; empty if the user has not made it. All get the same one: who wants to change something in it
+    takes a copy."""
     path = os.path.join(TABLES, name + ".json")
-    if not os.path.exists(path):
+    try:
+        mark = os.stat(path).st_mtime_ns, osiris.on()
+    except OSError:
         if name not in MISSING:
             MISSING.add(name)
             LOGF(f"runtime/tables/{name}.json is missing (tools/gamedata.py makes it)")
         return {}
-    with open(path, encoding="utf-8") as f:
-        return osiris.add(name, json.load(f))
+    if READ.get(path, ())[:2] != mark:
+        with open(path, encoding="utf-8") as f:
+            READ[path] = *mark, osiris.add(name, json.load(f))
+    return READ[path][2]
 
 
 # The newest season that the user's copy has (a copy from before 2026-12-24 ends with 6); see GateSession.avatar_login

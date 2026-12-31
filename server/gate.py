@@ -1075,6 +1075,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_AvatarLogin__SelectAvatarFeature(self, eid, body_type, voice, pronoun):
         """The arrow of the body type and voice screen (LoginManager.OnCreateBodyDone)."""
+        if type(body_type) is not int or body_type not in (0, 1) or type(voice) is not int or voice not in (0, 1, 2) or type(pronoun) is not int or pronoun not in (0, 1, 2):
+            return
         chosen = {"bodyType": body_type, "voice": voice, "pronoun": pronoun}
         self.avatar.update(chosen)
         self.avatar.setdefault("pub_info", {}).update(chosen)
@@ -1299,6 +1301,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_Guide__RecordGuidanceProgress(self, eid, guide, *rest):
         """The player has followed a guide (GuideInfo), such as the first look at the Black Market.
         The client shows it again until it is in Guide_triggeredTutor."""
+        if type(guide) is not int or guide <= 0 or guide >= 1 << 63:
+            return
         self.avatar["guides"] = sorted({*self.avatar.get("guides", []), guide})
         self.guided(guide)
         DB.save()

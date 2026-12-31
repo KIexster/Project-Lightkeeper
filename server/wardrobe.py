@@ -241,7 +241,7 @@ class Handlers:
         self.wardrobe.seen("seenItems", rewards.entry("ItemData", item).get("bitSetIndex"))
 
     def cs_Dress__ChangeDressSuitRedDotState(self, eid, suit, *rest):
-        self.wardrobe.seen("seenSuits", suit if str(suit).isdigit() else None)
+        self.wardrobe.seen("seenSuits", suit if type(suit) is int and suit >= 0 else None)
 
     # One thing at a time (CharacterExteriorMainNewUI.RequestChange…). The screen is locked until the answer comes
     def cs_Dress__PutOnRoleDress(self, eid, item, role, *rest):

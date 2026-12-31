@@ -50,6 +50,7 @@ TABLES = {  # what the emulator has them for
     'the Front Lines and public events': 'FlashEventData FlashEventBubbleData PublicEventData',
     'the reputation': 'PrestigeData PrestigeLevelData',
     'the Triumphs': 'AchievementData BadgeTypeData CareerAchiNumReward',
+    'commendations': 'ResultLikeData ResultDefaultData',
     'Iron Commander': 'DeployActionData',
     'Operation Cordon': 'ScheduleMultipleData RealmStrikePeriodData RealmStrikeLevelData RealmStrikeDiffcultyData RealmStrikePassUnlockData '
                         'RealmStrikeStarRewardData RealmStrikeAffixGroupData PrestigeModifierData',

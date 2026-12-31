@@ -31,6 +31,14 @@ loader sent the mouse as a finger on a touch screen, so the game stayed with its
   then repeats and movement are dropped, but never the press or the release of a finger, a button or a key.
 - `--tap` stays a finger.
 
+## The cursor
+
+The window has a cursor of its own instead of the arrow of Windows, with and without `--mouse`: `loader/assets/cursor.cur`,
+64x64 with transparency, drawn by Romeo (KIexster) after the style of the cursor of Destiny 2. It is part of `drloader.exe`
+(`loader/src/cursor.S`), and Windows scales it to the size that cursors have on the screen (32x32 at 100 %). For another
+one, put a `.cur` with one picture in its place; the hot spot is in `cursor.S`, not taken from the file. If Windows cannot
+make it, the arrow stays and the log says `no cursor of our own`.
+
 ## Keys of the client that are easy to miss
 
 The list is in the game: Settings, Mouse & Keyboard, Keybinding. Each function has room for two keys.
@@ -66,7 +74,7 @@ The list is in the game: Settings, Mouse & Keyboard, Keybinding. Each function h
 - `loader/tests/mouse_test.c` sends mouse messages to the real window code and checks the events in the queue:
 
 ```powershell
-clang loader/tests/mouse_test.c -luser32 -lgdi32 -o build/mouse_test.exe
+clang -Iloader/assets loader/tests/mouse_test.c loader/src/cursor.S -luser32 -lgdi32 -o build/mouse_test.exe
 .\build\mouse_test.exe
 clang loader/tests/input_queue_test.c -luser32 -lgdi32 -o build/input_queue_test.exe
 .\build\input_queue_test.exe

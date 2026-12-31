@@ -31,6 +31,7 @@ add_executable(drloader
   src/shim_android.c
   src/shim_net.c
   src/window.c
+  src/cursor.S
   src/text_input.c
   src/vulkan.c
   src/driver_guard.c
@@ -71,6 +72,8 @@ add_executable(drloader
 
 set_source_files_properties(src/title_logo.S PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/assets"
   OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/title_logo.bin")
+set_source_files_properties(src/cursor.S PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+  OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/cursor.cur")
 target_compile_definitions(drloader PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
 target_compile_options(drloader PRIVATE
   $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-sign-compare -Wno-missing-field-initializers -fno-strict-aliasing -mcx16 -g -gcodeview>)

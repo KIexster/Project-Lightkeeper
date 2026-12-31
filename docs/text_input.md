@@ -71,6 +71,6 @@ that closes with a key held, and the loss of the focus. The window procedure wit
 Run the isolated callback test from the repository root with clang on PATH.
 
 ~~~powershell
-clang loader/tests/text_input_test.c -luser32 -lgdi32 -o build/text_input_test.exe
+clang -Iloader/assets loader/tests/text_input_test.c loader/src/cursor.S -luser32 -lgdi32 -o build/text_input_test.exe
 .\build\text_input_test.exe
 ~~~

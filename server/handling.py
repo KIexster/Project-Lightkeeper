@@ -41,6 +41,7 @@ TURNS = {
     "207": (OWN, [(PRECISE, "num_0", 1), (AIM_TIME, "num_1", -1)]),
     "185": (OWN, [(AIM_TIME, "num_1", 1)]),  # Dharana: until the first shot
     "613": (OWN, [(PRECISE, "num_0", 1)]),
+    "404": (ALWAYS, [(RATE, "num_0", 1)]),  # with a teammate near it is num_1, see wanted
     "373": (OWN, [(RATE, "num_3", 1), (RELOAD_TIME, "num_3", -1)]),
     "619": (OWN, [(RATE, "num_0", 1), (RANGE, "num_1", 1), (RELOAD, "num_3", 1)]),
 }
@@ -93,6 +94,7 @@ class Handling:
         for slot, ammo in list(self.session.ammo.items()):
             for perk, p in perks.of(ammo[0]).items():
                 for what, number, way in TURNS.get(perk, (None, ()))[1]:
+                    number = "num_1" if perk == "404" and perks.company() else number
                     value = p.get(number, 0.0) * way * self.often(ammo[0], perk, p, what, now)
                     if value:
                         found[f"{what}@{'multi' if what in TIMES else 'add'}@Perk{perk}@{slot}"] = round(value, 4)

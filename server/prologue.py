@@ -1645,6 +1645,7 @@ class Prologue:
                 self.strikes.kills += 1
                 self.nine.gifts.killed(monster, enemy, weak, how)
                 self.perks.killed(monster, enemy, weak, how)
+                self.perks.share()
                 self.feats.killed(enemy, how)
                 self.traits.killed(monster, how)
                 self.abilities.osiris.killed(monster, how)

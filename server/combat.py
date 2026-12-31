@@ -272,7 +272,7 @@ class Blow:
         for frame in frames(data.get("skillList")):
             if frame.get("Type") in BULLETS:
                 self.damage.setdefault(frame["frameId"], bullet_damage(frame) * strength(prefab, scene, level))
-        far = not prefab["Skill"].get("shootSkillID") and any(
+        far = not prefab.get("Skill", {}).get("shootSkillID") and any(
             frame["Type"] == LEAPS and frame["duration"] > 0.7 for _, frame in self.parts)
         self.reach = max((frame.get("radius", 30.0) for _, frame in self.parts if frame["Type"] == BEAM), default=LEAP if far else REACH)
         self.least = 0.0  # metres: it is not for a player who is nearer

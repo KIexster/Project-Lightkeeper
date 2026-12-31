@@ -12,11 +12,12 @@ import re
 import time
 
 import combat
+import finder
 
 NEVER, FOREVER = -math.inf, math.inf
 KILL, PRECISE_KILL, ANY_KILL, CLOSE_KILL, SAME_KILL = "kill", "precise kill", "any kill", "close kill", "kill of who was hit"
 HIT, PRECISE_HIT, BODY_HIT, CLOSE_HIT, DIRECT_HIT = "hit", "precise hit", "body hit", "close hit", "direct hit"
-HURT, MENDED, PACED = "hurt", "mended", "precise hit, with a pause"
+HURT, MENDED, PACED, FELL = "hurt", "mended", "precise hit, with a pause", "a teammate is down"
 ALL, PRECISE, DIRECT, BLAST = "all", "precise", "direct", "blast"
 # OURS: seconds for what the texts call "temporarily", "a short time" or "rapid"; until a fight is over; how much of his health in how many seconds
 # is "a large amount"; hits until Target Lock is at its most; seconds without a shot until Eager Aspirant is; how far a ricochet flies; chances of
@@ -24,6 +25,11 @@ ALL, PRECISE, DIRECT, BLAST = "all", "precise", "direct", "blast"
 # ctaw05s03_02 lasts
 SHORT, RAPID, FIGHT, LARGE, LOCK, EAGER, RICOCHET, REBATE = 5.0, 1.5, 6.0, (0.3, 3.0), 10, 10.0, 12.0, (0.05, 0.25)
 STANDS, CROWD, SPOTTED = 0.5, 3, 6.0
+# For perks with allies: how near they have to be where the text only says "nearby" (266, 402 and 404 name 15 metres); how long a teammate's fall
+# helps (632); how much of his health a kill gives back for each ally (192); and how many are a full fireteam where no activity says it
+NEARBY, MOURNS, SOOTHES, TRIO = 15.0, 10.0, 0.1, 3
+SHARED = "215", "291", "640"  # the kills of nearby teammates count for these as well: Flash Mob, Solidarity, United Front
+WITH_ALLIES = "169", "192", "402", "404", "632", "633"  # their "resonance" forms are another effect, and not there
 # Perks that get stronger when something happens: perk -> (what, how much for each time, how often at most, for how many seconds, for which hits).
 # A text is one of its numbers. RELOAD: until the weapon is reloaded or put away; LIFE: until he dies
 RELOAD, LIFE = "reload", "life"
@@ -59,6 +65,7 @@ GROWS = {
     "389": (KILL, None, "num_1", 8.0, ALL),  # each time half as much more: see stronger
     "173": (PACED, "num_0", "num_1", SHORT, PRECISE),  # see struck
     "377": (PRECISE_HIT, "num_0", 3, 6.0, PRECISE),
+    "632": (FELL, "num_1", "num_2", MOURNS, ALL),  # and see stronger
     # What these do is in handling.py
     "186": (KILL, None, "num_2", SHORT, ALL),
     "194": (KILL, None, 1, "num_2", ALL),
@@ -98,7 +105,7 @@ def names(weapon):
 
 def perks(weapon):
     """{perk: its numbers} of a weapon of the backpack."""
-    return {SUFFIX.sub("", perk): numbers(perk) for perk in names(weapon)}
+    return {base: numbers(perk) for perk in names(weapon) if (base := SUFFIX.sub("", perk)) not in WITH_ALLIES or "resonance" not in perk}
 
 
 class Perks:
@@ -174,6 +181,38 @@ class Perks:
                 if perk in GROWS and GROWS[perk][0] == what and uid in (None, one):
                     self.grow(one, perk)
 
+    # ---- those on his side ----
+    def company(self, radius=NEARBY, anyone=False, fallen=False):
+        """The others who play this with him, bots as well; in the open world his fireteam, or anyone whom he sees there. Never a rival. radius: None is
+        anywhere. fallen: also who is down."""
+        me = self.session
+        if me.dungeon:
+            found = [*me.crew.others(), *me.crew.lead.crew.bots.here]
+        else:
+            seen = me.others.seen()
+            found = seen if anyone else [one for one in me.strikes.fireteam.mates() if one in seen]
+        return [one for one in found if one is not me and one.arrived and one.others.pvp.camp == me.others.pvp.camp and (fallen or not one.combat.dead)
+                and (radius is None or math.dist(one.position, me.position) <= radius)]
+
+    def full(self):
+        """Whether nobody else fits into his fireteam. Alone nobody is one."""
+        most = finder.rules(self.session.strikes.gameplay).get("maxTeamAvatarNum") if self.session.dungeon else TRIO
+        return len(self.company(None, fallen=True)) + 1 >= max(2, most or TRIO)
+
+    def share(self):
+        """He has killed an enemy: that counts for the teammates near him, too."""
+        for one in self.company():
+            if not getattr(one, "bot", False):
+                for uid, known in one.perks.all:
+                    for perk in known.keys() & {*SHARED}:
+                        one.perks.grow(uid, perk)
+
+    def fell(self):
+        """He is down: his teammates get stronger, wherever they are."""
+        for one in self.company(None):
+            if not getattr(one, "bot", False):
+                one.perks.happened(FELL)
+
     def life(self):
         combat_ = self.session.combat
         return combat_.life.get("hp", 0.0) / max(1.0, combat_.full.get("hp", 1.0))
@@ -238,7 +277,19 @@ class Perks:
         if p := n("284"):  # Shellfire Respite
             more += p["num_2"] * max(0.0, min(p["num_3"], (now - max(self.calm, self.fight) - p["num_0"]) // p["num_1"]))
         if p := n("323"):  # Fraternity: alone, everybody is alive
+            more += p["num_0"] * (not any(one.combat.dead for one in self.company(None, fallen=True)))
+        # with others
+        if (p := n("169")) and weak:  # Firing Lane
+            more += p["num_0"] * (len(self.company(anyone=True)) >= 2)
+        if p := n("402"):
+            more += p["num_0"] * min(p["num_1"], len(self.company()))
+        if p := n("404"):
+            more += p["num_1" if self.company() else "num_0"]
+        if (p := n("632")) and self.full():
             more += p["num_0"]
+        if (p := n("633")) and self.full():  # Trinklieder: and the more of them still have their shields
+            mates = self.company(None, fallen=True)
+            more += p["num_0"] + p["num_1"] * sum(not one.combat.dead and one.combat.life.get("shield", 0) > 0 for one in mates) / len(mates)
         if (p := n("635")) and combat.table("WeaponData").get(session.weapons[uid]["weaponID"], {}).get("elementType") == (
                 combat.table("RoleData").get(session.characters.role, {}).get("elementType")):  # Conjugation
             more += p["num_0"]
@@ -559,6 +610,8 @@ class Perks:
                 continue
             load["kills"] += 1
             load["shot kills"] += 1
+            if (p := known.get("192")) and (allies := self.company(p["num_0"], anyone=True)):
+                session.combat.heal(SOOTHES * len(allies) * session.combat.full["hp"])
             load["top kills"] += self.left(uid) >= size / 2
             load["precise kills"] += weak
             self.kills[uid] = [when for when in self.kills[uid] if now - when < 8.0] + [now]

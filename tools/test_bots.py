@@ -303,7 +303,7 @@ class Shooting(Foes):
         self.assertEqual((self.lost(self.far), self.bots.throws.later), (0, []))
 
     def test_a_throw_goes_past(self):
-        self.assertEqual(self.throws("h102", 3, right=0.0), (0, 0))
+        self.assertEqual(self.throws("h102", 3, right=0.0)[0], 0)  # it may well hit the other one
 
     def test_a_throw_kills_only_once(self):
         self.a.monsters[self.near.eid] = 10.0

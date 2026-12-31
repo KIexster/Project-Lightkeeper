@@ -50,8 +50,26 @@ Enemies and public events in the same copy are shared below; missions together a
 
 Seen in Haven with two clients on 2026-12-27: a player cheers, and stops when he walks on. The client of a player is the master of his animations
 (`PlayerBehavior.SyncGraph`: `SetGraphSyncMaster`, `PoseSender.SetEnableSendGraphState`). For the others he is a slave (`AvatarBehavior.SyncGraph`:
-`SetGraphSyncSlave`). `PositionInfo` has the bytes `sextra` (8) for it, most likely a `GraphSyncStateMsg` (38 to 61 of them
+`SetGraphSyncSlave`). `PositionInfo` has the bytes `sextra` (8) for it (38 to 61 of them
 in Haven, in most updates and always next to a place); the server passes them on as they are.
+
+They are a `Character.GraphSyncStateMsg`: `repeated sint32 slave_node_params = 1; repeated sint32 sync_actor_variable_values = 2`, both packed. All 3688 of a
+recorded mission come out the same when they are taken apart and written again. The first list depends on the graph of the weapon in the hand. The second has
+nineteen variables (`EntityBehavior.SetSyncActorVariables`), speeds and angles times 5000:
+
+| Number | What |
+|---|---|
+| 0, 1 | hand on the weapon; which graph the weapon has |
+| 2, 3 | how fast he moves (m/s), and to which side of where he looks (radians) |
+| 4, 5 | jumps; jumps out of a sprint |
+| 6 to 10 | how the stick is held |
+| 11 | sprints |
+| 12 | looks up (less than 0) or down |
+| 13 | pose |
+| 14 | 5000 while he aims, else 1 |
+| 15 to 18 | bow; at ease; the last two were always 1 |
+
+`server/botposes.py` writes them for bots.
 Commands alone do not move the body: with 44 (an emote) and 309 (`EMOTE_PLAY_SOLO_ANIM`), he stands there idle.
 
 A blow with the weapon of an ability (Wolf's sword) needs that weapon too, in the slot `superability` of `Equip_showWeaponItems`. Without it, the

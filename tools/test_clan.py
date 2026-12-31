@@ -646,7 +646,11 @@ class Applications(Clans):
     def test_refused(self):
         first, second, state = self.shy()
         second.clan.join(state["id"])
+        second.clan.marked(1)  # he has looked at it while he waits
+        order, set_attr = [], second.set_attr
+        second.set_attr = lambda eid, path, value, oper=0: (order.append(path[-1]), set_attr(eid, path, value))
         first.clan.reply("id2", False)
+        self.assertLess(order.index("hadReadRedDot"), order.index("state"))  # or the client shows no red dot
         self.assertIsNone(second.clan.state())
         self.assertEqual(self.told(second), ([], [(20, 102)]))
         self.assertFalse(second.clan.join(state["id"]))  # not at once

@@ -36,7 +36,7 @@ def history(avatar):
     log = avatar.get("clanLog", [])
     for one in log:
         if one["state"] == START and str(avatar.get("roleid")) not in applied(clans().get(one["guildInfo"]["id"], {})):
-            one.update(state=FAILURE, detailState=LAPSED if time.time() - one["time"] >= LAPSES else GONE)
+            one.update(hadReadRedDot=False, state=FAILURE, detailState=LAPSED if time.time() - one["time"] >= LAPSES else GONE)
     return log
 
 
@@ -58,7 +58,8 @@ def ask(clan, avatar, about):
         return "too many have asked"
     clan["applied"] = {**applied(clan), me: {"time": now, "name": avatar.get("name", "")}}
     log = avatar.setdefault("clanLog", log)
-    log.append({"id": max((one["id"] for one in log), default=0) + 1, "time": now, "type": ASKED, "state": START, "detailState": START, "hadReadRedDot": False,
+    # hadReadRedDot before state: the client gets the fields in this order, and looks for the red dot when the state changes
+    log.append({"id": max((one["id"] for one in log), default=0) + 1, "time": now, "type": ASKED, "hadReadRedDot": False, "state": START, "detailState": START,
                 "clientMark": 0, "answered": 0.0,
                 "guildInfo": {"id": clan["id"], **{name: about[name] for name in ("uid", "name", "brief", "avatarCnt", "level", "seasonLevel", "hangarLevel")}}})
     del log[:-KEPT]
@@ -69,7 +70,7 @@ def answer(clan, avatar, taken):
     clan.get("applied", {}).pop(str(avatar["roleid"]), None)
     for one in avatar.get("clanLog", ()):
         if one["state"] == START and one["guildInfo"]["id"] == clan["id"]:
-            one.update(state=SUCCESS if taken else FAILURE, detailState=TAKEN if taken else REFUSED, answered=time.time())
+            one.update(hadReadRedDot=False, state=SUCCESS if taken else FAILURE, detailState=TAKEN if taken else REFUSED, answered=time.time())
 
 
 def done(avatar):

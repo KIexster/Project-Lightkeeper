@@ -26,6 +26,7 @@ TABLES = {  # what the emulator has them for
                                  'Ets2Data/TroveMapIconData',
     'shops': 'VendorType VendorItem',
     'the Wolf Den and the hangar of a Pack': 'ClanHangarLevelData ClanMoneyExchangeData ClanHouseFurniture ClanHouseAppearance GuildPostData GuildPrivilegeData',
+    'the goals and levels of a Pack': 'ClanSelfChallengeData ClanChallengeData ClanChallengeExpData ClanLevelData ClanSeasonLevelData',
     'draws': 'GachaPoolData GachaRewardData GachaSSRWeightData NewbieNormalSSRWeight GachaRandomGridData GachaRandomGridWeight '
              'GachaTreasureCardData ScheduleData',
     'characters and abilities': 'RoleData ReliquaryData SkillLite/SkillInfo SkillLiteParamData SkillLiteTransformData BasePrefab/NPCLogicPrefab',

@@ -249,7 +249,7 @@ class Raiders(unittest.TestCase):
         a.combat.dead = True  # so that nobody fights with him
         at = lambda sector: [bot for bot in self.squad.here if bot.trove.sector == sector and bot.errand and bot.errand[0] == "miner"]
         with patch.object(raiders, "MOVES_ON", 0.0), patch.object(raiders.Squad, "fight", lambda *args: None):
-            self.go(detectors.FIRST - 2)
+            self.go(detectors.FIRST - raiders.EARLY - 2)
             self.assertIsNone(self.squad.works())
             self.assertFalse(at("A") + at("B") + at("C"))
             self.go(30)

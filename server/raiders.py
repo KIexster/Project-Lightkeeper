@@ -33,7 +33,7 @@ FOLLOWS = (2.0, 5.0)  # seconds until those of his fireteam come after a player 
 AWAY = 45.0  # metres from their player at which those of his fireteam still look for enemies
 THERE = 60.0  # metres: with a player so near, enemies are really there, or have just been killed
 LIES, SPOTS = 4.0, 30.0  # seconds that Data has to lie before a bot takes it, and metres from where he sees it
-KEEN, WAITS = 0.6, 1.5  # how many of them go to a detector that works, and for how many seconds one looks there for the next Data
+KEEN, EARLY, WAITS = 0.6, 15.0, 1.5  # how many of them go to a detector, how many seconds before it begins, and for how many one looks there for the next Data
 HITS = 0.25  # as in the other matches of teams
 DUEL, PEACE = 9.0, (20.0, 40.0)  # seconds that two bots shoot at each other, and until such a bot does it again: they are here for the Data
 SHOOTS = 40.0  # metres: enemies that are not farther away
@@ -286,9 +286,8 @@ class Squad(pvpbots.Squad):
             way = min(gates, key=lambda way: math.dist(gates[way], bot.position))
             return self.set_out(bot, ("gate", way), gates[way])
         around = lead.position if lead else bot.position
-        if self.keen(bot) and (near := [spot for spot in posts(sector) if not lead or math.dist(spot, around) < AWAY]):
-            if bot.errand and bot.errand[0] == "miner" and bot.spot in near:  # there already
-                bot.route = []
+        if near := self.miner(bot):
+            if bot.errand and bot.errand[0] == "miner" and bot.spot in near:  # there already, or on his way
                 return None
             return self.set_out(bot, ("miner", None), random.choice(near))
         those = {name: spot for name, spot in groups.items() if now >= self.free.get((sector, name), 0.0) and (not lead or math.dist(spot, around) < AWAY)}
@@ -303,14 +302,19 @@ class Squad(pvpbots.Squad):
         name = min(those, key=lambda name: math.dist(those[name], around) + random.uniform(0, UNSURE) + CROWD * taken.count(("hunt", name)))
         return self.set_out(bot, ("hunt", name), those[name])
 
-    def works(self):
-        """Since when the detectors work (time.time()), or None."""
+    def works(self, early=0.0):
+        """Since when the detectors work (time.time()), or None. early: so many seconds before they do."""
         now = time.time()
-        return next((begins for begins in detectors.times(self.gates.ends, self.gates.event) if begins <= now < begins + detectors.WORKS), None)
+        return next((begins for begins in detectors.times(self.gates.ends, self.gates.event) if begins - early <= now < begins + detectors.WORKS), None)
+
+    def miner(self, bot):
+        """Where he can stand at the detector, if he goes there. Those of a player's fireteam do when he is near it."""
+        lead = self.lead(bot)
+        return self.keen(bot) and [spot for spot in posts(bot.trove.sector) if not lead or math.dist(spot, lead.position) < AWAY]
 
     def keen(self, bot):
         """Whether he goes to the detector. Each time others do."""
-        begun = self.works()
+        begun = self.works(EARLY)
         return begun is not None and self.gates.draw(f"keen {bot.avatar['name']} {begun}").random() < KEEN
 
     def share(self, bot):
@@ -326,7 +330,8 @@ class Squad(pvpbots.Squad):
 
     def go(self, bot, now, seconds):
         what = bot.errand[0] if bot.errand else None
-        if what in (None, "follow") or what == "miner" and self.works() is None:  # it has stopped while he was on his way
+        if what in (None, "follow") or what == "miner" and not self.miner(bot) or (
+                what in ("hunt", "wait", "gate") and (bot.route or what == "wait") and self.miner(bot)):  # it has stopped while he was on his way, or it begins soon
             self.think(bot, now)
         elif what in ("hunt", "gate", "miner") and bot.route and self.gates.spots and self.lying(bot, now) and not self.lead(bot):
             self.think(bot, now)  # he sees Data on his way

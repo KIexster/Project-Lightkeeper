@@ -199,7 +199,7 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - He shoots at rivals he meets. Who defeats him gets 20 points and finds up to 25 pieces of Data; if he defeats a player, that one loses his in the same way.
 - Those in the fireteam of a player go where he goes, help him against enemies that fight already, and leave the Data on the ground to him.
 - Enemies choose between a player and the bots near him, as in a strike. If they kill a bot, some of his Data lies there.
-- While the detectors work, about six of ten bots stand near one. Where a player is they pick up its Data like everybody else, elsewhere those who stand there share it.
+- About six of ten bots go to the detector of their sector, from 15 seconds before it begins. On the way they start no other fight with enemies, but they still shoot at rivals and bring away what they carry. Where a player is they pick up its Data like everybody else, elsewhere those who stand there share it.
 - Where no player is there are no enemies. There a bot waits as long as a fight would take, and has the Data that such a group is worth.
 - In matches without the game (`test_a_whole_match`, four times) the fireteams of bots stored between 150 and 330 pieces.
 - A match goes on, with its bots, when its first player leaves.

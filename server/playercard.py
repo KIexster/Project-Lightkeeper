@@ -20,6 +20,7 @@ TITLE = "title"
 CLASSES = *SETS, TITLE
 TIMES = {"plaque": "plaqueGetTime", "impression": "impressionGetTime"}
 NEW, SEEN = 0, 1  # Plaque_titleData
+PLACES = 32  # ours: no list on the card is as long
 SHOWN = {"mainRoleID": "h308", "mainWeaponUid": "", "roleDisplayList": [], "weaponDisplayList": [], "badgeDisplayList": [], "signature": "",
          "privacySetting": {"usingRolePrivacy": 0, "activityPrivacy": 0}, "roleEmoteDict": {}}  # PersonalInterface, and as it begins: Wolf
 LONGEST, CHANGES = 60, 5  # characters of a signature, and how often he can change it in a month (as the client shows)
@@ -315,10 +316,15 @@ class Handlers:
             self.playercard.show("mainWeaponUid", weapon or "")
 
     def cs_PersonalInterface__SetRoleDisplay(self, eid, roles, *rest):
-        self.playercard.show("roleDisplayList", roles)
+        if isinstance(roles, (list, tuple)):
+            self.playercard.show("roleDisplayList", [role if type(role) is str and role in self.characters.equips else "" for role in roles[:PLACES]])
 
     def cs_PersonalInterface__SetWeaponDisplay(self, eid, weapons, *rest):
-        self.playercard.show("weaponDisplayList", weapons)
+        """One that he has dismantled meanwhile leaves its place empty."""
+        if isinstance(weapons, (list, tuple)):
+            self.playercard.show("weaponDisplayList", [uid if type(uid) is str and uid in self.weapons else "" for uid in weapons[:PLACES]])
 
     def cs_PersonalInterface__SetBadgeDisplay(self, eid, badges, *rest):
-        self.playercard.show("badgeDisplayList", badges)
+        if not isinstance(badges, (list, tuple)) or not all(badge == "" or type(badge) is int and badge >= 0 for badge in badges[:PLACES]):
+            return
+        self.playercard.show("badgeDisplayList", badges[:PLACES])

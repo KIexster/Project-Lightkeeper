@@ -1079,6 +1079,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_AvatarLogin__SelectAvatarFeature(self, eid, body_type, voice, pronoun):
         """The arrow of the body type and voice screen (LoginManager.OnCreateBodyDone)."""
+        if not all(type(one) is int and 0 <= one < 10 for one in (body_type, voice, pronoun)):
+            return
         chosen = {"bodyType": body_type, "voice": voice, "pronoun": pronoun}
         self.avatar.update(chosen)
         self.avatar.setdefault("pub_info", {}).update(chosen)
@@ -1303,6 +1305,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_Guide__RecordGuidanceProgress(self, eid, guide, *rest):
         """The player has followed a guide (GuideInfo), such as the first look at the Black Market.
         The client shows it again until it is in Guide_triggeredTutor."""
+        if type(guide) is not int or guide <= 0 or guide >= 1 << 63:
+            return
         self.avatar["guides"] = sorted({*self.avatar.get("guides", []), guide})
         self.guided(guide)
         DB.save()
@@ -1867,6 +1871,13 @@ RPC_NAMES.update({rpc_index(n[3:].replace("__", ".")): n[3:].replace("__", ".")
                   for n in dir(GateSession) if n.startswith("cs_")})  # dir: with those of Prologue
 
 
+def saved(data):
+    """The text of the save. A value that JSON does not know (bytes that a broken message has brought in) must not keep everybody's from being saved."""
+    def lost(value):
+        LOGF(f"the save has a value that cannot be saved: {value!r:.100}")
+    return json.dumps(data, indent=1, skipkeys=True, default=lost)  # the same as json.dump, in a ninth of the time: that one goes piece by piece
+
+
 class GateDb:
     """The emulator's saved state (characters), a JSON file in runtime/."""
     def __init__(self, path):
@@ -1904,7 +1915,7 @@ class GateDb:
         self.due = None
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            f.write(json.dumps(self.data, indent=1))  # the same as json.dump, in a ninth of the time: that one goes piece by piece
+            f.write(saved(self.data))
         for _ in range(20):
             try:
                 return os.replace(tmp, self.path)

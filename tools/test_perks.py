@@ -590,4 +590,85 @@ s = fight('aw14s01')
 s.avatar['catalysts'] = {'aw14s01': {'1': 4, '2': 1, '9': 2}}
 check('more nodes than the table has', len(s.catalysts.perks('aw14s01')), 2)
 check('they do not break a shot', shot(s), 1.15)
+
+
+# ---- with others ----
+def mate(at=3.0, camp=None, dead=False, shield=100.0, bot=True):
+    return types.SimpleNamespace(bot=bot, arrived=True, position=(at, 0.0, 0.0), others=types.SimpleNamespace(pvp=types.SimpleNamespace(camp=camp)),
+                                 combat=types.SimpleNamespace(dead=dead, life={'hp': 1.0, 'shield': shield}))
+
+
+def together(weapon, perk, *mates, enhanced=False, mission=True):
+    s = fight(weapon, perk, enhanced=enhanced)
+    s.position, s.dungeon = (0.0, 0.0, 0.0), 'test' if mission else None
+    s.others.pvp.camp = None
+    s.crew.others = lambda: list(mates)
+    s.others.seen, s.strikes.fireteam.mates = lambda: list(mates), lambda: list(mates[:1])
+    return s
+
+
+near, far, foe_, down = mate(), mate(40.0), mate(camp=2), mate(dead=True)
+for e in ('', 'et1'):
+    T, en = ' enhanced' if e else '', bool(e)
+    p = num('169' + e)
+    check('169 alone' + T, shot(together('aw01a10', '169', enhanced=en), True), 1)
+    check('169 with one' + T, shot(together('aw01a10', '169', near, enhanced=en), True), 1)
+    check('169 with two' + T, shot(together('aw01a10', '169', near, near, enhanced=en), True), 1 + p['num_0'])
+    check('169 only precise' + T, shot(together('aw01a10', '169', near, near, enhanced=en)), 1)
+    check('169 far, down and a rival do not count' + T, shot(together('aw01a10', '169', near, far, foe_, down, enhanced=en), True), 1)
+    p = num('402' + e)
+    for count, want in (0, 0), (1, 1), (2, 2), (4, 2):
+        check(f'402 with {count}' + T, shot(together('aw01a10', '402', *[near] * count, enhanced=en)), 1 + p['num_0'] * want)
+    p = num('404' + e)
+    for mates, want in ((), 'num_0'), ((far,), 'num_0'), ((near,), 'num_1'):
+        s = together('aw01a10', '404', *mates, enhanced=en)
+        check(f'404 {want}' + T, shot(s), 1 + p[want])
+        check(f'404 faster {want}' + T, s.handling.wanted(clock[0])['incFireSpeed@add@Perk404@kinetic'], p[want])
+    p = num('632' + e)
+    check('632 alone' + T, shot(together('aw01a10', '632', enhanced=en, mission=False)), 1)
+    check('632 two of three' + T, shot(together('aw01a10', '632', near, enhanced=en)), 1)
+    s = together('aw01a10', '632', near, far, enhanced=en)
+    check('632 full, also far away' + T, shot(s), 1 + p['num_0'])
+    fallen = together('aw03a04', '632', s)
+    s.arrived = True
+    for _ in range(6):
+        fallen.perks.fell()
+    check('632 somebody is down, at most so often' + T, shot(s), 1 + p['num_0'] + p['num_1'] * p['num_2'])
+    clock[0] += perks.MOURNS
+    check('632 over' + T, shot(s), 1 + p['num_0'])
+    p = num('633' + e)
+    check('633 not full' + T, shot(together('aw01a10', '633', near, enhanced=en)), 1)
+    check('633 all shields' + T, shot(together('aw01a10', '633', near, far, enhanced=en)), 1 + p['num_0'] + p['num_1'])
+    check('633 half of them' + T, shot(together('aw01a10', '633', near, mate(shield=0.0), enhanced=en)), 1 + p['num_0'] + p['num_1'] / 2)
+    p = num('323' + e)
+    check('323 all alive' + T, shot(together('aw01a10', '323', near, enhanced=en)), 1 + p['num_0'])
+    check('323 one is down' + T, shot(together('aw01a10', '323', near, down, enhanced=en)), 1)
+    p = num('192' + e)
+    healed = []
+    for mates in (), (near,), (near, mate(12.0)), (far, foe_):
+        s = together('aw01a10', '192', *mates, enhanced=en)
+        s.combat.full['hp'], s.combat.heal = 1000.0, healed.append
+        kill(s)
+    check('192 for each within its metres' + T, healed == [100.0, 200.0 if en else 100.0], True)
+for perk in ('215', '291', '640'):
+    p, s = num(perk), together('aw01a10', perk)
+    s.arrived = True
+    killer = together('aw03a04', '101', s)
+    killer.perks.share()
+    check(f'{perk} the kill of a teammate', shot(s), 1 + p['num_0'])
+    s.position = (40.0, 0.0, 0.0)
+    killer.perks.share()
+    check(f'{perk} not from far away', shot(s), 1 + p['num_0'])
+s = together('aw01a10', '612')
+s.arrived = True
+together('aw03a04', '101', s).perks.share()
+check('612 is for his own weapons only', shot(s), 1)
+check('in the open world his fireteam', len(together('aw01a10', '402', near, near, mission=False).perks.company()), 1)
+check('or anyone', len(together('aw01a10', '169', near, near, mission=False).perks.company(anyone=True)), 2)
+s = together('aw01a10', '632', near, near)
+s.strikes.gameplay = 1050103
+check('a raid is for six: three are not full', s.perks.full(), False)
+s.crew.others = lambda: [near] * 5
+check('six are', s.perks.full(), True)
+check('the resonance of one is not the perk', len(perks.perks({'perkList': ['633resonance']})), 0)
 done()

@@ -451,7 +451,25 @@ element, and the three `...Attachment` ones) it counts itself; that these are ad
 Not there yet: `capacityAdv`, the size of the magazine. No script of the client names it, so how many bullets a point is worth is not known;
 what more range means for the damage from afar; and `weaponStateIncDamage`.
 
-**Not there yet:** perks for hip fire and aiming (the server does not know when he aims), those that need allies, and what exotic weapons do besides (see below).
+**With others** (`Perks.company`). In a mission those are the other players and the bots, in the open world his fireteam; never a rival, and nobody who is down.
+
+| Perk | What it does |
+|---|---|
+| 169 Firing Lane | precise damage with two or more allies near |
+| 192 | a kill heals him for each ally within 10 metres (15 enhanced) |
+| 402 | damage for each teammate within 15 metres, two at most |
+| 404 | damage and rate of fire, more with a teammate within 15 metres |
+| 632 | damage while the fireteam is full, and more for a time after a teammate went down |
+| 633 Trinklieder | damage while the fireteam is full, and more the more of them still have their shields |
+| 323 Fraternity | only while all of them are alive (it used to count always) |
+| 215 Flash Mob, 291 Solidarity, 640 United Front | the kills of teammates near him count, too |
+
+What they do is from the texts, the numbers are `descParam`. The guide of Theria Games (theriagames.com/destiny-rising/guides/weapon-perks-and-traits) has the same for
+169, 215, 291, 323 and 633. Ours: "near" is 15 metres where no number is named (266, 402 and 404 name that one); a fall helps for ten seconds (632);
+each ally gives back a tenth of his health (192); full is what the activity allows (`maxTeamAvatarNum`), three in the open world, and never one alone; and that a downed one counts as a place taken.
+Not there: 266, which has no numbers, and the "resonance" forms of these, which are other effects.
+
+**Not there yet:** perks for hip fire and aiming (the server does not know when he aims), and what exotic weapons do besides (see below).
 What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
 

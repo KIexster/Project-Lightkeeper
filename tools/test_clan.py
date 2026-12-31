@@ -717,7 +717,13 @@ class Applications(Clans):
         self.now += 61
         self.assertFalse(first.clan.invite({"id2": 2}))  # he is in one
         self.assertEqual(answer(), (1, {}, state["id"]))
-        self.assertFalse(second.clan.invite({"id3": 3}))  # no right to
+        # The game's table gives members this right (initExtraPosts); the leader can take it away. Made up here, so that it is the same without the tables
+        table, right = gate.game_table, {str(hangar.INVITE): {"ownerPosts": [1], "editPosts": [hangar.MEMBER], "initExtraPosts": [hangar.MEMBER]}}
+        with patch.object(gate, "game_table", lambda name: right if name == "GuildPrivilegeData" else table(name)):
+            self.assertTrue(second.clan.invite({"id3": 3}))
+            self.now += 61
+            state["rights"] = {str(hangar.MEMBER): []}
+            self.assertFalse(second.clan.invite({"id3": 3}))  # no right to
         self.assertEqual(second.calls[-1], ("Guild.RespInviteAvatarJoinGuild", 4, {}, state["id"]))
         json.dumps(self.db.data)
 

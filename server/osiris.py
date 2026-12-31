@@ -238,11 +238,14 @@ def rearm(avatar, gear):
             saved[uid] = {**weapon, **{name: saved[uid][name] for name in KEPT if name in saved[uid]}}
             for mod in avatar.get("mods", {}).values():
                 mod["usingWeapon"] = [gun for gun in mod.get("usingWeapon", ()) if gun != uid]
-    for role, equips in avatar.get("equips", {}).items():
+    back = set()  # the slots where he gets his own again: whoever has that one has to give it back
+    for role, equips in sorted(avatar.get("equips", {}).items(), key=lambda item: item[0] != ROLE):
         for slot, uid in [*equips.items()]:
             weapon = saved.get(uid) or gear.get(uid)
-            if weapon and (role == ROLE or uid in his) and role in roles and guns.get(weapon["weaponID"], {}).get("gunType") not in (
-                    *roles[role].get("primarySlotGunType", ()), *roles[role].get("heavySlotGunType", ())):
+            if weapon and (role == ROLE or uid in his) and role in roles and (role != ROLE and slot in back or guns.get(
+                    weapon["weaponID"], {}).get("gunType") not in (*roles[role].get("primarySlotGunType", ()), *roles[role].get("heavySlotGunType", ()))):
+                if role == ROLE:
+                    back.add(slot)
                 del equips[slot]  # so it is again the one that this character began with, also if that has been dismantled
                 avatar["gone"] = [thing for thing in avatar.get("gone", [])
                                   if not (thing in gear and thing[:-2].endswith(role) and gate.weapon_slot(gear[thing]["weaponID"]) == slot)]

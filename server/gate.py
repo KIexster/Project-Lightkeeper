@@ -36,6 +36,7 @@ import math
 from compression import zstd
 
 import abilities
+import archetypes
 import archive
 import artifacts
 import battlepass
@@ -1492,6 +1493,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.entity_call("OnLogin", "local", "local", 1)
         if osiris.on():
             hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
+        hotfix.send(self, hotfix.rows(archetypes.for_client()), self.entity_id)
         if event := hardprey.opened(bounties.week()):
             hotfix.send(self, hotfix.rows(event), self.entity_id)
         if os.environ.get("DRGATE_LEVELS") == "1":
@@ -1792,7 +1794,7 @@ def game_table(name):
             LOGF(f"runtime/tables/{name}.json is missing (tools/gamedata.py makes it)")
         return {}
     with open(path, encoding="utf-8") as f:
-        return osiris.add(name, json.load(f))
+        return archetypes.add(name, osiris.add(name, json.load(f)))
 
 
 # The newest season that the user's copy has (a copy from before 2026-12-24 ends with 6); see GateSession.avatar_login

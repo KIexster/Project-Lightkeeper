@@ -748,7 +748,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
             props["AvatarLogin_step"] = step
             if mission:  # as a later change, its listeners fail: there is no space yet
-                props["Dungeon_dgNo"] = PROLOGUE_M1
+                props["Dungeon_dgNo"] = self.has_number = PROLOGUE_M1
                 props.update(prologue.skills(later=[prologue.FLAMES_SKILL]), **prologue.HEALTH)
                 # the weapons he finds on the way are in the backpack already, in no slot (Prologue.give_weapon)
                 found = loadout(roleid, int(role[1:]), [prologue.RIFLE, prologue.LAUNCHER, prologue.SWORD])

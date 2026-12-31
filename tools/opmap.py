@@ -27,8 +27,8 @@ py311 = sys.argv[sys.argv.index('--py311') + 1] if '--py311' in sys.argv else No
 SAVED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cpython311.json.gz')
 
 # Distance of the handler from the label for unknown opcodes, which follows all of them -> opcode, with the evidence.
-# Clients 1.3.61482375 and 1.4.64158322 have the same interpreter at different addresses.
-HANDLERS = {
+# One set for each interpreter, and only a set that knows all of them is used: the order of the handlers is not the same.
+HANDLERS = [{  # clients 1.3.61482375 and 1.4.64158322, at different addresses
     0x88e4: 'SETUP_ANNOTATIONS',  # frame f_locals, item "__annotations__", creates a dict
     0x4d76: 'MATCH_SEQUENCE',     # test tp_flags & Py_TPFLAGS_SEQUENCE (0x20)
     0x6b5d: 'CHECK_EG_MATCH',     # issubclass checks of the except* type, exception group match
@@ -52,7 +52,27 @@ HANDLERS = {
     0xa57c: 'LOAD_ASSERTION_ERROR',
     0x64fe: 'IMPORT_STAR',
     0xa2b6: 'DELETE_NAME',
-}
+}, {  # client 1.0.55905540
+    0xb05c: 'PRINT_EXPR',         # "lost sys.displayhook"
+    0xaa83: 'GET_AITER',          # "'async for' requires an object with __aiter__ method"
+    0xa95e: 'GET_ANEXT',          # "'async for' requires an iterator with __anext__ method"
+    0x9fde: 'PREP_RERAISE_STAR',  # takes two values, one call makes the third from them
+    0x9f3d: 'END_ASYNC_FOR',      # calls what CHECK_EXC_MATCH calls (PyErr_GivenExceptionMatches), with a fixed exception
+    0x9e80: 'LOAD_ASSERTION_ERROR',  # this one, DELETE_NAME and IMPORT_STAR: step 1 with a dump of the running game
+    0x9baf: 'DELETE_NAME',
+    0x95f7: 'DELETE_GLOBAL',      # "name '%.200s' is not defined", and no other value is taken
+    0x8d7a: 'DELETE_DEREF',       # "cannot access local variable '%s' ...", and the cell is emptied
+    0x8cf7: 'LOAD_CLASSDEREF',    # name = co_localsplusnames[oparg], looked up in f_locals, then the cell
+    0x84fd: 'SETUP_ANNOTATIONS',  # "no locals found when setting up annotations"
+    0x6e7d: 'CHECK_EG_MATCH',     # "catching ExceptionGroup with except* is not allowed"
+    0x691b: 'IMPORT_STAR',
+    0x5c58: 'POP_JUMP_BACKWARD_IF_NOT_NONE',  # as POP_JUMP_BACKWARD_IF_NONE, with the two ways the other way round
+    0x53a2: 'GET_LEN',            # "object of type '%.200s' has no len()"
+    0x4fd3: 'MATCH_CLASS',        # "called match pattern must be a type"
+    0x4ed5: 'MATCH_MAPPING',      # test tp_flags & Py_TPFLAGS_MAPPING (0x40)
+    0x4e1b: 'MATCH_SEQUENCE',     # test tp_flags & Py_TPFLAGS_SEQUENCE (0x20)
+    0x4d61: 'MATCH_KEYS',         # match_keys(): "mapping pattern checks duplicate key (%R)"
+}]
 
 # --- 1. alignment (the compiling runs in CPython 3.11) ---
 REF = r'''
@@ -153,11 +173,11 @@ for off in sorted(rel):
         if all((v[g] == unk) == (deopt[g] == 0) for g in range(1, 255)):
             targets = v; print(f'opcode_targets at {off:#x}', file=sys.stderr); break
 if targets is None: sys.exit('opcode_targets not found')
-for g in range(256):
-    if deopt[g] == g and g not in table and unk - targets[g] in HANDLERS:
-        table[g] = OPMAP[HANDLERS[unk - targets[g]]]
-
 base_ops = [g for g in range(256) if deopt[g] == g]
+away = {g: unk - targets[g] for g in base_ops if g not in table and g != 0}
+names = next((names for names in HANDLERS if names.keys() >= {*away.values()}), {})
+named = {g: OPMAP[names[distance]] for g, distance in away.items() if names}
+if len({*named.values()} - {*table.values()}) == len(named): table |= named  # else it only fits by chance: a name is there twice
 missing = [g for g in base_ops if g not in table and g != 0]
 if missing: print('base opcodes still unnamed:', [f'{g:#04x} handler {targets[g]:#x} (distance {unk - targets[g]:#x})' for g in missing], file=sys.stderr)
 names = {}

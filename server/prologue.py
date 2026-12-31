@@ -390,6 +390,8 @@ def target(position, reach):
 class Prologue:
     """Part of GateSession. Its state is made by prologue_init."""
 
+    has_number = None  # the Dungeon_dgNo that the client got with the player at the login
+
     def prologue_init(self):
         self.monsters = {}  # enemies: entity id -> hp
         self.parts = {}  # the turrets of a tank and the like: entity id -> (that of the enemy, prefab)
@@ -448,7 +450,8 @@ class Prologue:
         self.practice = missions.practice(dungeon) if dungeon and dungeon == self.next_practice else None
         self.next_practice = None
         before, self.mission, self.step = self.mission, dungeon if self.practice or story_of(dungeon) else None, -1
-        if self.mission or before and not dungeon:  # else the client goes on showing the quest, not the objectives of the mission
+        has, self.has_number = self.has_number, None  # it came with the player himself: a second time, before there is a space, is an error of the client
+        if (self.mission or before and not dungeon) and has != (self.mission or 0):  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
         self.end_node()  # he can leave in the middle. A step of the next mission with the same number would not be shown
         self.taking = self.back = None

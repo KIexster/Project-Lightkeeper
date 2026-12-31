@@ -279,6 +279,10 @@ It brought two kinds of steps:
 | Gauntlet: Blitz, Lift Chase (210301) | `lift.py` | a video |
 | Gauntlet: Onslaught, Break In, The Menace Above, Issakis's Tabernacle (200101, 200201, 200301) | `breakin.py`, `menace.py`, `tabernacle.py` | a video |
 
+**Where a mission begins** (`missions.begin`) is the first `back` of its steps. The ride of Mine Rescue had none, so until 2026-12-31 the player began at the mine, 860 m
+past the first place of the ride. Now he begins at the `BornPoint` of the level script, beside Finnala. Of all missions only this one was that far away (Desperado: 53 m, but
+9 m from its first place). The places of the ride count within 30 m (ours): the first one is 17 m above the ground.
+
 **Back Again** (602202, side quest 20305, from level 8) has no source either: a list on Game8 has the quest, but nobody describes it. Its level script `SQ-Oldcity-M1` has the places, the
 things, Zev at three of them and the groups of enemies, and `DungeonMonstersData` has the number of each enemy: the groups in `library.py` come to
 exactly those. The order is inferred from the names, the folders and the map: the first fight, the bookshelf, the corridor, the data thief (a

@@ -665,5 +665,10 @@ together('aw03a04', '101', s).perks.share()
 check('612 is for his own weapons only', shot(s), 1)
 check('in the open world his fireteam', len(together('aw01a10', '402', near, near, mission=False).perks.company()), 1)
 check('or anyone', len(together('aw01a10', '169', near, near, mission=False).perks.company(anyone=True)), 2)
+s = together('aw01a10', '632', near, near)
+s.strikes.gameplay = 1050103
+check('a raid is for six: three are not full', s.perks.full(), False)
+s.crew.others = lambda: [near] * 5
+check('six are', s.perks.full(), True)
 check('the resonance of one is not the perk', len(perks.perks({'perkList': ['633resonance']})), 0)
 done()

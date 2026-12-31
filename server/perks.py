@@ -196,7 +196,7 @@ class Perks:
 
     def full(self):
         """Whether nobody else fits into his fireteam. Alone nobody is one."""
-        most = finder.rules(self.session.dungeon).get("maxTeamAvatarNum") if self.session.dungeon else TRIO
+        most = finder.rules(self.session.strikes.gameplay).get("maxTeamAvatarNum") if self.session.dungeon else TRIO
         return len(self.company(None, fallen=True)) + 1 >= max(2, most or TRIO)
 
     def share(self):

@@ -42,6 +42,7 @@ import archetypes
 import archive
 import artifacts
 import battlepass
+import bonfire
 import bonuses
 import bounties
 import bulwark
@@ -412,6 +413,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.training = training.Training(self)
         self.den = den.Den(self)
+        self.bonfire = bonfire.Bonfire(self)
         self.goals, self.banner = goals.Goals(self), banner.Banner(self)
         self.exotics = exotics.Exotics(self)  # before the perks, which reset it
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
@@ -893,6 +895,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.trove.leave()
         self.training.leave()
         self.den.leave()
+        self.bonfire.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
@@ -2185,6 +2188,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.clan.tick(time.monotonic())
+                    s.bonfire.tick()
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())

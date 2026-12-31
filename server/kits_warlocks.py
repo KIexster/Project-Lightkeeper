@@ -251,7 +251,7 @@ class Tan(Kit):
 
         def mend(name="a1_07"):
             for one in self.party(radius, center):
-                one.session.combat.heal(self.leveled(name))
+                one.session.combat.heal(self.leveled(name), by=self.session)
         mend("a1_12")
         self.every(1.0, lasts, mend)
         self.scenery.effect("sunrise", "e104a1_boom_w02", center, lasts, radius / self.n("a1_05"))
@@ -278,7 +278,7 @@ class Tan(Kit):
         if self.well and self.well[1] > self.now:
             for one in self.party(self.n("s1_01"), self.well[0]):
                 if self.traits.dusk is False:
-                    one.session.combat.heal(self.n("s1_04"))
+                    one.session.combat.heal(self.n("s1_04"), by=self.session)
                 elif one is not self.traits:  # for himself it is in always()
                     one.favor("well", 1.2, harm=self.n("s1_03"))
         for (what, monster), (_, until) in list(self.stacks.items()):
@@ -348,13 +348,13 @@ class Attal(Kit):
         elif place == SUPER and self.trait(1):  # Song of Peace; what it does for herself is in traits.py
             def sing():
                 for one in self.allies(self.n("p1_01")):
-                    one.session.combat.heal(self.n("p1_03"))
+                    one.session.combat.heal(self.n("p1_03"), by=self.session)
             self.every(self.n("p1_02"), self.n("p1_04"), sing)
 
     def friend(self):
         """Mint Mend for somebody else. OURS: it always goes to the nearest one, too, whether she aims at him or not."""
         for one in sorted(self.allies(30.0), key=lambda one: math.dist(one.session.position, self.session.position))[:1]:
-            one.session.combat.heal(self.leveled("a2_02"))
+            one.session.combat.heal(self.leveled("a2_02"), by=self.session)
             one.favor("joy", self.n("b1_02"), mend=self.n("b1_01"), pace=self.n("b1_04"))
             if self.talent(6) and (self.skills.form or one.session.abilities.form):  # Light Fusion
                 self.traits.start("fusion", self.n("t6_02"))

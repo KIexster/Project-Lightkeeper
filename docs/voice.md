@@ -1,7 +1,7 @@
 # Voice
 
 Voice in the fireteam and in one's side of a match goes through the game's **own** voice engine: NetEase's CCMini 2.2.4, seven libraries of the APK
-(`libAudioCommon`, `libAudioWebRTC`, `libMNN`, `libAudioProcessing`, `libCCReName`, `libAudioCore`, `libAudioEngine`). The loader starts them from the user's own copy, and our server
+(`libAudioCommon`, `libAudioWebRTC`, `libAudioMNN`, `libAudioProcessing`, `libAudioCCReName`, `libAudioCore`, `libAudioEngine`). The loader starts them from the user's own copy, and our server
 has the node that they talk to. Nothing of them is in this repository.
 
 **Off by default.** Both sides need it: `drserver.py --voice` and `drloader --voice`. A server with it and a game without it do not go together: the server
@@ -59,7 +59,8 @@ what was said and heard is, and for how much of the time.
 ## Seen with two games
 
 Fireteam in Haven, with the test sound: nothing before the button, it plays in the other game after "Fireteam", stops after "Off", comes back, and when the fireteam ends both leave the room
-(239) and the node. Of the voice-like sound most arrives (made 73 % of the time, heard 58 %); the engine's filters take the soft edges and nearly half of an even tone.
+(239) and the node. The voice-like sound arrives whole (made 73 % of the time, heard 72 to 76 %), somewhat louder than it was made. Of an even tone about half got through, so do not test with one.
+Without the game (`--voice-probe`) the engine's filters are set differently and take the soft edges (58 %).
 
 ## Not there yet
 

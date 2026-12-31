@@ -12,7 +12,8 @@
 # NAME.json each: the table Data of a module, or all its variables when it has none.
 # --classes: with the plain values in the classes of the module, which is how the game writes its enumerations (Universal.UPublic.UConst).
 import ctypes, ctypes.wintypes as w, json, os, re, struct, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: there is a dis.py
+from pages import Pages
 from tables import Table, text_keys
 k = ctypes.WinDLL('kernel32', use_last_error=True)
 class MBI(ctypes.Structure):
@@ -26,10 +27,11 @@ pid, module = int(sys.argv[1]), sys.argv[2]
 h = k.OpenProcess(0x0410, False, pid)  # PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
 if not h: sys.exit(f'cannot open process {pid}')
 
-def rd(a, n):
+def read(a, n):
     b = ctypes.create_string_buffer(n); got = ctypes.c_size_t()
     if not a or not k.ReadProcessMemory(h, ctypes.c_void_p(a), b, n, ctypes.byref(got)) or got.value != n: return None
     return b.raw
+rd = Pages(read) if module.endswith('.*') or '--levels' in sys.argv else read  # for a single table it did not help
 def q(a):
     b = rd(a, 8); return struct.unpack('<Q', b)[0] if b else 0
 types, TAGGED, CLASSES = {}, 'taggeddict.taggeddict', '--classes' in sys.argv

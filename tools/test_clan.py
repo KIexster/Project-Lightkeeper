@@ -550,8 +550,16 @@ class Owned(Clans):
         self.assertEqual(guest.calls[-1], ("GuildHome.RespVisitGuildHome", state["id"], den.UNINVITED))
         first.den.allow(den.FREE)
         self.assertTrue(guest.den.enter(state["id"]))
+        seen = lambda: first.clan.entity()["GuildHome_visitingInfos"]
+        self.assertEqual(seen(), {})  # still on his way
         guest.den.arrive()
+        self.assertEqual(seen(), {"id4": 4})
+        self.assertEqual(guest.clan.detail(state["id"])["GuildHome"]["visitingCount"], 1)
+        first.den.enter()
+        first.den.arrive()
+        self.assertEqual(seen(), {"id4": 4})  # members do not count
         guest.den.out()
+        self.assertEqual(seen(), {})
         first.den.allow(den.INVITED)
         for whom, days in (({"id4": 4}, 0), ({"id4": 4}, True), ({"id4": 4}, 99), (["id4"], 3), ({"id9": 9}, 3), ({"id2": 2}, 3)):
             self.assertFalse(first.den.invite(whom, days))
@@ -563,6 +571,17 @@ class Owned(Clans):
         guest.den.arrive()
         self.assertFalse(guest.den.begin(den.OUTSIDE))
         self.assertFalse(guest.den.save(den.OUTSIDE, {"furnitureMap": {}}))
+
+    def test_the_lift(self):
+        first, *_ = self.three()
+        way, first.den.out = [], lambda: way.append("haven")
+        first.den.use(b"lift", den.TO_HAVEN)
+        first.den.lift = b"lift"
+        first.den.use(b"lift", 169)
+        first.den.use(b"other", den.TO_HAVEN)
+        self.assertEqual(way, [])
+        first.den.use(b"lift", den.TO_HAVEN)
+        self.assertEqual(way, ["haven"])
 
     def test_looks(self):
         first, _, _, state = self.three()

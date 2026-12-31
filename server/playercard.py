@@ -179,7 +179,7 @@ class PlayerCard:
 
     def rename(self, name):
         """The client has looked whether the name is allowed. The first change is free, any other costs a Rename Card."""
-        state, avatar, me = self.state(), self.session.avatar, self.session.avatar_id
+        state, avatar, me, name = self.state(), self.session.avatar, self.session.avatar_id, gate.plain(name)
         if not name or state.get("renamed") and not self.session.rewards.pay(RENAME, 1):
             return
         state["renamed"] = state.get("renamed", 0) + 1

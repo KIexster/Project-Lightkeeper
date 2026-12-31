@@ -12,8 +12,8 @@ They come, follow, shoot at enemies, are shot at, fall, get up again and leave. 
   the air are left out, which makes a jump a straight line for him.
 - More than 40 m of way behind, or when the player is taken somewhere, he is put next to him.
 - When there are more players and bots than places, a bot goes.
-- He has the parts of a player that others ask for (`avatar_id`, `avatar`, `position`, `arrived`, `combat.dead`, `combat.life`). What PvP needs is
-  still to come.
+- He has the parts of a player that others ask for (`avatar_id`, `avatar`, `position`, `arrived`, `combat.dead`, `combat.life`). PvP has its own
+  (`server/pvpbots.py`, below).
 
 Seen in the game (strike 1300201, one player): two bots stood there, ran after a player who really ran, 2.5 to 4.7 m behind him, came along on a teleport,
 and one of them left. Not tried with two games.

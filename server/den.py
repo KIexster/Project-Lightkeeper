@@ -18,6 +18,7 @@ SCRIPT = "Clan_House"  # its level script (runtime/levels)
 # What one can do at the things of the script: the choice (InteractData), and the screen that it opens (PanelJumpLogic). By their names, "command
 # table of the Pack Hunt" and "table for visitors", and those of the choices
 TABLES = {"狼群猎域指挥台": (169, "ClanTreasureMap"), "接引桌台": (167, "ClanHouseVisitor")}
+LIFT, TO_HAVEN = "电梯", 173  # the lift. Beside this choice stand those for Jiangshi, the Rift and a bonfire; which of them it had is not known. Ours: Haven
 FLAG, FLAGS = "GuildHomeFlag", {100: 11001, 101: 12001}  # UConst.GuildFlagType: the pole and the banner that the client takes when there are no others
 OUTSIDE, INSIDE, HOUSES = 0, 1, 2  # UConst.ClanHouseEditAreaEnum: the furniture, that of the hangar, and how the buildings look
 AREAS = OUTSIDE, INSIDE, HOUSES
@@ -101,7 +102,12 @@ def content(clan, sessions):
     return found
 
 
-def props(clan, sessions):
+def visitors(clan, playing):
+    """Who is there and not in the clan: {id: the number that players see}, for the page "Wolf Den Visitors". playing: all sessions."""
+    return {one.avatar_id.decode(): int(one.clan.roleid()) for one in playing if one.den.home == clan["id"] and one.den.data and one.clan.roleid() not in clan["members"]}
+
+
+def props(clan, sessions, guests):
     """What the entity of the clan says about it. This is asked for every member again and again (Clan.tick), and is long: it is made anew only
     when something is different. Nobody changes what this returns."""
     den = home(clan)
@@ -111,7 +117,7 @@ def props(clan, sessions):
     if before != now:
         found = fresh(clan, sessions)
         KNOWN[clan["id"]] = now, found
-    return dict(found)
+    return {**found, "GuildHome_visitingInfos": guests}
 
 
 def fresh(clan, sessions):
@@ -133,6 +139,7 @@ class Den:
     def leave(self):
         self.stop()
         self.trying = False
+        self.lift = None
         self.home, self.data, self.shown = None, None, {}  # which clan's; the entity that says so; {piece: its entity}
 
     @property
@@ -196,6 +203,8 @@ class Den:
             props = {"belongEtsName": SCRIPT, "instanceID": key, "entityKey": key, "createTime": time.time(), "rotation": list(level.turn(thing))}
             if choice:
                 props.update(haven.usable(*choice), Status_state=haven.READY)
+            elif thing["Edit"]["editName"] == LIFT:
+                props.update(haven.usable(TO_HAVEN), Status_state=haven.READY)
             elif cls == haven.SEAT:
                 props.update(haven.usable(haven.SIT), dressID=haven.SEATED, currentUseAvatarID="")
             elif cls != FLAG:
@@ -203,6 +212,12 @@ class Den:
             eid = self.session.create_in_space(cls, props, level.place(thing))
             if cls == haven.SEAT:
                 self.session.haven.used[eid] = thing["Property"]
+            elif thing["Edit"]["editName"] == LIFT:
+                self.lift = eid
+
+    def use(self, eid, choice):
+        if self.lift and eid == self.lift and choice == TO_HAVEN:
+            self.out()
 
     def about(self, clan):
         """What the display over the place says."""

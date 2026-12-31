@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_crew  # noqa: E402
 import bots  # noqa: E402
+import botthrows  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
 import others  # noqa: E402
@@ -238,7 +239,7 @@ class Foes(Walkers):
         return one
 
     def lost(self, one):
-        return 1000.0 - self.a.monsters[one.eid]
+        return 1000.0 - self.a.monsters.get(one.eid, 0.0)
 
 
 class Shooting(Foes):
@@ -278,6 +279,70 @@ class Shooting(Foes):
             shots = [args[0][0][2][1] for name, args in calls if name.startswith("SkillLite") and args[0][0][1] == 1]
             self.assertEqual(shots, sorted({*shots}))  # each has a number of its own
         self.assertEqual(heard[self.c], [])
+
+    def throws(self, role, seconds, right=1.0):
+        """What each of the two enemies has lost by one throw at the nearer one, and nothing else."""
+        self.bot.characters.role, self.bot.charged, self.bot.again, self.bot.shots = role, 0.0, 0.0, 0
+        with patch.object(botthrows, "AIMS", right), patch.object(self.bots, "shows", lambda *args: None), patch.object(bots, "HITS", 0.0):
+            self.tick(round(seconds / TICK))
+        self.bot.again = math.inf  # no shots after it
+        return self.lost(self.near), self.lost(self.far)
+
+    def test_ikora_throws(self):
+        self.assertEqual(self.throws("h102", 0.6), (0, 0))  # in the air, both well aimed
+        self.near.pos[2] += 5.0  # they follow it
+        self.tick(20)
+        self.assertEqual((self.lost(self.near), self.lost(self.far)), (1000.0, 0))
+
+    def test_wolf_throws_and_it_burns(self):
+        grown = self.bots.grown()
+        self.assertAlmostEqual(self.throws("h308", 1.2)[0], 1.5 * 230.0 * grown, delta=1)
+        self.assertGreater(self.bot.charged, self.now + 11)  # 13 seconds, and not the 26 against players
+        self.tick(100)
+        self.assertAlmostEqual(self.lost(self.near), (1.5 * 230.0 + 8 * 18.0) * grown, delta=1)
+        self.assertEqual((self.lost(self.far), self.bots.throws.later), (0, []))
+
+    def test_a_throw_goes_past(self):
+        self.assertEqual(self.throws("h102", 3, right=0.0)[0], 0)  # it may well hit the other one
+
+    def test_a_throw_kills_only_once(self):
+        self.a.monsters[self.near.eid] = 10.0
+        self.throws("h102", 3)
+        self.assertEqual(self.felled, [(self.near, self.bot.avatar_id)])
+
+    def test_whom_a_throw_leaves_alone(self):
+        self.throws("h308", 0.3)
+        self.near.immune = True
+        self.tick(20)
+        self.assertEqual(self.lost(self.near), 0)
+
+    def test_one_falls_and_takes_another_along(self):
+        self.far.pos[:] = self.near.pos
+        self.a.monsters[self.near.eid] = self.a.monsters[self.far.eid] = 10.0
+
+        def dies(monster, enemy, by):
+            self.felled.append(enemy)
+            self.a.monsters.clear()
+        self.a.enemy_dies = dies
+        self.throws("h308", 3)
+        self.assertEqual(len(self.felled), 1)
+
+    def test_he_stands_while_he_throws_and_then_comes_along(self):
+        self.throws("h308", 0.1)
+        self.assertGreater(self.bot.throwing, self.now)
+        before = self.bot.position
+        x, y, z = self.a.position
+        self.goes(*((x, y, z + step) for step in range(1, 6)))
+        self.assertLess(self.now, self.bot.throwing)
+        self.assertEqual(self.bot.position, before)
+        self.tick(40)
+        self.assertGreater(math.dist(self.bot.position, before), 1.0)
+
+    def test_the_mission_ends_while_he_throws(self):
+        self.throws("h308", 0.3)
+        self.bots.leave()
+        self.tick(20)
+        self.assertEqual((self.lost(self.near), self.bots.throws.later), (0, []))
 
     def test_he_aims_while_he_shoots(self):
         self.bots.moves.known = {bots.STANDS: [(0.0, b"stand")]}

@@ -97,9 +97,13 @@ card can do it. A choice that the loader does not know is kept, but not passed o
 Tab, Enter and Escape work too: Enter plays from the first page.
 
 The design is that of the launcher of [Project Solstice](https://github.com/KIexster/ProjectSolstice) (GPL-3.0): the bar
-with the pages, the panels, the buttons in four corners, the field of dots that the mouse moves, and the opening. The
+with the pages, the panels, the buttons in four corners, and the opening. The
 code is new, and the colours are those of `images/banner.webp`: black, blue and white. The lettering
 (`launcher/assets/wordmark.png`) is cut out of that banner.
+
+The blue smoke follows the [Lightkeeper website](https://github.com/KIexster/lightkeeper). Moving the pointer
+brightens the smoke for 0.7 seconds and a click sends out a ripple for 1.2 seconds. The Rust renderer samples
+the turbulence on a coarse grid and dithers it before scaling to the display. It runs offline.
 
 ### Mods
 

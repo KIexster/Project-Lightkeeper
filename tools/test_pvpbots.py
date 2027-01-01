@@ -70,25 +70,21 @@ class Match(test_ironbar.IronBar):
         self.assertEqual({*self.a.others.there(self.now)}, {bot.avatar_id for bot in self.squad.here})  # the client gets them
 
     def test_the_pose_follows_the_character(self):
-        """Who has no poses of her own gets those of Wolf."""
         self.start()
         bot = self.squad.here[0]
-        others = [role for role in sorted(characters.everybody()) if role not in ("h102", "h308")]
-        self.assertTrue(others)
-        for role in ("h102", "h308", "h102", *others):
+        for role in ("h102", "h308", "h102", *sorted(characters.everybody())):
             bot.become(role)
             self.assertEqual((bot.role, bot.characters.role), (role, role))
-            like = "h102" if role == "h102" else "h308"
             bot.speed, bot.whom, bot.shots, bot.stands, bot.fired, bot.stepped = 0.0, None, 0, 0.0, -9.0, -9.0
             bot.pose(self.now)
-            self.assertEqual(bot.others.body, botposes.stands(like))
+            self.assertEqual(bot.others.body, botposes.stands(role, bot.gun))
             bot.stands = self.now + 1.0
             bot.pose(self.now)
-            self.assertEqual(bot.others.body, botposes.aims(self.now + bot.sway, bot.pitch, like))
+            self.assertEqual(bot.others.body, botposes.aims(self.now + bot.sway, bot.pitch, role, bot.gun))
             for speed, run in ((4.0, botposes.JOG), (7.0, botposes.SPRINT)):
                 bot.speed, bot.sprints = speed, False
                 bot.pose(self.now)
-                self.assertEqual(bot.others.body, run.body(bot.steps, like))
+                self.assertEqual(bot.others.body, run.body(bot.steps, role, bot.gun))
 
     def test_which_activities_have_them(self):
         self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG, ARSENAL)], [12, 12, 6, 6, 12, 6, 12])

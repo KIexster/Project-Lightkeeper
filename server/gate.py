@@ -63,6 +63,7 @@ import conditions
 import copies
 import cordon
 import crew
+import doubles
 import draws
 import duels
 import emanare
@@ -1550,7 +1551,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             hotfix.send(self, hotfix.load(hardprey.RULES), self.entity_id)  # so that tools/gamedata.py can save it
         # and these before he has a FishComponent
         hotfix.send(self, [*hotfix.fishing_last(), *hotfix.mouse_in_films(), *hotfix.peaceful_places(), *hotfix.no_aim_in_supers(),
-                           *hotfix.range_on_map(), *battlepass.buttons(),
+                           *hotfix.range_on_map(), *battlepass.buttons(), *doubles.buttons(),
                            *hotfix.lumia(rewards.leaves())], self.entity_id)
         DB.offer_character()
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
@@ -2113,6 +2114,8 @@ class GateUdp(asyncio.DatagramProtocol):
                         try:
                             s.strikes.stop_looking()
                             s.crew.leave()
+                            s.platforms.leave()  # its timer would go on for ever, and with it all that he had
+                            s.over = True  # the same for the clock of the emotes
                             s.frontlines.leave()
                             s.publicevents.leave()
                             s.camps.part()

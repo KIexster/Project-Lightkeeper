@@ -414,6 +414,9 @@ is visited before the weapons screen, and Radegast is at the gate at the end.
 | `TaskTeleport` | into the Archives; `ex_unLockNewFuncs` "80032_..." opens the Handbook |
 | `TaskNewbie`, "Radiant Path: New Light" | claim the prologue in the Handbook, until chapter 2 is reached |
 
+**Where he is put.** When a step begins in another place, or the player asks to be taken there, he stands 1.8 m in front of whom he is to talk to, and looks at
+him (`Quests.stand`). On the very place of Kevarrh he was inside him and could not get out.
+
 **People.** After the first talk Radegast and Kevarrh stand inside (`SCENES`): the level script moves them with switches that the
 client names but does not explain, so which step moves them is taken from the recording. Kevarrh stands 2.5 m beside the place where
 the player arrives and looks at Radegast, not at the player. That is what the client's own level script says.

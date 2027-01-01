@@ -5,7 +5,12 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   listens True: the lines that are still waiting come during this step (otherwise a new step ends them)
   chat    a conversation that fills the screen (DialogData key); goes on when it is over
   people  characters of the level script (Npc) who stand there from here on, instead of those before: Script.people. They do not fight
+  allies  the same, but they have their weapons and shoot at the enemies (militia.py)
   tune    a piece of music: (bank, piece)
+  tunes   {DialogData key of `wards` or `cries`: the piece that begins with that line}
+  scenes  what plays in the world while he goes on: [(after how many seconds, TimelineMovieData key, for how many)]. None: it stays until a step
+          says 0 (Sights.play)
+  lands   [Script.lands]: who comes with a ship, and when. In a fight they have to die, too
   around  enemies that are there while he goes somewhere. He need not kill them
   shows   enemies whom nothing hurts. They are gone with the step
   stands  the same, but they do nothing: they see nobody
@@ -139,14 +144,24 @@ class Script:
                 **({"back": self.back(since)} if since else {}), **more}
 
     def group(self, name, *kinds):
-        """Those who stand at a place: these, or who was seen there."""
+        """Those who stand at a place: these, or who was seen there. name: or (name, place), if the level script has it where nobody can stand."""
+        name, spot = name if isinstance(name, tuple) else (name, name)
         kinds = kinds or seen.crew(self.keys[name]) or [self.by[name]["PrefabID"]]
-        return missions.stand(kinds, self.spot(name), missions.turn(self.things, self.by[name]))
+        return missions.stand(kinds, self.spot(spot), missions.turn(self.things, self.by[name]))
 
     def fight(self, text, *groups, **more):
         """groups: names, or (name, kind, kind, ...)."""
         return {"quest": self.title, "fight": text, "enemies": [enemy for group in groups for enemy in self.group(
             *(group if isinstance(group, tuple) else (group,)))], **more}
+
+    def lands(self, wait, name, *crew):
+        """For the key `lands`. name: a ship of the level script, or a group that it puts on the deck of one. crew: (kind, place on the ground)."""
+        yaw = missions.turn(self.things, self.by[name])
+        return (wait, self.keys[name] if self.by[name]["Type"] == "SpawnShip" else None, self.spot(name), yaw, [(kind, place, yaw) for kind, place in crew])
+
+    def running(self, people):
+        """People for `allies` who come from where the level script has them."""
+        return [{**one, "start": tuple(missions.place(self.things[one["entityKey"]]))} for one in people]
 
     def people(self, script, *names):
         """names: of characters, or (name, place) for one who is somewhere else by now."""
@@ -415,6 +430,16 @@ class Acts:
                 if eid in session.guids:
                     session.remove_entity(eid)
             self.here = [eid for npc in step["people"] if (eid := session.create_character(npc, True))]
+        if "allies" in step:
+            session.militia.join(step["allies"])
+        for wait, film, seconds in step.get("scenes", ()):
+            if seconds == 0:
+                session.sights.end(film)
+            else:
+                session.later(wait or 0.1, session.step, functools.partial(session.sights.play, film, seconds))
+        session.landing = sum(len(crew) for *_, crew in step.get("lands", ())) if "fight" in step else 0
+        for wait, *ship in step.get("lands", ()):
+            session.later(wait, session.step, functools.partial(self.land, *ship))
         if self.data is None and any("levels" in step for step in session.story):  # long before the first part: else it stays hidden
             self.data = session.create_in_space("DungeonDataEntity", {"dungeonNo": session.dungeon}, session.position)
         self.change({key: step[key] for key in ("levels", "veils", "moves") if key in step})
@@ -439,7 +464,7 @@ class Acts:
         if "flees" in step and session.helpers:
             self.flee(session.enemies.find(session.helpers[0]), step)
         if "tune" in step:
-            session.entity_call("Audio.PlayAudioByBank", *step["tune"], [], False, session.spaceno, eid=session.avatar_id)
+            self.play(step["tune"])
         if "fight" in step and session.fight and missions.is_boss([session.enemies.find(session.fight[0]).prefab_id]):
             self.bar(session.fight[0])
         if "starts" in step and session.fight:
@@ -526,6 +551,22 @@ class Acts:
             if "wave" in step:
                 import tabernacle
                 tabernacle.waves(self, boss)
+
+    def play(self, tune):
+        self.session.entity_call("Audio.PlayAudioByBank", *tune, [], False, self.session.spaceno, eid=self.session.avatar_id)
+
+    def tell(self, line):
+        """A line of `wards` or `cries`, and the music that begins with it."""
+        self.session.say(line)
+        if line in self.step.get("tunes", ()):
+            self.play(self.step["tunes"][line])
+
+    def land(self, key, above, yaw, crew):
+        """A ship brings them. Without the ship they are there at once."""
+        counts = "fight" in self.step
+        if not self.session.bring_all(key, above, crew, AFTER, counts, yaw):
+            for one in crew:
+                self.session.drop(*one, None, counts)
 
     def bar(self, boss):
         """His health is at the top of the screen. The client must know him first."""
@@ -1158,7 +1199,7 @@ class Acts:
         for one in self.guards if "forms" in self.step else ():
             self.form(one, *self.step["forms"].get(self.session.enemies.find(one).prefab_id, ((), None)))
         if line:
-            self.session.say(line)
+            self.tell(line)
 
     def hurt(self, monster, hp):
         """The first enemy of a fight has only so much health left. Returns how much he keeps."""
@@ -1169,7 +1210,7 @@ class Acts:
             return hp
         full = session.full[monster]
         while self.cries and hp <= self.cries[0][0] * full:
-            session.say(self.cries.pop(0)[1])
+            self.tell(self.cries.pop(0)[1])
         if self.wards and hp <= self.wards[0][0] * full:
             hp = self.wards[0][0] * full
             self.guard()

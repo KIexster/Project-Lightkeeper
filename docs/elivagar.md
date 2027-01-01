@@ -1,7 +1,39 @@
 # Elivagar
 
 The raid with Ginunaga (200501), Zau'ul in Gladsheim (200502) and Njorun in Hvergelmir (200503); 200504 to 200506 are the harder forms. Each part is a
-dungeon of its own. So far only Zau'ul is made from the videos. The other two are still worked out from the level script ([strikes.md](strikes.md)).
+dungeon of its own. Ginunaga and Zau'ul are made from the videos. Njorun is still worked out from the level script ([strikes.md](strikes.md)).
+
+## Ginunaga
+
+`server/ginunaga.py`, tested by `tools/test_ginunaga.py`. **Not yet tried in a game** (2027-01-01).
+
+Sources: [guide A](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=60s), [guide B](https://www.youtube.com/watch?v=xDHfDMYw6LA&t=40s): their transcripts, and of
+guide A the pictures up to 1:40. "Client" is the level script, the tables and the scripts of the client.
+
+| What | From |
+|---|---|
+| Four gates in the trench, with 2, 4, 4 and 4 candelabra. The Eye of Njorun goes from one to the next, as with Zau'ul | guides; the places: client |
+| A candelabrum is locked until the marked Dream-drowned Incendior is dead | guide A 1:30, guide B 1:50 |
+| At the gate: a Piercing champion and others, then three wishing runes. The Eye has to hit the right one | guide A 2:00, guide B 2:20; the champion: client |
+| The right one of the first gate is in the cave on the left, later ones only above the brazier in the mirage | guide A 2:40, 4:40 |
+| Who goes through an open gate first is in the mirage: one, two, then three of six. After the fourth gate everybody | guide A 3:01, 5:50 |
+| The light of the brazier protects, and gets smaller. Outside of it there are layers, and ten of them kill. Purple orbs take them away | guide A 3:20, guide B 3:01; the buff 3090: client |
+| A marked Dream Drowner leaves an orb for the brazier, and that burns longer | guide A 3:40, guide B 3:21 |
+| With each gate another brazier burns, on the left or on the right, and a beam shows where | guide A 5:21, guide B 4:21 |
+| The palace: a Piercing champion at its door, Spread champions inside, then the platform goes down to the chest | guide A 6:20, guide B 5:40 |
+| The texts on the left and the messages | client (`temporary_raid2_1`, `gt02001` to `gt02051`) |
+
+Ours, because nobody says it or live always had six:
+
+- never more than half of the team is in the mirage, so somebody is left in the trench;
+- **one player alone** does both halves one after the other: through the gate, one orb into the brazier, he sees the rune, and is back in the trench. He is
+  told the rune on the left;
+- how long a full brazier burns (180, 130 or 100 s for one, two or three, more players), that an orb fills half of it, how far its light reaches (6 to 20 m),
+  a layer every 4 s, and that they go again in the light;
+- a wrong rune costs 40 % of the health of who is within 8 m of the gate. The client has a text for it ("detonated by a wrong insertion"), not a number;
+- how many enemies come, and who they are where the level script has only a place.
+
+Missing: what only the harder form has (a buff that one has to fetch before one can touch the Eye, `RaidSeductionGiveBuffEntity`).
 
 ## Gladsheim: Zau'ul
 

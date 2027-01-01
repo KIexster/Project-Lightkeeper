@@ -72,6 +72,7 @@ import deathsingers
 import zauul
 import enemies
 import gate
+import ginunaga
 import guns
 import lethe
 import mines
@@ -547,7 +548,7 @@ class Acts:
         elif "throne" in step:
             place = missions.place(missions.script(session.dungeon)[step["podium"]["place"]])
             self.altar = crota.Throne(session, step["throne"], tuple(place))
-        if self.duel and not step.keys() & {"swords", "song", "crossing", "gatekeepers", "gladsheim"}:
+        if self.duel and not step.keys() & {"swords", "song", "crossing", "gatekeepers", "gladsheim", "ginunaga"}:
             self.duel.leave()
             self.duel = None
         if self.totems and "totems" in step:
@@ -565,6 +566,10 @@ class Acts:
             if self.duel:
                 self.duel.leave()
             self.duel = zauul.Gladsheim(session, **step["gladsheim"])
+        if "ginunaga" in step:
+            if self.duel:
+                self.duel.leave()
+            self.duel = ginunaga.Ginunaga(session, **step["ginunaga"])
         if "orbs" in step:
             import tabernacle
             self.orbs = self.orbs or tabernacle.Orbs(self)

@@ -31,6 +31,7 @@ ROUND = (1, 2, 3, 1)  # the candelabra by their `index`: the Eye begins in the m
 # MessageData
 ABOUT, NEXT, PLACED, PULSES, WEAK, REGAINS, RETURNS, SEIZED = "gt02036", "gt02006", "gt02013", "gt02014", "gt02011", "gt02015", "gt02024", "fr01012"
 
+FAR = 65.0  # metres: how far it can be aimed at somebody, as the level script has it here; that of Ginunaga says nothing
 HOLDS = 15.0  # seconds from taking the Eye until it is back (the second guide, 10:40)
 CLOCK = 5.0  # seconds from when he is there until everybody dies. Ours: on live nobody says how long it takes
 STANDS_STILL = 10.0  # seconds that he stands when the red spots are gone. Ours
@@ -58,7 +59,7 @@ class Eye(orbs.Orb):
 
     def props(self, away):
         thing = self.fight.script[self.fight.eye]
-        return {**super().props(away), **missions.ids(self.fight.script, self.fight.eye), "MissileEntity_maxLockDistance": thing["MissileEntity"]["maxLockDistance"],
+        return {**super().props(away), **missions.ids(self.fight.script, self.fight.eye), "MissileEntity_maxLockDistance": thing.get("MissileEntity", {}).get("maxLockDistance", FAR),
                 "refreshCountdown": self.stamp(), **({"candlelabrumID": self.stand.decode()} if self.stand and not away else {})}
 
     def stamp(self):

@@ -420,7 +420,7 @@ def team(me, avatar, role):
 # together. Under seven minutes and under ten minutes there is something else, once for the four missions that share it (TargetListenData)
 LEGENDARY, LAST_LEGEND = 27, 15102
 CORE, CORES_A_WEEK = 4500004, 12  # the item; ConstData.LEGEND_WEEKLY_LIMIT_NUM
-GLADSHEIM = 200502, 200505  # the part of Elivagar with Zau'ul, whose data entity draws how far he is (zauul.py)
+ELIVAGAR = 200501, 200502, 200504, 200505  # the parts whose data entity draws the candelabra, the brazier and how far Zau'ul is (ginunaga.py, zauul.py)
 CROTAS_END = range(200601, 200609)  # the raid whose data entity has the clash with Crota (docs/crota.md)
 DOWN = 10.0  # seconds that somebody who comes back waits while all of the others are down. Ours
 WHEEL = 10.0  # seconds that Shifting Gates waits for a client whose loading screen does not say that it has shown the event. Ours
@@ -1130,7 +1130,7 @@ class Strikes:
         kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else medley.kind(self.session.dungeon) if self.game is self.ironbar else
                 GAMES[game(self.gameplay)].ENTITY if self.game else
                 "RaidHiveCrotaDataEntity" if self.session.dungeon in CROTAS_END else
-                "RaidSeductionDataEntity" if self.session.dungeon in GLADSHEIM else "DungeonStrikeDataEntity")
+                "RaidSeductionDataEntity" if self.session.dungeon in ELIVAGAR else "DungeonStrikeDataEntity")
         if rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES:
             kind = combat.table("DungeonData")[str(self.session.dungeon)]["dataEntity"]
         self.data = self.session.create_in_space(kind, {

@@ -314,7 +314,7 @@ what we built without a source. Before changing one of them, watch its video, an
 
 | Ours, below | Called | Video |
 |---|---|---|
-| raid `200501` | Elivagar: Ginunaga | [guide, 0:41](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=41s), [another one](https://www.youtube.com/watch?v=xDHfDMYw6LA) |
+| raid `200501` | Elivagar: Ginunaga | made from both guides ([elivagar.md](elivagar.md)): [guide, 0:41](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=41s), [another one](https://www.youtube.com/watch?v=xDHfDMYw6LA) |
 | raid `200502`, Zau'ul | Elivagar: Gladsheim | [guide, 6:50](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=410s), [whole fight](https://www.youtube.com/watch?v=YmW9l3qa5gg) |
 | raid `200503`, Njorun | Elivagar: Hvergelmir | [guide, 9:45](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=585s), [whole fight](https://www.youtube.com/watch?v=ea08NzlCNTg) |
 | strike `998501` | Coliseum | [whole strike](https://www.youtube.com/watch?v=nfdtbH1aLUo) |

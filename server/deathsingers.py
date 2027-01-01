@@ -58,7 +58,9 @@ WINDOW, CLOCK = 120.0, "irYutDamage"  # local seconds per opening, as for Issaki
 
 
 def clear_clock(session):
-    session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", CLOCK], None)  # the guests get it from the host (Crew.set)
+    """Only once: she dies, and then the next step begins. The client reports an error for a line that is not there. The guests get it from the host (Crew.set)."""
+    if CLOCK in session.crew.lines:
+        session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", CLOCK], None)
 
 
 def opening(acts):

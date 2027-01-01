@@ -128,6 +128,7 @@ class Crew(Players):
         strikes.objective(self.a, deathsingers.CLOCK, "", "for all", 0, 1)
         self.assertEqual(lines(self.b), [b"for all", b"guest's"])
         deathsingers.clear_clock(self.a)
+        deathsingers.clear_clock(self.a)  # the next step begins
         self.assertEqual(lines(self.b), [b"guest's"])
         strikes.objective(self.a, "warning", "", "for all", 0, 1)
         self.b.crew.leave()

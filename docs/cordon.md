@@ -47,6 +47,24 @@ The client knows what a whole run is worth: `PreTotalScore` x the share of the d
 least 1). With the preset S that is exactly the score for an S. When the time is over (`TimePenalty`: from so many seconds on, so much), the
 score falls.
 
+### The score, from a recording
+
+A recording of 1 January 2027 (client 1.3.61482375, one player and two bots) has two whole runs of Diffusion stage 1 on map 301202, and the first two
+minutes of stage 2. Modifiers 1131 and 3003: 1 + 4, so five times the score.
+
+| | Recorded |
+|---|---|
+| An enemy, by `MonsterPrefab.numericTier` | 1: 50, 2: 300, 3: 1,500, 4 (Shinkas): 3,000, 6: 15,000. Rank 5 was not there |
+| Who counts | everybody, also those that the bots beat and Exploder Shanks that blow themselves up |
+| From 360 s on | 350 less each second: the 70 of `TimePenalty` x the modifiers, but not x the share of the difficulty (0.1) |
+| After that | nobody counts any more. In the first run ten and more enemies died then, and the boss, for nothing |
+| First run, 429 s | 37,500 at its highest, 13,350 at the end: a B. Stage 1 stayed the last one open |
+| Second run, 350 s | 55,650: an S (51,000 are enough). `addLevel` 2, and stage 3 opened |
+
+So the stages that open are the one that was played and `normal` more: none for a B, one for an A, two for an S. Each kill also came as
+`Dungeon.PrestigeAddScore(points, 1, [[rank, name of the enemy, who]])`, and the end of the clock as `Dungeon.EndGameTime(start, end)`. `roleHistory` is JSON
+by `tower_character`: `passLevel`, `score`, `scoreLevel`, `passTime`, `affixes`, and `nodeScore` with the time and the score at each part of the way.
+
 ## Personal bests
 
 Each tower saves its best passing score and the character who earned it under `best`, keyed by stage number as text.
@@ -77,8 +95,12 @@ Only weapon explosions carry the blast flag. Area abilities still need classific
 
 ## What is ours, and not there yet
 
-- How the score grows: with each enemy, all worth the same. The penalty is taken each second.
-- A stage with a B or better opens the next one, and `normal` more. What `cross` and `crossNeedLevel` do is not known yet.
+- The enemies of our course share what the run is worth, by their rank, and a whole run in time is worth 1.09 times that, as the recorded one with the S.
+  Most of our maps have fewer or more enemies than that would need. So the points of one enemy are not always the recorded ones.
+- An enemy of rank 5 counts half as much as one of rank 6.
+- That the penalty does not depend on the difficulty: only the lowest one was recorded.
+- What `cross` and `crossNeedLevel` do is not known yet.
+- `PrestigeAddScore` is not sent: where the live server had the names of the enemies from is not known.
 - Each tower opens through `periodSettleLevel` of the highest stage cleared in the preceding cycle.
   Diffusion uses the stage 11 row for higher clears. If the saved season changed, use `seasonSettleLevel`.
   We assume older saves belong to the same season. A missed cycle starts at one. Only the unlock carries

@@ -41,6 +41,48 @@ class Modifiers(unittest.TestCase):
         self.assertEqual(self.game.taken(1, 100, True), 100)
 
 
+class Score(unittest.TestCase):
+    """The two whole runs of a recording: stage 1, modifiers worth 5 times as much, six minutes until the score falls."""
+    def setUp(self):
+        self.session = Mock(story=[{"enemies": [("common", 0, 0)] * 2 + [("elite", 0, 0), ("boss", 0, 0)]}, {"go": "there"}])
+        self.session.strikes.cordon, self.session.strikes.started = True, 1000.0
+        self.game = cordon.Cordon(self.session)
+        self.session.crew = Mock(lead=Mock(cordon=self.game))
+        self.game.with_ = {"challengeAffixs": [1131], "decAffixs": [3003]}
+        tables = {"BasePrefab/MonsterPrefab": {"common": {"numericTier": 1}, "elite": {"numericTier": 2}, "boss": {"numericTier": 6}},
+                  "PrestigeModifierData": {"1131": {"scoreRatio": 1.0}, "3003": {"scoreRatio": 4.0}}}
+        self.enterContext(patch.object(cordon.combat, "table", side_effect=lambda name: tables[name]))
+        self.enterContext(patch.object(cordon, "conf", return_value={"PreTotalScore": 102000, "TimePenalty": {"360": 70, "480": 210}}))
+        self.enterContext(patch.object(cordon, "stage", return_value={"levelScoreRatio": 0.1, "challengeAffixNum": 1, "decAffixNum": 1}))
+        self.clock = self.enterContext(patch.object(cordon.time, "time", return_value=1100.0))
+
+    def test_by_rank(self):
+        scores = []
+        for prefab in ("common", "elite", "boss", "common"):
+            before = self.game.count()
+            self.game.beaten(prefab)
+            scores.append(self.game.count() - before)
+        self.assertAlmostEqual(scores[1] / scores[0], 6, delta=0.1)
+        self.assertAlmostEqual(scores[2] / scores[0], 300, delta=2)
+        self.assertEqual(self.game.count(), 55650)
+
+    def test_late(self):
+        self.game.beaten("elite")
+        before = self.game.count()
+        self.clock.return_value = 1361.0
+        self.assertEqual(self.game.count(), before - 350)
+        self.game.beaten("boss")
+        self.assertEqual(self.game.count(), before - 350)
+        self.clock.return_value = 1481.0
+        self.assertEqual(self.game.late(), 120 * 350 + 1050)
+        self.assertEqual(self.game.count(), 0)
+
+    def test_elsewhere(self):
+        self.session.strikes.cordon = False
+        self.game.beaten("boss")
+        self.assertEqual(self.game.earned, 0)
+
+
 class PersonalBests(unittest.TestCase):
     def setUp(self):
         self.session = Mock(avatar={})
@@ -100,6 +142,13 @@ class PersonalBests(unittest.TestCase):
         self.finish(300)
         self.assertEqual(self.game.state()["towers"]["1"]["best"]["1"], {"score": 300, "role": "two"})
         self.assertNotIn("best", self.game.levels()[1])
+
+    def test_stages_that_open(self):
+        rows = {"B": {"normal": 0}, "A": {"normal": 1}, "S": {"normal": 2}}
+        with patch.object(cordon.combat, "table", side_effect=lambda name: rows if name == "RealmStrikePassUnlockData" else {}):
+            for score, opened in ((100, 1), (200, 2), (300, 3), (100, 3)):
+                self.finish(score)
+                self.assertEqual(self.game.state()["towers"]["1"]["open"], opened)
 
     def test_failed_run(self):
         self.assertFalse(self.finish(99))

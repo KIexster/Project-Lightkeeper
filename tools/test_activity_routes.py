@@ -224,6 +224,7 @@ class Routes(unittest.TestCase):
             asyncio.run(self.clear_course(session))
             self.assertTrue(run.done)
         else:
+            session.cordon.earned = sum(map(strikes.cordon.points, (one[0] for step in session.story for one in step.get("enemies", ()))))
             self.assertTrue(session.cordon.won())
         self.assertEqual(state["towers"][str(tower)]["passed"], level)
         self.assertGreater(session.cordon.score, 0)

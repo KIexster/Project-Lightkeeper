@@ -594,9 +594,10 @@ class Crew(Players):
         self.assertEqual((other.modifiers("challengeAffixs"), other.harder()), (mine.modifiers("challengeAffixs"), mine.harder()))
         self.assertAlmostEqual(other.taken(b"foe", 100.0, True), 40.0)
         self.assertEqual(mine.run()["realmLevel"], {one.avatar_id.decode(): 11 for one in (self.a, self.b)})
-        self.a.strikes.kills = self.b.strikes.kills = 1
-        with patch.object(type(self.a), "story", [{"enemies": range(4)}]):
-            self.assertAlmostEqual(mine.count() / mine.count(over=True), 0.5, delta=0.02)
+        with patch.object(type(self.a), "story", [{"enemies": [("nobody knows him", 0, 0)] * 4}]), patch.object(type(self.a.strikes), "cordon", True):
+            for _ in range(2):  # whoever of them has done it
+                mine.beaten("nobody knows him")
+            self.assertAlmostEqual(mine.count() / mine.whole(), cordon.CLEAR / 2, delta=0.02)
             for one in (self.a, self.b):
                 one.strikes.started = time.time() - 5
             with patch.object(self.b, "set_props") as told:

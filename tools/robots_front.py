@@ -1,0 +1,228 @@
+"""Robots fight on the Front Lines (server/frontlines.py, fronttasks.py), to find faults before a player does: one to four players who come late, leave in the
+middle of it, go far away and come back, die, hold the places and destroy what is to be destroyed. No game, no network, nothing is saved; docs/robots.md.
+
+    python -I tools/robots_front.py                 a minute, always the same fights (seed 1)
+    python -I tools/robots_front.py --seed 7 --only 10030104
+
+After a time nobody comes or goes any more, and those who are left fight on: then the fight has to end. In between, the screen of each has to show what the
+server knows: the same things to destroy, the same place with the same players in it, one task at most. The exit code is 1 if something was wrong."""
+import argparse
+import collections
+import contextlib
+import io
+import os
+import random
+import sys
+import time
+import traceback
+
+options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+options.add_argument("--tables", help="another folder with the tables of your copy")
+options.add_argument("--seconds", type=float, default=50)
+options.add_argument("--seed", type=int, default=1)
+options.add_argument("--only", default="", help="numbers of fights")
+wanted = options.parse_args()
+sys.argv[1:] = [wanted.tables] if wanted.tables else []  # simfight reads it, too
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
+import test_frontlines  # noqa: E402
+import contracts  # noqa: E402
+import frontlines  # noqa: E402
+import fronttasks  # noqa: E402
+
+CHAOS, END = 500, 900  # ticks: how long they come and go, and when the fight must be over at the latest
+MOST, EVER = 4, 7  # players at the same time, and one after the other
+FAR = 9000.0, 0.0, 0.0
+faults, first = collections.Counter(), {}
+
+
+def fights():
+    """[(number, place)] of all small fights."""
+    found = {}
+    for space, area in frontlines.bubbles().items():
+        for group in area["normalEventGroups"]:
+            for number in group:
+                found[number] = space
+    return sorted(found.items())
+
+
+class Screen:
+    """What the client of a player has been told."""
+    def __init__(self, fight, one):
+        self.fight, self.places, self.aims, self.scenery, self.tasks, self.behind = fight, {}, {}, set(), set(), 0
+        create, tell, remove, append, pop, attr = one.create_in_space, one.set_props, one.remove_entity, one.list_append, one.list_pop, one.set_attr
+
+        def create_in_space(kind, props, *more, **others):
+            eid = create(kind, props, *more, **others)
+            if kind == "OccupyPointPVE":
+                self.places[eid] = {**props, "entityIDList": list(props["entityIDList"])}
+            elif kind == "Destructible":
+                self.aims[eid] = props["entityKey"]
+            elif kind == "SceneModelEffect":
+                self.scenery.add(eid)
+            return eid
+
+        def set_props(eid, props, *more, **others):
+            self.places.get(eid, {}).update(props)
+            return tell(eid, props, *more, **others)
+
+        def remove_entity(eid, *more):
+            self.places.pop(eid, None)
+            self.aims.pop(eid, None)
+            self.scenery.discard(eid)
+            return remove(eid, *more)
+
+        def list_append(eid, name, value):
+            if eid in self.places:
+                self.places[eid][name].append(value)
+            return append(eid, name, value)
+
+        def list_pop(eid, name, index):
+            if eid in self.places:
+                if index < len(self.places[eid][name]):
+                    del self.places[eid][name][index]
+                else:
+                    self.fight.fault("takes somebody out of a list who is not in it")
+            return pop(eid, name, index)
+
+        def set_attr(eid, path, value, *more, **others):
+            if path[0] == "Task_taskUIControlNodes" and len(path) == 2:
+                (self.tasks.discard if value is None else self.tasks.add)(path[1])
+            return attr(eid, path, value, *more, **others)
+
+        one.create_in_space, one.set_props, one.remove_entity = create_in_space, set_props, remove_entity
+        one.list_append, one.list_pop, one.set_attr = list_append, list_pop, set_attr
+
+
+class Fight(test_frontlines.Players):
+    def runTest(self):
+        """unittest wants one."""
+
+    def play(self, number, space, dice):
+        self.number, self.PLACE, self.dice, self.turn = number, space, dice, 0
+        self.there, self.screens = [], {}
+        self.setUp()
+        try:
+            self.join()
+            self.there[0].frontlines.open(number)
+            self.middle = frontlines.event(number)["position"]
+            for self.turn in range(END):
+                self.chaos() if self.turn < CHAOS else self.calm()
+                self.tick(dice.choice((0.1, 0.1, 0.5, 2.0)))
+                if self.there[0].frontlines.number != number:
+                    return
+                self.look()
+            lines = self.there[0].frontlines
+            self.fault(f"never ends: {len(lines.alive())} enemies, {len(lines.waiting)} waves, step {getattr(lines.task, 'number', None)}")
+        except Exception:
+            self.fault(traceback.format_exc().strip())
+        finally:
+            self.doCleanups()
+
+    def fault(self, what):
+        kind = what.split("\n")[-1].split(":")[0]
+        faults[kind] += 1
+        first.setdefault(kind, f"{self.number}, turn {self.turn}, {len(self.there)} players: {what}")
+
+    def join(self):
+        create = self.player
+
+        def player(aid):  # the first things come when he arrives, so the screen has to be there before
+            arrive = frontlines.FrontLines.arrive
+
+            def arriving(lines):
+                self.screens[lines.session] = Screen(self, lines.session)
+                arrive(lines)
+            with test_frontlines.patch.object(frontlines.FrontLines, "arrive", arriving):
+                return create(aid)
+        one = player(str(len(self.screens) + 1))
+        if self.there and one.frontlines.front is not self.there[0].frontlines.front:
+            self.fault("has a fight of his own")
+        self.there.append(one)
+
+    def chaos(self):
+        dice, x = self.dice, self.dice.random()
+        if x < 0.01 and len(self.there) < MOST and len(self.screens) < EVER:
+            self.join()
+        elif x < 0.015 and len(self.there) > 1:
+            gone = self.there.pop(dice.randrange(len(self.there)))
+            self.go_away(gone)
+            del self.screens[gone]
+            self.screens[object()] = None  # his number is taken
+        for one in self.there:
+            x, task = dice.random(), one.frontlines.task
+            if x < 0.03:
+                one.position = tuple(task.place.spot if task and task.place else self.middle)
+            elif x < 0.05:
+                one.position = self.middle[0] + 18, *self.middle[1:]
+            elif x < 0.052:
+                one.position = FAR
+            elif x < 0.06:
+                one.combat.dead = not one.combat.dead
+            elif x < 0.12 and (aims := self.screens[one].aims):
+                counts = one.frontlines.joined and not one.combat.dead
+                if one.frontlines.hit(dice.choice([*aims])) != counts:
+                    self.fault("a hit is lost" if counts else "a hit counts though he is not in the fight")
+            self.shoot(one, 0.2)
+
+    def calm(self):
+        for one in self.there:
+            task = one.frontlines.task
+            one.combat.dead, one.position = False, tuple(task.place.spot if task and task.place else self.middle)
+            if (aims := self.screens[one].aims) and self.dice.random() < 0.5:
+                one.frontlines.hit(self.dice.choice([*aims]))
+            self.shoot(one, 0.6)
+
+    def shoot(self, one, often):
+        """An enemy is defeated, or has gone to the place that they hold."""
+        if (foes := one.frontlines.alive()) and self.dice.random() < often:
+            enemy, task = self.dice.choice(foes), one.frontlines.task
+            if task and task.place and self.dice.random() < 0.1:
+                enemy.pos = tuple(task.place.spot)
+            for other in self.there:
+                if enemy.eid in other.monsters:
+                    other.monsters[enemy.eid] = 0
+
+    def look(self):
+        """Whether the screens are right."""
+        task = self.there[0].frontlines.front.task
+        plan = task if isinstance(task, fronttasks.Plan) and not task.full else None
+        left = sorted(key for key in plan.row or () if key not in plan.broken) if plan else []
+        place = task.place if task and task.place and not (plan.taken if plan else task.state == fronttasks.DONE) else None
+        for one in self.there:
+            screen = self.screens[one]
+            if len(screen.tasks) > 1 or len(screen.places) > 1:
+                self.fault("two tasks or places at once")
+            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks):
+                self.fault("something stays when the fight is over")
+            # What a new step brings comes with the next tick
+            screen.behind = screen.behind + 1 if sorted(screen.aims.values()) != left else 0
+            if screen.behind == 3:
+                self.fault(f"other things to destroy: {len(screen.aims)} on the screen, {len(left)} left")
+            for props in screen.places.values() if place else ():
+                status = fronttasks.CONTEST if place.blocked else contracts.NOBODY if place.since is None else contracts.OCCUPYING
+                if props["statusCode"] != status:
+                    self.fault("another state of the place")
+                if sorted(props["entityIDList"]) != sorted(other.avatar_id.decode() for other in place.listed):
+                    self.fault("other players in the place")
+
+
+def main():
+    everything, only = fights(), {int(number) for number in wanted.only.split(",") if number}
+    chosen = [(number, space) for number, space in everything if not only or number in only]
+    if not chosen:
+        sys.exit("no such fight, or its level scripts are missing: run Prepare again")
+    begun, played = time.time(), 0
+    while time.time() < begun + wanted.seconds:
+        number, space = chosen[played % len(chosen)]
+        played += 1
+        random.seed(f"{wanted.seed} {played}")
+        with contextlib.redirect_stdout(io.StringIO()):
+            Fight().play(number, space, random.Random(f"{played} {wanted.seed}"))
+    print(f"{played} times one of {len(chosen)} fights in {time.time() - begun:.0f} s, {sum(faults.values())} faults")
+    for kind, count in faults.most_common():
+        print(f"FAULT {count}x {first[kind]}")
+    sys.exit(bool(faults))
+
+
+if __name__ == "__main__":
+    main()

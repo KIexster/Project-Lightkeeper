@@ -76,13 +76,32 @@ Without a keycode there are buttons for the basic reward two or three times (`Ne
 5000002 or 5000005. Most other activities have them, too: the flags `double` and `third` in `GameplayRewardData`, with a condition in some rows
 (`rewards.py`, `multiplied`; `tools/test_multiple_rewards.py`). The better rewards of a week count each time, as the warning of the client says.
 
+## The tasks
+
+Code: `server/fronttasks.py`. The game's own texts name what there is to do in every fight: the nodes of its level script
+(`TID_ETS_<script>_NOD.<node>.Data.bbList.0.0.nodeDesc`, with `nodeTitle` beside it). The things for it stand in the level script. In which order a fight goes is
+what the texts say; the graph of the script cannot be read. Searched the web for a description (2026-12-31), found nothing.
+
+**A place to hold** (`OccupyPointPVE`, one in the middle of the fight): 10020204, 10020206, 10020302 "Defeat the combatants defending the communications device",
+then "Capture the communications device and defeat the incoming reinforcements". 10030302 "Capture the antenna platform", "Defeat the Cabal reinforcements to defend
+the antenna platform", "Defeat the remaining Cabal soldiers".
+
+- Everybody in the fight holds the same place together. Who comes later finds it as far as it is.
+- While enemies stand in it nobody gets on (`statusCode` 2). That live did so is concluded from a text of 10030302: "Defeat the combatants near the capture point."
+- The fight is not won before the place is taken.
+- The text stands on the left of the screen with the type `FlashEventTask` (22), and `Task_specialTopTask` has to be 22 too: otherwise the client goes on showing
+  his quest (seen in a real game). With it the client adds the progress of the area by itself ("Front Lines Progress 0/3" and the boss). The server sets it once in a fight; if the player goes back to his quest, it stays so.
+- The speed (100 in 6.7 s) is that of a recording of Shifting Gates. Whether it was the same here is not known.
+
+The other tasks (crystals, beacons, lasers, barriers, chases, those of the bosses) are not done yet.
+
 ## Different from live
 
 | Here | Live |
 |---|---|
 | who is in a group without a prefab: three common soldiers of its race | not known |
 | the next wave comes when two are left, at most nine at a time, at most twelve in a wave | not known |
-| orbs, doors, mines, bombs and places to hold are left out: a fight is won when its enemies are defeated | many fights had such a task |
+| orbs, doors, mines and bombs are left out: except for the four with a place to hold, a fight is won when its enemies are defeated | nearly every fight had a task, see "The tasks" |
 | the boss is there at the beginning, and the waves come to his help; he dies, and it is over | not known |
 | the reward of a small fight of the Red Sea Rift comes at once, its script has no chest | not known |
 | the next small fight begins after 5 seconds | not known |

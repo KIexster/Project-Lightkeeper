@@ -227,7 +227,7 @@ class Lasting(Players):
 
     def setUp(self):
         super().setUp()
-        self.now = time.monotonic()
+        self.now = 1000.0  # not the real clock: after three days without a restart its steps of 0.1 are rounded down, and a tick comes too late
         for module in lasting, pvp, kits:
             change = patch.object(module, "time", types.SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.now))
             change.start()

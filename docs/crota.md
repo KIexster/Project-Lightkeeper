@@ -7,15 +7,19 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 ## The Abyss (200601 and 200605)
 - **The way**: the hall above with its first fights, then down (he would fall for a kilometre), 16 lanterns (`HiveLamp`, `Hive光能灯笼1` to `16`), the
   bridge and the door at the end. A lantern lights up on arrival, and its enemies come.
-- **The five altars**. Take the Chalice at the marker and let it fill (15 seconds solo), then approach the marked lantern.
+- **The five altars**. Take the Chalice at the marker, let it fill (15 seconds) and place it on the podium, then approach the marked lantern.
   One member can do this for everyone. Death or leaving during the fill frees it for another player. The server sends
-  `afterActiveAltarNum` at the lantern. A filled Chalice counts for the team even if the carrier dies on the way.
+  `afterActiveAltarNum` at the lantern. Once it is placed it counts for the team, even if the carrier dies on the way.
   We chose lamps 1, 4, 8, 12 and 14 in both forms. The script has podiums at 1, 4 to 8, 10 to 12, 14 and 16; the one at 16 is beside the last plate,
   where a team can leave the Chalice ([3:46](https://www.youtube.com/watch?v=5_eodwoVrUU&t=226s)), and has neither champion nor runes in either form.
 - **Champions (normal)**. None at the first podium, then two Rapid-Fire, then two Spread ([3:14](https://www.youtube.com/watch?v=5_eodwoVrUU&t=194s)), and the roster
-  has just these four. Each has a place near his podium (`刷怪笼-勇士4` to `14`). He comes with the fight after the Chalice: in the preview pictures of that video the
-  mark of the second podium is lit already while he stands there. Ours: that the way goes on only when he is dead. The harder form has its Knights at
-  these places, and its champions stay where the general plan puts them.
+  has just these four. Each has a place near his podium (`刷怪笼-勇士4` to `14`). He locks it: the client has the message "The Podium has been locked. Defeat the
+  combatants to unlock it." (gt02076), and the script an effect for closed and one for released at just these podiums (`领奖台封闭特效`, `领奖台解除特效`). The harder
+  form has its Knights at these places, and its champions stay where the general plan puts them.
+- **The podium** (`HiveLightAltar`). The client shows its button ("Place Chalice", InteractData 201) only to the one who carries the Chalice, and not while
+  one stands on it (`placeChaliceEntityID`). Live the Chalice is filled, handed on ("Wait for the Chalice to fill, then give it to an ally."), and the other one
+  places it. Ours: one player alone places the full Chalice himself and is Enlightened by that; the button comes when the Chalice is full or somebody has its
+  light already; the Chalice lies 3 metres from each podium, so nobody has to carry it all the way; where there are runes (harder form) nobody has to place it yet.
   Each stop uses the same underground Chalice at a new position. After four minutes the course can proceed without
   finishing that stop, with no point sent.
 - **Hard rune targets**. Starting at the second altar, charge the Chalice and shoot the marked runes. If another
@@ -33,7 +37,7 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
   checkpoint. Each attempt gets a fresh minute. Weight of Darkness slows walking and sprinting between lamps.
   A 20% penalty is our choice. The client gets it separately from equipment bonuses. Required fights and Chalice pickups
   have their own pacing. The last wave opens the exit door and brings up the bridge.
-- **Not done**: manually depositing the Chalice and suppressing abilities in darkness.
+- **Not done**: placing the Chalice after the runes (harder form), carrying one Chalice all the way, and suppressing abilities in darkness.
 
 ## The Bridge (200602 and 200606)
 

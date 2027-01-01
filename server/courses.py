@@ -1348,6 +1348,8 @@ class Acts:
         if self.arena:
             self.arena.gone(monster)
         enemy = self.session.enemies.find(monster)
+        if self.altar and monster == self.altar.champion:
+            self.altar.unlock()
         if self.altar and monster == self.altar.guardian and "altar" in self.step:
             self.altar.guardian = None
             if not self.altar.shots:

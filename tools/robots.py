@@ -277,11 +277,12 @@ class Robot:
         duel, cup = acts.duel, acts.altar or acts.duel and acts.duel.cup
         if cup and (not cup.light or cup.who is not me and dice.random() < 0.1):  # he takes it, or it is handed to him
             self.uses(cup.eid)
+        if acts.altar and acts.altar.usable and cup.who is me:
+            self.uses(acts.altar.podium)
         if acts.altar and acts.altar.shots and (me not in acts.altar.lit or len(lead.crew.members()) == 1 or dice.random() < 0.05) and dice.random() < 0.1:
             acts.hit(dice.choice([eid for eid, (_, right) in acts.altar.shots.items() if right or dice.random() < 0.1] or [*acts.altar.shots]), None, me)
-        if acts.totems and acts.totems.left:
-            spots = [spot for spot, _ in acts.totems.left.values()]
-            return spots[self.number % len(spots)]
+        if acts.totems and acts.totems.since:  # a Knight stands at one of them
+            return acts.totems.places[next(iter(acts.totems.since))][0]
         if not duel:
             return None
         self.uses(duel.sword)

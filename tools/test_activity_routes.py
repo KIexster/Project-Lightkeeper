@@ -1478,7 +1478,17 @@ class Routes(unittest.TestCase):
             elif "altar" in step:
                 session.position = step["at"]
                 altar = session.acts.altar
-                self.charge(session, altar)
+                if step["runes"]:
+                    self.charge(session, altar)
+                else:
+                    session.acts.use(altar.eid)
+                    for _ in range(crota.FULL - 1):
+                        session.later.call_args.args[-1]()
+                    if step["champion"]:
+                        self.assertFalse(altar.usable)
+                        session.damage(altar.champion, {}, 1e9)
+                    session.acts.use(altar.podium)
+                    self.assertIn(session, altar.lit)
                 guardian = altar.guardian
                 if step["runes"]:
                     self.assertTrue(guardian)

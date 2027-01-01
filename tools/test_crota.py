@@ -442,7 +442,7 @@ for dungeon in crota.CROSSING:
 
 for dungeon in crota.ABYSS:
     plan = missions.plan(dungeon)
-    who = collections.Counter(enemy[0] for step in plan for enemy in step.get("enemies", ()))
+    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *filter(None, [step.get("champion")])))
     check("everybody of the game's list, and nobody else", who == collections.Counter(missions.listed(dungeon)), True)
     lit = [step for step in plan if any(state == crota.LIT for _, state in step.get("sets", ()))]
     check("16 lanterns", len(lit), 16)
@@ -470,9 +470,9 @@ for dungeon in crota.ABYSS:
     stops = [i for i, step in enumerate(plan) if "altar" in step]
     check("the five altars", [plan[i + 1].get("lantern") for i in stops] == list(range(1, 6)), True)
     if dungeon == 200601:  # the guide to the normal mode: none at the first, then two Rapid-Fire and two Spread
-        kinds = [[found[1] for enemy in plan[i + 2]["enemies"] if (found := crota.CHAMPION.search(enemy[0]))] for i in stops]
-        check("a champion at each altar but the first", kinds == [[], ["ROF"], ["ROF"], ["AOE"], ["AOE"]], True)
-        check("and nowhere else", sum(bool(crota.CHAMPION.search(enemy[0])) for step in plan for enemy in step.get("enemies", ())), 4)
+        kinds = [plan[i]["champion"] and crota.CHAMPION.search(plan[i]["champion"][0])[1] for i in stops]
+        check("a champion at each altar but the first", kinds == [None, "ROF", "ROF", "AOE", "AOE"], True)
+        check("and nowhere else", sum(bool(crota.CHAMPION.search(enemy[0])) for step in plan for enemy in step.get("enemies", ())), 0)
     fresh, other = simfight.session(), simfight.session()
     fresh.dungeon, fresh.strikes.data = dungeon, b"raid"
     timers, advances, counts, placed = [], [], [], []
@@ -480,7 +480,8 @@ for dungeon in crota.ABYSS:
     fresh.held = lambda: advances.append(True)
     clocks, wipes = [], []
     fresh.crew.wipe = lambda: wipes.append(True)
-    fresh.reinforce = lambda enemies: None  # puzzle fallback when no guardian comes
+    fresh.reinforce = lambda enemies: fresh.helpers.append(b"champion") if crota.CHAMPION.search(enemies[0][0]) else None  # puzzle fallback when no guardian comes
+    buttons = []
 
     def show(eid, props):
         if eid == b"raid":
@@ -488,6 +489,8 @@ for dungeon in crota.ABYSS:
                 counts.append(props["afterActiveAltarNum"])
             else:
                 clocks.append(props["darknessWipeOutConfCountDown"])
+        elif "Interact_num" in props:
+            buttons.append(props["Interact_num"])
 
     fresh.set_props = show
     fresh.create_in_space = lambda kind, props, spot, *more: placed.append((kind, spot)) or str(len(placed)).encode()
@@ -496,7 +499,9 @@ for dungeon in crota.ABYSS:
     for count, i in enumerate(stops, 1):
         fresh.acts.begin(plan[i])
         cup = fresh.acts.altar
-        check("Chalice at the altar", placed[-1] == (crota.CUP, plan[i]["at"]), True)
+        (kind, spot), = [one for one in placed if one[0] == crota.CUP][-1:]
+        check("Chalice beside the altar", 2.9 < crota.math.dist(spot, plan[i]["at"]) < 3.1, True)
+        check("the podium is there, without a button", any(kind == "HiveLightAltar" and tuple(at) == plan[i]["at"] for kind, at in placed) and not cup.usable, True)
         fresh.acts.use(cup.eid, other)
         fresh.acts.use(cup.eid)
         check("the team has one carrier", cup.who is other and cup.light == 1, True)
@@ -504,8 +509,20 @@ for dungeon in crota.ABYSS:
         fresh.acts.use(cup.eid)
         timers.pop(0)()
         check("no extra light from a dead carrier", cup.who is fresh and cup.light == 1, True)
-        for _ in range(crota.FULL):
+        for _ in range(crota.FULL if plan[i]["runes"] else crota.FULL - 1):
             timers.pop(0)()
+        if not plan[i]["runes"]:
+            check("it waits for the podium", cup.light == crota.FULL and not timers and not cup.ready, True)
+            if plan[i]["champion"]:
+                fresh.acts.use(cup.podium)
+                check("locked while the champion lives", not cup.usable and not cup.ready and cup.champion == b"champion", True)
+                fresh.acts.gone(b"champion")
+                fresh.helpers.remove(b"champion")
+            check("the button is there", cup.usable and buttons[-1] == 1, True)
+            fresh.acts.use(cup.podium, other)
+            check("only who carries it can place it", cup.ready, False)
+            fresh.acts.use(cup.podium)
+            check("it stands on the podium", cup.ready and not cup.light and not cup.usable, True)
         if plan[i]["runes"]:
             good = [eid for eid, (_, right) in cup.shots.items() if right]
             wrong = next(eid for eid, (_, right) in cup.shots.items() if not right)
@@ -575,11 +592,13 @@ for dungeon in crota.ABYSS:
     for _ in range(crota.FULL - 1):
         timers.pop()()
     fresh.acts.use(cup.eid, other)
+    check("after a handoff the receiver can place it at once", cup.who is other and cup.light == 1 and cup.lit == [fresh] and cup.usable, True)
+    fresh.acts.use(cup.podium, other)
+    check("both have its light", cup.ready and cup.lit == [fresh, other], True)
     fresh.acts.begin(plan[stops[0] + 1])
     for call in timers:
         call()
     timers.clear()
-    check("a handoff leaves the receiver carrying to the lamp", cup.who is other and cup.light == 1 and cup.lit == [fresh], True)
     fresh.acts.begin({})
     check("handoff lights one lamp and clears both buffs", len(advances) == 6 and counts[-1] == 1 and not cup.lit and not cup.light, True)
     timed = [step for step in plan if step.get("darkness")]

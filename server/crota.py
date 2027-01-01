@@ -21,7 +21,6 @@ import strikes
 
 ABYSS, CROTA = (200601, 200605), (200604, 200608)  # normal, harder
 CROSSING = (200602, 200606)
-IR_YUT = 200607  # only the harder roster includes the two phantoms
 WIZARD, PHANTOM = "CE_Hive_Wizard_Default_Boss", "Wizard_Hive_Incarnation"
 # The podium, and what one sees while it is locked and when it no longer is
 PODIUM = {"place": "Hive光能领奖台{}", "closed": "领奖台封闭特效{}", "open": "领奖台解除特效{}"}
@@ -87,17 +86,17 @@ def number(label):
 
 def story(plan, things):
     """The course of a part of the raid (missions.plan)."""
-    dungeon = next(one for one in (*ABYSS, *CROSSING, *CROTA, IR_YUT) if missions.script(one) is things)  # it is read only once
+    dungeon = next(one for one in (*ABYSS, *CROSSING, *CROTA) if missions.script(one) is things)  # it is read only once
     if dungeon in CROSSING:
         return crossing(plan, things)
-    if dungeon == IR_YUT:
-        return ir_yut(plan)
     return abyss(plan, things, dungeon) if dungeon in ABYSS else crota(plan, things)
 
 
-def ir_yut(plan):
-    """Move the two incarnations from the approach to Ir Yut's fight. The half-health trigger is ours."""
-    pair = [enemy for step in plan for enemy in step.get("enemies", ()) if enemy[0] == PHANTOM]
+def ir_yut(plan, things=()):
+    """The two shades come in Ir Yut's fight. The list of the harder form has them before it, that of the normal form leaves them out, though they come there as
+    well (docs/crota.md). In a live run they came at about half health."""
+    pair = [enemy for step in plan for enemy in step.get("enemies", ()) if enemy[0] == PHANTOM] or [
+        (PHANTOM, tuple(missions.place(things[key])), missions.turn(things, things[key])) for key in things if things[key].get("PrefabID") == PHANTOM]
     boss = next((step for step in plan if step.get("enemies") and step["enemies"][0][0] == WIZARD), None)
     if len(pair) != 2 or boss is None:
         return plan

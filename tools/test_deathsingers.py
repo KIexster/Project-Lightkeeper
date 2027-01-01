@@ -189,4 +189,38 @@ told.clear()
 song.watch()
 check("the four at the gate are done, this one when she is dead", told == [("Kill the Knight who carries a sword.", 4, 7)], True)
 song.leave()
+# She lives when her time is over: the same once more, in the middle of her fight
+fight = next(step for step in missions.plan(200603) if "ir_yut" in step)
+check("her fight knows the choir and the two Zealots", fight["choir"] == crew and len(fight["zealots"]), 2)
+over = []
+rounds = SimpleNamespace(zealots={b"one", b"two"}, step=fight, silent=lambda: over.append(True))
+rounds.gone = lambda monster: monster in rounds.zealots and (rounds.zealots.discard(monster) or not rounds.zealots)
+before, made[:] = len(foes), []
+busy = rooms[2]
+session.position = tuple(missions.place(things[busy["singer"]]))
+acts.scene = {}
+told.clear()
+acts.duel = song = deathsingers.Song(session, crew, rounds)
+check("first the Zealots", told == [("Defeat the Shinka Zealots.", 0, 2)] and len(foes) == before, True)
+check("the gate is open, and the Chalice there", not any(key in acts.scene for key in (*gate["doors"], *gate["chains"])) and song.cup.eid is not None, True)
+check("nobody is shut in", not any(key in acts.scene for key in busy["doors"]) and busy["singer"] not in {room["singer"] for room in song.rooms}, True)
+check("three rooms", len(song.rooms) == song.total == 3, True)
+song.gone(SimpleNamespace(eid=b"one", prefab_id="", pos=(0, 0, 0)))
+check("one of them is not enough", len(foes), before)
+song.gone(SimpleNamespace(eid=b"two", prefab_id="", pos=(0, 0, 0)))
+check("then the first Knight with a rune", foes[there(deathsingers.KNIGHT)].prefab_id == deathsingers.KNIGHT and len(foes) == before + 1, True)
+for turn in range(deathsingers.ROOMS):
+    rune()
+    acts.hit(next(thing for thing, index in song.shots.items() if index == song.index), None)
+    die(there(crota.BEARER))
+    song.cup.lit = [session]
+    song.use(song.sword, session)
+    song.strike(song.singer, {"hit": True}, 2101, session)
+    song.strike(song.singer, {"hit": True}, 2101, session)
+waits[-1][1]()
+check("after three Wizards she can be hurt again", len(over), 1)
+song.leave()
+waits.clear()
+song.watch()
+check("its lines are over", not waits, True)
 simfight.done()

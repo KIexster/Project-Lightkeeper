@@ -331,6 +331,7 @@ class Acts:
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
+        self.rounds = None  # of Ir Yut (deathsingers.Rounds)
         self.room = None  # the one whose walls come closer
         self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
         self.data = None  # the entity that says which parts of the map are there
@@ -507,7 +508,7 @@ class Acts:
             session.monsters[boss] = step["starts"] * session.full[boss]
             session.set_props(boss, {"hp": session.monsters[boss]})
         if session.fight and "ir_yut" in step:
-            deathsingers.opening(self)
+            self.rounds = deathsingers.Rounds(self)
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
         if session.fight:
@@ -1309,7 +1310,7 @@ class Acts:
     def guard(self):
         """Others come, and protect him."""
         if "ir_yut" in self.step:
-            deathsingers.clear_clock(self.session)
+            deathsingers.tell(self.session, deathsingers.SHADES)
         _, others, line = self.wards.pop(0)
         self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), True)
         before = set(self.session.helpers)
@@ -1369,6 +1370,7 @@ class Acts:
         if monster in self.guards:
             self.guards.discard(monster)
             if not self.guards and self.session.fight:
-                self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), False)
                 if "ir_yut" in self.step:
-                    deathsingers.opening(self)
+                    self.rounds.shield()
+                else:
+                    self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), False)

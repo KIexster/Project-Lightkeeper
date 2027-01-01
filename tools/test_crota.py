@@ -1060,19 +1060,19 @@ crota.strikes.skills(fresh, form, False)
 check("without it, the fire button shoots", sent["Slot_slotData", 0] == {"skillID": 1003}, True)
 check("and the other buttons of the sword are gone", sent["Slot_slotData", 70] is None, True)
 
-# Ir Yut has both incarnations in the hard roster only.
+# Ir Yut has both shades in both forms. The list of the normal form leaves them out.
 for dungeon in (200603, 200607):
     plan = missions.plan(dungeon)
     fight = plan[-1]
     guards = fight.get("wards", [])
     who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
-        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *(
+        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group if dungeon == 200607 or enemy[0] != crota.PHANTOM), *(
         enemy for group in step.get("song", {}).values() for enemy in group if dungeon == 200607)))  # the list of the normal form leaves those out
     check("Ir Yut: original roster", who == collections.Counter(missions.listed(dungeon)), True)
     check("no empty fights", all(step["enemies"] for step in plan if "enemies" in step), True)
     check("four reinforcement waves", len(fight["help"]), 4)
-    check("only hard mode has two damage windows", "ir_yut" in fight, dungeon == 200607)
-    check("only hard mode has a phantom phase", len(guards), int(dungeon == 200607))
+    check("both forms have rounds, which begin with two Shinka Zealots", "ir_yut" in fight and len(fight["zealots"]), 2)
+    check("both forms have the shades", len(guards), 1)
 
 _, pair, _ = guards[0]
 check("missing phantom data keeps the original fight", crota.ir_yut([fight]) == [fight], True)
@@ -1108,35 +1108,72 @@ def spawn(group):
 session.reinforce = spawn
 acts = session.acts
 acts.step, acts.wards, acts.cries = fight, list(guards), []
-timers, losses = [], []
-session.later = lambda delay, step, callback: timers.append(callback) if delay == deathsingers.WINDOW else None
-session.crew.wipe = lambda: losses.append("wipe")
-session.strikes.lost = lambda: losses.append("failed")
-deathsingers.opening(acts)
-session.monsters[boss] = acts.hurt(boss, 0.0)
-check("a lethal hit stops at half health", session.monsters[boss], 50.0)
-check("only phantoms protect her", acts.guards == {b"0", b"1"} and enemies[boss].immune, True)
-acts.gone(b"0")
-check("one still protects her", enemies[boss].immune, True)
-check("the second clock waits for both phantoms", len(timers), 1)
-session.damage(boss, {}, 1000.0)
-check("a hit while shielded does no damage", session.monsters[boss], 50.0)
-acts.gone(b"1")
-check("vulnerable despite other helpers", enemies[boss].immune, False)
-check("no second shield", acts.hurt(boss, 0.0), 0.0)
-check("second opening starts", len(timers), 2)
-timers[0]()
-check("the first timeout cannot end the second opening", not losses, True)
-session.monsters[boss] = 0
-timers[1]()
-check("defeating her beats the clock", not losses, True)
+timers, told = [], []
+session.later = lambda delay, step, callback: timers.append((delay, callback))
+session.crew.wipe = lambda: told.append("wipe")
+session.entity_call = lambda name, *what, eid=None: told.append(what[0]) if name == "ShowTipsByMessageID" else None
 
-session.monsters[boss], acts.wards, session.helpers = 81.0, list(guards), []
-deathsingers.opening(acts)
-timers[-1]()
-check("first timeout brings phantoms at current health", enemies[boss].immune and session.monsters[boss] == 81.0, True)
-acts.gone(b"1")
-acts.gone(b"0")
-timers[-1]()
-check("second timeout wipes and ends the attempt", losses == ["wipe", "failed"], True)
+
+class Choir:  # the runes, the swords and the Wizards: tools/test_deathsingers.py
+    TITLE = ""
+
+    def __init__(self, session, crew, rounds):
+        self.rounds, self.left = rounds, False
+
+    def gone(self, enemy):
+        self.rounds.gone(enemy.eid)
+
+    def leave(self):
+        self.left = True
+
+
+def due(seconds):
+    return next(what for delay, what in reversed(timers) if delay == seconds)
+
+
+with patch.object(deathsingers, "Song", Choir):
+    session.monsters[boss] = 100.0
+    rounds = acts.rounds = deathsingers.Rounds(acts)
+    long = deathsingers.WINDOW * 3
+    check("one can hurt her, alone for three times as long", (told, enemies[boss].immune, timers[-1][0]) == ([deathsingers.VULNERABLE], False, long), True)
+    session.monsters[boss] = acts.hurt(boss, 0.0)
+    check("a lethal hit stops at half health", session.monsters[boss], 50.0)
+    check("only the shades protect her", acts.guards == {b"0", b"1"} and enemies[boss].immune and told[-1] == deathsingers.SHADES, True)
+    acts.gone(b"0")
+    check("one still protects her", enemies[boss].immune, True)
+    session.damage(boss, {}, 1000.0)
+    check("a hit while shielded does no damage", session.monsters[boss], 50.0)
+    acts.gone(b"1")
+    check("vulnerable despite other helpers, and the time has gone on", (enemies[boss].immune, len(timers)) == (False, 1), True)
+    check("no second shield", acts.hurt(boss, 0.0), 0.0)
+    session.monsters[boss], first, session.helpers = 30.0, due(long), [b"other"]
+    first()
+    song = acts.duel
+    check("the time is over: she sings again, and nobody dies", (told[-1], enemies[boss].immune, type(song)) == (deathsingers.AGAIN, True, Choir), True)
+    check("two Zealots first", len(rounds.zealots), 2)
+    check("she keeps her health", session.monsters[boss], 30.0)
+    rounds.silent()
+    check("the choir is dead: she is about to be vulnerable", song.left and acts.duel is None and told[-1] == deathsingers.ABATED and
+          enemies[boss].immune, True)
+    rounds.silent()
+    check("that counts once", told.count(deathsingers.ABATED) == 2 and rounds.turn == 3, True)
+    due(deathsingers.SOON)()
+    check("and then she is", told[-1] == deathsingers.VULNERABLE and not enemies[boss].immune, True)
+    turn = rounds.turn
+    first()
+    check("the clock of the first round does not end this one", rounds.vulnerable and rounds.turn == turn, True)
+    session.monsters[boss] = 0
+    due(long)()
+    check("defeating her beats the clock", rounds.vulnerable and acts.duel is None and "wipe" not in told, True)
+
+    session.monsters[boss], acts.wards, session.helpers = 81.0, list(guards), []
+    rounds = acts.rounds = deathsingers.Rounds(acts)
+    acts.guard()
+    due(long)()
+    rounds.silent()
+    due(deathsingers.SOON)()
+    check("shades who are left still protect her in the next round", enemies[boss].immune, True)
+    acts.gone(b"1")
+    acts.gone(b"0")
+    check("until they are dead", enemies[boss].immune, False)
 simfight.done()

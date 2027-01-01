@@ -87,14 +87,23 @@ The script of the harder form says nothing of the Knights for the totems; they c
 SpaceData starts over 1100 metres below the near plate, and on hard the general course visits the far bank first: both have a course of their own.
 
 ## Ir Yut (200603 and 200607)
-- Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes
-  two `Wizard_Hive_Incarnation` enemies. The general plan put them in an earlier fight with two Knights.
-- On hard, the Knights stay there and the two phantoms appear at their original positions when Ir Yut reaches
-  half health or the first 120 seconds expire. Both phantoms must die before damage can resume.
-  The second 120 seconds start when the last phantom dies. Ir Yut keeps her remaining health.
-  If she survives, the team loses the encounter. The other four waves do not protect her.
-  The timing, threshold and immunity are local rules. Normal mode keeps its original encounters.
-- The phantom phase has been simulated, but sight lines and movement still need a playthrough.
+- Both level scripts place two phantoms to her left and right. Only the list of the harder form (200607) has
+  the two `Wizard_Hive_Incarnation`; in the normal form they come from the level script. The general plan put them in an earlier fight.
+- **How it goes** (`deathsingers.Rounds`, both forms), after a [whole run](https://www.youtube.com/watch?v=ikcYHWmbN-Q&t=2070s) in the normal form and two
+  guides ([31:12](https://www.youtube.com/watch?v=dVvSBWIhogE&t=1872s), [11:22](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=682s)):
+  1. When the Wizards of the choir are dead, she can be hurt for some time. In the preview pictures of the run (one each 10 seconds) "Defeat Ir Yut." stands on
+     the left in four of them, 34:50 to 35:20, and no longer at 35:30. So it takes 30 to 50 seconds; here it is 40.
+  2. At about half health two shades come and protect her. In the run one hears "Shadows" at 35:03, and at 35:00 her bar is at about a half. The time goes on
+     meanwhile: the guide says to kill them as quickly as possible for that reason.
+  3. When the time is over, she summons the Shield Singers again, and she keeps her health. First come two Shinka Zealots (the line on the left says so, and
+     [11:20](https://www.youtube.com/watch?v=5_eodwoVrUU&t=680s)), then the runes, the swords and the Wizards, from the Chalice on. The gate stays open.
+  4. That goes on until she is dead: so say the guide to "Another Calamity" ([11:43](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=703s)) and the one to the
+     normal form (11:20). The fan wiki (docs/raids.md) said that the team dies after the second time. The page could not be read again on 2027-01-01, and the
+     client has no line for it, so here it does not.
+- **From the client**: its lines for all of it, `MessageData` gt02060 to gt02063 ("The Shield Singers' song has abated. Ir Yut is about to become vulnerable.",
+  "Ir Yut is vulnerable.", "Ir Yut summons shades to protect her.", "Ir Yut summons the Shield Singers again.").
+- **Ours**: who is alone has 120 seconds, two have 60. That the shades come once, at exactly half health. A room in which somebody stands when she sings again stays
+  open, and no Wizard comes there. After half an hour the choir is silent by itself, so that nobody is stuck.
 
 ### The runes, the locks and the choir (200603 and 200607, `server/deathsingers.py`)
 
@@ -106,7 +115,7 @@ four runes at the gate are all different and show from the start, and each Knigh
 
 **Ours in both forms**: one Knight after the other, one Wizard after the other, and a line on the left of the screen that tells each player what to do next.
 A line of his own has a node that begins with `own` (`lines.ALONE`); every other line of the host goes to all (`Crew.set`), so it is sent to the host only.
-**Missing**: three rooms at the same time, and the second round when Ir Yut survives.
+**Missing**: three rooms at the same time.
 
 **Harder form (200607)**: its list has the seven Knights with runes and the six bearers of swords. It was
 played in the game on 2026-12-30: the Chalice, the swords and the blows with real taps, the locks partly; a script moved the player and killed the Knights and bearers.
@@ -119,7 +128,7 @@ played in the game on 2026-12-30: the Chalice, the swords and the blows with rea
   with a rune (`Dungeon3InteractWeaponCondition`), and only who is Enlightened sees the button of a sword.
 - **The runes at the locks need a model** (`charid`) that the level script does not name. Without one `Destructible.InitLogic` fails, and the client does not show them. Ours
   is `s3127`, an empty one: the rune itself is an effect.
-- **Ours**: one Wizard after the other, without the ten seconds that a team has for all three, and without the end after two tries. A mark shows the right
+- **Ours**: one Wizard after the other, without the ten seconds that a team has for all three. A mark shows the right
   rune at the lock. A wrong one costs nothing. Which rooms, which Knight and which rune are random. Four light blows or two heavy ones kill a Wizard. The button
   of the rune (84), as the client has no number for it. After half an hour it goes on without the choir.
 

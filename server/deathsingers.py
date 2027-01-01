@@ -55,7 +55,15 @@ def locks(things):
     return out
 
 
-WINDOW, CLOCK = 120.0, "irYutDamage"  # local seconds per opening, as for Issakis
+CLOCK = "irYutDamage"
+# How long one can hurt her. In a live run "Defeat Ir Yut." stood on the left for 30 to 50 seconds (docs/crota.md). Ours: one alone has 120, two have 60
+WINDOW = 40.0
+# MessageData: "The Shield Singers' song has abated. Ir Yut is about to become vulnerable.", "Ir Yut is vulnerable.", "Ir Yut summons shades to protect her.",
+# "Ir Yut summons the Shield Singers again."
+ABATED, VULNERABLE, SHADES, AGAIN = "gt02060", "gt02061", "gt02062", "gt02063"
+SOON = 3.0  # seconds from "about to become vulnerable" until she is. Ours
+ZEALOT = re.compile("_Shinka_IMP")  # "Defeat the Shinka Zealots." (the client's words): they begin each further round
+INSIDE = 12.0  # metres from the Wizard's place: who is so near is in the room. Ours
 
 
 def clear_clock(session):
@@ -64,35 +72,82 @@ def clear_clock(session):
         session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", CLOCK], None)
 
 
-def opening(acts):
-    """The first opening lasts until half health or time runs out. The second is her last."""
-    session, step = acts.session, acts.step
-    boss, first = session.fight[0], bool(acts.wards)
+def tell(session, message):
+    for player in session.crew.members():
+        player.entity_call("ShowTipsByMessageID", message, eid=player.avatar_id)
 
-    def close():
-        if (session.acts is not acts or acts.step is not step or session.fight[:1] != [boss]
-                or first != bool(acts.wards) or session.monsters.get(boss, 0) <= 0 or session.strikes.over):
+
+class Rounds:
+    """Ir Yut's fight. One can hurt her for some time. At half health two shades protect her, and the time goes on. When it is over and she lives, she
+    summons the Shield Singers again: first two Shinka Zealots, then the runes, the swords and the Wizards once more. That goes on until she is dead."""
+    def __init__(self, acts):
+        self.acts, self.session, self.step, self.boss = acts, acts.session, acts.step, acts.session.fight[0]
+        self.vulnerable, self.turn, self.zealots = False, 0, set()
+        self.open()
+
+    @property
+    def over(self):
+        session = self.session
+        return (session.acts is not self.acts or self.acts.step is not self.step or session.fight[:1] != [self.boss]
+                or session.monsters.get(self.boss, 0) <= 0 or session.strikes.over)
+
+    def shield(self):
+        """She cannot be hurt while they sing, and while a shade is there."""
+        self.session.strikes.protect(self.session.enemies.find(self.boss), not self.vulnerable or bool(self.acts.guards))
+
+    def open(self):
+        session = self.session
+        self.vulnerable, self.turn = True, self.turn + 1
+        self.shield()
+        tell(session, VULNERABLE)
+        seconds, turn = WINDOW * max(3 / len(session.crew.members()), 1.0), self.turn
+        strikes.objective(session, CLOCK, Song.TITLE, "Defeat Ir Yut before the Shield Singers return.", 0, 1, False, seconds=seconds)
+        session.later(seconds, session.step, lambda: self.turn == turn and self.close())
+
+    def close(self):
+        """The time is over."""
+        if self.over:
             return
-        if first:
-            acts.guard()
-        else:
-            clear_clock(session)
-            session.strikes.protect(session.enemies.find(boss), True)
-            session.crew.wipe()
-            session.strikes.lost()
+        session = self.session
+        clear_clock(session)
+        self.vulnerable = False
+        self.shield()
+        tell(session, AGAIN)
+        before = set(session.helpers)
+        session.reinforce(self.step["zealots"])
+        self.zealots = set(session.helpers) - before
+        self.acts.duel = Song(session, self.step["choir"], self)
+        turn = self.turn
+        session.later(LONGEST, session.step, lambda: self.turn == turn and self.silent())
 
-    text = "Damage Ir Yut before the phantoms arrive." if first else "Defeat Ir Yut before time runs out."
-    strikes.objective(session, CLOCK, "The Deathsingers", text, 0, 1, False, seconds=WINDOW)
-    session.later(WINDOW, session.step, close)
+    def gone(self, monster):
+        """An enemy is dead. Returns whether he was the last of those with whom the round begins."""
+        if monster not in self.zealots:
+            return False
+        self.zealots.discard(monster)
+        return not self.zealots
+
+    def silent(self):
+        """The Wizards are dead."""
+        if self.over or self.vulnerable:
+            return
+        song, self.acts.duel = self.acts.duel, None
+        if song:
+            song.leave()
+        self.turn += 1
+        turn = self.turn
+        tell(self.session, ABATED)
+        self.session.later(SOON, self.session.step, lambda: self.turn == turn and not self.over and self.open())
 
 
 def story(plan, things):
     """The fights without those who belong to the song, and the song before Ir Yut's fight."""
-    plan = crota.ir_yut(plan)
+    plan = crota.ir_yut(plan, things)
     boss = next(at for at, step in enumerate(plan) if step.get("enemies") and step["enemies"][0][0] == crota.WIZARD)
     crew = {kind: [enemy for step in plan for enemy in step.get("enemies", ()) if enemy[0] == kind] or [  # the list of the normal form leaves them out
         (kind, tuple(missions.place(thing)), missions.turn(things, thing)) for thing in things.values() if thing.get("PrefabID") == kind] for kind in (KNIGHT, crota.BEARER)}
-    steps, skipped = [], False
+    zealots = [enemy for step in plan for enemy in step.get("enemies", ()) if ZEALOT.search(enemy[0])]
+    steps = []
     for step in plan[:boss]:
         if "enemies" in step:
             left = [enemy for enemy in step["enemies"] if enemy[0] not in crew]
@@ -104,7 +159,7 @@ def story(plan, things):
     way = steps.pop()  # to Ir Yut
     steps.append({"hold": LONGEST, "text": missions.GO, "at": locks(things)[0]["spot"], "waves": [], "lines": (),
                   "unmarked": True, "song": crew})
-    return [*steps, way, *plan[boss:]]
+    return [*steps, way, {**plan[boss], "choir": crew, "zealots": zealots}, *plan[boss + 1:]]
 
 
 class Sword:
@@ -445,33 +500,48 @@ class Song(Sword, Told):
     """For the team of a session. It is in the place of crota.Duel (courses.Acts.duel), and answers the same questions."""
     TITLE = "The Deathsingers"
 
-    def __init__(self, session, crew):
-        self.session, self.script = session, missions.script(session.dungeon)
+    def __init__(self, session, crew, rounds=None):
+        """rounds: she sings again, in the middle of Ir Yut's fight. The gate of the Chalice is still open then."""
+        self.session, self.script, self.rounds = session, missions.script(session.dungeon), rounds
         self.cup = crota.Chalice(session, next(key for key, thing in self.script.items() if thing["Type"] == crota.CUP))
         gate, *rooms = locks(self.script)
-        self.rooms = [gate, *random.sample(rooms, ROOMS)]  # in this order
+        if rounds:  # a room with somebody in it stays as it is
+            spots = [player.position for player in session.crew.members() if player.position is not None]
+            rooms = [room for room in rooms if all(math.dist(missions.place(self.script[room["singer"]]), spot) > INSIDE for spot in spots)]
+        self.rooms = [*([] if rounds else [gate]), *random.sample(rooms, min(ROOMS, len(rooms)))]  # in this order
         self.knights, self.bearers = random.sample(crew[KNIGHT], len(crew[KNIGHT])), list(crew[crota.BEARER])
         self.relic = next(key for key, thing in self.script.items() if thing.get("PrefabID") == crota.RELIC)
+        self.left = False  # its lines look by themselves, and Ir Yut's fight goes on after it
         self.index, self.rune, self.key, self.holding = 0, None, None, False  # which rune it is, the thing, its key, whether he carries it
         self.shots = {}  # what he can shoot at the lock: entity -> the rune it shows
         self.singer = None  # the Wizard of the room that is open
         self.sword = self.own = None  # as in crota.Duel
         self.carrier = self.holder = session  # the sessions of those who have the rune and the sword, or had them last
-        for lock in [gate, *rooms]:
+        for lock in rooms if rounds else [gate, *rooms]:
             for key in (*lock["chains"], *lock["doors"]):
                 session.acts.set(key, crota.OPENED if key in lock["doors"] else None)
         # The normal form: each chain at the gate has a rune of its own, {the key of the rune: which one}. They show all the time
-        self.signs = dict(zip(gate["shots"], random.sample(crota.RUNES, len(gate["shots"])))) if len(gate["shots"]) == len(gate["chains"]) else {}
+        signs = gate["shots"] if not rounds and len(gate["shots"]) == len(gate["chains"]) else []
+        self.signs = dict(zip(signs, random.sample(crota.RUNES, len(signs))))
         for key, rune in self.signs.items():
             crota.show_rune(session.acts, key, rune, False)
         self.total = self.locked()
-        self.call()
+        if rounds:
+            self.cup.lay()
+        if not rounds or not rounds.zealots:
+            self.call()
         self.watch()
 
     def locked(self):
         return len(self.rooms) + max(0, len(self.signs) - 1)
 
+    def watch(self):
+        if not self.left:
+            super().watch()
+
     def next(self, player):
+        if self.rounds and self.rounds.zealots:
+            return "Defeat the Shinka Zealots.", len(self.rounds.step["zealots"]) - len(self.rounds.zealots), len(self.rounds.step["zealots"])
         if self.holding and self.carrier is player:
             text = "Shoot your rune at the marked lock."
         elif self.own and self.holder is player:
@@ -565,7 +635,9 @@ class Song(Sword, Told):
 
     def gone(self, enemy):
         """An enemy is dead."""
-        if enemy.prefab_id == KNIGHT and not self.rune and not self.singer and self.rooms:
+        if self.rounds and self.rounds.gone(enemy.eid):
+            self.call()
+        elif enemy.prefab_id == KNIGHT and not self.rune and not self.singer and self.rooms:
             self.lay_rune(tuple(enemy.pos))
         elif enemy.prefab_id == crota.BEARER and self.singer and not self.sword:
             self.lay(tuple(enemy.pos), self.safe)
@@ -574,7 +646,10 @@ class Song(Sword, Told):
             self.drop()
             if len(self.rooms) > 0:
                 self.call()
+            elif self.rounds:
+                self.session.later(1.5, self.session.step, self.rounds.silent)
             else:
+                tell(self.session, ABATED)
                 self.session.later(1.5, self.session.step, self.session.held)
 
     def use(self, eid, who):
@@ -615,3 +690,4 @@ class Song(Sword, Told):
         self.spend()
         self.cup.leave()
         self.quiet()
+        self.left = True

@@ -376,6 +376,12 @@ tick()
 same("and whoever comes later", extra(), [[b"wave"]])
 b.on_game_update_pos_info({1: [b.avatar_id], 2: [gate.pb_field(8, b"x" * 5000)]})
 same("not too much", b.others.body, b"wave")
+here, turned, noted = b.position, b.yaw, []
+b.watch.nowhere = lambda: noted.append(1)
+for bad in float("nan"), float("inf"), -float("inf"), 1e30:
+    for field in (gate.pb_field(4, struct.pack("<Bf", 1 << 3 | 5, bad)), place + gate.pb_field(5, struct.pack("<Bf", 1 << 3 | 5, bad)), place + struct.pack("<Bf", 6 << 3 | 5, bad)):
+        b.on_game_update_pos_info({1: [b.avatar_id], 2: [field]})
+same("a place that cannot be is not taken over", (b.position, b.yaw, len(noted)), (here, turned, 12))
 b.others.reset()
 a.others.hide(b.avatar_id)
 heard(a)

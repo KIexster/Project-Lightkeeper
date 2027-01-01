@@ -39,6 +39,7 @@ import towers
 import training
 import unsheathed
 import walker
+import watch
 import zev
 from missions import some
 
@@ -1016,13 +1017,16 @@ class Prologue:
                 self.others.moved(0.0, body)
             return
         at = gate.pb_parse(info[4][0])
-        self.position = tuple(gate.pb_float(at[i][0]) if i in at else 0.0 for i in (1, 2, 3))
+        position = tuple(gate.pb_float(at[i][0]) if i in at else 0.0 for i in (1, 2, 3))
         yaw = gate.pb_parse(info[5][0]) if 5 in info else {}
-        self.yaw = gate.pb_float(yaw[1][0]) if 1 in yaw else 0.0
+        yaw, pace = gate.pb_float(yaw[1][0]) if 1 in yaw else 0.0, gate.pb_float(info[6][0]) if 6 in info else 0.0
+        if not all(abs(one) < watch.WORLD for one in (*position, yaw, pace)):  # also nan, which is not less than anything
+            return self.watch.nowhere()
+        self.position, self.yaw = position, yaw
         if self.platforms.on:  # then it is his place on the platform
             self.position, self.yaw = self.platforms.stands(self.position), self.yaw + self.platforms.on.yaw
         self.platforms.feel()
-        self.others.moved(gate.pb_float(info[6][0]) if 6 in info else 0.0, body)
+        self.others.moved(pace, body)
         if os.environ.get("DRGATE_CONSOLE"):
             self.log(f"position {self.position} {self.yaw}")
         self.gets_somewhere()

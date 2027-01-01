@@ -10,15 +10,18 @@ import gate
 import players
 
 FLOOD, FIRE, CLAIMS = "flood", "fire", "claims"
-EMPTY, FAR = "empty", "far"
+EMPTY, FAR, NOWHERE = "empty", "far", "nowhere"
 KINDS = {FLOOD: "was put out, because the game has sent what no game sends", FIRE: "fires faster than the weapon can, shots in a minute", CLAIMS: "claims more hits than one shot can have",
-         EMPTY: "fires on with an empty magazine", FAR: "hits from farther away than the weapon reaches, meters"}
+         EMPTY: "fires on with an empty magazine", FAR: "hits from farther away than the weapon reaches, meters",
+         NOWHERE: "says that he is in a place that cannot be"}
 # A weapon may fire so much faster than its table says, and so many seconds at that rate may come at once: after a break in the line all shots of it arrive together
 SLACK, BANK = 1.5, 10.0
 FASTEST = 1000 / 60  # shots in a second of a weapon that has no number for it: the fastest in the tables
 SPARE = 10  # shots with an empty magazine that are nothing: what the client and the server count may differ by a few
 REACH, MORE, FAR_HITS = 200.0, 50.0, 5  # meters of a weapon without a number; what may be added for movement on both sides; so many such hits in a row
 RATE = "incFireSpeed@"  # handling.RATE, as the client is told
+WORLD = 1e6  # meters: no place of the game is so far out, and nan and the infinite numbers are not below it
+AGAIN = 10.0  # seconds: the place comes ten times in one, which is one offence
 SHOWN = 5  # so many of the list are ours, or they would push what players report out of it
 
 
@@ -53,6 +56,7 @@ class Watch:
     def __init__(self, session):
         self.session = session
         self.fires = {}  # uid of a weapon -> [how many shots he may still fire, when that was, how many he has fired, since when]
+        self.lied = -AGAIN
         self.dry, self.far = {}, 0  # uid of a weapon -> shots since its magazine was empty; hits from too far away in a row
 
     def shot(self, slot):
@@ -89,6 +93,8 @@ class Watch:
 
     def reaches(self, weapon, place):
         """A bullet has hit an enemy, which is at this place as the server knows it: what the client says about the place of the hit does not count."""
+        if not self.session.position:
+            return
         away = math.dist(self.session.position, place)
         if away <= (combat.weapon(weapon)[1].get("fireRange") or REACH) * SLACK + MORE:
             self.far = 0
@@ -97,6 +103,13 @@ class Watch:
         if self.far >= FAR_HITS:
             seen(self.session.guest, FAR, round(away))
             self.far = 0
+
+    def nowhere(self):
+        """A place that is no number or outside of every world. It is not taken over (Prologue.on_game_update_pos_info)."""
+        now = time.monotonic()
+        if now - self.lied >= AGAIN:
+            self.lied = now
+            seen(self.session.guest, NOWHERE)
 
     def hits(self, pellets, bursts, most_pellets, most_bursts):
         """What a CMD_HIT says about the bullets of a shotgun and the splinters of a sword (prologue.pellets, bursts)"""

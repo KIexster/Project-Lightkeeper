@@ -88,6 +88,19 @@ class Watched(unittest.TestCase):
         row, = self.list()
         self.assertIn("at worst 900", row["why"])
 
+    def test_nowhere(self):
+        session, now = mock.Mock(guest=self.ana, position=None), [5.0]
+        one = watch.Watch(session)
+        for _ in range(20):
+            one.reaches("aw10a03", (0.0, 0.0, 900.0))  # he has no place yet
+        self.assertEqual(self.list(), [])
+        with mock.patch.object(watch.time, "monotonic", lambda: now[0]):
+            for n in range(150):
+                now[0] = 5.0 + n / 10
+                one.nowhere()
+        row, = self.list()
+        self.assertIn("cannot be: 2 times", row["why"])
+
     def test_not_the_host(self):
         self.shoot(players.HOST, "aw10a03", 0.01)
         self.shoot(None, "aw10a03", 0.01)

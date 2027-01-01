@@ -10,6 +10,7 @@ From the level script: the Knights, the runes, the locks with three runes each, 
 after the other without a clock, one player at a time has a rune or the sword, a mark shows him the lock, and a wrong rune costs nothing.
 
 In the normal form (200603) each of the four chains of the Chalice has one rune, and its Knight; each room has only the right rune."""
+import itertools
 import math
 import random
 import re
@@ -153,6 +154,7 @@ class Sword:
     lose = win
 
 
+numbers = itertools.count(1)  # of the texts
 SWORDS, ALONE, KNIGHTS = 5, 2, 45.0  # the Bridge: swords for a whole team, for one player alone (ours); seconds between two Knights for the totems (ours)
 SAVE = 205  # InteractData: Interact_Save_Sword (UConst.HiveCrotaMiscEnum)
 
@@ -181,17 +183,24 @@ class Told:
 
     def watch(self):
         """What they have and what is there change in many places, so this looks by itself."""
-        self.told = self.told if self.told is not None else {}
+        if self.told is None:
+            self.told, self.nodes = {}, {}  # nodes: player -> the node of his line
         for player in self.session.crew.members():
             text, done, total = self.next(player)
             if self.told.get(player) != (text, done):
-                self.told[player] = text, done
-                strikes.objective(player, self.NODE, self.TITLE, text, done, total)
+                self.hush(player)
+                self.told[player], self.nodes[player] = (text, done), f"{self.NODE}{next(numbers)}"  # the client does not show another text in the same node
+                strikes.objective(player, self.nodes[player], self.TITLE, text, done, total)
         self.session.later(0.5, self.session.step, self.watch)
+
+    def hush(self, player):
+        """His line goes."""
+        if node := self.nodes.pop(player, None):
+            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", node], None)
 
     def quiet(self):
         for player in self.session.crew.members():
-            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", self.NODE], None)
+            self.hush(player)
 
 
 class Gatekeepers(Told):
@@ -264,7 +273,7 @@ class Crossing(Gatekeepers):
         self.cup.lay()
         team = len(session.crew.members())
         self.count = ALONE if team < 2 else min(SWORDS, team)
-        self.came = self.placed = 0
+        self.came = self.placed = self.fallen = 0
         self.blades, self.coming, self.across, self.lying = [], set(), set(), []  # across: who has come over, and may walk about there
         for key in self.stands:
             session.acts.set(key, {})
@@ -293,8 +302,9 @@ class Crossing(Gatekeepers):
             self.came += 1
 
     def knight(self):
-        """One more goes to the totems."""
-        self.bring(random.choice(self.knights))
+        """One more goes to the totems. Not if all but one have left: then they come with the bearers only (more)."""
+        if len(self.session.crew.members()) > 1:
+            self.bring(random.choice(self.knights))
         self.session.later(KNIGHTS, self.session.step, self.knight)
 
     def use(self, eid, who):
@@ -332,7 +342,8 @@ class Crossing(Gatekeepers):
     def gone(self, enemy):
         if enemy.eid in self.coming:
             self.coming.discard(enemy.eid)
-            self.blades.append(Blade(self, self.relics[len(self.blades) % len(self.relics)], tuple(enemy.pos)))
+            self.blades.append(Blade(self, self.relics[self.fallen % len(self.relics)], tuple(enemy.pos)))
+            self.fallen += 1
         for blade in self.blades:
             if blade.guard == enemy.eid:
                 blade.ready = True

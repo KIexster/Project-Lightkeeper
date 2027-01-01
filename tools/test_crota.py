@@ -146,11 +146,30 @@ def cross(dungeon, plan, at, size):
         check("each is told once what to do, and how many are there", asked == [(one, "Kill the Knight who carries a sword.", 0, count) for one in team], True)
         check("a bearer for each who can carry one", len(of(crota.BEARER)), min(size, count))
         check("a Knight goes for the totems", len(of(crota.ANNIHILATOR)), 1)
+        said, real = [], hero.set_attr
+        hero.set_attr = lambda eid, path, value, *more: said.append((path[-1], value and value["startDataJs"]["bbList"][0]["nodeDesc"])) if path[0] == "Task_taskUIControlNodes" else None
+        duel.told.clear()
+        duel.watch()
+        with patch.object(duel, "next", lambda player: ("Something else.", 1, count)):
+            duel.watch()
+        hero.set_attr = real
+        (old, _), (first, _), (gone, nothing), (second, text) = said
+        check("another text has a node of its own, and the old one goes", old != first == gone != second and nothing is None and text == "Something else.", True)
         hero.acts.struck(b"x", None, {}, 1)
+        if size == 2:
+            before, both = len(of(crota.ANNIHILATOR)), team[:]
+            duel.knight()
+            check("with a team one more Knight comes by the clock", len(of(crota.ANNIHILATOR)), before + 1)
+            del team[1:]
+            duel.knight()
+            check("none for one who is left alone", len(of(crota.ANNIHILATOR)), before + 1)
+            team[:] = both
+        relics = []
         for n in range(count):
             who = team[n % size]
             dies(of(crota.BEARER)[0])
             blade = duel.blades[0]
+            relics.append(blade.relic)
             duel.use(blade.sword, who)
             check("he needs light", not blade.own, True)
             who.position = far
@@ -195,6 +214,7 @@ def cross(dungeon, plan, at, size):
             check("on once all are there", len(held), int(n + 1 == count))
             who.position = home
             duel.turned_back(who, over["back"])
+        check("each sword is another one of the script", len(set(relics)), count)
         hero.step, held[:] = at + 2, []
         hero.acts.begin(after)
         duel = hero.acts.duel

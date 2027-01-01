@@ -179,7 +179,8 @@ cells), the cage that brings cells, and the two skiffs.
 
 **Urusius, Overloaded Terminus** (10030161, `server/frontboss.py`, `server/frontcannons.py`): the boss, three of his nodes, the boss, the other five, the boss. While nodes stand nothing hurts him.
 Two Minotaurs come, and where the first of them dies lies an Arc Cranium. Its ray breaks the nodes, and nothing else does: the script gives them one skill that counts (`effectSkillList` 210023), and that
-is the one of the Cranium. Beams go from him to the five, as the script says; for the three it has none. Ours: 70 % and 35 %, that the Minotaurs have the Cranium (as in the Nexus), that
+is the one of the Cranium. Beams go from him to the five, as the script says; for the three it has none. Ours: 70 % and 35 %, that the Minotaurs have the Cranium (as in the Nexus, and in Terminal Overload in *Destiny 2*, which has three nodes, too:
+[Shacknews](https://www.shacknews.com/article/134967/destiny-2-terminal-overload); by his name nothing was found on 2027-01-01), that
 everybody has one of his own, eight hits for a node (as for a lens in the Nexus), which groups come when, that the second pair comes at the "transit" point of the script (`bb-中转`) near him and not 65 m away, and
 the model of a node: that of the Vex puzzle in the same place, because a node breaks with the effect of that puzzle. Not done: the snipers' places, and the cage with his name, which holds three Goblins.
 

@@ -1,5 +1,5 @@
-"""The soldiers of Haven at the square of the first mission (docs/prologue.md, "The militia"). They aim at the Fallen and shoot in bursts.
-Nobody can hurt them, and their bullets cost nothing: the fight is the player's."""
+"""The soldiers of Haven at the square of the first mission (docs/prologue.md, "The militia"), and the guerrillas of "Surrounded" (rescue.py). They aim
+at the Fallen and shoot in bursts. Nobody can hurt them, and their bullets cost nothing: the fight is the player's."""
 import math
 import random
 import time
@@ -16,12 +16,15 @@ BACKWARDS = 4.7  # metres a second: runspeed and backSpeedRatio of BaseModel, in
 REST = (0.8, 2.5)  # seconds between two bursts; ours
 BURSTS = (4, 7)  # until the rifle is empty; ours
 ANIM, ANIM_END = 44, 45  # StateCmdType
+NEAR = 45.0  # metres: in a mission whose steps have `allies`, they leave alone whoever is farther away; ours
+DECOYS = 0.5  # how many bursts of an enemy go to such an ally who is nearer than the player; ours
 RELOAD, RELOADS = 90010, 9.7  # MonsterShowAnimationData: he kneels down, reloads and gets up again; seconds
 
 
 class Soldier:
-    def __init__(self, eid, position, way=None):
+    def __init__(self, eid, position, way=None, key=None, yaw=None):
         self.eid, self.pos, self.target = eid, position, None
+        self.key, self.yaw = key, yaw  # for an ally of a mission: who he is in the level script, and where he looks without an enemy
         self.goes, self.way = False, way  # whether he runs, and where to
         self.shoots, self.shot, self.shots = 0.0, 0, 0  # when the next shot is, and which one of a burst
         self.bursts, self.kneels = random.randint(*BURSTS), None  # how many are left; until when he reloads
@@ -43,6 +46,33 @@ class Militia:
             self.soldiers.append(Soldier(self.session.create_person(name, place, free=True, Weapon_weapons={
                 rifle: {"weaponID": rifle, "isShow": True, "attachBone": "", "exoticResonance": {}}}), place, GIVES_WAY.get(name)))
 
+    def join(self, allies):
+        """Those who fight at the player's side from here on (`allies` of courses.py), instead of those before. Who is there already runs to his new
+        place."""
+        coming = {npc["entityKey"]: npc for npc in allies}
+        known = {soldier.key: soldier for soldier in self.soldiers if soldier.key in coming and math.dist(soldier.pos, coming[soldier.key]["position"]) < NEAR}
+        for soldier in [soldier for soldier in self.soldiers if soldier.key not in known]:
+            self.soldiers.remove(soldier)
+            if soldier.eid in self.session.guids:
+                self.session.remove_entity(soldier.eid)
+        for key, npc in coming.items():
+            place, prefab = npc["position"], combat.table("BasePrefab/NpcPrefab").get(npc["prefabID"])
+            if key in known:
+                soldier = known[key]
+                soldier.yaw = npc["yaw"]
+                soldier.way = place if math.dist(soldier.pos, place) > 0.5 else None
+            elif prefab:
+                arms = {weapon: {"weaponID": weapon, "isShow": True, "attachBone": "", "exoticResonance": {}} for weapon in prefab.get("weaponIDList", ())[:1]}
+                start = npc.get("start", place)
+                self.soldiers.append(Soldier(self.session.create_person(
+                    npc["prefabID"], start, npc["yaw"], free=True, belongEtsName=npc["etsName"], entityKey=key, Weapon_weapons=arms),
+                    start, None if start == place else place, key, npc["yaw"]))
+
+    def decoy(self, enemy, away):
+        """The ally at whom an enemy fires its next burst instead of at the player, who is so far away from it, or None."""
+        near = [soldier for soldier in self.soldiers if soldier.key and math.dist(soldier.pos, enemy.pos) < min(away, NEAR)]
+        return random.choice(near).eid.decode() if near and random.random() < DECOYS else None
+
     def tick(self, now):
         """Ten times a second. Returns the PositionInfo of those that move."""
         moved = []
@@ -55,10 +85,18 @@ class Militia:
                     continue
                 self.stand(soldier)
             enemy = min(there, key=lambda e: math.dist(e.pos, soldier.pos), default=None)
+            if soldier.key:  # an ally of a mission
+                if enemy and math.dist(enemy.pos, soldier.pos) > NEAR:
+                    enemy = None
+                if soldier.target and not enemy:
+                    self.session.set_props(soldier.eid, {"targetID": "", "faceType": enemies.FACE_DIRECTION, "focusDir": math.radians(soldier.yaw)})
             if enemy and enemy.eid != soldier.target:
                 self.session.set_props(soldier.eid, {"faceType": enemies.FACE_ENTITY, "targetID": enemy.eid.decode()})
                 soldier.shoots = now + random.uniform(*REST)
             soldier.target = enemy and enemy.eid
+            if soldier.key and (soldier.way or soldier.goes):
+                moved.append(self.go(soldier))
+                continue
             if soldier.way and (enemy or soldier.goes):
                 moved.append(self.give_way(soldier))
             if enemy and gun and now > soldier.shoots:
@@ -77,9 +115,21 @@ class Militia:
         soldier.kneels = None
         self.session.entity_call("State.HandleFromRPC", ANIM_END, {}, eid=soldier.eid)
 
-    def give_way(self, soldier):
-        """He runs backwards, with his eyes and his gun on the enemy."""
-        yaw, away = enemies.direction(soldier.way, soldier.pos), math.dist(soldier.pos, soldier.way)
+    def go(self, soldier):
+        """An ally runs to his new place. He shoots again when he is there."""
+        if not soldier.goes:
+            self.session.set_props(soldier.eid, {"faceType": enemies.FACE_WAY})
+        moved = self.give_way(soldier, enemies.direction(soldier.pos, soldier.way))
+        if not soldier.goes:
+            soldier.target = None
+            self.session.set_props(soldier.eid, {"targetID": "", "faceType": enemies.FACE_DIRECTION, "focusDir": math.radians(soldier.yaw)})
+        return moved
+
+    def give_way(self, soldier, yaw=None):
+        """He runs backwards, with his eyes and his gun on the enemy. yaw: where he looks instead."""
+        away = math.dist(soldier.pos, soldier.way)
+        if yaw is None:
+            yaw = enemies.direction(soldier.way, soldier.pos)
         if not soldier.goes:
             soldier.goes = True
             self.session.set_props(soldier.eid, {"Behavior_posture": enemies.RUN})

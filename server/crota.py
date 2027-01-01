@@ -137,6 +137,7 @@ def crota(plan, things):
 
 
 TOTEM, ANNIHILATOR, GATEKEEPER = "HiveAnnihilationTotems", "CE_Hive_Knight_Cleaver_Totem_Elite", BEARER + "_WithShield"
+SPREAD = "Common_Hive_Wizard_Default_Shinka_AOE"
 BESIDE, LONGEST = 3.0, 1800.0  # metres from a totem where its Knight stands; seconds, then it goes on without the swords: nobody is stuck
 
 
@@ -208,9 +209,14 @@ def crossing(plan, things):
               key=lambda spot: math.dist(home, spot))
     yaw = math.atan2(far[0] - home[0], far[2] - home[2])
     banks = {home: [], far: []}
+    # Two of the four Spread champions wait over there, before the last Gatekeepers (https://www.youtube.com/watch?v=5_eodwoVrUU 7:31). The script has places
+    # for them on both sides, and the general plan puts all of them on this one
+    posts = spots("刷怪笼-对面[左右]勇士2")
     for index, fight in enumerate(plan):
         if "enemies" in fight:
             those = [enemy for enemy in fight["enemies"] if enemy[0] not in (BEARER, GATEKEEPER)]  # they come with the swords
+            here = [enemy for enemy in those if enemy[0] == SPREAD]
+            those = [enemy for enemy in those if enemy not in here[len(here) // 2:]]
             way = plan[index - 1]
             bank = min(banks, key=lambda pos: math.dist(pos, way["at"]))
             if those:
@@ -242,6 +248,8 @@ def crossing(plan, things):
         {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND)},
         {"hold": LONGEST, "text": "Kill the sword bearers. With the Chalice's light, carry each sword across and kill its Gatekeeper.", "at": home,
          "waves": [], "sets": [(bridge, GROWING)], "crossing": swords, "sword_crossing": True, "back": (home, yaw), "floor": floor},
+        {"go": missions.GO, "at": last["spot"], "range": NEAR, "back": (far, yaw), "floor": far[1] - missions.FALL},
+        {"fight": missions.FIGHT, "enemies": [(SPREAD, spot, look + 180) for spot in posts]},
         {"hold": LONGEST, "text": "Touch the Chalice, take the swords and defeat the last Gatekeepers.", "at": last["spot"],
          "waves": [], "gatekeepers": last, "back": (far, yaw), "floor": far[1] - missions.FALL},
         *fights(far)]

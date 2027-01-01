@@ -2123,6 +2123,7 @@ class GateUdp(asyncio.DatagramProtocol):
                         finally:
                             del self.sessions[key]
                             timers.stop(s)
+                            s.others.forget()
                         continue
                     if s.over and not s.crew.empty:
                         continue

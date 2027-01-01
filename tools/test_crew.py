@@ -1251,8 +1251,11 @@ class Gone(Players):
         waits = asyncio.run(begin())
         mine = [*gone.timers]
         self.assertEqual((len(mine), len(here.timers)), (2, 2))
+        for one, other in ((here, gone), (gone, here)):
+            one.others.shown, one.others.walked = {other.avatar_id: other}, {other: 1.0}
         gone.last_seen = crew.time.monotonic() - 500
         self.real_ticker()
+        self.assertEqual((gone.others.shown, gone.others.walked), ({}, {}))  # he holds nobody else either
         self.assertEqual(([one.cancelled() for one in mine], [one.cancelled() for one in here.timers]), ([True] * 2, [False] * 2))
 
         async def once_more():  # nothing new begins for him either; for the other one it goes on

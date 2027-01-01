@@ -16,6 +16,8 @@ import combat
 import copies
 import enemies
 import fights
+import frontbeams
+import fronttasks
 import hotfix
 import seen
 import steps
@@ -39,7 +41,7 @@ LEFT = 2  # the next wave comes when so many are left
 PAUSE = 5.0  # seconds between two fights
 FAR = 100.0  # metres: what is so far away from the others in a level script is not where the fight is
 STAYS = 60.0  # seconds that a chest stays there
-SQUADS = {"Fallen": ("Dreg_Pistol", "Dreg_Pistol", "Vandal_Rifle"), "Hive": ("Thrall_Claw", "Acolyte_Shredder", "Acolyte_Shredder"),
+SQUADS = {"Fallen": ("Dreg_Pistol", "Dreg_Pistol", "Vandal_Rifle"), "Hive": ("Thrall_Default", "Acolyte_Shredder", "Acolyte_Shredder"),
           "Cabal": ("Legionary_SlugRifle", "Legionary_SlugRifle", "Phalanx_SlugRifle"), "Vex": ("Goblin_SlapRifle",) * 3}
 RACES = {"hive": "Hive", "vex": "Vex", "cabal": "Cabal", "卡巴尔": "Cabal", "fallen": "Fallen"}  # in the name of a group
 LAST, HELP = 90, 50  # stages: the boss, and reinforcements that have no number
@@ -145,13 +147,32 @@ def squad(race, key):
 def crew(key, thing, usual):
     """The prefabs of a group. usual: its race if its name does not say it."""
     race = next((race for word, race in RACES.items() if word in fights.name(thing).lower()), usual)
-    return [prefab for prefab in fights.prefabs(race, thing) or seen.crew(key) or squad(race, key) if fights.known(prefab)]
+    named = () if fights.name(thing) == "魔眼护卫队" else fights.prefabs(race, thing)  # "escort of the Servitor", and not more Servitors
+    return [prefab for prefab in named or seen.crew(key) or squad(race, key) if fights.known(prefab)]
+
+
+def race_of(things, usual):
+    """The race of the groups that do not say theirs: that of all those who do, or the usual one of the place (docs/frontlines.md)."""
+    named = {race for thing in things.values() if thing["Type"] == "Monster" for race in SQUADS if f"_{race}_" in (thing.get("PrefabID") or "")}
+    return named.pop() if len(named) == 1 else usual
+
+
+@functools.lru_cache(None)
+def groups(script, usual, pattern):
+    """[(prefabs, place)] of those whose name is like this."""
+    things = steps.level(script)
+    usual, found = race_of(things, usual), []
+    for key, thing in sorted(things.items(), key=lambda one: (one[1]["Type"] != "Monster", fights.name(one[1]), one[0])):
+        if thing["Type"] in ("Monster", "BatchSpawn") and re.fullmatch(pattern, fights.name(thing)) and (prefabs := crew(key, thing, usual)):
+            found.append((prefabs, spot(script, thing)))
+    return found
 
 
 @functools.lru_cache(None)
 def waves(script, usual):
-    """[[(prefabs, place)]] of a fight: the waves in their order. usual: the race of the place."""
+    """[[(prefabs, place)]] of a fight: the waves in their order. usual: the race of the place, for a fight in which several are named, or none."""
     found, things = {}, steps.level(script)
+    usual = race_of(things, usual)
     for key, thing in things.items():
         name = fights.name(thing)
         if thing["Type"] not in ("Monster", "BatchSpawn") or "球" in name and thing["Type"] == "BatchSpawn":  # those bring orbs, not enemies
@@ -183,6 +204,7 @@ class Front:
     """What is going on in one area, the same for all players in the same copy of it (docs/others.md). Whoever is alone has one for himself."""
     def __init__(self):
         self.people = []  # the Fights of everybody who is there
+        self.task = None  # what there is to do besides (fronttasks.py)
         self.crowds, self.waiting, self.coming = [], [], False  # the enemies that are there; the waves that have not come yet, or not all of one
 
 
@@ -195,7 +217,7 @@ class Fights:
     """Enemies that come in waves, for all who are there. boss: whether it is over with the first of them. done(): what happens then. field: under
     which name a session has this. An own Front of each kind (FRONT) says what is the same for all; the rest each player has for himself."""
     boss, field, FRONT = False, None, Front
-    crowds, waiting, coming = map(shared, ("crowds", "waiting", "coming"))
+    crowds, waiting, coming, task = map(shared, ("crowds", "waiting", "coming", "task"))
 
     def meet(self):
         """The Front of those who are there already, or None."""
@@ -259,20 +281,25 @@ class Fights:
             camps.Camps.over(group)
         self.crowds, self.waiting = [], []
 
+    def names(self, prefabs, place):
+        """The properties by which the client knows an enemy of the level script."""
+        return {}
+
     def fight(self):
         alive = self.alive()
         if self.boss and self.crowds and not any(self.crowds[0].owner.monsters.get(enemy.eid, 0) > 0
                                                  for enemy in self.crowds[0].members):  # the others flee when he is dead
             self.remove()
             return self.done()
+        free = not self.task or not self.crowds or self.task.tick(time.monotonic(), alive, bool(self.waiting), self.coming)
         if not self.waiting:
-            return None if alive else self.done()
-        if self.crowds and len(alive) > LEFT and not self.coming:
+            return None if alive or self.task and not self.task.full else self.done()
+        if self.crowds and (len(alive) > LEFT or not free) and not self.coming:
             return
         wave = self.waiting[0]
         while wave and (not alive or len(alive) + len(wave[0][0]) <= MOST):
             prefabs, place = wave.pop(0)
-            group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, {})
+            group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, self.names(prefabs, place))
             self.session.camps.share(group, self.field)
             self.crowds.append(group)
             alive += group.members
@@ -378,6 +405,9 @@ class FrontLines(Fights):
         return event(self.number).get("eventType") == BOSS
 
     # ---- the fight ----
+    def names(self, prefabs, place):
+        return frontbeams.names(event(self.number)["etsName"], prefabs, place)
+
     def begin(self):
         others, self.joined = self.fighters(), True
         self.show()
@@ -387,6 +417,17 @@ class FrontLines(Fights):
         self.waiting = [list(wave) for wave in waves(event(self.number)["etsName"], race)]
         if self.boss and len(self.waiting) > 1:  # he is there from the beginning, and the others come to his help
             self.waiting[0] = self.waiting.pop() + self.waiting[0]
+        self.task = fronttasks.of(self, event(self.number)["etsName"], race)
+
+    def hit(self, eid):
+        """He has hit something that is not an enemy. Whether it belongs to the task."""
+        return bool(self.task and self.joined and not self.session.combat.dead and self.task.hit(self.session, eid))
+
+    def drop(self):
+        """Nothing is left to do here."""
+        if self.task:
+            self.task.end()
+            self.task = None
 
     def show(self):
         """The chest of a boss looks up its rewards with Gameplay_gameplayID: that is the boss while he fights and while his chest is there. If the
@@ -402,13 +443,17 @@ class FrontLines(Fights):
     def give_up(self):
         """He goes away from the fight. It is over when nobody else is in it."""
         self.joined = False
+        if self.task:
+            self.task.leaves(self.session)
         if not self.fighters():
             self.remove()
+            self.drop()
 
     def done(self):
         """The fight is won."""
         number, boss = self.number, self.boss
         self.remove()
+        self.drop()
         for one in self.front.people:
             if one.joined:  # each has a chest of his own
                 one.treasure(number, boss)
@@ -456,7 +501,14 @@ class FrontLines(Fights):
         if prize and (not prize.get("conditionID") or self.session.conditions.unlocked(prize["conditionID"])):  # from team level 46 on
             self.chosen[eid] = kind
 
+    def touched(self, eid):
+        """A laser of the task has touched him (cs_TriggerInTrap)."""
+        if self.task:
+            self.task.touched(self.session, eid)
+
     def use(self, eid):
+        if self.task and self.joined and not self.session.combat.dead:
+            self.task.use(self.session, eid)
         if eid not in self.boxes:
             return
         (number, _), times = self.boxes.pop(eid), 1
@@ -543,6 +595,16 @@ class Handlers:
 
     def cs_FlashEvent__OnEnterTipsRange(self, eid, number, inside, *rest):
         pass
+
+    def cs_Task__SetSpecialTopTask(self, eid, kind, on, *rest):
+        """He chooses what the left of his screen shows: the task of the fight, or his quest again."""
+        if kind != fronttasks.FLASH:
+            return super().cs_Task__SetSpecialTopTask(eid, kind, on, *rest)  # publicevents.py
+        front = self.frontlines.front
+        if front.task:
+            front.task.choose(self, on)
+        elif not on:
+            fronttasks.follow(self, False)
 
     def cs_SetFEReward(self, eid, kind, *rest):
         self.frontlines.choose(eid, kind)

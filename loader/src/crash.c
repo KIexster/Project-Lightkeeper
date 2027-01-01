@@ -208,6 +208,7 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
     char d[512];
     describe(c->Rip, d, sizeof d);
     log_msg(LOG_ERR, "crash", "==== exception %#lx at %s (thread %lu)", code, d, GetCurrentThreadId());
+    log_msg(LOG_ERR, "crash", "  Windows had %lld MB of memory left to give", memory_left());
     if (g_crash_dump_alloc && !elf_find_by_addr(c->Rip)) dump_allocation(c->Rip);
     if (code == EXCEPTION_ACCESS_VIOLATION)
         log_msg(LOG_ERR, "crash", "  %s address %#llx", ep->ExceptionRecord->ExceptionInformation[0] == 0 ? "read" :

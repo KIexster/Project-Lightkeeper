@@ -397,7 +397,7 @@ def weak_spots(prefab_id):
 
 def spot(prefab_id, part):
     """The weak spot that this part of an enemy belongs to (KEY_HIT_PART), or None."""
-    return next((name for name, data in weak_spots(prefab_id).items() if part == name or part in data["activeBoneList"]), None)
+    return next((name for name, data in weak_spots(prefab_id).items() if part == name or part in data.get("activeBoneList", ())), None)
 
 
 def weapon(weapon_id):
@@ -582,11 +582,17 @@ class Combat:
                 return
             enemy.shot, enemy.shots, enemy.warns = 0, random.randint(*gun.burst), enemy.warnings > 0
             enemy.warnings -= 1
+            enemy.decoy, before = self.session.militia.decoy(enemy, away), enemy.decoy
+            if enemy.decoy != before:
+                self.session.set_props(enemy.eid, {"targetID": enemy.decoy or self.session.enemies.target(enemy).avatar_id.decode()})
             enemy.shoots = now + random.uniform(*gun.first)
             if enemy.shoots > now:
                 return
         enemy.shot += 1
         enemy.shoots = now + (random.uniform(*gun.interval) if enemy.shot < enemy.shots else gun.interval[1] + gun.pause)
+        if enemy.decoy:  # nobody can hurt the allies of a mission
+            self.show_shot(enemy, gun, enemy.decoy, enemy.warns)
+            return
         number = self.show_shot(enemy, gun, self.session.enemies.target(enemy).avatar_id.decode(), enemy.warns)
         self.loose(number, enemy, gun.damage, gun.skill)
         self.session.crew.bots.shot_at(enemy, gun.damage)
@@ -887,7 +893,7 @@ class Combat:
         _, bullet = weapon(mine["weaponID"])
         kind = artifacts.POWER if self.session.slot == "energy" else artifacts.PRIMARY
         part, away = hit.get(KEY_HIT_PART), math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
-        weak = not explosion and any(part == name or part in spot["activeBoneList"] for name, spot in weak_spots(prefab_id).items()
+        weak = not explosion and any(part == name or part in spot.get("activeBoneList", ()) for name, spot in weak_spots(prefab_id).items()
                                      if spot["isWeak"] and name not in closed)
         gun = table("WeaponData").get(mine["weaponID"], {})
         board = 1 + self.bonuses[emanare.WEAPONS] + self.bonuses[emanare.POWER if self.session.slot == "energy" else emanare.PRIMARY]

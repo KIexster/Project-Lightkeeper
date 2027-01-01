@@ -421,7 +421,7 @@ class Arms:
             stronger = 1 + n("ctaw10s04_02", {}).get("ratio", 0.0)
             others.blast(place, p["bighitrange"], self.base(uid) * p["bighit"] * stronger)
             for i, other in enumerate(itertools.islice(itertools.cycle(others.near(place, p["bighitrange"]) or [monster]), 4)):  # OURS: four small ones
-                self.later(0.3 * (i + 1), lambda other=other: others.hurt(other, self.base(uid) * p["smallhit"] * stronger))
+                self.later(0.3 * (i + 1), lambda other=other, p=p: others.hurt(other, self.base(uid) * p["smallhit"] * stronger))  # p is another one by then
         # aw14s01: the drill
         if (p := n("aw14s01")) and not blast and first:
             share = self.plating() * n("aw14s01_talent", {}).get("num_0", 0.0)

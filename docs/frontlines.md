@@ -76,13 +76,98 @@ Without a keycode there are buttons for the basic reward two or three times (`Ne
 5000002 or 5000005. Most other activities have them, too: the flags `double` and `third` in `GameplayRewardData`, with a condition in some rows
 (`rewards.py`, `multiplied`; `tools/test_multiple_rewards.py`). The better rewards of a week count each time, as the warning of the client says.
 
+## The tasks
+
+Code: `server/fronttasks.py`. The game's own texts name what there is to do in every fight: the nodes of its level script
+(`TID_ETS_<script>_NOD.<node>.Data.bbList.0.0.nodeDesc`, with `nodeTitle` beside it). The things for it stand in the level script. In which order a fight goes is
+what the texts say; the graph of the script cannot be read. Searched the web for a description (2026-12-31), found nothing.
+
+**A place to hold** (`OccupyPointPVE`, one in the middle of the fight): 10020204, 10020206, 10020302 "Defeat the combatants defending the communications device",
+then "Capture the communications device and defeat the incoming reinforcements". 10030302 "Capture the antenna platform", "Defeat the Cabal reinforcements to defend
+the antenna platform", "Defeat the remaining Cabal soldiers".
+
+- Everybody in the fight holds the same place together. Who comes later finds it as far as it is.
+- While enemies stand in it nobody gets on (`statusCode` 2). That live did so is concluded from a text of 10030302: "Defeat the combatants near the capture point."
+- The fight is not won before the place is taken.
+- The text stands on the left of the screen with the type `FlashEventTask` (22), and `Task_specialTopTask` has to be 22 too: otherwise the client goes on showing
+  his quest (seen in a real game). With it the client adds the progress of the area by itself ("Front Lines Progress 0/3" and the boss). The server sets it once in a fight; if the player goes back to his quest, it stays so. When one text goes and the next one
+  comes, the client asks for the quest by itself (`Task.SetSpecialTopTask(22, False)`, seen in a real game): that is left out for two seconds.
+- The speed (100 in 6.7 s) is that of a recording of Shifting Gates. Whether it was the same here is not known.
+
+**Step by step** (`fronttasks.PLANS`): some fights are a list of steps. A step is over when its enemies are defeated, what has to break is broken and its place
+is taken; only then does the next one begin.
+
+| Fight | Steps |
+|---|---|
+| 10030104 "Beacon Sabotage" | three times: defeat the Vex, destroy a beacon. Then the Minotaur. Groups (`刷怪笼1-…`, `2-…`, `3-…`) and beacons have the same numbers |
+| 10030103 "Conflux Shutdown" | the guards, two Conflux devices to take with two waves each, the beacon, the Minotaur |
+| 10020102 "Teleportation Ritual" | Hive and a Shrieker, again with the other two, three rows of crystals, the Ogres |
+| 10020106 "Summoning Ritual" | the Hive there and three rows of crystals, then the Hexguard |
+| 10020105 "Laser Lockdown" | the Servitor at the entrance, its terminal, and the lasers of the front door go out. Then a Servitor and a terminal three times: ground floor, outside, upper floor |
+| 10020101 "Research Center Break-in", 10020203 "Take the Initiative" | three times: a Servitor comes with others and leaves a battery, which has to be carried to the barrier. Then the barrier is gone, and the Captain behind it comes with his guards |
+| 10020303 "Stop the Transport" | a chase: a Captain at a device flees twice, then two Heavy Shanks guard him (below) |
+
+- Every enemy and every thing to destroy in these scripts is used exactly once (a test looks at that).
+- What is broken is broken for everybody, and does not come back for one who comes later.
+- The beacons are a `Destructible` without a model in the script, and then only the marker shows. What destroys them is called "Vex Sphinx beacon destroyed", but no
+  table names a model for that one. Ours: `s4621`, "Red Sea, puzzle, Vex Conflux node"; the devices in the same script are its "Vex Conflux" (`s4620`).
+- Seen in a real game: the first four to the end, the crystals, the beacons and the devices; a real shot destroyed a crystal and a beacon.
+- **Terminals and lasers:** the lasers (`GroupingRayTrap`) are on from the beginning. A terminal (`InteractEntity`, button "Hack") comes when the enemies of its step are defeated.
+  Each Servitor has the name of its terminal, and a beam (`LinkEffectMgrEntity`) between them in the script. The client says when a laser touches the player.
+  Ours: which lasers belong to the last three terminals, in an order that keeps the way to the next one open, and what a laser costs (150 every half second, as in a strike).
+- **Batteries** (`server/frontbatteries.py`): three Servitors in each of the two scripts are called "drops a ball" (`掉球魔眼`); the battery (`Strike2Ball`), its socket
+  (`Strike2Transmission`) and the barrier (`EffectDoor`) are those of a strike, and so is carrying it. It lies where the Servitor died; if that is behind the barrier, high up or far off,
+  where the Servitor came. Only one can carry it. If he dies, goes away or leaves the game, it lies there again.
+  Ours: that it takes all three (the scripts don't say how many), that they come one after the other, and who comes with which. Searched the web, found nothing.
+- Ours: which Shrieker, Sphinx and wave comes in which step, that the rows of crystals come one after the other, and that one hit is enough. The text "Defeat the
+  Hexguard conducting the ritual." of 10020106 is not used: when it was shown is not known.
+
+**A chase** (`server/fronttransport.py`; the fleeing itself, for any fight: `server/fugitive.py`): 10020303 "Stop the Transport". Its texts are its four parts: "Defeat the Captain operating the device.", "Chase the
+retreating Captain.", "Defeat the Heavy Shank defending the Captain.", "Eliminate the Captain." The script has the device (`s4029`), the way up to it, the two places that he
+flees to ("to the middle", "to the end") and a point before each of them named "sets off a blink". Searched the web twice for a description (2026-12-31), found nothing.
+
+- At the device he keeps 60 % of his health, however hard a hit is. Then he runs down the way and into the hall, and waits there. When somebody comes near he is at the
+  other end at once, as healthy as before. Nothing hurts him from the device on until both Heavy Shanks are defeated.
+- When he is dead the fight is won, and those who are left go.
+- Ours: the 60 %, the 20 metres from those points (or 10 from him) at which he goes on, that nothing hurts him in between, which groups come in which part (by their numbers), and that the Heavy Shanks
+  are there at once, however many others still live. Not done: the skiff above the device (`SpawnShip`) and the "transport way" of the two groups that stand in line: they fight
+  where they stand.
+
+The other tasks (mines, those of the bosses) are not done yet.
+
+## The bosses: what their scripts have and we do not use yet
+
+Except for the Devil Shank (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
+the fight, "Cull the Leader" (2026-12-31), found nothing. The texts are in the order that they seem to have; the script does not say it, and never how much health
+he has left when something begins. Sorted by how much work it looks like, the least first.
+
+| Fight | Its texts | Its things that are not used | What we have for it |
+|---|---|---|---|
+| 10020307 Kiiros-6 | "Transport the Power Cell to disable the barrier and get a Scorch Cannon.", "Pick up a Scorch Cannon and defeat Kiiros-6.", "Defeat Kiiros-6.", message "The boss's shield is broken." | Shanks that leave a battery (`Strike2Ball`; the Heavy Shank three), its socket, the barrier (`罩子`, a `SceneModelEffect`), three cannons (`闪点火箭筒`) | `frontbatteries.py`, the cannons of the raids |
+| 10030261 Gur'om, the Towering | "Defeat Gur'om, the Towering." (three times), between them twice "Throw bombs to destroy the shield generator." | two bombs (`格纳库熔渣`, "Pick Up Bomb"), two generators (`护罩生成装置`) with an explosion each | `batteries.py` and `orbs.py` (carry and throw) |
+| 10030161 Urusius, Overloaded Terminus | "Defeat Urusius, Overloaded Terminus." (three times), between them twice "Pick up the Arc Cranium and use it to destroy Urusius's nodes." | four Arc Craniums (`电弧颅骨`), eight nodes (`L1vex节点`), beams | the Cranium of `trials.py`, things to destroy of `fronttasks.py` |
+| 10020161 Vathaal, Abettor | "Capture the Hive rift and destroy the ritual crystals.", "Head to the high-up spell array to conduct the ritual.", "Use the ritual sword to defeat Vathaal, Abettor.", "Defeat Vathaal, Abettor." (twice), message "The boss's shield has been destroyed." | four places to hold (left, right, middle, in the air), nine crystals in three rows, seven platforms, nine swords (`邪魔族刀剑`) | places and crystals of `fronttasks.py`, the sword of `crota.py`; the platforms are new |
+| 10030307 a Bracus | "Shoot the tank to detonate it and destroy the Cabal's device.", "Wait for the right moment, then use the device to blow the Cabal leader's shield.", "Defeat the boss." (twice), messages "Defeat the Decurion to acquire a Cabal bomb.", "The boss's shield has been destroyed." | four Decurions, four bombs, four containers with a trap each, a tank to shoot, four areas that explode after a warning | carrying a bomb; containers, tank and areas are new |
+
+All six also have four places with `赞美太阳` ("praise the sun") in their names, and five of them something hidden: "Draw the Sword..." in 10020161, "Admire the Crystal" in the
+others but 10030307. What it was for is not known.
+
+**The Devil Shank** (10020207, `server/frontboss.py`): its texts are five parts: the boss, his Servitors, the boss, his Servitors, the boss. While three Servitors live nothing
+hurts him, and a beam goes from each to him. Ours: that the Servitors come at 70 % and at 35 % of his health, numbers 1 to 3 first and then 4 to 6 (the script numbers them and
+the beams alike), that he goes to the left and then to the right meanwhile ("to the left", "to the right" in the script), and which helpers come when. Not done: the four
+guerrillas with their ways, the two skiffs, and the way for a retreat.
+
+**Beams** (`server/frontbeams.py`): a `LinkEffectMgrEntity` names two things by their keys. The client waits until both are there and takes the beam away when one of them dies
+(`LinkEffectMgrEntity.UseWaitAttachDataSet`, `_OnEntityInDeathState`), so the server only says that there is one, and gives enemies the key that they have in the script.
+
 ## Different from live
 
 | Here | Live |
 |---|---|
 | who is in a group without a prefab: three common soldiers of its race | not known |
+| the race of such a group: what its name says, else that of everybody who is named in the fight if they are all of one, else that of the place | six fights of the Red Sea Rift with only Vex and two of the Icefield with only Hive follow from that; the texts that name a race agree ("Defeat Vex in the region.") |
 | the next wave comes when two are left, at most nine at a time, at most twelve in a wave | not known |
-| orbs, doors, mines, bombs and places to hold are left out: a fight is won when its enemies are defeated | many fights had such a task |
+| orbs, doors, mines and bombs are left out: except for the fights in "The tasks", a fight is won when its enemies are defeated | nearly every fight had a task, see "The tasks" |
 | the boss is there at the beginning, and the waves come to his help; he dies, and it is over | not known |
 | the reward of a small fight of the Red Sea Rift comes at once, its script has no chest | not known |
 | the next small fight begins after 5 seconds | not known |

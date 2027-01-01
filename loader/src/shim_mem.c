@@ -8,12 +8,21 @@
 // ---- Allocator: header just before the user pointer so free/realloc/usable_size work for any alignment ----
 typedef struct { void *raw; size_t size; } alloc_hdr;  // 16 bytes
 
+// Much of the game's code doesn't check what it gets and then writes to address 0, far from here. The crash looks like a fault of the game.
+static void no_memory(const char *what, size_t size) {
+    static volatile LONG64 last, times;
+    DWORD error = GetLastError();
+    LONG64 now = (LONG64)GetTickCount64(), before = last, n = InterlockedIncrement64(&times);
+    if ((before && now < before + 1000) || InterlockedCompareExchange64(&last, now, before) != before) return;  // one line a second
+    LOGE("out of memory: %s of %zu bytes failed (error %lu, %lld times so far), Windows has %lld MB left to give", what, size, error, n, memory_left());
+}
+
 static void *alloc_aligned(size_t size, size_t align) {
     if (align < 16) align = 16;
     size_t extra = sizeof(alloc_hdr) + (align > 16 ? align : 0);
     if (size > SIZE_MAX - extra) return NULL;
     uint8_t *raw = malloc(size + extra);
-    if (!raw) { SET_ERRNO(L_ENOMEM); return NULL; }
+    if (!raw) { no_memory("malloc", size); SET_ERRNO(L_ENOMEM); return NULL; }
     uintptr_t user = ((uintptr_t)raw + sizeof(alloc_hdr) + align - 1) & ~(uintptr_t)(align - 1);
     alloc_hdr *h = (alloc_hdr *)user - 1;
     h->raw = raw;
@@ -122,7 +131,7 @@ static SYSV void *sh_mmap(void *addr, size_t len, int prot, int flags, int fd, i
             if (p && !prot) { DWORD o; VirtualProtect(p, len, PAGE_NOACCESS, &o); }
             if (p) maps_add(p, len, false);
         }
-        if (!p) { SET_ERRNO(L_ENOMEM); return L_MAP_FAILED; }
+        if (!p) { no_memory("mmap", len); SET_ERRNO(L_ENOMEM); return L_MAP_FAILED; }
         return p;
     }
     bool wr = (prot & L_PROT_WRITE) && (flags & L_MAP_SHARED);

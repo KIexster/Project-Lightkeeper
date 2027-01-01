@@ -36,6 +36,7 @@ class Sights:
         self.marks = []  # the entities of the marks of this step
         self.scared = set()  # the birds that are gone
         self.scenes = set()  # the films that repeat
+        self.plays = {}  # the scenes of a mission that play in the world now (play): their turn
         self.told = False  # the button with the words is there
 
     def effect(self, key):
@@ -58,8 +59,7 @@ class Sights:
         """Films that show something far away, over and over. The player goes on meanwhile."""
         for film in films:
             self.scenes.add(film)
-            self.session.set_attr(self.session.avatar_id, ["Movie_sceneMontageMap", film], {
-                "movieID": film, "movieTime": 0.0, "waitNextJump": False, "startDt": time.time()}, gate.PROP_AMAP)
+            self.start(film)
 
     def pass_by(self, position):
         """The player is there now."""
@@ -84,8 +84,29 @@ class Sights:
         loop = combat.table("TimelineMovieData").get(film, {}).get("lastLoop", 0.0)
         self.session.set_attr(self.session.avatar_id, ["Movie_sceneMontageMap", film, "movieTime"], loop)
 
+    def play(self, film, seconds):
+        """A scene of a mission (`scenes` of courses.py), in the world around the player, who goes on meanwhile. seconds: how long it takes; None: it
+        stays until somebody ends it."""
+        self.end(film)
+        turn = self.plays[film] = object()
+        self.start(film)
+        if seconds:
+            asyncio.get_running_loop().call_later(seconds, lambda: self.plays.get(film) is turn and self.end(film))
+
+    def end(self, film):
+        if self.plays.pop(film, None):
+            self.session.set_attr(self.session.avatar_id, ["Movie_sceneMontageMap", film], None)
+            return True
+        return False
+
+    def start(self, film):
+        self.session.set_attr(self.session.avatar_id, ["Movie_sceneMontageMap", film], {
+            "movieID": film, "movieTime": 0.0, "waitNextJump": False, "startDt": time.time()}, gate.PROP_AMAP)
+
     def over(self, film):
         """Whether it was one of these films that is over."""
+        if film in self.plays:
+            return self.end(film)
         if film not in SCENES:
             return False
         self.scenes.discard(film)

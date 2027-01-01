@@ -15,6 +15,8 @@ import diaries  # noqa: E402
 import enemies  # noqa: E402
 import fights  # noqa: E402
 import frontlines  # noqa: E402
+import frontbatteries  # noqa: E402
+import fronttasks  # noqa: E402
 import hotfix  # noqa: E402
 import rewards  # noqa: E402
 import steps  # noqa: E402
@@ -24,17 +26,30 @@ STATION, KEY = 100202, 5000003  # an area of Jiangshi; the item Front Lines Keyc
 READY = bool(frontlines.scripts()) and all(steps.level(script) for script in frontlines.scripts())
 
 
-@unittest.skipUnless(READY, "FlashEventData or its level scripts are missing: run Prepare again")
-class Round(unittest.TestCase):
+def carry(session):
+    """If there is a battery for him: takes it to the barrier."""
+    things = getattr(session.frontlines.front.task, "batteries", None)
+    if things and things.spot and not things.holder and session in things.shown:
+        session.position = things.spot
+        session.frontlines.use(things.shown[session][1])
+        assert things.holder is session
+        session.position = things.place(frontbatteries.SOCKET)
+        session.frontlines.use(things.walls[session][2])
+        assert things.holder is None
+
+
+class Alone(unittest.TestCase):
+    """One player and what his client has."""
     def setUp(self):
         self.session = simfight.session()
         self.session.spaceno, self.session.space_id = STATION, "space"
         self.session.filled = "space"
-        self.world, self.given, self.gone, self.made = {}, [], [], {}
+        self.world, self.given, self.gone, self.made, self.spots = {}, [], [], {}, {}
         self.session.set_attr, self.session.set_props = self.set_attr, self.set_props
         self.session.create_in_space = self.create
         self.session.remove_entity = self.gone.append
         self.session.enemies.come = self.come
+        self.session.enemies.walk = lambda enemy, way, *rest: setattr(enemy, "pos", list(way[-1]))
         self.session.rewards.give = lambda *rewards, **more: self.given.extend(rewards)
         self.session.later = lambda *args: None
         self.session.rewards.put = lambda *args: None  # he has no bags here
@@ -47,13 +62,17 @@ class Round(unittest.TestCase):
     def create(self, cls, props, position, eid=None):
         eid = f"{cls}{next(self.numbers)}".encode()
         self.made[eid] = self.world[eid] = props
+        self.spots[eid] = position
         return eid
 
     def set_attr(self, eid, path, value, *rest):
         where = self.world.setdefault(eid, {})
         for part in path[:-1]:
             where = where.setdefault(part, {})
-        if value is None:
+        if isinstance(where, list):
+            self.assertIn(path[-1], range(len(where) + (value is not None)))
+            where[path[-1]:path[-1] + 1] = [] if value is None else [value]
+        elif value is None:
             del where[path[-1]]  # what is not there is an error for the client
         else:
             where[path[-1]] = value
@@ -65,8 +84,11 @@ class Round(unittest.TestCase):
         class Group:
             members, guests = [], []
         group = Group()
-        group.members = [type("Enemy", (), {"eid": f"enemy{next(self.numbers)}".encode(), "prefab": prefab, "parts": ()})() for prefab in prefabs]
-        self.session.monsters.update({enemy.eid: 100.0 for enemy in group.members})
+        group.members = [type("Enemy", (), {"eid": f"enemy{next(self.numbers)}".encode(), "prefab_id": prefab, "pos": list(point), "parts": (), "way": [], "least": 0.0, "immune": False})()
+                         for prefab in prefabs]
+        group.points, group.props = [list(point)], props
+        for known in (self.session.monsters, self.session.full):
+            known.update({enemy.eid: 100.0 for enemy in group.members})
         self.session.enemies.groups.append(group)
         return group
 
@@ -85,13 +107,21 @@ class Round(unittest.TestCase):
         self.wait()
 
     def win(self):
-        """He defeats everybody. Returns how many there were."""
+        """He defeats everybody, and does what else there is to do. Returns how many there were."""
         dead, number = 0, self.mine.number
         for _ in range(200):
             if self.mine.number != number:
                 return dead
             for enemy in self.mine.alive():
-                self.session.monsters[enemy.eid], dead = 0, dead + 1
+                if not enemy.immune:
+                    self.session.monsters[enemy.eid] = enemy.least
+                    dead += not enemy.least
+            if task := self.mine.front.task:
+                if task.place:
+                    self.session.position = task.place.spot
+                for eid in list(getattr(task, "targets", {}).get(self.session, (0, ()))[1]):
+                    self.mine.hit(eid)
+                carry(self.session)
             self.wait()
         self.fail(f"{frontlines.event(number)['etsName']} never ends")
 
@@ -101,7 +131,9 @@ class Round(unittest.TestCase):
             self.win()
             self.wait(frontlines.PAUSE + 1)
 
-    # ---- the tests ----
+
+@unittest.skipUnless(READY, "FlashEventData or its level scripts are missing: run Prepare again")
+class Round(Alone):
     def test_festival_routes(self):
         played = 0
         for space, route in frontlines.BLOOMING.items():
@@ -168,7 +200,7 @@ class Round(unittest.TestCase):
         self.to_the_boss()
         self.go()
         boss = self.mine.crowds[0].members[0]
-        self.assertTrue(boss.prefab.endswith("_Boss"), boss.prefab)
+        self.assertTrue(boss.prefab_id.endswith("_Boss"), boss.prefab_id)
         self.session.monsters[boss.eid] = 0
         self.wait()
         self.assertIsNone(self.mine.number)
@@ -373,6 +405,18 @@ class Round(unittest.TestCase):
                     self.assertTrue(any(re.search(pattern, prefab) for prefabs, _ in waves[-1] for prefab in prefabs), waves[-1])
                     self.assertTrue(frontlines.chest(script))
 
+    def test_the_common_soldiers_exist(self):
+        for race, kinds in frontlines.SQUADS.items():
+            for kind in kinds:
+                self.assertTrue(fights.known(f"Common_{race}_{kind}_Normal"), (race, kind))
+
+    def test_their_race(self):
+        """Groups that do not say it are of the race that everybody else in the fight has, as its text says, and not that of the place."""
+        for script, usual, race in (("RedSea_Frontline_human_04", "Cabal", "Vex"), ("RedSea_Frontline_human_Boss_01", "Cabal", "Vex"),
+                                    ("JSM_Frontline_icefield_02", "Fallen", "Hive"), ("JSM_Frontline_station_02", "Fallen", "Fallen")):
+            there = {prefab for wave in frontlines.waves(script, usual) for prefabs, _ in wave for prefab in prefabs}
+            self.assertTrue(all(f"_{race}_" in prefab for prefab in there), (script, there))
+
     def test_he_can_go_to_the_enemies(self):
         """The enemies and the chest of each fight are where he still takes part."""
         for space, area in frontlines.bubbles().items():
@@ -410,6 +454,333 @@ class Round(unittest.TestCase):
                 self.assertIn(frontlines.event(number)["rewardID"], known)
             for number in area["advancedEventIDs"]:
                 self.assertTrue(all(prize["rewardID"] in known for prize in frontlines.prizes(number).values()))
+
+
+@unittest.skipUnless(READY, "FlashEventData or its level scripts are missing: run Prepare again")
+class Tasks(Alone):
+    """A device to hold (server/fronttasks.py)."""
+    def setUp(self):
+        super().setUp()
+        self.shown = []  # [(node, text or None when it goes)]
+        real = self.session.set_attr
+
+        def set_attr(eid, path, value, *rest):
+            if path[0] == "Task_taskUIControlNodes":
+                self.shown.append((path[1], value and value["startDataJs"]["bbList"][0]["nodeDesc"].split(".")[1]))
+                self.assertEqual(value["startDataJs"]["taskType"] if value else 22, 22)
+            real(eid, path, value, *rest)
+        self.session.set_attr = set_attr
+
+    def start(self, number):
+        self.mine.open(number)
+        self.go()
+
+    def kill(self):
+        for enemy in self.mine.alive():
+            self.session.monsters[enemy.eid] = 0
+
+    @property
+    def device(self):
+        return next((props for props in self.made.values() if props.get("GuideUI_template") == "Occupation"), None)
+
+    def texts(self):
+        return [text for _, text in self.shown if text]
+
+    @property
+    def follows(self):
+        return self.world[self.session.avatar_id].get("Task_specialTopTask")
+
+    def test_the_scripts_have_them(self):
+        for script, texts in fronttasks.HOLDS.items():
+            self.assertIn(script, frontlines.scripts())
+            self.assertEqual(sum(thing["Type"] == "OccupyPointPVE" for thing in steps.level(script).values()), 1, script)
+
+    def test_guards_first(self):
+        self.start(10020204)
+        texts = fronttasks.HOLDS["JSM_Frontline_station_04"]
+        self.wait(30)
+        self.assertIsNone(self.device)  # the guards are still there
+        self.assertEqual(self.texts(), [texts["guards"]])
+        self.assertEqual(len(self.mine.alive()), 9)
+        self.kill()
+        self.wait(0.1)
+        self.assertEqual(self.device["statusCode"], 1)
+        self.assertEqual(self.device["entityIDList"], [self.session.avatar_id.decode()])
+        self.assertEqual(self.texts(), [texts["guards"], texts["task"]])
+        self.assertTrue(self.mine.alive())  # help comes while he takes it
+        self.wait(7)
+        self.assertEqual((self.device["statusCode"], self.device["Status_enabled"]), (4, 0))
+        self.win()
+        self.assertIsNone(self.mine.front.task)
+        self.assertTrue(any(eid in self.gone for eid, props in self.made.items() if props is self.device))
+        self.assertEqual(sum(text is None for _, text in self.shown), 2)
+        self.assertEqual(self.follows, 0)
+
+    def test_enemies_in_it(self):
+        self.start(10020204)
+        self.kill()
+        self.wait(0.1)
+        self.wait(2)
+        place, foe = self.mine.front.task.place, self.mine.alive()[0]
+        foe.pos = place.spot
+        self.wait(1)
+        self.assertEqual((self.device["statusCode"], self.device["CProgress_rate"]), (fronttasks.CONTEST, 0.0))
+        held = place.held
+        self.wait(60)
+        self.assertEqual(place.held, held)  # he gets on only when they are dead
+        self.session.monsters[foe.eid] = 0
+        self.wait(0.1)
+        self.assertEqual(self.device["statusCode"], 1)
+        self.wait(7)
+        self.assertTrue(self.mine.front.task.full)
+
+    def test_not_won_without_it(self):
+        self.start(10020204)
+        x, y, z = self.session.position
+        self.session.position = x + 20, y, z
+        for _ in range(40):
+            self.kill()
+            self.wait()
+        self.assertEqual(self.mine.number, 10020204)
+        self.assertFalse(self.mine.alive())
+        self.session.position = x, y, z
+        for _ in range(9):
+            self.wait()
+        self.assertNotEqual(self.mine.number, 10020204)
+
+    def test_the_antenna(self):
+        """It can be taken at once, and the others come when he has it."""
+        self.session.spaceno = 100303
+        self.mine.leave()
+        self.mine.arrive()
+        self.start(10030302)
+        self.wait()
+        texts = fronttasks.HOLDS["RedSea_Frontline_curse_02_new"]
+        self.assertEqual(self.device["charid"], "s3127")
+        self.session.combat.dead = True
+        for _ in range(3):  # the first wave comes in two parts
+            self.kill()
+            self.wait(20)
+        self.assertEqual((self.mine.alive(), len(self.mine.waiting)), ([], 2))
+        self.session.combat.dead = False
+        self.session.position = self.mine.front.task.place.spot
+        self.wait(1)
+        self.wait(7)
+        self.assertTrue(self.mine.alive())
+        self.win()
+        self.assertEqual(self.texts(), [texts["task"], texts["after"], texts["last"]])
+
+    def test_he_gives_up(self):
+        self.start(10020204)
+        self.kill()
+        self.wait(0.1)
+        self.session.position = (9000.0, 0.0, 0.0)
+        self.wait()
+        self.assertIsNone(self.mine.front.task)
+        self.assertEqual(len(self.texts()), sum(text is None for _, text in self.shown))
+        self.assertEqual(self.follows, 0)
+
+    # ---- fights that go step by step ----
+    def aims(self):
+        return [eid for eid, props in self.made.items() if eid not in self.gone and props.get("maxhp") == 1.0 and props.get("camp") == 3]
+
+    def test_plans_fit_their_scripts(self):
+        for script, plan in fronttasks.PLANS.items():
+            things, usual = steps.level(script), "Fallen" if script.startswith("JSM") else "Cabal"
+            used = [prefabs and place for step in plan for pattern in step.foes for prefabs, place in frontlines.groups(script, usual, pattern)]
+            with self.subTest(script):
+                cages = {"魔眼", "2-1掉球", "2-2掉球", *(["球补充"] if "station" in script else [])} if any(step.battery for step in plan) else ()  # only where the Servitors come
+                self.assertEqual(len(used), sum(thing["Type"] in ("Monster", "BatchSpawn") and fights.name(thing) not in cages for thing in things.values()))  # everybody comes once
+                self.assertEqual(sum(fights.fits(things, thing, pattern) for thing in things.values() for step in plan for pattern in step.shoot),
+                                 sum(thing["Type"] in fights.BREAKS for thing in things.values()))
+                self.assertEqual(sorted(step.use for step in plan if step.use), sorted(fights.name(thing) for thing in things.values() if plan[1].use and thing["Type"] == "InteractEntity"))
+                rays = [fights.name(thing) for thing in things.values() if thing["Type"] == "GroupingRayTrap"]
+                self.assertEqual(sorted(name for name in rays for step in plan if step.off and re.fullmatch(step.off, name)), sorted(rays))  # each goes out once
+                self.assertEqual(sum(bool(step.hold) for step in plan), sum(thing["Type"] == "OccupyPointPVE" for thing in things.values()))
+                for step in plan:
+                    self.assertTrue(all(frontlines.groups(script, usual, pattern) for pattern in step.foes))
+
+    def test_every_plan_can_be_won(self):
+        for space, number in ((100301, 10030103), (100301, 10030104), (100201, 10020102), (100201, 10020106), (100201, 10020105), (100201, 10020101), (100202, 10020203)):
+            with self.subTest(number):
+                self.session.spaceno = space
+                self.mine.leave()
+                self.mine.arrive()
+                self.shown.clear()
+                self.start(number)
+                plan, seen = fronttasks.PLANS[frontlines.event(number)["etsName"]], 0
+                for _ in range(200):
+                    self.wait()
+                    if self.mine.number != number:
+                        break
+                    self.kill()
+                    task = self.mine.front.task
+                    if task.place:
+                        self.session.position = task.place.spot
+                    for _, panel in list(getattr(task, "panels", {}).values()):
+                        self.session.position = self.spots[panel]
+                        self.mine.use(panel)
+                    if getattr(task, "batteries", None):
+                        carry(self.session)
+                    for eid in self.aims()[:1]:
+                        self.assertTrue(self.mine.hit(eid))
+                        self.assertFalse(self.mine.hit(eid))
+                        seen += 1
+                self.assertNotEqual(self.mine.number, number)
+                self.assertEqual(seen, sum(thing["Type"] in fights.BREAKS for thing in steps.level(frontlines.event(number)["etsName"]).values()))
+                texts = [step.text for step in plan]
+                self.assertEqual(self.texts(), [text for text, before in zip(texts, [None, *texts]) if text != before])
+                self.assertEqual((self.aims(), self.follows), ([], 0))
+
+    def test_batteries(self):
+        """A Servitor leaves one, whoever dies puts it back, and the third opens the barrier."""
+        self.session.spaceno = 100201
+        self.start(10020101)
+        self.wait()
+        things = self.mine.front.task.batteries
+        space, door, socket = things.walls[self.session]
+        self.assertEqual((self.made[door]["Status_state"], things.left, things.spot), (strikes.SHUT, 3, None))
+        servitor = next(enemy for enemy in self.mine.alive() if "_Servitor_" in enemy.prefab_id)
+        home = things.home
+        servitor.pos = [home[0] + 3, home[1], home[2] - 3]
+        self.wait()
+        self.session.monsters[servitor.eid] = 0
+        self.wait()
+        self.assertEqual(things.spot, tuple(servitor.pos))  # the others are still there
+        battery = things.shown[self.session][1]
+        self.session.position = [home[0] + 30, home[1], home[2]]
+        self.mine.use(battery)
+        self.assertIsNone(things.holder)  # too far away
+        self.session.position = things.spot
+        self.mine.use(socket)
+        self.assertEqual(things.left, 3)  # he has none
+        self.mine.use(battery)
+        self.assertIs(things.holder, self.session)
+        self.session.combat.dead = True
+        self.wait()
+        self.assertIsNone(things.holder)
+        self.session.combat.dead = False
+        for left in (2, 1, 0):
+            for _ in range(9):
+                if things.spot:
+                    break
+                self.kill()
+                self.wait()
+            carry(self.session)
+            self.assertEqual(things.left, left)
+        self.assertEqual(self.mine.front.task.number, 2)  # the last Servitor's company
+        self.assertIn(battery, self.gone)
+
+    def test_servitor_far_away(self):
+        """A battery never lies behind the barrier, or where nobody gets to."""
+        self.session.spaceno = 100202
+        self.start(10020203)
+        self.wait()
+        things = self.mine.front.task.batteries
+        x, y, z = things.home
+        for last, want in (((x + 2, y, z), (x + 2, y, z)), ((x + 50, y, z), things.home), ((x, y + 9, z), things.home), (things.place("前线队长"), things.home), (None, things.home)):
+            things.last = last
+            self.assertEqual(things.falls(), want)
+
+    def test_taken_once(self):
+        """A device that is taken stays so, however long the enemies there still live."""
+        self.session.spaceno = 100301
+        self.mine.leave()
+        self.mine.arrive()
+        self.start(10030103)
+        while not self.device:
+            self.kill()
+            self.wait()
+        for _ in range(12):  # he takes it only when nobody stands in it
+            self.session.position = self.mine.front.task.place.spot
+            self.wait()
+        self.assertTrue(self.mine.alive())
+        self.assertEqual((self.device["statusCode"], self.device["Status_enabled"]), (4, 0))
+        seen = [eid for eid, props in self.made.items() if props.get("charid") == "s4620"]
+        self.assertEqual((len(seen), [eid for eid in seen if eid in self.gone]), (2, []))
+        for _ in range(9):
+            self.kill()
+            self.wait()
+            if task := self.mine.front.task:
+                if task.place:
+                    self.session.position = task.place.spot
+        self.assertTrue(all(eid in self.gone for eid in seen))
+
+    def test_lasers(self):
+        """A terminal comes when its Servitor is defeated, it works from near, and its lasers go out. The others stay, and hurt."""
+        self.session.spaceno = 100201
+        self.start(10020105)
+        self.wait()
+        task, hurt = self.mine.front.task, []
+        self.session.combat.wound = lambda who, amount, *rest: hurt.append(amount)
+
+        def rays():
+            return [eid for eid in self.made if eid.startswith(b"GroupingRayTrap") and eid not in self.gone]
+
+        def panel():
+            return next((eid for eid in self.made if eid.startswith(b"InteractEntity") and eid not in self.gone), None)
+        self.assertEqual((len(rays()), panel()), (7, None))
+        self.session.cs_TriggerInTrap(rays()[0])
+        self.session.cs_TriggerInTrap(rays()[0])
+        self.assertEqual(hurt, [fronttasks.VOLTAGE])  # the client says it all the time
+        self.session.cs_TriggerInTrap(b"another")
+        self.assertEqual(len(hurt), 1)
+        for left in (5, 3, 1, 0):
+            for _ in range(9):
+                if panel():
+                    break
+                self.kill()
+                self.wait()
+            terminal, x = panel(), self.spots[panel()]
+            self.session.position = (x[0] + 20, x[1], x[2])
+            self.mine.use(terminal)
+            self.assertFalse(task.used)
+            self.session.position = x
+            self.mine.use(terminal)
+            self.assertEqual(len(rays()), left)
+            self.wait()
+            self.assertIn(terminal, self.gone)
+        self.assertTrue(task.full)
+
+    def test_beacon_after_beacon(self):
+        self.session.spaceno = 100301
+        self.mine.leave()
+        self.mine.arrive()
+        self.start(10030104)
+        self.wait()
+        self.assertEqual(self.aims(), [])
+        for _ in range(12):
+            self.kill()
+            self.wait()
+        self.assertEqual((len(self.aims()), self.mine.alive()), (1, []))  # without the beacon nobody else comes
+        self.session.combat.dead = True
+        self.assertFalse(self.mine.hit(self.aims()[0]))
+        self.session.combat.dead = False
+        self.assertFalse(self.mine.hit(b"something else"))
+        self.mine.hit(self.aims()[0])
+        self.wait()
+        self.wait()
+        self.assertEqual(self.aims(), [])
+        self.assertTrue(self.mine.alive())
+        self.session.position = (9000.0, 0.0, 0.0)
+        self.wait()
+        self.assertIsNone(self.mine.front.task)
+
+    def test_he_looks_at_his_quest(self):
+        self.start(10020204)
+        self.wait(0.1)
+        self.assertEqual(self.follows, fronttasks.FLASH)
+        self.session.frontlines = self.mine
+        choose = frontlines.Handlers.cs_Task__SetSpecialTopTask
+        choose(self.session, b"", fronttasks.FLASH, False)  # the client says so by itself when a text changes
+        self.assertEqual(self.follows, fronttasks.FLASH)
+        self.wait(3)
+        choose(self.session, b"", fronttasks.FLASH, False)
+        self.kill()
+        self.wait(1)  # the next text does not bring it back
+        self.assertEqual((self.follows, len(self.texts())), (0, 2))
+        choose(self.session, b"", fronttasks.FLASH, True)
+        self.assertEqual(self.follows, fronttasks.FLASH)
 
 
 class Names(unittest.TestCase):
@@ -498,6 +869,7 @@ class Together(Players):
                 turn += 1
                 one = [one for one in who if enemy.eid in one.guids][turn % len([one for one in who if enemy.eid in one.guids])]
                 one.damage(enemy.eid, {combat.KEY_HIT_POS: [0, 0, 0]}, 1e9)
+            carry(who[turn % len(who)])
         self.fail("the fight does not end")
 
     def test_the_same_fight(self):
@@ -555,6 +927,74 @@ class Together(Players):
         self.assertEqual(self.foes(a), self.foes(b))
         self.assertEqual(a.monsters[hurt], b.monsters[hurt])
 
+    def test_a_device_together(self):
+        ana = self.player("1")
+        ana.frontlines.open(10020204)
+        self.go(ana)
+        self.tick()
+        for eid in self.foes(ana):
+            ana.monsters[eid] = 0
+        self.tick()
+        self.tick(3.0)
+        ben = self.player("2")
+        bens, make, pop, append = {}, ben.create_in_space, ben.list_pop, ben.list_append  # what his client has of it
+
+        def create_in_space(cls, props, position, eid=None):
+            if cls == "OccupyPointPVE":
+                bens.update(props, entityIDList=list(props["entityIDList"]))
+            return make(cls, props, position, eid)
+
+        def list_pop(eid, name, index):
+            if name == "entityIDList":
+                del bens[name][index]
+            pop(eid, name, index)
+
+        def list_append(eid, name, value):
+            if name == "entityIDList":
+                bens[name].append(value)
+            append(eid, name, value)
+        ben.create_in_space, ben.list_pop, ben.list_append = create_in_space, list_pop, list_append
+        x, y, z = frontlines.event(ana.frontlines.front.number)["position"]
+        ben.position = x + 20, y, z  # he comes later and finds it half taken by the other one
+        self.tick()
+        self.tick()
+        self.assertEqual((bens["entityIDList"], bens["statusCode"]), ([ana.avatar_id.decode()], 1))
+        self.assertGreater(bens["CProgress_rate"], 0)
+        self.go(ben)
+        self.tick()
+        self.assertEqual(bens["entityIDList"], [ana.avatar_id.decode(), ben.avatar_id.decode()])
+        task = ana.frontlines.front.task
+        self.assertEqual(set(task.made), {ana, ben})
+        self.assertEqual(task.place.listed, [ana, ben])
+        self.go_away(ana)
+        self.tick()
+        self.assertEqual(task.place.listed, [ben])
+        self.assertEqual(bens["entityIDList"], [ben.avatar_id.decode()])
+        self.tick(5.0)
+        self.assertTrue(task.full)
+        self.win(ben)
+        self.assertIsNone(ben.frontlines.front.task)
+
+    def test_crystals_together(self):
+        ana, ben = self.player("1"), self.player("2")
+        ana.frontlines.open(10020106)
+        self.go(ana)
+        self.tick()
+        self.tick()
+        task = ana.frontlines.front.task
+        first = next(iter(task.targets[ana][1]))
+        key = task.targets[ana][1][first]
+        self.assertTrue(ana.frontlines.hit(first))
+        self.go(ben)  # he comes later: what is broken does not come back
+        self.tick()
+        self.tick()
+        self.assertNotIn(key, task.targets[ben][1].values())
+        self.assertEqual(set(task.targets[ana][1].values()), set(task.targets[ben][1].values()))
+        other = next(iter(task.targets[ben][1]))
+        key = task.targets[ben][1][other]
+        self.assertTrue(ben.frontlines.hit(other))
+        self.assertNotIn(key, task.targets[ana][1].values())
+
     def test_who_only_watches(self):
         """He is near enough to see it, but does not take part: the enemies are there for him, a chest is not."""
         a, b = self.player("1"), self.player("2")
@@ -570,6 +1010,7 @@ class Together(Players):
 
     def next_wave(self, *who):
         """The wave is dead, and the first of them gets the next one. The others have not looked since."""
+        who[0].frontlines.open(10020201)  # one that is only a fight
         self.go(*who)
         self.tick()
         self.tick()
@@ -581,6 +1022,44 @@ class Together(Players):
         self.assertTrue(first.alive())
         self.assertFalse([group for group in first.crowds if group.guests and any(who[0].monsters.get(e.eid, 0) > 0 for e in group.members)])
         return len(first.alive())
+
+    def test_who_has_the_battery_goes(self):
+        """It lies there again for the other one, and who comes late finds the barrier and the battery."""
+        for how in ("out of the game", "far away"):
+            a, b = self.player("1"), self.player("2")
+            a.frontlines.open(10020203)
+            self.go(a, b)
+            for _ in range(5):
+                self.tick()
+                for enemy in a.frontlines.alive():
+                    b.damage(enemy.eid, {combat.KEY_HIT_POS: [0, 0, 0]}, 1e9)
+            things = a.frontlines.front.task.batteries
+            self.assertEqual(len(things.shown), 2)
+            self.assertNotEqual(things.shown[a], things.shown[b])
+            a.position = b.position = things.spot
+            a.frontlines.use(things.shown[a][1])
+            b.frontlines.use(things.shown[b][1])
+            self.assertIs(things.holder, a)  # only one has it
+            c = self.player("3")
+            self.go(c)
+            self.tick()
+            self.assertEqual((c in things.walls, c in things.shown), (True, True))
+            if how == "far away":
+                a.position = (5000.0, 0.0, 0.0)
+                self.tick()
+            else:
+                self.go_away(a)
+            self.assertIsNone(things.holder)
+            b.position = things.spot
+            b.frontlines.use(things.shown[b][1])
+            self.assertIs(things.holder, b)
+            self.assertIs(b.frontlines.front.task.batteries, things)
+            b.position = things.place(frontbatteries.SOCKET)
+            b.frontlines.use(things.walls[b][2])
+            self.assertEqual((things.left, things.holder), (2, None))
+            self.win(b, c)
+            for one in (a, b, c) if how == "far away" else (b, c):
+                self.go_away(one)
 
     def test_who_has_just_got_a_wave_goes(self):
         a, b = self.player("1"), self.player("2")

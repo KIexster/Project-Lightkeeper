@@ -90,13 +90,15 @@ async def missions(path, count):
     """The first guests play strikes, again and again, with whom the server puts them together. They arrive, shoot what is nearest as fast as a good rifle does, and leave
     after a minute. What their games would send for that is called here, so the door does not see these shots."""
     import combat
+    import prologue
     gate.GateSession.on_game_update_pos_info = stands(gate.GateSession.on_game_update_pos_info)
     since, done = {}, collections.Counter()
     while True:
         await asyncio.sleep(0.15)
         now = time.monotonic()
         for one in list(gate.GateUdp.here.sessions.values()) if gate.GateUdp.here else []:
-            number = int(one.avatar["roleid"]) - simplayers.FIRST if one.avatar and one.avatar.get("roleid") else count
+            avatar = getattr(one, "avatar", None) or {}
+            number = int(avatar.get("roleid") or simplayers.FIRST + count) - simplayers.FIRST
             if number >= count or not one.space_id:
                 continue
             where, at = since.get(one, (None, 0))
@@ -114,7 +116,11 @@ async def missions(path, count):
                 elif not one.dungeon:
                     if stays > 5 and now - getattr(one, "sim_asked", 0) > 60:
                         one.sim_asked = now
-                        one.strikes.match(1300201)
+                        one.strikes.match(1300101)
+                elif one.strikes.film and stays > 6:  # they do not watch it to the end
+                    one.strikes.film = None
+                    if one.crew.lead is one:
+                        one.strikes.begin()
                 elif stays > 70:
                     done["missions"] += 1
                     one.cs_Dungeon__OnPlayerExitDungeon(one.avatar_id)
@@ -123,6 +129,15 @@ async def missions(path, count):
                     one.sim_spot = tuple(foe.pos)
                     one.damage(foe.eid, {combat.KEY_HIT_POS: list(foe.pos)}, one.full.get(foe.eid, 1000) / 12)
                     done["shots"] += 1
+                elif one.crew.lead is one and now - getattr(one, "sim_went", 0) > 3 and (story := prologue.story_of(one.dungeon)) and 0 <= one.step < len(story):
+                    one.sim_went, step = now, story[one.step]  # nobody is left: on to where the step wants them, and if that is not all, past it
+                    if "at" in step and one.step != getattr(one, "sim_step", None):
+                        for who in (one, *one.strikes.fireteam.mates()):
+                            who.sim_spot = tuple(step["at"])
+                    else:
+                        one.next_step()
+                        done["steps"] += 1
+                    one.sim_step = one.step
             except Exception:
                 traceback.print_exc()
                 one.sim_first = one.space_id  # not ten times a second
@@ -136,6 +151,8 @@ async def serve(folder, fights):
     tasks = [asyncio.create_task(watch(os.path.join(folder, "watch.txt")))]
     if fights:
         tasks.append(asyncio.create_task(missions(os.path.join(folder, "missions.txt"), fights)))
+    for task in tasks:
+        task.add_done_callback(lambda task: task.cancelled() or task.print_stack())
     await drserver.main()
     for task in tasks:
         task.cancel()

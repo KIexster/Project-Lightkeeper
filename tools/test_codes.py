@@ -34,6 +34,7 @@ class CodeTest(unittest.TestCase):
             guids={},
             crew=types.SimpleNamespace(members=lambda: []),
             create_in_space=lambda kind, props, spot: self.make(props),
+            set_attr=lambda eid, path, value: None,
             set_props=lambda eid, props: self.props.setdefault(eid, {}).update(props),
             remove_entity=lambda eid: self.removed.append(eid),
             later=lambda *args, **kwargs: None,

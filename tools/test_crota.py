@@ -56,139 +56,251 @@ def handoff():
 
 
 handoff()
-for dungeon in crota.CROSSING:
+
+
+def bridge(dungeon):
     plan, level = missions.plan(dungeon), missions.script(dungeon)
     home, yaw = missions.begin(dungeon)
     at = next(n for n, step in enumerate(plan) if "zone" in step)
     held, over, after = plan[at:at + 3]
     plate, seconds = held["zone"]
     bridge, state = over["sets"][0]
-    far = over["at"]
+    swords = over["crossing"]
+    far = swords["far"]
     check("start on the plate", home == tuple(missions.place(level[plate])) == held["at"], True)
     check("the plate must be held", level[plate]["Type"] == "HiveSlateOccupyPoint" and seconds == crota.STAND, True)
     check("bridge grows after the hold", level[bridge]["Type"] == "HiveGroupBridge" and state == crota.GROWING, True)
     check("checkpoint changes after crossing", over["back"][0] == home and after["back"][0] == far, True)
-    pairs = [step for step in plan if "totems" in step]
-    check("two pairs of totems", [len(step["totems"]) for step in pairs] == [2, 2], True)
-    check("all four totems", {k for step in pairs for k in step["totems"]} == {k for k, t in level.items() if t["Type"] == crota.TOTEM}, True)
+    check("all four totems, all the time", all(set(step["totems"]) == {k for k, t in level.items() if t["Type"] == crota.TOTEM} for step in plan), True)
     check("the old spawn floor is gone", all(abs(step["floor"] - step["at"][1]) < 90 for step in plan if "go" in step), True)
     for bank, other, part in ((home, far, plan[:at]), (far, home, plan[at + 2:])):
         enemies = [enemy[1] for step in part for enemy in step.get("enemies", ())]
         check("only enemies on this bank", bool(enemies) and all(crota.math.dist(pos, bank) < crota.math.dist(pos, other) for pos in enemies), True)
-    check("both banks have the whole roster", collections.Counter(e[0] for step in plan for e in step.get("enemies", ())) == missions.listed(dungeon), True)
+    swordsmen = {crota.BEARER, crota.GATEKEEPER}
+    check("both banks have the whole roster, without those of the swords", collections.Counter(e[0] for step in plan for e in step.get("enemies", ()))
+          == {kind: count for kind, count in missions.listed(dungeon).items() if kind not in swordsmen}, True)
+    check("places for everybody", [len(swords[kind]) for kind in ("relics", "stands", "guards")] == [5, 5, 2] and len(swords["bearers"]) == 3 and len(swords["knights"]) == 2, True)
+    near = lambda spot, bank, other: crota.math.dist(spot, bank) < crota.math.dist(spot, other)  # noqa: E731
+    check("bearers on this side, Gatekeepers on that one", all(near(e[1], home, far) for kind in ("bearers", "knights") for e in swords[kind])
+          and all(near(e[1], far, home) for e in (*swords["guards"], *after["gatekeepers"]["guards"])), True)
+    for size in (1, 2, 6):
+        cross(dungeon, plan, at, size)
 
 
-    fetch = next(step for step in plan if "crossing" in step)
-    knight = next(step for step in plan if any(kind == crota.BEARER + "_WithShield" for kind, *_ in step.get("enemies", ())))
-    check("sword needed through the shielded Knight", all(step.get("blade") for step in plan[plan.index(fetch) + 1:plan.index(knight) + 1]), True)
-    hero, friend = simfight.session(), simfight.session()
-    hero.dungeon, hero.strikes.data = dungeon, b"data"
-    made, timers, held, damage = [], [], [], []
-    hero.create_in_space = lambda kind, props, spot, *args: made.append((kind, spot)) or str(len(made)).encode()
-    hero.later = lambda seconds, step, call: timers.append(call)
+def team_of(size):
+    host = simfight.session()
+    guests = []
+    for n in range(size - 1):
+        guest = simfight.session()
+        guest.avatar_id, guest.arrived, guest.crew.host = b"G%015d" % n, True, host
+        guests.append(guest)
+    host.crew.guests = guests
+    return host, [host, *guests]
+
+
+def cross(dungeon, plan, at, size):
+    """The swords, one after the other or several at once, and the last Gatekeepers."""
+    over, after = plan[at + 1:at + 3]
+    home, far = over["back"][0], over["crossing"]["far"]
+    hero, team = team_of(size)
+    hero.dungeon, hero.strikes.data, hero.mission, hero.step, hero.arrived = dungeon, b"data", dungeon, at + 1, True
+    timers, held, damage, foes, fell = [], [], [], {}, []
+    made = iter(range(1, 9999))
+    spots = {}
+
+    def create(kind, props, spot, *args):
+        eid = str(next(made)).encode()
+        spots[eid] = spot
+        return eid
+
+    hero.create_in_space = create
+    hero.later = lambda seconds, step, call: timers.append((seconds, call))
     hero.held = lambda: held.append(True)
     hero.damage = lambda eid, hit, amount, **how: damage.append(amount)
-    with patch.object(hero, "later"), patch.object(hero, "held") as finished, patch.object(hero.crew, "standing", return_value=[hero, friend]):
-        hero.acts.begin(pairs[0])
-        pair = hero.acts.totems
-        with patch.object(hero.crew, "members", return_value=[hero, friend]), patch.object(crota.time, "monotonic", return_value=0) as clock:
-            home_side, other_side = [spot for spot, _ in pair.left.values()]
-            hero.position = friend.position = home_side
-            pair.tick()
-            clock.return_value = 15
-            pair.tick()
-            check("one side alone does not count for a team", len(pair.left), 2)
-            friend.position = other_side
-            pair.tick()
-            clock.return_value = 25
-            friend.position = home_side
-            pair.tick()
-            check("one departure resets both clocks", len(pair.since), 0)
-        hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
-        with patch.object(crota.time, "monotonic", side_effect=[-10, -1]):
-            pair.tick()
-            hero.position = friend.position = home
-            pair.tick()
-            check("leaving resets the holds", len(pair.since), 0)
-        hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
-        with patch.object(hero.crew, "members", return_value=[hero, friend]), patch.object(crota.time, "monotonic", side_effect=[0, 11, 12]):
-            pair.tick()
-            pair.tick()
-            check("both players still holding", len(pair.left), 2)
-            pair.tick()
-            check("two players can finish together", finished.call_count, 1)
-        hero.acts.begin(pairs[0])
-        timed_out = hero.acts.totems
-        hero.acts.begin({})
-        timed_out.tick()
-        check("no remaining markers after timeout", len(timed_out.left), 0)
-        check("a late callback cannot skip the next step", finished.call_count, 1)
-    hero.acts.begin(fetch)
-    duel = hero.acts.duel
-    shield = SimpleNamespace(prefab_id=crota.BEARER + "_WithShield")
-    hero.enemies.find = lambda eid: shield if eid == b"guard" else None
-    hero.full[b"guard"] = 100
-    with patch.object(crota.strikes, "arm", return_value=1), patch.object(crota.strikes, "disarm"):
-        for bank in (fetch["at"], far):
-            check("the Chalice is on the right bank", made[-2] == (crota.CUP, bank), True)
-            hero.acts.use(duel.sword)
-            check("he needs light", not duel.own, True)
-            hero.acts.use(duel.cup.eid)
+    hero.crew.members = lambda: team
+    hero.crew.standing = lambda: [one for one in team if not one.combat.dead]
+    hero.enemies.find, hero.enemies.alive = foes.get, lambda *names: list(foes.values())
+    hero.enemies.walk = lambda *args: None
+
+    def comes(enemies):
+        for prefab, spot, *_ in enemies:
+            eid = b"foe%d" % next(made)
+            foes[eid] = SimpleNamespace(eid=eid, prefab_id=prefab, pos=list(spot), arrival=None, post=None, stands=False, wait=0.0)
+            hero.full[eid] = 100
+            hero.helpers.append(eid)
+
+    def dies(eid):
+        hero.acts.gone(eid)
+        foes.pop(eid, None)
+
+    def of(kind):
+        return [eid for eid, foe in foes.items() if foe.prefab_id == kind]
+
+    hero.reinforce = comes
+    for one in team:
+        one.position, one.combat.fall, one.crew.waiting = home, lambda *back: fell.append(back), None
+        one.damage = hero.damage if one is hero else (lambda eid, hit, amount, **how: damage.append(amount))
+    with patch.object(crota.strikes, "arm", return_value="kinetic"), patch.object(crota.strikes, "disarm"):
+        hero.acts.begin(over)
+        duel = hero.acts.duel
+        count = {1: 2, 2: 2, 6: 5}[size]
+        check("how many swords", duel.count, count)
+        asked = []
+        with patch.object(crota.strikes, "objective", lambda player, node, title, text, done, all_: asked.append((player, text, done, all_))):
+            duel.told.clear()
+            duel.watch()
+            duel.watch()
+        check("each is told once what to do, and how many are there", asked == [(one, "Kill the Knight who carries a sword.", 0, count) for one in team], True)
+        check("a bearer for each who can carry one", len(of(crota.BEARER)), min(size, count))
+        check("a Knight goes for the totems", len(of(crota.ANNIHILATOR)), 1)
+        said, real = [], hero.set_attr
+        hero.set_attr = lambda eid, path, value, *more: said.append((path[-1], value and value["startDataJs"]["bbList"][0]["nodeDesc"])) if path[0] == "Task_taskUIControlNodes" else None
+        duel.told.clear()
+        duel.watch()
+        with patch.object(duel, "next", lambda player: ("Something else.", 1, count)):
+            duel.watch()
+        hero.set_attr = real
+        (old, _), (first, _), (gone, nothing), (second, text) = said
+        check("another text has a node of its own, and the old one goes", old != first == gone != second and nothing is None and text == "Something else.", True)
+        hero.acts.struck(b"x", None, {}, 1)
+        if size == 2:
+            before, both = len(of(crota.ANNIHILATOR)), team[:]
+            duel.knight()
+            check("with a team one more Knight comes by the clock", len(of(crota.ANNIHILATOR)), before + 1)
+            del team[1:]
+            duel.knight()
+            check("none for one who is left alone", len(of(crota.ANNIHILATOR)), before + 1)
+            team[:] = both
+        relics = []
+        for n in range(count):
+            who = team[n % size]
+            dies(of(crota.BEARER)[0])
+            blade = duel.blades[0]
+            relics.append(blade.relic)
+            duel.use(blade.sword, who)
+            check("he needs light", not blade.own, True)
+            waits = [call for seconds, call in timers if seconds == deathsingers.LIES]
+            lay, script = blade.sword, {tuple(guard[1]) for guard in over["crossing"]["bearers"]}
+            waits[-1]()
+            check("nobody takes it for a while: it lies where the script has the bearer", blade.sword != lay and blade.home in script and spots[blade.sword] == blade.home, True)
+            who.position = far
+            check("without it nobody gets across", duel.turned_back(who, over["back"]) and fell.pop() == over["back"], True)
+            who.position = home
+            duel.use(duel.cup.eid, who)
+            check("the Chalice crosses", (setattr(who, "position", far), duel.turned_back(who, over["back"]))[1], False)
+            who.position = home
+            duel.turned_back(who, over["back"])
             for _ in range(crota.FULL):
-                timers.pop(0)()
-            hero.acts.use(duel.sword)
-            check("the player holds the sword", bool(duel.own), True)
-            if bank != far:
-                hero.mission, hero.step = dungeon, plan.index(over)
-                friend.crew.host, friend.arrived = hero, True
-                friend.position = far
-                duel.use(duel.cup.eid, friend)
-                check("a teammate may charge while the sword is held", duel.cup.light, 1)
-                stale = timers.pop()
-                hero.acts.begin(over)
-                stale()
-                check("the old step cannot add a stack", duel.cup.light, 1)
-                with patch.object(friend, "bring_back"), patch.object(friend.combat, "fall") as fall, patch.object(friend.crew, "moved") as moved:
-                    friend.gets_somewhere()
-                    check("the Chalice crosses safely", moved.call_count, 1)
-                    for _ in range(crota.FULL):
-                        timers.pop(0)()
-                    check("the charge continues on the new step", friend in duel.cup.lit, True)
-                    friend.gets_somewhere()
-                    check("Enlightened crosses safely", moved.call_count, 2)
-                    duel.cup.dim(friend)
-                    friend.gets_somewhere()
-                    fall.assert_called_once_with(*over["back"])
-                    check("an early crossing cannot advance", moved.call_count, 2)
-                    friend.position = home
-                    friend.gets_somewhere()
-                    check("the near bank is safe", moved.call_count, 3)
-                friend.crew.host = None
-                hero.position, friend.position = home, far
-                with patch.object(hero, "next_step") as advance:
-                    hero.there()
-                    check("a teammate cannot cross for the carrier", advance.call_count, 0)
-                    hero.position, hero.arrived = far, True
-                    check("the sword crosses safely", duel.turned_back(hero, over["back"]), False)
-                    hero.combat.dead = True
-                    hero.there()
-                    check("a dead carrier cannot move the checkpoint", advance.call_count, 0)
-                    hero.combat.dead = False
-                    hero.there()
-                    check("the live carrier reaches the far bank", advance.call_count, 1)
-                with patch.object(hero, "later"):
-                    hero.acts.begin(after)
-                hero.acts.dead()
-        check("one pickup to start, no skipped fight", held == [True], True)
-        check("ordinary bullets cannot hurt the Knight", hero.acts.struck(b"guard", shield, {"hit": True}, 100), 0)
-        duel.strike(b"guard", {}, 2101, friend)
-        duel.strike(b"guard", {}, 2100, hero)
-        duel.strike(b"guard", {}, 2101, hero)
-        check("only the carrier deals light and heavy blows", damage == [25, 50], True)
-        hero.acts.gone(b"guard")
-        check("the sword goes with the Knight", not duel.own and not duel.cup.eid, True)
+                next(call for seconds, call in reversed(timers) if seconds in (crota.BEAT, crota.PASS_TIME))()
+            check("he is Enlightened", who in duel.cup.lit, True)
+            duel.use(blade.sword, who)
+            check("he holds the sword", bool(blade.own) and blade.holder is who, True)
+            who.position = far
+            check("the sword crosses", duel.turned_back(who, over["back"]), False)
+            duel.turned_back(who, over["back"])
+            check("one Gatekeeper comes for it", len(of(crota.GATEKEEPER)), 1)
+            duel.watch()
+            check("he is told that only the sword hurts him", "Only the sword" in duel.told[who][0], True)
+            guard, = of(crota.GATEKEEPER)
+            check("bullets do nothing to him", hero.acts.struck(guard, foes[guard], {"hit": True}, 100), 0)
+            duel.use(hero.acts.scene[duel.stands[0]], who)
+            check("no pedestal before he is dead", duel.placed, n)
+            if n == 0:
+                duel.dead(who)
+                check("who dies loses it, it lies where it was", not blade.own and bool(blade.sword) and who not in duel.cup.lit, True)
+                duel.cup.lit.append(who)
+                duel.use(blade.sword, who)
+                lay = blade.sword
+                waits[-1]()
+                check("not while he has it, and not the old one", blade.sword == lay and bool(blade.own), True)
+                who.position = far
+                duel.turned_back(who, over["back"])
+                check("no second Gatekeeper", len(of(crota.GATEKEEPER)), 1)
+            damage.clear()
+            duel.strike(guard, {}, 2101, team[(n + 1) % size] if size > 1 else None)
+            duel.strike(guard, {}, 2100, who)
+            duel.strike(guard, {}, 2101, who)
+            check("only who has a sword hurts him", damage == [25, 50], True)
+            dies(guard)
+            duel.use(hero.acts.scene[duel.stands[0]], who)
+            check("the sword is on its pedestal", duel.placed == n + 1 and not blade.own, True)
+            check("over there he is safe", duel.turned_back(who, over["back"]), False)
+            check("on once all are there", len(held), int(n + 1 == count))
+            who.position = home
+            duel.turned_back(who, over["back"])
+        check("each sword is another one of the script", len(set(relics)), count)
+        hero.step, held[:] = at + 2, []
+        hero.acts.begin(after)
+        duel = hero.acts.duel
+        check("two last Gatekeepers", len(of(crota.GATEKEEPER)), 2)
+        check("a sword for each, five at most", len(duel.blades), min(5, size))
+        duel.use(duel.blades[0].sword, hero)
+        check("first the Chalice", not duel.blades[0].own, True)
+        duel.use(duel.cup.eid, team[-1])
+        check("one touches it, all are Enlightened", len(duel.cup.lit), size)
+        duel.use(duel.blades[0].sword, hero)
+        check("he has a sword", bool(duel.blades[0].own), True)
+        duel.dead(hero)
+        check("it lies there again", not duel.blades[0].own and bool(duel.blades[0].sword), True)
+        for guard in of(crota.GATEKEEPER):
+            check("not before both are dead", len(held), 0)
+            dies(guard)
+        check("then it goes on", len(held), 1)
+        hero.acts.begin({"totems": over["totems"]})
+        check("the swords go with that", hero.acts.duel is None, True)
+
+
+def totems(dungeon):
+    """A Knight walks to the nearest one, and its clock runs while he stands there."""
+    hero, _ = team_of(1)
+    hero.dungeon = dungeon
+    plan = missions.plan(dungeon)
+    keys, spawn = plan[0]["totems"], next(step for step in plan if "crossing" in step)["crossing"]["knights"][0][1]
+    made, sets, walks, killed = iter(range(1, 99)), [], [], []
+    hero.create_in_space = lambda kind, props, spot, *args: str(next(made)).encode()
+    hero.later = lambda *args: None
+    knight = SimpleNamespace(eid=b"k", prefab_id=crota.ANNIHILATOR, pos=list(spawn), arrival=None, post=None, stands=False, wait=0.0)
+    foes = [knight, SimpleNamespace(eid=b"o", prefab_id="Common_Hive_Thrall_Default_Normal", pos=list(spawn), arrival=None, post=None, stands=False, wait=0.0)]
+    hero.enemies.alive = lambda *names: foes
+    hero.enemies.ground.way = lambda *args: None
+    hero.enemies.walk = lambda who, way: walks.append((who, way))
+    hero.damage = lambda eid, hit, amount: killed.append(eid)
+    with patch.object(crota.time, "monotonic", return_value=0.0) as clock, patch.object(hero.crew, "wipe") as wipe:
+        knight.wait = crota.math.inf
+        hero.acts.begin({"totems": keys})
+        watch = hero.acts.totems
+        check("not before the client has him", len(walks), 0)
+        knight.wait = 0.0
+        watch.tick()
+        check("only the Knight walks, once", [who for who, _ in walks] == [knight], True)
+        watch.tick()
+        check("he is on his way", len(walks), 1)
+        knight.pos, knight.post = walks[0][1][-1], None
+        set_, hero.acts.set = hero.acts.set, lambda key, state, **more: sets.append((key, state))
+        watch.tick()
+        (key, state), = sets
+        check("the client shows its clock", state["Status_state"] == 2 and state["leftTime"] == 12.0 and knight.stands, True)
+        clock.return_value = 11.9
+        watch.tick()
+        check("the team still lives", wipe.call_count, 0)
+        foes.remove(knight)
+        watch.tick()
+        check("he is dead, the clock is off", sets[-1] == (key, {"Status_state": 0, "leaveTimestamp": crota.NOW}), True)
+        foes.append(knight)
+        watch.tick()
+        hero.acts.begin({"totems": keys})
+        check("the clock goes on in the next step", hero.acts.totems is watch and len(watch.since) == 1, True)
+        clock.return_value = 24.0
+        watch.tick()
+        check("its end kills the team, once", wipe.call_count == 1 and killed == [b"k"] and not watch.since, True)
+        hero.acts.set = set_
         hero.acts.begin({})
-        check("no duel after the crossing", hero.acts.duel is None, True)
+        check("nothing stays", hero.acts.totems is None and not set(keys) & set(hero.acts.scene), True)
+
+
+for dungeon in crota.CROSSING:
+    bridge(dungeon)
+    totems(dungeon)
 
 for dungeon in crota.ABYSS:
     plan = missions.plan(dungeon)
@@ -770,7 +882,7 @@ for dungeon in (200603, 200607):
     guards = fight.get("wards", [])
     who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
         enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *(
-        enemy for group in step.get("song", {}).values() for enemy in group)))
+        enemy for group in step.get("song", {}).values() for enemy in group if dungeon == 200607)))  # the list of the normal form leaves those out
     check("Ir Yut: original roster", who == collections.Counter(missions.listed(dungeon)), True)
     check("no empty fights", all(step["enemies"] for step in plan if "enemies" in step), True)
     check("four reinforcement waves", len(fight["help"]), 4)

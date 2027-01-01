@@ -1943,7 +1943,13 @@ class Routes(unittest.TestCase):
             self.assertTrue(all("UniversalPortal" == missions.script(200203)[story[run[0] - 1]["sets"][0][0]]["Type"] for run in runs))
             self.assertTrue(all("breaks" in story[run[-1]] for run in runs[:2]) and all("code" in story[run[-1]] for run in runs[2:]))
             now, timers, nodes = [1000.0], [], []
-            session.entity_call = lambda name, *args, **more: nodes.append(args[2].get("timeLimit")) if name == "Task.StartEtsTaskNode" else None
+            began = []  # who comes later is told the same, and has to see what is left then
+
+            def call(name, *args, **more):
+                if name == "Task.StartEtsTaskNode":
+                    nodes.append(args[2].get("timeLimit"))
+                    began.append(args[2].get("st"))
+            session.entity_call = call
             session.later = lambda seconds, step, what: timers.append((seconds, what))
             with patch.object(menace.time, "monotonic", lambda: now[0]), patch.object(session.crew, "wipe") as wipe:
                 session.next_step(runs[0][0] - 1)
@@ -1952,6 +1958,8 @@ class Routes(unittest.TestCase):
                 alone = menace.LIMIT * menace.codes.LONGER
                 clock = session.acts.clock
                 self.assertEqual((clock.left, nodes[-1]), (alone, alone))
+                self.assertIsNone(began[-2])
+                self.assertLess(abs(began[-1] - menace.time.time()), 5)
                 old = [what for seconds, what in timers if seconds == alone][-1]
                 now[0] += 100
                 session.next_step()  # the same clock goes on

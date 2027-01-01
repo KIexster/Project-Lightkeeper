@@ -932,7 +932,8 @@ class Prologue:
         """An objective: its text on the left and its marks in the world."""
         self.node, self.told = f"prologue{self.step}", (kind, title, text, more)
         if self.acts.clock:
-            more = {"timeLimit": self.acts.clock.left, "showTimeLimit": 1, **more}
+            # st: since when. Who comes later is told the same (crew.Journal), and the client takes off what has passed
+            more = {"timeLimit": self.acts.clock.left, "showTimeLimit": 1, "st": time.time(), **more}
         self.entity_call("Task.StartEtsTaskNode", self.node, kind, {
             "taskTitle": title, "nodeTitle": title, "nodeDesc": text, "style1_type": "Text", "guideModType": 1, **more}, {}, eid=self.avatar_id)
 

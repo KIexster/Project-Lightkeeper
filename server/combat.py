@@ -582,11 +582,17 @@ class Combat:
                 return
             enemy.shot, enemy.shots, enemy.warns = 0, random.randint(*gun.burst), enemy.warnings > 0
             enemy.warnings -= 1
+            enemy.decoy, before = self.session.militia.decoy(enemy, away), enemy.decoy
+            if enemy.decoy != before:
+                self.session.set_props(enemy.eid, {"targetID": enemy.decoy or self.session.enemies.target(enemy).avatar_id.decode()})
             enemy.shoots = now + random.uniform(*gun.first)
             if enemy.shoots > now:
                 return
         enemy.shot += 1
         enemy.shoots = now + (random.uniform(*gun.interval) if enemy.shot < enemy.shots else gun.interval[1] + gun.pause)
+        if enemy.decoy:  # nobody can hurt the allies of a mission
+            self.show_shot(enemy, gun, enemy.decoy, enemy.warns)
+            return
         number = self.show_shot(enemy, gun, self.session.enemies.target(enemy).avatar_id.decode(), enemy.warns)
         self.loose(number, enemy, gun.damage, gun.skill)
         self.session.crew.bots.shot_at(enemy, gun.damage)

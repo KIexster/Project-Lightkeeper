@@ -432,6 +432,7 @@ class Prologue:
         self.taking, self.waits = None, False  # the thing that he is to pick up, and whether he stands there
         self.quest = ""
         self.fight = []  # the enemies of this step
+        self.landing = 0  # how many more of them a ship will bring
         self.helpers, self.to_come = [], []  # and the `help` that has come, and that has not
         self.back, self.floor = None, -1000.0
         self.doors = {}  # those of the first two missions: key in the level script -> entity id
@@ -745,11 +746,11 @@ class Prologue:
                     **missions.ids(things, key), "charid": thing["Property"]["charid"], "Status_state": state}, thing["Property"]["position"])
 
     def ship(self, cls, prefab_id, key, position, yaw=None, **more):
-        """A ship of the Fallen. Nobody can hurt it."""
+        """A ship of the Fallen. Nobody can hurt it. key: None if the level script does not have it."""
         things = missions.script(self.mission)
-        if key not in things or prefab_id not in table("BasePrefab/MonsterPrefab"):
+        if key and key not in things or prefab_id not in table("BasePrefab/MonsterPrefab"):
             return None
-        known = missions.ids(things, key)
+        known = missions.ids(things, key) if key else {}
         if yaw is not None:
             known["rotation"] = [0.0, yaw, 0.0]
         eid = self.create_monster(prefab_id, position, cls=cls, **known, **more)
@@ -766,16 +767,16 @@ class Prologue:
         if not above or not self.bring_all(key, above, [(prefab, place, yaw)]):
             self.helpers += self.enter([enemy])
 
-    def bring_all(self, key, above, crew, after=0.0):
-        """The same for several who jump down one after the other. Returns whether there is such a ship."""
-        skiff = self.ship("SpawnShip", SKIFF, key, above)
+    def bring_all(self, key, above, crew, after=0.0, counts=False, yaw=None):
+        """The same for several who jump down one after the other. counts: they belong to the fight. yaw: where the ship looks. Returns whether there is such a ship."""
+        skiff = self.ship("SpawnShip", SKIFF, key, above, yaw)
         if not skiff:
             return False
         call = asyncio.get_running_loop().call_later
         there = SKIFF_LOADS + SKIFF_ENTERS
         call(SKIFF_LOADS, self.order, skiff, {"enterAnim": SKIFF_COMES})
         for number, one in enumerate(crew):
-            self.later(there + after * number, self.step, functools.partial(self.drop, *one, above))
+            self.later(there + after * number, self.step, functools.partial(self.drop, *one, above, counts))
         call(there + SKIFF_STAYS, self.order, skiff, {"leaveAnim": SKIFF_GOES})
         call(there + SKIFF_STAYS + SKIFF_LEAVES, self.remove_entity, skiff)
         return True
@@ -784,9 +785,14 @@ class Prologue:
         if ship in self.guids:
             self.set_props(ship, props)
 
-    def drop(self, prefab, place, yaw, above):
-        """An enemy jumps down from a ship."""
-        self.helpers += self.enter([(prefab, place, yaw)], above)
+    def drop(self, prefab, place, yaw, above, counts=False):
+        """An enemy jumps down from a ship. counts: the fight is over only when it is dead, too (`lands` of courses.py)."""
+        if not counts:
+            self.helpers += self.enter([(prefab, place, yaw)], above)
+            return
+        self.landing -= 1
+        self.fight = [*self.fight, *self.enter([(prefab, place, yaw)], above)]
+        self.enemies.together(self.fight, [self.position])
 
     def fly(self, key, start, end):
         """A ship flies from one place to another, and is gone."""
@@ -1806,7 +1812,7 @@ class Prologue:
             for other in filter(None, map(self.enemies.find, self.fight[1:])):
                 self.strikes.protect(other, False)
                 towers.take_off(self, other.eid, towers.BUFFS["protect"])
-        if "fight" in step and monster in left and not any(self.monsters.get(m, 0) > 0 for m in left):
+        if "fight" in step and monster in left and not self.landing and not any(self.monsters.get(m, 0) > 0 for m in left):
             if "ends" in step:
                 self.shout(step["ends"])
             self.later(step.get("rest", PAUSE), self.step, self.held)

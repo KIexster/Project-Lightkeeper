@@ -138,7 +138,7 @@ def cross(dungeon, plan, at, size):
 
     hero.reinforce = comes
     for one in team:
-        one.position, one.combat.fall = home, lambda *back: fell.append(back)
+        one.position, one.combat.fall, one.crew.waiting = home, lambda *back: fell.append(back), None
         one.damage = hero.damage if one is hero else (lambda eid, hit, amount, **how: damage.append(amount))
     with patch.object(crota.strikes, "arm", return_value="kinetic"), patch.object(crota.strikes, "disarm"):
         hero.acts.begin(over)

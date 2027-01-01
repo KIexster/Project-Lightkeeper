@@ -30,6 +30,7 @@ OWN = b"Avatar", b"PlayerAvatar", b"SparrowVehicle"  # classes that others.py sh
 APART = 1.2  # metres between two players when all are taken somewhere
 CALLS = "Audio.PlayAudioByBank", "Task.StartEtsTaskNode", "Task.EndEtsTaskNode", "SetMonsterHpUI", "ScreenNotify"  # what the mission tells the player of the host, and is for all
 PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
+ALONE = "own"  # a line on the left of the screen whose node begins like this is for one player only. Every other one of the host is for all
 KNOWN = 1.5  # seconds until the client knows a boss, before his health can be on the screen
 KEPT = 300.0  # so long a place is held (held), and a PvP match goes on without any player, for one who may come back: a match takes about that long, and starting the game again 80 seconds (ours)
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
@@ -125,6 +126,7 @@ class Crew:
         self.alone, self.since = False, 0.0
         self.step = None  # of a guest: the step of the mission that he has heard of
         self.empty = False  # of the host: his player is gone, and the mission goes on for the guests
+        self.lines = set()  # the nodes of the lines on his screen, for a guest: those of this mission
         self.seats = {}  # of the host: whose place is kept if he loses the connection, {role id: his session}. Who leaves by the door has none (Strikes.exit)
         self.film = None  # of a guest: the film that his client has finished with
         self.bots = bots.Bots(session)  # of the host: they take the empty places
@@ -188,7 +190,7 @@ class Crew:
         asyncio.get_running_loop().call_later(KNOWN, lambda: all(eid.encode() in me.guids for eid in args[3]) and me.entity_call("SetMonsterHpUI", *args, eid=me.avatar_id))
 
     def join(self, host):
-        guest, self.host, self.waiting = self.session, host, []
+        guest, self.host, self.waiting, self.lines = self.session, host, [], set()
         for name in SHARED:
             setattr(guest, name, getattr(host, name))
         for name in OF_SHIELDS:
@@ -213,7 +215,9 @@ class Crew:
         if host and self.waiting is None:  # the objective goes from the screen. If the host leaves, each guest does this on his way home
             me = self.session
             if host.strikes.node:
-                me.set_attr(me.avatar_id, ["Task_taskUIControlNodes", host.strikes.node], None)
+                self.lines.add(host.strikes.node)
+            for node in sorted(self.lines):
+                me.set_attr(me.avatar_id, ["Task_taskUIControlNodes", node], None)
             if host.node:
                 me.entity_call("Task.EndEtsTaskNode", host.node, True, eid=me.avatar_id)
         self.host, self.guests, self.waiting, self.seats = None, [], [], {}
@@ -383,6 +387,11 @@ class Crew:
 
     def set(self, path, value, oper):
         self.session.strikes.fireteam.changed(path, value, oper)
+        if path[0] == "Task_taskUIControlNodes":
+            if len(path) == 2:
+                (self.lines.discard if value is None else self.lines.add)(path[1])
+            if path[1].startswith(ALONE):
+                return
         if not self.host and path[0] == "Task_taskUIControlNodes":
             self.journal.node(path, value, oper)
         if self.guests and path[0] in PROPS:

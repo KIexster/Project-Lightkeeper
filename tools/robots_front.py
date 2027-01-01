@@ -40,12 +40,14 @@ faults, first = collections.Counter(), {}
 
 
 def fights():
-    """[(number, place)] of all small fights."""
+    """[(number, place)] of all fights."""
     found = {}
     for space, area in frontlines.bubbles().items():
         for group in area["normalEventGroups"]:
             for number in group:
                 found[number] = space
+        for number in [*area["advancedEventIDs"], *(frontlines.BLOOMING.get(space) or ())[-1:]]:  # the bosses
+            found[number] = space
     return sorted(found.items())
 
 
@@ -55,6 +57,7 @@ class Screen:
         self.fight, self.places, self.aims, self.scenery, self.tasks, self.behind = fight, {}, {}, set(), set(), 0
         self.rays, self.panels, self.dark = {}, {}, 0
         self.mines, self.unlike = {}, 0  # those that are whole, and for how long they have been others than there are
+        self.links, self.wait = set(), 0  # beams between two things, and for how long they have been wrong
         self.batteries, self.doors, self.sockets, self.wrong = {}, {}, {}, 0  # what the client knows of each
         self.barrier = ("InteractWeaponEntity", self.batteries), ("EffectDoor", self.doors), ("InteractSubmitorEntity", self.sockets)
         create, tell, remove, append, pop, attr = one.create_in_space, one.set_props, one.remove_entity, one.list_append, one.list_pop, one.set_attr
@@ -69,6 +72,8 @@ class Screen:
                 self.scenery.add(eid)
             elif kind == "GroupingRayTrap":
                 self.rays[eid] = props["entityKey"]
+            elif kind == "LinkEffectMgrEntity":
+                self.links.add(eid)
             elif kind == "InteractEntity":
                 self.panels[eid] = args[0]
             elif kind in frontmines.LOOKS:
@@ -92,6 +97,7 @@ class Screen:
             self.places.pop(eid, None)
             self.aims.pop(eid, None)
             self.scenery.discard(eid)
+            self.links.discard(eid)
             self.rays.pop(eid, None)
             self.panels.pop(eid, None)
             self.mines.pop(eid, None)
@@ -286,7 +292,7 @@ class Fight(test_frontlines.Players):
             screen = self.screens[one]
             if len(screen.tasks) > 1 or len(screen.places) > 1:
                 self.fault("two tasks or places at once")
-            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks or screen.rays or screen.panels or screen.batteries or screen.doors or screen.sockets or screen.mines):
+            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks or screen.rays or screen.links or screen.panels or screen.batteries or screen.doors or screen.sockets or screen.mines):
                 self.fault("something stays when the fight is over")
             # What a new step brings comes with the next tick
             screen.behind = screen.behind + 1 if sorted(screen.aims.values()) != left else 0
@@ -317,6 +323,10 @@ class Fight(test_frontlines.Players):
                         self.fault("another one has it in his hands")
             elif any(self.hands.values()):
                 self.fault("still has a battery in his hands")
+            beams = len(plan.links.links(plan.steps[plan.number].beam)) if plan else 0
+            screen.wait = screen.wait + 1 if len(screen.links) != beams else 0
+            if screen.wait == 3:
+                self.fault(f"{len(screen.links)} beams on the screen instead of {beams}")
             if len(screen.panels) > 1:
                 self.fault("two terminals at once")
             for props in screen.places.values() if place else ():

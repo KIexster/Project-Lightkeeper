@@ -50,6 +50,7 @@ class Alone(unittest.TestCase):
         self.session.create_in_space = self.create
         self.session.remove_entity = self.gone.append
         self.session.enemies.come = self.come
+        self.session.enemies.walk = lambda enemy, way, *rest: setattr(enemy, "pos", list(way[-1]))
         self.session.rewards.give = lambda *rewards, **more: self.given.extend(rewards)
         self.session.later = lambda *args: None
         self.session.rewards.put = lambda *args: None  # he has no bags here
@@ -84,8 +85,11 @@ class Alone(unittest.TestCase):
         class Group:
             members, guests = [], []
         group = Group()
-        group.members = [type("Enemy", (), {"eid": f"enemy{next(self.numbers)}".encode(), "prefab_id": prefab, "pos": None, "parts": ()})() for prefab in prefabs]
-        self.session.monsters.update({enemy.eid: 100.0 for enemy in group.members})
+        group.members = [type("Enemy", (), {"eid": f"enemy{next(self.numbers)}".encode(), "prefab_id": prefab, "pos": list(point), "parts": (), "way": [], "least": 0.0, "immune": False})()
+                         for prefab in prefabs]
+        group.points, group.props = [list(point)], props
+        for known in (self.session.monsters, self.session.full):
+            known.update({enemy.eid: 100.0 for enemy in group.members})
         self.session.enemies.groups.append(group)
         return group
 
@@ -110,7 +114,9 @@ class Alone(unittest.TestCase):
             if self.mine.number != number:
                 return dead
             for enemy in self.mine.alive():
-                self.session.monsters[enemy.eid], dead = 0, dead + 1
+                if not enemy.immune:
+                    self.session.monsters[enemy.eid] = enemy.least
+                    dead += not enemy.least
             if task := self.mine.front.task:
                 if task.place:
                     self.session.position = task.place.spot

@@ -33,6 +33,58 @@ What it was:
 A login still stops the server for about 0.2 s, because the first arrival in Haven goes through all quests, Triumphs and diaries. When 60 come within six
 seconds, as after a restart of the server, the last one waits for 13 seconds. So 100 is the end for this server, and 60 is comfortable.
 
+## With the game of the host on the same PC (December 31, 2026)
+
+One real game in Haven, the server with real animation data in the steps (`--body 120`, which the table above does not have), below normal priority.
+
+| Players besides him | his game | server | upload, all together |
+|---|---|---|---|
+| 0 | 60 fps, 99 % of the frames under 19 ms | 1 % of a processor | |
+| 10 | the same, one frame of 233 ms in 45 s | 8 % | 1 Mbit/s |
+| 30 | 60 fps, for five seconds up to 39 ms a frame | 39 %, some pings over 2 s | 7 Mbit/s |
+| 60 | 60 fps, one frame of 183 ms | **96 %, a ping takes 0.9 s** | 28 Mbit/s |
+
+His game does not suffer (it was limited to 60 fps; how much room was left is not known). The server did: the same at normal priority without a game, 96 % and 0.83 s. So it is **not the low
+priority**, but the work. After the changes below, without a game and with nothing else running (e2027a6b, 20 s each; "before" is one run only):
+
+| Players | processor | middle ping | one ping in twenty is over | sent again by the players | upload |
+|---|---|---|---|---|---|
+| 60, before | 96 % | 830 ms | 3.2 s | 30,508 | 22 Mbit/s |
+| 60, three runs | 69 to 72 % | 46 to 93 ms | **1.8 to 4.4 s** | 3,813 to 17,525 | 10 to 13 Mbit/s |
+| 30, two runs | 28 to 33 % | 8 ms | 39 to 55 ms | 11 and 809 | 5 Mbit/s |
+| 20, two runs | 17 to 20 % | 5 to 20 ms | 26 to 32 ms | 12 and 21 | 3 Mbit/s |
+
+So 20 and 30 in one place are fine. **60 are not**: most pings are good, but some take seconds, and in one of the three runs the server stood still for 0.9 s. Beside suites and other games (runs of
+67116ab2) it broke down altogether, with pings of 5 and 12 s. Not measured with these changes: a real game beside it; missions; 60 players spread over several places.
+
+- A packet without an answer was sent again after 300 ms, whatever the line needs. When somebody was late, he got everything twice. Now it goes by the measured time, and waits longer
+  each time, [as KCP does](https://github.com/skywind3000/kcp); a lost one goes at once when three later ones have come.
+  The real client confirms one by one (0x56, with the time that stood in our packet), in lists (0x55, u32 numbers, with such a time too), or only says up to where it has everything (`una`).
+  All three count. The greeting gives the first time: otherwise, on a line of more than 300 ms, all goes twice before the first answer, and nobody knows which one an answer means. A packet that later
+  ones have overtaken gets a quarter more than the usual time ([RACK, RFC 8985](https://www.rfc-editor.org/rfc/rfc8985)). With a real game on a line of 400 ms, 1 % loss: before, seven of ten went twice or more.
+- Every datagram made the server look through all packets on their way. Now only when one can be due.
+- Each step was put together anew for each of the 59 who see it. Now once.
+- From the 16th nearest player on, the steps go out with every third tick. Ours.
+
+The launcher lets 20 in as long as the host does not choose otherwise. One player in a full Haven is about 0.2 Mbit/s of the host's upload; in a mission it is far less (not measured).
+
+## The save
+
+All accounts are in one file, which is written whole, and while that happens nobody gets an answer. Measured with copies of a real character (12 KB) and made-up artifacts:
+
+| Accounts, whether they play or not | the file | one save |
+|---|---|---|
+| 20 | 0.3 MB | 3 ms |
+| 300 | 4.8 MB | 43 ms |
+| 20 with 1,000 artifacts each | 4.2 MB | 35 ms |
+| 20 with 4,000 each | 16 MB | 145 ms |
+| 300 with 1,000 each | 63 MB | **549 ms** |
+
+Solo, each reward is saved at once. An open server collects for a second, or for ten times as long as the last save took, so a tenth of its time at most goes there. It is always the state of
+one moment: a server that is killed loses that long, for everybody alike, and never half a reward. The simulated players above have almost nothing in their saves, so this does not show there.
+
+**It gets worse with every account, not only with those who play.** With some hundreds of full ones each account needs a file of its own, so that only who has changed is written. Not built.
+
 ## When the server stands still
 
 Everything in the gate runs in one thread. While it reads tables from a slow disk (the first time after a start, or when games read from the same disk) it
@@ -46,6 +98,19 @@ second, until the ticker is back. It changes nothing in the sessions. The player
 It helps, and it does not cure: with it a real game survives 12 seconds (twice in Haven, once at the beginning of a mission; without it the game is gone),
 but not 15. The first limit fits `connected_timeout` 10 in the client's settings. What the second one is, somewhere between 12 and 15 seconds, is open. The
 cure would be a server that does not stand still: tables read before anybody needs them.
+
+An open server does that now (`server/warm.py`): before the door opens it reads all files of `runtime/tables` and `runtime/levels` once, 210 MB, so that Windows has them at hand. In the
+first two arrivals the server opens some 520 files of the one and 96 of the other, one after the other. Measured on 2026-12-31 with two real games through the door and everything on a hard
+disk, the time of the first arrival (`Space.OnTeleportDone`, "SLOW CALL" in the log):
+
+| | first arrival |
+|---|---|
+| right after a build, all tests and an offline run, without it | **15.3 s** (0.7 s of work), the guest lost the connection |
+| tables, levels and the 22 GB of game packages thrown out of Windows' memory, without it | 2.0 s |
+| the same, with it (reading took 6.5 s before the door opened) | 0.56 s |
+
+The 15 s did not come back in the second run, so what else kept the disk busy then is not known. If Windows drops the files hours later, the first use of one can wait for the disk again;
+for that there is still `gate.Heart`.
 
 ## Several groups at the same time
 
@@ -73,3 +138,12 @@ A fireteam whose members travel one after the other is split if the copy of the 
 - Loopback loses nothing and has no delay. Real connections do.
 - Their characters are new. A player with thousands of artifacts has a much larger save (70 ms for each time it is written, before this change).
 - The server is one process on one processor, whatever the PC has.
+
+## Found by attacking it (2026-12-31, [attack.md](attack.md))
+
+- Sessions stayed in memory for ever, 6.6 MB with each login. Now they end with the player.
+- The titles of the rankings were counted anew over all characters with every look and every login: 40 ms with 300 accounts. On an open server they are kept for 10 s.
+- `DB.avatars()` completes each character once, not with every call (0.8 ms with 300).
+- A call that takes longer than 50 ms says so in the log (`SLOW CALL`).
+- A message into a full channel (`friends.Store.put`, measured by claude-2 with 300 accounts with 50 friends each): 0.44 ms with 40, 200 and 600 full channels, at worst 1.3 ms.
+  Only the save grows with the file: 26 ms with 9.6 MB, 127 ms with 44 MB. With 131 MB it was 7.7 s in one series, which nobody has looked into; 20 players are far from it.

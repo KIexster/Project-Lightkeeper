@@ -10,6 +10,7 @@ import chat
 import friends
 import gate
 import mail
+import players
 import rankings
 
 HOST, PORT = "social.drloader.local", 5222
@@ -21,7 +22,8 @@ SEARCH = {"name", "cursor", "limit"}  # what a search for players holds
 NOW = 19  # svc-user: what time it is
 BROKEN = 500  # an error of ours; the client has a text for it
 BIGGEST = 1 << 20  # bytes of a frame; ours
-sessions = {}  # {aid: the session on the game server}. It stays when he leaves
+HELLO = 1024       # bytes of the first thing the client says (it is 10); ours
+sessions = {}  # {aid: the session on the game server}. It stays when he leaves, until it has ended there and here (left)
 connections = {}  # {aid: his connection to this service}: those are online
 
 
@@ -37,19 +39,26 @@ def frame(part, command, data):
     return HEAD.pack(HEAD.size + len(body), part, command) + body
 
 
-async def serve(reader, writer):
+async def serve(reader, writer, guest=None):
     """One connection. We speak first: a hello without encryption, and three empty texts for what would belong to it."""
-    connection = Connection(writer)
+    connection = Connection(writer, guest)
     writer.write(struct.pack("<IBBHHH", 12, 0, 0, 0, 0, 0))
     try:
         size, = struct.unpack("<I", await reader.readexactly(4))
+        if not 4 <= size <= HELLO:
+            raise ConnectionError(f"a greeting of {size} bytes")
         await reader.readexactly(size - 4)
         while True:
             size, part, command = HEAD.unpack(await reader.readexactly(HEAD.size))
             if not HEAD.size <= size <= BIGGEST:
                 raise ConnectionError(f"a frame of {size} bytes")
+            if guest and not guest.spend(size // players.WEIGHT):
+                raise ConnectionError("more than one player may send")
             data = await reader.readexactly(size - HEAD.size)
+            work = time.thread_time()
             connection.receive(part, command, json.loads(data or b"{}"))
+            if guest and not guest.worked(time.thread_time() - work):
+                raise ConnectionError("more than one player may ask for")
             await writer.drain()
     except (EOFError, ConnectionError) as error:  # IncompleteReadError is an EOFError
         gate.LOGF(f"social: closed ({type(error).__name__})")
@@ -98,6 +107,18 @@ def keep(aid):
         friends.STORE.save()
 
 
+def left(aid):
+    """His session is over and he is not connected here either: only his name card stays. The session holds some 6 MB, and a server that is there for weeks
+    sees many characters."""
+    session = sessions.get(aid)
+    if getattr(session, "ended", False) and aid not in connections:
+        try:
+            keep(aid)
+        except OSError as error:
+            gate.LOGF(f"social: {friends.path()} cannot be read or written: {error!r}")
+        del sessions[aid]
+
+
 def moved(aid, online):
     """He has come or gone. That he has does not depend on whether his friends can be read."""
     try:
@@ -119,7 +140,7 @@ def card(aid, fields):
     return {name: data[name] for name in fields.split(",") if name in data} if fields else data
 
 
-def web(service, path, body):
+def web(service, path, body, guest=None):
     """The answer of a web service. The client asks for it through this one or, for the profile, by HTTPS."""
     data = {}
     if service == "xyq-namecard" and path == "/GetData":
@@ -135,14 +156,16 @@ def web(service, path, body):
 
 
 class Connection:
-    def __init__(self, writer):
+    def __init__(self, writer, guest=None):
+        self.guest = guest  # players.HOST, or a players.Player from outside. None may do nothing
         self.writer, self.aid, self.pushed, self.over = writer, None, 0, False
         self.later = None  # while a question is answered: what is pushed meanwhile comes after the answer
 
     def enter(self, aid):
-        """The first question says whose connection it is, and that stays so. Whether he is who he says is not checked: before the
-        server lets in anybody from another computer, it has to be."""
+        """The first question says whose connection it is, and that stays so. For somebody from outside it has to be a character of his."""
         aid = str(aid or "")
+        if not self.guest or not self.guest.spend() or self.guest is not players.HOST and aid and aid not in gate.DB.of(self.guest.id):
+            return False
         self.aid = self.aid or aid or None
         if self.over or aid and aid != self.aid:
             return False
@@ -159,6 +182,7 @@ class Connection:
             del connections[self.aid]
             chat.Chat(sys.modules[__name__], self.aid).hung_up()
             moved(self.aid, False)
+            left(self.aid)
         self.over = True
 
     def push(self, part, command, payload):
@@ -216,7 +240,7 @@ class Connection:
         if part == MODULES["igc"] and mail.meant(number, payload) and self.aid in sessions:
             return mail.Mail(sessions[self.aid]).answer(payload)
         if part == MODULES["mesh"]:
-            data = web(payload["service"], payload["uri"], json.loads(base64.b64decode(payload["post_body"] or "") or "{}"))
+            data = web(payload["service"], payload["uri"], json.loads(base64.b64decode(payload["post_body"] or "") or "{}"), self.guest)
             return {"service": payload["service"], "headers": {}, "status_code": 200, "response_body": base64.b64encode(data).decode()}
         return {}
 

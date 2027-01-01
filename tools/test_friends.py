@@ -17,7 +17,7 @@ import social
 async def main():
     for aid, name in ("1", "Ana"), ("2", "Bo"), ("3", "Cy"), ("4", "Anabel"):
         character(aid, name, aid != "4")  # she has a character here and has never come
-    server = await asyncio.start_server(social.serve, "127.0.0.1", 0)
+    server = await asyncio.start_server(lambda *link: social.serve(*link, gate.players.HOST), "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     a, b, c = [await Player(aid).enter(port) for aid in "123"]
 

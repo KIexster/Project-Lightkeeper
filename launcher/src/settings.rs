@@ -25,6 +25,9 @@ pub fn has_quality(way: &str, quality: &str) -> bool {
     quality != "native" || way == "fsr3"
 }
 
+/// How many players a host may let in: what one server holds with ease (docs/load.md)
+pub const HOST_MOST: [u32; 6] = [5, 10, 20, 30, 40, 60];
+
 /// The first is that of Windows
 pub const LANGUAGES: [&str; 3] = ["", "es", "en"];
 
@@ -39,6 +42,13 @@ pub struct Settings {
     pub touch: bool,
     /// The name of the save; empty for the main one
     pub save: String,
+    /// The fingerprint of the server that he plays on (online.rs); empty when he plays alone
+    pub server: String,
+    /// For his own server: how others see it, and where they find it from outside (empty: only in his own network)
+    pub host_name: String,
+    pub host_place: String,
+    /// Players from outside at the same time
+    pub host_most: u32,
     /// One of `upscale_modes`, or empty
     pub upscale: String,
     /// A made picture between two of the game. It counts only with a mode of FSR 3.1.
@@ -60,6 +70,10 @@ impl Default for Settings {
             full_size: None,
             touch: false,
             save: String::new(),
+            server: String::new(),
+            host_name: String::new(),
+            host_place: String::new(),
+            host_most: 20,
             upscale: String::new(),
             frame_generation: false,
             vsync: true,
@@ -91,6 +105,10 @@ impl Settings {
                 "fullscreen" => s.fullscreen = value == "yes",
                 "controls" => s.touch = value == "touch",
                 "save" => s.save = value.into(),
+                "server" => s.server = value.into(),
+                "host_name" => s.host_name = value.into(),
+                "host_place" => s.host_place = value.into(),
+                "host_most" => s.host_most = value.parse().ok().filter(|n| HOST_MOST.contains(n)).unwrap_or(s.host_most),
                 "upscale" => s.upscale = value.into(),
                 "frame_generation" => s.frame_generation = value == "yes",
                 "vsync" => s.vsync = value != "no",
@@ -104,13 +122,17 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nupscale={}\nframe_generation={}\nvsync={}\nosiris={}\nlanguage={}\n",
+            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nserver={}\nhost_name={}\nhost_place={}\nhost_most={}\nupscale={}\nframe_generation={}\nvsync={}\nosiris={}\nlanguage={}\n",
             self.width,
             self.height,
             if self.fullscreen { "yes" } else { "no" },
             self.full_size.map(|(w, h)| format!("{w}x{h}")).unwrap_or_default(),
             if self.touch { "touch" } else { "mouse" },
             self.save,
+            self.server,
+            self.host_name,
+            self.host_place,
+            self.host_most,
             self.upscale,
             if self.frame_generation { "yes" } else { "no" },
             if self.vsync { "yes" } else { "no" },
@@ -201,6 +223,10 @@ mod tests {
             fullscreen: true,
             full_size: Some((3840, 2160)),
             touch: true,
+            server: "ABC".into(),
+            host_name: "Home".into(),
+            host_place: "home.example:47123".into(),
+            host_most: 40,
             save: "Año 2 = x".into(),
             upscale: "a".into(),
             frame_generation: true,

@@ -1,6 +1,7 @@
 """The chat (server/chat.py) without the game: python -I tools/test_chat.py [folder with the tables]"""
 import asyncio
 import json
+import unittest.mock
 import os
 import sys
 import types
@@ -19,7 +20,7 @@ async def main():
     gate.LOGF = lambda line: (log.append(line), write(line))
     for aid, name in ("1", "Ana"), ("2", "Bo"), ("3", "Cy"):
         character(aid, name)
-    server = await asyncio.start_server(social.serve, "127.0.0.1", 0)
+    server = await asyncio.start_server(lambda *link: social.serve(*link, gate.players.HOST), "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     a, b, c = [await Player(aid).enter(port) for aid in "123"]
 
@@ -468,6 +469,68 @@ async def main():
     second.cs_BreakIce__ReqReplySayHi(None, 1)
     same("one response", prompts[1:], [(("BreakIce.NotifySayHiDone", "Bo", False), b"Ana")])
     same("each gets one more greeting", greetings(), [(2, 2), (2, 2), (0, 0)])
+
+    # the game's own report button: what he has said comes from the server, and not from who reports
+    words = [one["message"] for one in friends.STORE.get("channels")[whisper]["messages"] if one["poster"] == "2"]
+    first.cs_Accuse__AccuseOther(None, 2, 1, 0, "so  rude", whisper, "a name", "words that he never wrote", "Bo", "", 1)
+    first.cs_Accuse__AccuseOther(None, 1, 1)
+    first.cs_Accuse__AccuseOther(None, [2], {}, 0, 7)
+    first.cs_Accuse__ReportRecruitName(None, 99, 0, "", 2)
+    reports = gate.DB.data["reports"]
+    same("two reports", [(one["by"], one["who"], one["why"]) for one in reports],
+         [("Ana", "Bo", "name: so rude"), ("Ana", "Bo", "reason 99: (the text of a fireteam search)")])
+    same("with his own words", (reports[0]["lines"][-1:], "never wrote" in str(reports)), (words[-1:], False))
+    same("nothing of that in the log", [line for line in log if "so rude" in line], [])
+
+    # a moderator's command: only he sees it, and what came of it
+    for who in a, b, c:
+        await who.told()
+    kept = len(friends.STORE.get("channels")[whisper]["messages"])
+    await say(a, whisper, "/kick Dora go away")
+    said_to = await heard(a)
+    here = chat.place(social.sessions["1"])
+    for wrong in "", {}, {"ex": 5}, {"ex": "x"}, {"ex": '{"channel_type": Infinity}'}:
+        await say(a, here, "/ban", extra=wrong)
+        same("the answer comes all the same", [text for who, text in await heard(a) if not who], [chat.players.HOW])
+    await say(a, here, "/kick Dora go away", extra={"ex": '{"channel_type": 3}'})
+    got = [said["message"] for command, said in await a.told() if command == chat.SAID][1]
+    same("an answer without a sender: the client drops what comes from himself", (got["poster"], json.loads(got["extra"]["ex"])["channel_type"], got["channelId"]), ("", 3, here))
+    same("he sees it and the answer", (len(said_to), said_to[0], said_to[1][1].startswith("Nobody has this name.")), (2, ("1", "/kick Dora go away"), True))
+    same("nobody else does, and nothing is kept", (await heard(b), len(friends.STORE.get("channels")[whisper]["messages"])), ([], kept))
+    same("nor in the log", [line for line in log if "go away" in line], [])
+
+    # nobody can fill the disk, or stop the server with whispers
+    chat.KEPT = 200
+    channel, stamp = friends.STORE.get("channels")[whisper], lambda: os.stat(friends.path()).st_mtime_ns
+    for n in range(20):
+        channel["messages"].append({**channel["messages"][-1], "message": "x" * 15000, "messageId": f"long {n}"})
+    before = channel["messages"][-1]["ts"]
+    same("said", (await say(a, whisper, "the last one"))["done"], True)
+    kept = channel["messages"]
+    same("the newest stay, and not too much of them", (kept[-1]["message"], len(kept)), ("the last one", 14))
+    gate.DB.calm, start = True, stamp()
+    for n in range(5):
+        await say(a, whisper, f"storm {n}")
+    same("an open server saves them together", (stamp() == start, friends.STORE.due is not None, [one["message"] for one in channel["messages"][-2:]]), (True, True, ["storm 3", "storm 4"]))
+    friends.STORE.attempt()
+    same("and then all of them", (friends.STORE.due, "storm 4" in open(friends.path(), encoding="utf-8").read()), (None, True))
+    gate.DB.calm = False
+    with unittest.mock.patch.object(friends.STORE, "replace", side_effect=OSError(28, "full")):
+        await say(a, whisper, "is not kept")
+        same("solo: what cannot be saved has not happened", channel["messages"][-1]["message"], "storm 4")
+        friends.STORE.attempt()  # as the ticker does
+        same("it is tried again", friends.STORE.due is not None, True)
+    friends.STORE.write()
+    made = [await a.ask(IGC, chat.ENSURE, {"targets": ["3"], "p2p": False, "channelName": f"g{n}"}) for n in range(chat.GROUPS + 1)]
+    mine = [one for one in friends.STORE.get("channels").values() if one["type"] == chat.GROUP and one.get("by") == "1"]
+    same("not more groups than that", (made[-1], len(mine)), (friends.FULL, chat.GROUPS))
+    for one in made[:-1]:
+        await a.ask(IGC, chat.OWNER, {"channelId": one["channelInfo"]["channelId"], "toAid": "3"})
+    same("giving them away does not help", await a.ask(IGC, chat.ENSURE, {"targets": ["3"], "p2p": False, "channelName": "x"}), friends.FULL)
+    same("and takes nothing from the other one", isinstance(await c.ask(IGC, chat.ENSURE, {"targets": ["1"], "p2p": False, "channelName": "x"}), dict), True)
+    for n in range(40):
+        await say(a, whisper, chr(0x1F600) * 1000, at_aids=["9" * 500] * 100)
+    same("what counts is what the file gets", len(json.dumps(channel["messages"])) < chat.MUCH + 2000, True)
 
     same("mail is still mail", (await a.ask(IGC, 323, {"before_time": 0, "limit": 50, "excludeStates": ["deleted"]}))["data"], [])
     for who in a, b, c:

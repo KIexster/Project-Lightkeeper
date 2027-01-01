@@ -3,7 +3,7 @@
 Both belong to the leader: a listing says what he wants to play, and others find it in their list; a code lets somebody in who has got it from him.
 Nothing is saved. Whoever is the next leader takes over both (Team.lead)."""
 import math
-import random
+import secrets
 import time
 
 import combat
@@ -93,7 +93,7 @@ class Board:
     def new_code(self):
         if self.team.leads:
             used = {board.code for board in boards()}
-            self.code = next(code for code in iter(lambda: random.randrange(*CODES), None) if code not in used)
+            self.code = next(code for code in iter(lambda: CODES[0] + secrets.randbelow(CODES[1] - CODES[0]), None) if code not in used)
             self.until = float(int(time.time() + VALID))
             self.show()
 

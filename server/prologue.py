@@ -56,6 +56,7 @@ KEY_PHASE, LANDS, OVER = 57, 3, (5, 6)  # in a CMD_SKILL: how far a skill has go
 KEY_LAST = 247  # and there, too: it is the last one of its volley
 KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
 KEY_BURSTS = 48  # in a CMD_HIT (KEY_MULTI_EXPLODE_INFO_DICT): several explosions, see bursts
+MOST_PELLETS, MOST_BURSTS = 13, 10  # of one shot (combat.pellets) and of one blow (blades.py): the client says how many, and a guest's can be a changed one
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
     21, 27, 40, 51, 87, 103, 168
@@ -365,12 +366,12 @@ def pellets(targets):
     (SyncBulletHarmResult._DoReportHit). One record for each part of an enemy, with how many hit it: each does the damage of the bullet."""
     for who, landed in targets.items():
         parts = {}
-        for place, *more in landed:
+        for place, *more in landed[:MOST_PELLETS]:
             part = more[0] if isinstance(more[0], str) else more[1]
             hit = parts.setdefault(part, {KEY_TARGET_ID: who, KEY_HIT_POS: place, combat.KEY_HIT_PART: part, combat.PELLETS: 0})
             hit[combat.PELLETS] += 1
         for hit in parts.values():
-            hit[combat.WHOLE] = len(landed)
+            hit[combat.WHOLE] = min(len(landed), MOST_PELLETS)
         yield from parts.values()
 
 
@@ -395,7 +396,12 @@ def hits_in(data):
 def bursts(found):
     """Explosions that come together, as those of the splinters of a sword: [[[where, how many of them there], [[position, part, enemy], ...]], ...].
     One record for each enemy of each, with how many hit it."""
+    left = MOST_BURSTS
     for (spot, count), reached in found:
+        if type(count) is not int or count < 1 or not left:
+            continue
+        count = min(count, left)
+        left -= count
         parts = {}
         for place, part, who in reached:
             if who not in parts or math.dist(place, spot) < math.dist(parts[who][0], spot):
@@ -1622,6 +1628,8 @@ class Prologue:
             if self.perks.charged:
                 spot, foot = hit[combat.BURST], self.places.get(hit[KEY_TARGET_ID].encode())
                 self.blades.light([spot[0], min(spot[1], foot[1]) if foot else spot[1], spot[2]], uid, weapon)
+        else:  # nothing else throws splinters, whatever the client says
+            hit[combat.PELLETS] = 1
 
     def crack(self, hit, grenade):
         """What a hit of the weapon costs a thing that is as hard as an enemy."""

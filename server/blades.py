@@ -15,6 +15,7 @@ SPLINTERS = {"aw12s02": (2105, 2104)}  # sword -> its splinters: without and wit
 FLAMES, RADIUS = "e20001", 3.0  # how the ground burns, and how far (the client's spell 884)
 EVERY = 0.5  # seconds between two burns (BuffInfo 733, GapTime)
 APART = 1.5  # OURS: two bursts that are nearer to each other than this light one fire
+MOST = 64  # fires of one player at a time; ours. They go by these numbers, too (light)
 FULL = "Weapon_swordFull"
 SWORD = 12  # WeaponData.gunType
 EXOTIC, HEAVY_EXOTIC, HEAVY = 127, 6, 3  # WeaponData.gunQualityType; what a heavy blow takes, see price
@@ -72,10 +73,10 @@ class Blades:
     def light(self, spot, uid, weapon):
         """The splinter of a charged attack has burst: the ground burns."""
         lasts, now = combat.table("BulletData").get(str(splinter(weapon, True)), {}).get("magicfieldTimeout", 5.0), time.monotonic()
-        if any(math.dist(one[0], spot) < APART and one[1] - now > lasts - EVERY for one in self.fires):
+        if len(self.fires) >= MOST or any(math.dist(one[0], spot) < APART and one[1] - now > lasts - EVERY for one in self.fires):
             return
         self.fires.append([tuple(spot), now + lasts, uid])
-        self.number = (self.number + 1) % 64
+        self.number = (self.number + 1) % MOST
         me = self.session.avatar_id
         if me in self.session.guids:
             self.session.entity_call("SFX.PlayEffectInWorldByServer", f"flames{self.number}", FLAMES, list(spot), [0.0, 0.0, 0.0], lasts, [1.0, 1.0, 1.0],

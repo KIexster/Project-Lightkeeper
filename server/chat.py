@@ -16,6 +16,7 @@ import time
 import friends
 import gate
 import mentor
+import players
 import voice as nodes
 
 ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
@@ -32,6 +33,7 @@ LETTERS = {WHISPER: "P", GROUP: "U"}  # that an id begins with: ChatComponent go
 NOT_IN = 40032  # no such channel, or not his. The client goes on with the id that it has
 CONTACTS = 50  # whispers on the list of a player, the newest ones. Ours
 KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group, characters of a message with its extra; ours
+MUCH, GROUPS = 200_000, 20  # bytes of all messages of a channel that is saved, groups that one player can make; ours
 
 
 WORLD, PLACE, TUTOR = 12, 4, 15  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT, TUTOR_OFFICIAL_CHAT (the Mentor channel)
@@ -204,7 +206,8 @@ class Chat:
             before = self.voices(name, inside)
             inside[self.aid] = {"joinTs": now(), "state": MIC_SHUT}
             self.voice_news(IN_VOICE, name, before)
-        node = nodes.NODE.admit(name, self.aid, lambda one, other: self.together(text, one, other))
+        link = self.social.sessions[self.aid].addr
+        node = nodes.NODE.admit(name, self.aid, lambda one, other: self.together(text, one, other), link.guest.voice if hasattr(link, "guest") else None)
         return {**self.voice_row(name, channel), **({"channelConfig": {"audio_channel_info": node}} if node else {})}
 
     def voice_row(self, name, channel):
@@ -250,9 +253,9 @@ class Chat:
                 self.voice_news(NEW_MIC, voice(text), before)
 
     def together(self, name, one, other):
-        """Both are (still) in that channel, and neither has blocked the other."""
+        """Both are (still) in that channel, neither has blocked the other, and the speaker (one) is not muted by a moderator."""
         sessions = self.social.sessions
-        return all(aid in sessions and aid in self.social.connections and name in rooms(sessions[aid]) for aid in (one, other)) and not (
+        return not players.muted(one) and all(aid in sessions and aid in self.social.connections and name in rooms(sessions[aid]) for aid in (one, other)) and not (
             friends.has_blocked(one, other) or friends.has_blocked(other, one))
 
     def row(self, name, channel):
@@ -315,9 +318,9 @@ class Chat:
         if command == READ and channel["type"] in HALLS:
             return {"channelId": name}
         if command == READ:
-            with friends.STORE.change("channels"):
-                me = table()[name]["members"][self.aid]
-                me["read"] = max(me["read"], min(friends.number(wish.get("ts")), last(channel)))
+            me = channel["members"][self.aid]
+            if (read := min(friends.number(wish.get("ts")), last(channel))) > me["read"]:
+                friends.STORE.put(me, "read", read)
             return {"channelId": name}
         if channel["type"] == GROUP:
             self.manage(command, name, channel, wish)
@@ -331,7 +334,7 @@ class Chat:
             raise friends.Refused(NOT_IN)
         before, everybody, owner, gone = self.summary(name, channel, self.aid), list(channel["members"]), channel["owner"], []
         about = wish.get("channelInfo") if isinstance(wish.get("channelInfo"), dict) else {}
-        with friends.STORE.change("channels"):
+        with friends.STORE.change("channels", only=name):
             if command == LEAVE:
                 gone = [self.aid]
             elif command == KICK:
@@ -388,10 +391,12 @@ class Chat:
             if name in table():
                 return name, table()[name]
         else:
+            if sum(one["type"] == GROUP and one.get("by", one["owner"]) == self.aid for one in table().values()) >= GROUPS:
+                raise friends.Refused(friends.FULL)  # nobody may fill the disk with groups. One that he gives away still counts for him, not for the other
             name = LETTERS[GROUP] + secrets.token_hex(12)
         extra = wish.get("extra") if len(json.dumps(wish.get("extra"))) <= LONG else None
         channel = {"type": WHISPER if wish.get("p2p") else GROUP, "name": friends.text(wish.get("channelName")), "owner": self.aid,
-                   "extra": extra or {}, "made": now(), "members": {}, "messages": []}
+                   "extra": extra or {}, "made": now(), "by": self.aid, "members": {}, "messages": []}
         if len(others) >= MANY:
             raise friends.Refused(friends.FULL)
         return name, self.enter(name, channel, [self.aid, *others])
@@ -410,7 +415,7 @@ class Chat:
             raise friends.Refused(friends.FULL)
         before = self.summary(name, channel, None) if channel["members"] else None
         if fresh:
-            with friends.STORE.change("channels"):
+            with friends.STORE.change("channels", only=name):
                 table()[name] = channel
                 for aid in fresh:
                     if aid in channel.get("out", ()):
@@ -419,14 +424,32 @@ class Chat:
             self.changed(JOINED if before else CREATED, list(channel["members"]), name, channel, before, fresh)
         return channel
 
+    def answered(self, channel, one, text):
+        """The server's own words under what he wrote (one). ChatComponent.on_channel_message_received drops all that has himself as the sender, since it has shown his text
+        already, and SaveChatMessage writes "admin" for one without a sender. A whisper needs a number there (ShowP2PMsg), so for that it comes in Nearby."""
+        name = one["channelId"]
+        try:
+            kind = friends.number(json.loads(one["extra"]["ex"])["channel_type"])  # ChatChannelType: the client names it with every message
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+            kind = PLACE
+        if channel["type"] == WHISPER and self.aid in self.social.sessions:
+            name, kind = place(self.social.sessions[self.aid]), PLACE
+        self.push(self.aid, SAID, {"message": {**one, "messageId": secrets.token_hex(12), "poster": "", "channelId": name, "messageType": 0, "message": text,
+                                               "extra": {"ex": json.dumps({"canTranslate": 0, "channel_type": kind})}}})
+
     def say(self, name, channel, wish):
         extra = wish.get("extra", "")
         if len(str(wish.get("message") or "")) + len(json.dumps(extra)) > LONG:
             raise friends.Refused(NOT_IN)
         one = {"messageId": secrets.token_hex(12), "message": str(wish.get("message") or ""), "poster": self.aid, "ts": now(channel),
                "channelId": name, "messageType": friends.number(wish.get("messageType")), "at_all": bool(wish.get("at_all")),
-               "at_aids": [str(aid) for aid in wish.get("at_aids") or ()][:MANY], "extra": extra}
+               "at_aids": [str(aid)[:32] for aid in list(wish.get("at_aids") or ())[:MANY]], "extra": extra}
         everybody = list(channel["members"])
+        # Only he sees it, and what the matter is
+        if reason := players.spoken(one["message"], getattr(self.social.connections.get(self.aid), "guest", None)) or players.muted(self.aid):
+            self.push(self.aid, SAID, {"message": one})
+            self.answered(channel, one, reason)
+            return one["messageId"]
         if channel["type"] in HALLS:
             if channel["type"] == PACK:
                 # The wire timestamps can run ahead in a burst. Compare actual send time with membership instead.
@@ -442,9 +465,13 @@ class Chat:
         elif channel["type"] == WHISPER and any(friends.has_blocked(aid, self.aid) for aid in everybody):
             everybody = [self.aid]  # it goes nowhere, and he is not told why
         else:
-            with friends.STORE.change("channels"):
-                channel["messages"].append(one)
-                del channel["messages"][:-KEPT]
+            kept, size = [], 0
+            for old in reversed([*channel["messages"], one][-KEPT:]):  # the last ones, and not more text than MUCH
+                size += len(json.dumps(old))  # as it stands in the file, where an emoji has twelve characters
+                if kept and size > MUCH:
+                    break
+                kept.append(old)
+            friends.STORE.put(channel, "messages", kept[::-1])
         if channel["type"] == WHISPER and len(everybody) == 2:
             for aid, other in (everybody, everybody[::-1]):
                 if (his := self.social.sessions.get(aid)) and his.avatar_id in his.guids:  # first, so that the list knows him when the message comes
@@ -470,8 +497,36 @@ class Chat:
         return one["messageId"]
 
 
+def said(session, aid):
+    """What this player has read from that one last, as the server has it: a report must not be able to put words into somebody's mouth."""
+    import social
+    his = Chat(social, str(session.avatar["roleid"]))
+    channels = [his.hall(name) for name in rooms(session)] if his.aid in social.sessions else []
+    channels += [one for one in table().values() if his.aid in one["members"]]
+    lines = [one for channel in channels if channel for one in his.seen(channel) if one["poster"] == str(aid)]
+    return [one["message"] for one in sorted(lines, key=lambda one: one["ts"])]
+
+
 class Handlers:
     """For GateSession: the client learns from the game server which channels there are."""
+    def accuse(self, uid, reason, more, what=""):
+        """The game says "report sent" by itself, whatever comes of it."""
+        why = ": ".join(filter(None, (players.REASONS.get(reason, f"reason {reason}") if type(reason) is int else "other", players.text(more), what and f"({what})")))
+        players.report(self, str(uid), why, said(self, uid))
+
+    # CommonReportUI. Of these, only who, why and his own words count; names and messages in there are what his game says, not what the server knows
+    def cs_Accuse__AccuseOther(self, eid, uid=0, reason=0, _part=0, more="", *rest):
+        self.accuse(uid, reason, more)
+
+    def cs_Accuse__AccuseComment(self, eid, uid=0, _kind=0, reason=0, _part=0, more="", *rest):
+        self.accuse(uid, reason, more, "a comment")
+
+    def cs_Accuse__ReportChannelName(self, eid, reason=0, _part=0, more="", uid=0, *rest):
+        self.accuse(uid, reason, more, "the name of a channel")
+
+    def cs_Accuse__ReportRecruitName(self, eid, reason=0, _part=0, more="", uid=0, *rest):
+        self.accuse(uid, reason, more, "the text of a fireteam search")
+
     def nearby_player(self, uid):
         import social
         players = pair(social, str(self.avatar["roleid"]), str(uid))
@@ -534,7 +589,7 @@ class Handlers:
         channel = table().get(LETTERS[WHISPER] + "_".join(sorted([me, other])))
         if not channel or me not in channel["members"] or other not in contacts(me):
             return
-        with friends.STORE.change("channels"):
+        with friends.STORE.change("channels", only=LETTERS[WHISPER] + "_".join(sorted([me, other]))):
             channel.setdefault("gone", {})[me] = last(channel)
         self.set_attr(eid, ["Friend_recentContacts", other], None)
 

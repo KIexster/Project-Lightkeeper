@@ -128,3 +128,16 @@ with `--no-voice` in the same fireteam has no voice buttons and goes on. A hidde
 
 - A real microphone tried in the game: so far only the sound file went this way, with everything but `audio_in.c`, and that only with made-up microphones.
 - Three players at once in the game, and an opponent in a match. Without the game (four engines at the node): two who talk at the same time are both heard by the third, and the one in another room hears nothing.
+
+## Between two PCs
+
+A guest's game reaches the voice node through his own `guest.py` and the door (docs/players.md), as a stream of the same connection; it gets the address
+of his side (`Guest.voice` in `server/door.py`), never one of the host. Tried with two hidden games as guests in one fireteam, everything on one
+computer (127.0.0.2 the host, 127.0.0.3 a bad line made by `tools/lagline.py`), a made-up microphone:
+
+| Line | Packets in 20 s | What the other game played |
+|---|---|---|
+| as it is | 313 of 313 | the whole speech |
+| 100 ms there and back, 2 % lost | 324 of 324 | the whole speech |
+
+Muted by the host: nothing more is passed on; unmuted: it goes on. Out of the fireteam: silence. Not tried: two real computers, real microphones.

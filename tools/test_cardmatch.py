@@ -38,11 +38,11 @@ class Pair(unittest.TestCase):
             self.skipTest("needs local Shadowshaper tables")
         self.sessions = {"1": player(1), "2": player(2)}
         self.a, self.b = [s.duels for s in self.sessions.values()]
-        self.social = types.SimpleNamespace(sessions=self.sessions, online=lambda aid: True)
+        self.social = types.SimpleNamespace(sessions=self.sessions, connections={}, online=lambda aid: True)
         self.channel = dict(members=dict.fromkeys(self.sessions), type=chat.WHISPER, messages=[])
         self.blocked = self.enterContext(patch.object(friends, "has_blocked", return_value=False))
         self.enterContext(patch.object(friends, "STORE", MagicMock()))
-        self.enterContext(patch.object(gate, "DB", MagicMock()))
+        self.enterContext(patch.object(gate, "DB", MagicMock(data={}, avatars=lambda: {})))
 
     def say(self, sender):
         talk = chat.Chat(self.social, sender)

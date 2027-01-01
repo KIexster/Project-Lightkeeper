@@ -689,7 +689,7 @@ class Rewards:
         reward, chosen = (entry("ItemData", item).get("clsParam") or {}).get("reward"), how.get("index")
         drops, found = entry("RewardDetail", reward), collections.Counter()
         picks = picked(chosen, number, drops) if chosen else {}
-        if number < 1 or not drops or picks is None:
+        if type(number) is not int or number < 1 or not drops or picks is None:
             self.session.log(f"cannot open {number} x item {item}: {how}")
             return
         if not self.pay(item, number):

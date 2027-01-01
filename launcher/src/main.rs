@@ -5,8 +5,10 @@
 mod backdrop;
 mod canvas;
 mod game;
+mod host;
 mod json;
 mod mods;
+mod online;
 mod pick;
 mod prepare;
 mod saves;
@@ -16,6 +18,7 @@ mod win;
 mod window;
 
 use game::Game;
+use host::{Host, Hosting};
 use prepare::Preparer;
 use saves::Saves;
 use settings::{upscale_modes, Settings};
@@ -26,12 +29,15 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 const DEFAULT_PORT: u16 = 47000;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// For a server with guests: the games on this computer come first
+const BELOW_NORMAL: u32 = 0x0000_4000;
 /// The first start makes the emulator's certificates and keys, which takes a few seconds.
 const SERVER_START: Duration = Duration::from_secs(60);
 
@@ -95,6 +101,7 @@ fn find_root(start: &Path) -> Option<PathBuf> {
     start.ancestors().find(|d| d.join("server/drserver.py").is_file() && d.join("loader").is_dir()).map(Path::to_path_buf)
 }
 
+#[derive(Clone)]
 struct Paths {
     root: PathBuf,
     runtime: PathBuf,
@@ -194,17 +201,37 @@ fn choose_port(wanted: Option<u16>) -> Result<u16, String> {
 }
 
 /// The server opens its UDP port last, when its keys are ready.
-fn wait_for_server(server: &mut Child, port: u16, limit: Duration) -> Result<(), String> {
-    let start = Instant::now();
+/// False if the player no longer wants to wait in the line of a full server. place: where he is in it, if he is
+fn wait_for_server(
+    mut server: Option<&mut Child>,
+    port: u16,
+    limit: Duration,
+    place: &dyn Fn() -> Option<u32>,
+) -> Result<bool, String> {
+    let mut start = Instant::now();
     while start.elapsed() < limit {
-        if let Some(status) = server.try_wait().map_err(|e| e.to_string())? {
+        if let Some(status) = ended(&mut server).map_err(|e| e.to_string())? {
             return Err(format!(
                 "{} ({status})",
                 tr("The server stopped while starting.", "El servidor se ha cerrado al arrancar.")
             ));
         }
         if UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).is_err() && TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok() {
-            return Ok(());
+            return Ok(true);
+        }
+        if place().is_some() {
+            let stay = win::wait_box(tr("The server is full", "El servidor está lleno"), &mut || {
+                let place = place().filter(|_| matches!(ended(&mut server), Ok(None)))?;
+                Some(format!(
+                    "{} {place}\n{}",
+                    tr("Your place in the line:", "Tu puesto en la cola:"),
+                    tr("The game starts by itself when it is your turn.", "El juego se inicia solo cuando te toque.")
+                ))
+            });
+            if !stay {
+                return Ok(false);
+            }
+            start = Instant::now();
         }
         sleep(Duration::from_millis(100));
     }
@@ -240,15 +267,27 @@ fn game_command(paths: &Paths, port: u16, extra: &[String]) -> Command {
     c
 }
 
+/// An open server is not ours to watch: it has somebody who brings it back
+fn ended(server: &mut Option<&mut Child>) -> io::Result<Option<ExitStatus>> {
+    server.as_mut().map_or(Ok(None), |s| s.try_wait())
+}
+
+/// `guest.py` ends with this when the other server does not want him any more, or is closed
+const PUT_OUT: i32 = 3;
+
 /// Waits for the game. If the server stops first, the game cannot go on for long: say so, but let the player close it.
-fn wait_for_game(game: &mut Child, server: &mut Child) -> io::Result<(ExitStatus, Option<ExitStatus>)> {
+/// `remote`: the server is somebody else's. When that one has put him out, the game would only say "Network unstable", so it ends and he reads why.
+fn wait_for_game(game: &mut Child, mut server: Option<&mut Child>, remote: bool) -> io::Result<(ExitStatus, Option<ExitStatus>)> {
     let mut server_end = None;
     loop {
         if let Some(status) = game.try_wait()? {
             return Ok((status, server_end));
         }
         if server_end.is_none() {
-            server_end = server.try_wait()?;
+            server_end = ended(&mut server)?;
+            if remote && server_end.is_some_and(|s| s.code() == Some(PUT_OUT)) {
+                game.kill()?;
+            }
         }
         sleep(Duration::from_millis(200));
     }
@@ -318,22 +357,39 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         }
         settings.save.clear();
     }
-    let (upscalers, draw_size, frame_generation, no_vsync, bodies) = paths.known();
-    if !options.play {
+    let known = paths.known();
+    let hosting = python.clone().map(|python| {
+        let (paths, saves, wanted) = (paths.clone(), Saves::new(&paths.runtime), options.port);
+        Rc::new(Hosting::new(move |settings| open_server(&paths, &python, &saves.path(&settings.save), wanted, settings)))
+    });
+    let remote = python.clone().map(|python| {
+        let (paths, wanted) = (paths.clone(), options.port);
+        Rc::new(Hosting::new(move |settings| tend_server(&paths, &python, wanted, settings)))
+    });
+    if options.play {
+        let python = python.ok_or(tr("Python 3.14 was not found.", "No se encuentra Python 3.14."))?;
+        return run_game(options, &settings, &paths, &python, &saves, &known, None, log);
+    }
+    loop {
         // The server keeps the save in its memory and writes it again: no changes to the files while it runs
         let port = options.port.unwrap_or(DEFAULT_PORT);
+        let (upscalers, draw_size, frame_generation, no_vsync, bodies) = known.clone();
         let checks = ui::Checks {
             loader: paths.loader.is_file(),
             python: python.is_some(),
-            upscalers: upscalers.clone(),
+            upscalers,
             draw_size,
             frame_generation,
             no_vsync,
             bodies,
             refresh: window::refresh(),
+            way: python.as_ref().map(|p| online::Way::new(p, &paths.root, &paths.runtime)),
             preparer: python.as_ref().map(|p| Preparer::new(p, &paths.root, &paths.runtime, &paths.loader, &paths.dump)),
+            hosting: hosting.clone(),
+            remote: remote.clone(),
         };
-        let in_use = || window::game_is_open() || !port_is_free(port);
+        let open = || hosting.as_ref().is_some_and(|h| h.now.borrow().is_some());
+        let in_use = || window::game_is_open() || open() || !port_is_free(port);
         let play = window::show(&mut settings, &saves, &paths.game(), checks, &in_use)?;
         SPANISH.store(settings.spanish(win::system_is_spanish()), Ordering::Relaxed);
         if let Err(e) = settings.store(&file) {
@@ -341,11 +397,101 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         }
         if !play {
             log.line("closed without playing");
-            return Ok(());
+            return Ok(()); // an own server ends with it
+        }
+        let python = python.as_ref().ok_or(tr("Python 3.14 was not found.", "No se encuentra Python 3.14."))?;
+        let own = hosting.as_ref().map(|h| h.now.borrow());
+        let own = own.as_ref().and_then(|h| h.as_ref());
+        let result = run_game(options, &settings, &paths, python, &saves, &known, own, log);
+        if own.is_none() {
+            return result;
+        }
+        // The guests play on, and the window is there again
+        if let Err(e) = result {
+            log.line(&format!("error: {e}"));
+            win::error_box(&e);
         }
     }
-    let python = python.ok_or(tr("Python 3.14 was not found.", "No se encuentra Python 3.14."))?; // the window does not play without it
-                                                                                                  // A DRGATE_DB of the environment is for who starts the game without the window
+}
+
+/// The server on this computer. Osiris is in the game only while his mod is there and on, whatever the environment says.
+fn own_server(paths: &Paths, python: &Path, save: &Path, port: u16, settings: &Settings) -> Command {
+    let mut command = Command::new(python);
+    if settings.osiris && paths.game().mods().model() != mods::Model::None {
+        command.env("DRGATE_OSIRIS", "1");
+    } else {
+        command.env_remove("DRGATE_OSIRIS");
+    }
+    command.arg("-I").arg(paths.root.join(r"server\drserver.py")).arg("--log").arg(paths.runtime.join("server.log"));
+    command.args(["--port", &port.to_string()]).env("DRGATE_DB", save).current_dir(&paths.root).stdin(Stdio::null());
+    command
+}
+
+/// The same, open for others
+fn open_server(paths: &Paths, python: &Path, save: &Path, port: Option<u16>, settings: &Settings) -> Result<Host, String> {
+    let port = choose_port(port)?;
+    let (paths, python, save, settings) = (paths.clone(), python.to_path_buf(), save.to_path_buf(), settings.clone());
+    let (runtime, chosen) = (paths.runtime.clone(), settings.save.clone());
+    let make = move || {
+        // Each time anew: this computer may have got another address
+        let address = online::own_address().ok_or(io::ErrorKind::NetworkUnreachable)?;
+        let out = File::create(paths.runtime.join("server.out.txt"))?;
+        let mut command = own_server(&paths, &python, &save, port, &settings);
+        command.args(["--open", &address, "--most", &settings.host_most.to_string()]).creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL);
+        for (option, value) in [("--name", &settings.host_name), ("--public", &settings.host_place)] {
+            if !value.trim().is_empty() {
+                command.arg(format!("{option}={}", value.trim()));
+            }
+        }
+        command.stderr(out.try_clone()?).stdout(out);
+        Ok(command)
+    };
+    Host::start(Box::new(make), port, &runtime.join("host.key"), &chosen).map_err(|e| e.to_string())
+}
+
+/// The connection to the server of somebody else without a game, to look after its players
+fn tend_server(paths: &Paths, python: &Path, port: Option<u16>, settings: &Settings) -> Result<Host, String> {
+    let servers = online::Servers::load(&paths.runtime);
+    let invite = servers.find(&settings.server).map(online::Server::invite).ok_or("?")?;
+    let port = choose_port(port)?;
+    let (paths, python) = (paths.clone(), python.to_path_buf());
+    let key = paths.runtime.join("guest.key");
+    let make = move || {
+        let mut c = Command::new(&python);
+        c.arg("-I").arg(paths.root.join(r"server\guest.py")).args(["--join", &invite, "--log"]).arg(paths.runtime.join("guest.log"));
+        c.args(["--port", &port.to_string()]).current_dir(&paths.root).creation_flags(CREATE_NO_WINDOW);
+        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        Ok(c)
+    };
+    Host::start(Box::new(make), port, &key, "").map_err(|e| e.to_string())
+}
+
+type Known = (Vec<String>, bool, bool, bool, bool);
+
+#[allow(clippy::too_many_arguments)]
+/// The game with its server: the own open one, that of somebody else, or one that ends with the game
+fn run_game(
+    options: &Options,
+    settings: &Settings,
+    paths: &Paths,
+    python: &Path,
+    saves: &Saves,
+    known: &Known,
+    open: Option<&Host>,
+    log: &mut Log,
+) -> Result<(), String> {
+    let (upscalers, draw_size, frame_generation, no_vsync, _) = known;
+    let game = {
+        let monitor = draw_size.then(window::monitor);
+        let given = options.game.clone();
+        settings.game_options(&given, options.touch, upscalers, monitor, *frame_generation, *no_vsync)
+    };
+    let job = win::Job::new().map_err(|e| format!("No job object: {e}"))?;
+    if let Some(open) = open.filter(|_| settings.server.is_empty()) {
+        log.line(&format!("server: the open one, port {}", open.port()));
+        return play(paths, open.port(), &game, &job, None, None, log);
+    }
+    // A DRGATE_DB of the environment is for who starts the game without the window
     let save = env::var_os("DRGATE_DB").filter(|_| options.play).map_or_else(|| saves.path(&settings.save), PathBuf::from);
     log.line(&format!("save: {}", save.display()));
 
@@ -353,31 +499,23 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     let output = paths.runtime.join("server.out.txt");
     let out = File::create(&output).map_err(|e| format!("{}: {e}", output.display()))?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
-    let job = win::Job::new().map_err(|e| format!("No job object: {e}"))?;
-    let game = {
-        let monitor = draw_size.then(window::monitor);
-        let given = options.game.clone();
-        settings.game_options(&given, options.touch, &upscalers, monitor, frame_generation, no_vsync)
-    };
-    let mut command = Command::new(&python);
-    // Osiris is in the game only while his mod is there and on, whatever the environment says
-    let model = paths.game().mods().model();
-    if settings.osiris && model != mods::Model::None {
-        command.env("DRGATE_OSIRIS", "1");
-        log.line(&format!("mod: Osiris, model: {model:?}"));
+    // On the server of somebody else, guest.py takes the place of the own one. A DRGATE_DB means the own one.
+    let servers = online::Servers::load(&paths.runtime);
+    let own = options.play && env::var_os("DRGATE_DB").is_some();
+    let host = servers.find(&settings.server).filter(|_| !own);
+    let mut command = if host.is_some() {
+        let mut c = Command::new(python);
+        c.arg("-I").arg(paths.root.join(r"server\guest.py")).args(["--join", "-", "--log"]).arg(paths.runtime.join("guest.log"));
+        c.args(["--port", &port.to_string()]).current_dir(&paths.root);
+        c
     } else {
-        command.env_remove("DRGATE_OSIRIS");
-    }
+        let mut c = own_server(paths, python, &save, port, settings);
+        c.args(server_options(&game));
+        c
+    };
     let mut server = command
-        .arg("-I")
-        .arg(paths.root.join(r"server\drserver.py"))
-        .args(["--port", &port.to_string(), "--log"])
-        .arg(paths.runtime.join("server.log"))
-        .args(server_options(&game))
-        .env("DRGATE_DB", &save)
-        .current_dir(&paths.root)
         .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
+        .stdin(if host.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(out)
         .stderr(err)
         .spawn()
@@ -386,20 +524,49 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         let _ = server.kill();
         return Err(format!("The server could not be tied to this program: {e}"));
     }
-    log.line(&format!("server: process {}, port {port}", server.id()));
+    if let (Some(host), Some(mut input)) = (host, server.stdin.take()) {
+        let _ = input.write_all(online::request(&host.invite(), None).as_bytes());
+    }
+    log.line(&format!("server: process {}, port {port}{}", server.id(), if host.is_some() { ", of somebody else" } else { "" }));
 
-    let result = play(&paths, port, &game, &job, &mut server, log);
+    let result = play(paths, port, &game, &job, Some(&mut server), host.map(|_| output.as_path()), log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.
     let _ = server.kill();
     let _ = server.wait();
     log.line("server: stopped");
+    let said = if host.is_some() { fs::read_to_string(&output).unwrap_or_default() } else { String::new() };
+    if let (Some(host), Some(role)) = (host, online::role_in(&said)) {
+        // He may have got a role since the last time, or lost it
+        if role != host.role {
+            let _ = online::Servers::load(&paths.runtime).add(online::Server { role, ..host.clone() });
+        }
+    }
     result.map_err(|e| {
+        // What the other server has said, in place of "it has stopped"
+        let said = said.lines().filter_map(online::hear).last().filter(|_| host.is_some());
+        if let Some(online::Answer::No { why, text }) = said {
+            let hint = tr("Choose Online and then LOG IN.", "Elige En línea y después ENTRAR.");
+            return if why == "login" { format!("{text}\n{hint}") } else { text };
+        }
         format!("{e}\n\n{} {}, {}", tr("Details:", "Detalles:"), paths.runtime.join("drloader.log").display(), output.display())
     })
 }
 
-fn play(paths: &Paths, port: u16, options: &[String], job: &win::Job, server: &mut Child, log: &mut Log) -> Result<(), String> {
-    wait_for_server(server, port, SERVER_START)?;
+/// said: what `guest.py` writes, on the server of somebody else
+fn play(
+    paths: &Paths,
+    port: u16,
+    options: &[String],
+    job: &win::Job,
+    mut server: Option<&mut Child>,
+    said: Option<&Path>,
+    log: &mut Log,
+) -> Result<(), String> {
+    let place = || said.and_then(|file| online::place_in_line(&fs::read_to_string(file).ok()?));
+    if !wait_for_server(server.as_deref_mut(), port, SERVER_START, &place)? {
+        log.line("he does not wait in the line");
+        return Ok(());
+    }
     let mut game = game_command(paths, port, options)
         .spawn()
         .map_err(|e| format!("{} {e}", tr("The game could not be started:", "No se ha podido iniciar el juego:")))?;
@@ -407,7 +574,7 @@ fn play(paths: &Paths, port: u16, options: &[String], job: &win::Job, server: &m
         log.line(&format!("the game is not tied to this program: {e}"));
     }
     log.line(&format!("game: process {}, options {}", game.id(), options.join(" ")));
-    let (status, server_end) = wait_for_game(&mut game, server).map_err(|e| e.to_string())?;
+    let (status, server_end) = wait_for_game(&mut game, server, said.is_some()).map_err(|e| e.to_string())?;
     log.line(&format!("game: ended ({status})"));
     if let Some(end) = server_end {
         return Err(format!(
@@ -450,6 +617,20 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn who_is_put_out_does_not_stay_in_the_game() {
+        let run = |line: &str| Command::new("cmd").args(["/c", line]).stdout(Stdio::null()).spawn().unwrap();
+        let (mut game, mut server) = (run("ping -n 60 127.0.0.1"), run("exit 3"));
+        let start = Instant::now();
+        let (_, end) = wait_for_game(&mut game, Some(&mut server), true).unwrap();
+        assert!(end.unwrap().code() == Some(PUT_OUT) && start.elapsed().as_secs() < 20);
+        // The own server, or another end: he closes the game himself
+        for (line, remote) in [("exit 3", false), ("exit 1", true)] {
+            let (mut game, mut server) = (run("ping -n 3 127.0.0.1"), run(line));
+            assert!(wait_for_game(&mut game, Some(&mut server), remote).unwrap().0.success());
+        }
+    }
+
     use super::*;
 
     fn args(list: &[&str]) -> Result<Options, String> {

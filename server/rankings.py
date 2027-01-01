@@ -8,6 +8,7 @@ Tables of the client: RankData (the boards), FishRankData (the fish of a board),
 import functools
 import math
 import re
+import time
 
 import combat
 import cordon
@@ -20,6 +21,7 @@ STAGE = 10 ** 8  # points: what a stage of Operation Cordon is worth (UConst.Ran
 # The Expanse, UConst.RankStruct.DCRANK_*: up to so many floors one is worth so much, less a tenth of a second per point, at most so many of them
 FLOORS, FEW, MANY = 90, (100000, 36000), (1000000, 216000)
 WORLD = 1  # UConst.RankLevel. The others are regions, which this server does not have
+FRESH, KNOWN = 10.0, {}  # ours; {board: (when, of which save, standings)}
 NEW, SEEN = 1, 0  # Plaque_rankTitleData.isNew
 NOW = re.compile(r"\d+@cur_board_(\d+)")  # RankStruct.GetCurrentBoardName. The other names are those of earlier seasons and of regions
 
@@ -69,11 +71,27 @@ def result(avatar, board):
 
 
 def standings(board):
-    """Board rows and each player's own row. Players who set the same best together share a place."""
+    """Board rows and each player's own row, on an open server up to FRESH seconds old: they are made of all characters, and everybody who comes in or looks at
+    his titles asks for every board that has some (40 ms with 300 accounts)."""
+    if not getattr(gate.DB, "calm", False) or board not in KNOWN and len(KNOWN) > 500:  # a guest may ask for any number
+        return made(board)
+    when, whose, found = KNOWN.get(board, (-math.inf, None, None))
+    if whose is not gate.DB or time.monotonic() - when > FRESH:
+        found = made(board)
+        KNOWN[board] = time.monotonic(), gate.DB, found
+    return found
+
+
+def made(board):
+    """Players who set the same best together share a place."""
     team = combat.table("RankData").get(str(board), {}).get("isMulti")
     avatars, rows, personal = gate.DB.avatars(), {}, {}
     for uid, avatar in avatars.items():
-        if not avatar.get("name") or not (one := result(avatar, board)):
+        try:
+            if not avatar.get("name") or not (one := result(avatar, board)) or not math.isfinite(one[0]):
+                continue
+        except (TypeError, ValueError, KeyError, AttributeError) as error:  # a broken save of one player is no reason that nobody can come in
+            gate.LOGF(f"rankings: {uid} is left out of {board}: {error!r}")
             continue
         score, facts = one
         # The rows of the page look up rankID and roleID without asking whether they are there; the name is for those who are not online

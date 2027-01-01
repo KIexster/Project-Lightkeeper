@@ -14,29 +14,50 @@ import argparse
 import asyncio
 import datetime
 import os
+import secrets
 import shutil
 import ssl
 import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
+import door  # noqa: E402
 import gate  # noqa: E402
+import keep  # noqa: E402
 import keys  # noqa: E402
 import newcomers  # noqa: E402
 import osiris  # noqa: E402
+import players  # noqa: E402
 import social  # noqa: E402
+import tunnel  # noqa: E402
 import voice  # noqa: E402
+import warm  # noqa: E402
 
 LOG = None
+MUCH = 200 << 20  # bytes of the log; ours
+SAID = 0
 PKI = None  # set in main()
+HOST_KEY = secrets.token_hex(32)  # who shows it may do what the host may; new at each start, in runtime/host.key
+AWAY = None  # guest.py: the host on another computer who answers in our place
 
 
 def log(msg):
+    global LOG, SAID
     line = f"{datetime.datetime.now():%H:%M:%S.%f}"[:-3] + " " + msg
-    print(line, flush=True)
+    SAID += len(line)
+    if SAID < MUCH:  # the launcher keeps that in a file as well
+        print(line, flush=True)
     if LOG:
         LOG.write(line + "\n")
         LOG.flush()
+        if LOG.tell() > MUCH:  # the one before stays: a server that runs for weeks must not fill the disk
+            path = LOG.name
+            LOG.close()
+            try:
+                os.replace(path, path + ".1")
+            except OSError:  # somebody reads it: then it begins anew
+                pass
+            LOG = open(path, "w", encoding="utf-8")
 
 
 # ---- local PKI: our own CA, and one leaf certificate per host name the game asks for ----
@@ -256,9 +277,24 @@ def route(host, method, path, headers, body):
         # drloader's own request (loader/src/gate_key.c): the public half of the emulator's gate
         # login key, which the client then uses instead of the official one.
         return 200, "application/x-pem-file", gate.LOGIN_KEY.pem
+    if host == "drloader.local" and p == "/host" and method == "POST":  # the launcher and tools/players.py: from this computer only
+        if not secrets.compare_digest(headers.get("x-host-key", "").encode(), HOST_KEY.encode()):
+            return 403, "text/plain", b""
+        wish = json.loads(body or b"{}")
+        if wish == {"do": "close"}:  # whoever stops the server lets it say goodbye first; then it can be ended at any time
+            if door.DOOR:
+                door.DOOR.close()
+            gate.DB.calm = False
+            for one in gate.saves():
+                one.attempt()
+            return 200, "application/json", b'{"done": true}'
+        done = players.command(wish, players.HOST)
+        if door.DOOR and done.get("invite"):
+            done["invite text"] = door.DOOR.invite(done["invite"])
+        return 200, "application/json", json.dumps(done).encode()
     if "/xyq_service/xyq-" in p:
         _, service, uri = p.rsplit("/", 2)
-        return 200, "application/json", social.web(service, "/" + uri, json.loads(body or b"{}"))
+        return 200, "application/json", social.web(service, "/" + uri, json.loads(body or b"{}"), players.HOST)
     if "/login-server/auth" in p:
         # Login server ("xyq_service"). LoginManager.OnXyqServerLogined reads "sauth", "token" and
         # "pos" (position in the entry queue: 0 = go straight to the game server). The token is our
@@ -279,7 +315,7 @@ async def handle(reader, writer):
             return
         host, port = parts[1], int(parts[2])
         if host == social.HOST:
-            await social.serve(reader, writer)
+            await (AWAY.stream("social", reader, writer) if AWAY else social.serve(reader, writer, players.HOST))
             return
         if is_gate(host, port):
             await gate_session(host, port, reader, writer)
@@ -316,21 +352,27 @@ async def handle(reader, writer):
         req, headers, body = await read_http(rd, first)
         # drloader's own request (loader/src/own_body.c), again and again: which character the player is
         quiet = host == "drloader.local" and req.startswith("GET /player-role")
-        if not quiet:
+        private = host == "drloader.local" and req.startswith("POST /host")  # the launcher asks every few seconds
+        if not quiet and not private:
             log(f"[{host}:{port}] {scheme.upper()} {req}")
-        for k, v in ({} if quiet else headers).items():
+        for k, v in ({} if quiet or private else headers).items():
             log(f"    {k}: {v}")
-        if body:
+        if body and not private:
             log(f"    body ({len(body)} bytes): {body[:2000]!r}")
         method, path = (req.split(" ") + ["", ""])[:2]
-        r = (200, "text/plain", (await osiris.who_plays(path.rpartition("was=")[2])).encode()) if quiet else route(host, method, path, headers, body)
+        if AWAY:
+            r = await AWAY.route(host, method, path, headers, body)
+        elif quiet:
+            r = 200, "text/plain", (await osiris.who_plays(path.rpartition("was=")[2])).encode()
+        else:
+            r = route(host, method, path, headers, body)
         if r is None:
             r = (404, "text/plain", b"not implemented by the drloader server emulator\n")
             log(f"    -> 404 (unknown endpoint)")
-        elif not quiet:
+        elif not quiet and not private:
             log(f"    -> {r[0]} {r[2][:300]!r}")
         status, ctype, payload = r
-        reason = {200: "OK", 404: "Not Found"}.get(status, "OK")
+        reason = {200: "OK", 403: "Forbidden", 404: "Not Found"}.get(status, "OK")
         resp = (f"HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {len(payload)}\r\n"
                 f"Connection: close\r\n\r\n").encode() + payload
         stream.write(resp) if scheme == "http" else await stream.write(resp)
@@ -364,33 +406,56 @@ async def gate_session(host, port, reader, writer):
         log(f"[{host}:{port}] GATE: client silent for 60 s after {total} bytes (it waits for the server)")
 
 
+def prepare(path):
+    """The log, our CA and the game's trust in it. The folder of the keys."""
+    global LOG, PKI
+    LOG = open(path, "a", encoding="utf-8")
+    beside = os.path.dirname(os.path.abspath(path))
+    PKI = Pki(os.path.join(beside, "server_pki"))
+    # The game's OpenSSL reads the default CA file /usr/local/ssl/cert.pem, which drloader maps to
+    # runtime/rootfs. Putting our CA there makes the client trust this emulator; nothing else changes.
+    trust = os.path.join(beside, "rootfs", "usr", "local", "ssl", "cert.pem")
+    os.makedirs(os.path.dirname(trust), exist_ok=True)
+    shutil.copyfile(PKI.ca_crt, trust)
+    log(f"CA installed as {trust}")
+    gate.LOGF = log
+    return PKI.dir
+
+
 async def main():
-    global LOG
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=47000)
     ap.add_argument("--log", default="runtime/server.log")
     ap.add_argument("--root", help="the project's folder, for a copy of server/ that is elsewhere (tools/prepare.py)")
     ap.add_argument("--dump", help="where to find the local game copy for patch files")
     ap.add_argument("--voice", action=argparse.BooleanOptionalAction, default=True, help="voice chat (docs/voice.md); --no-voice: without")
+    ap.add_argument("--open", metavar="ADDRESS[:PORT]", help="let players on other computers in, at this address of ours (docs/online.md)")
+    ap.add_argument("--name", default="Lightkeeper", help="how guests see this server in their list")
+    ap.add_argument("--most", type=int, choices=range(1, 101), default=players.MOST, metavar="N", help="players from outside at the same time (1 to 100)")
+    ap.add_argument("--public", metavar="ADDRESS[:PORT]", help="where players find --open from outside, for the invites: the address of the router, or a name")
     a = ap.parse_args()
-    global PKI, CONTENT_DIR, DUMP_PATCH_DIR
+    global CONTENT_DIR, DUMP_PATCH_DIR
     CONTENT_DIR, DUMP_PATCH_DIR = content_paths(a.root or ROOT, a.dump)
-    LOG = open(a.log, "a", encoding="utf-8")
-    PKI = Pki(os.path.join(os.path.dirname(os.path.abspath(a.log)), "server_pki"))
-    # The game's OpenSSL reads the default CA file /usr/local/ssl/cert.pem, which drloader maps to
-    # runtime/rootfs. Putting our CA there makes the client trust this emulator; nothing else changes.
-    trust = os.path.join(os.path.dirname(os.path.abspath(a.log)), "rootfs", "usr", "local", "ssl", "cert.pem")
-    os.makedirs(os.path.dirname(trust), exist_ok=True)
-    shutil.copyfile(PKI.ca_crt, trust)
-    log(f"=== drserver listening on 127.0.0.1:{a.port}; CA installed as {trust} ===")
+    folder = prepare(a.log)
+    log(f"=== drserver listening on 127.0.0.1:{a.port} ===")
+    with open(os.path.join(os.path.dirname(folder), "host.key"), "w", encoding="ascii") as f:
+        f.write(HOST_KEY)
     srv = await asyncio.start_server(handle, "127.0.0.1", a.port)
     loop = asyncio.get_running_loop()
-    gate.LOGF = log
-    gate.LOGIN_KEY = gate.LoginKey(PKI.dir)
+    gate.LOGIN_KEY = gate.LoginKey(folder)
     await loop.create_datagram_endpoint(gate.GateUdp, sock=gate.udp_socket("127.0.0.1", a.port))
     if a.voice:
         await voice.NODE.start(0)
         log(f"voice: the node is at {voice.NODE.address}")
+    if a.open:
+        players.MOST, gate.DB.calm = a.most, True
+        address, _, port = a.open.rpartition(":") if a.open.count(":") == 1 or "]:" in a.open else (a.open, "", "")
+        way = door.Door(folder, log, a.name)
+        if a.public:
+            way.public = tunnel.place(a.public)
+        await warm.up(log)
+        await way.open(address.strip("[]"), int(port or tunnel.PORT))
+        way.copies = loop.create_task(keep.watch(os.path.dirname(folder), os.path.join(folder, "door.key"), log))
     arrivals = loop.create_task(newcomers.bring(log))  # kept, or it could be gone before it has ended
     async with srv:
         await asyncio.gather(srv.serve_forever(), arrivals)

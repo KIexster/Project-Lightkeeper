@@ -1,6 +1,8 @@
 //! The saves: files that the server writes (DRGATE_DB). The main one is runtime\gate_db.json, the others are
 //! runtime\saves\NAME.json. Backups are runtime\saves\backups\NAME\TIME.json, with MAIN as the name of the main one.
 //! Nothing here removes a save: one that is deleted or replaced goes to the backups.
+//! If others play on this server, a backup has its key next to it, TIME.key (server/keep.py): without that one, the accounts in the save are worth nothing.
+//! The friends, groups and whispers are a file of their own, TIME.social.
 use crate::json::Json;
 use crate::win;
 use std::fs::{self, OpenOptions};
@@ -84,6 +86,10 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 impl Saves {
+    pub fn folder(&self) -> &Path {
+        &self.runtime
+    }
+
     pub fn new(runtime: &Path) -> Saves {
         Saves { runtime: runtime.into() }
     }
@@ -153,6 +159,7 @@ impl Saves {
 
     pub fn back_up(&self, name: &str) -> io::Result<()> {
         let to = self.backup_path(name)?;
+        self.keep_key(name, &to)?;
         let part = to.with_extension("tmp"); // half a copy is not a backup
         fs::copy(self.path(name), &part)?;
         fs::rename(part, to)
@@ -160,7 +167,61 @@ impl Saves {
 
     /// The save goes to the backups.
     pub fn delete(&self, name: &str) -> io::Result<()> {
-        fs::rename(self.path(name), self.backup_path(name)?)
+        let to = self.backup_path(name)?;
+        self.keep_key(name, &to)?;
+        fs::rename(self.path(name), to)?;
+        match fs::remove_file(self.social(name)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()), // a new save with this name does not get these friends
+        }
+    }
+
+    /// Friends, groups and whispers of a save (server/friends.py)
+    fn social(&self, name: &str) -> PathBuf {
+        let path = self.path(name);
+        path.with_file_name("social").join(path.file_name().unwrap())
+    }
+
+    fn door(&self, file: &str) -> PathBuf {
+        self.runtime.join("server_pki").join(file)
+    }
+
+    /// The friends and the key of this server go next to a backup of its save.
+    fn keep_key(&self, name: &str, backup: &Path) -> io::Result<()> {
+        if self.social(name).exists() {
+            fs::copy(self.social(name), backup.with_extension("social"))?;
+        }
+        if self.door("door.key").exists() {
+            fs::copy(self.door("door.key"), backup.with_extension("key"))?;
+        }
+        Ok(())
+    }
+
+    /// The server gets the key of this backup, if it has one of its own. The certificate is made anew from it (server/door.py).
+    fn bring_key(&self, backup: &Path) -> io::Result<()> {
+        let key = backup.with_extension("key");
+        if !key.exists() || fs::read(&key)? == fs::read(self.door("door.key")).unwrap_or_default() {
+            return Ok(());
+        }
+        fs::create_dir_all(self.runtime.join("server_pki"))?;
+        let part = self.door("door.key.tmp");
+        fs::copy(&key, &part)?;
+        if self.door("door.crt").exists() {
+            fs::remove_file(self.door("door.crt"))?;
+        }
+        fs::rename(part, self.door("door.key"))
+    }
+
+    /// The friends of this backup. An older one has none with it: then those of now stay.
+    fn bring_social(&self, name: &str, backup: &Path) -> io::Result<()> {
+        let (from, to) = (backup.with_extension("social"), self.social(name));
+        if !from.exists() {
+            return Ok(());
+        }
+        fs::create_dir_all(to.parent().unwrap())?;
+        let part = to.with_extension("restore.tmp");
+        fs::copy(&from, &part)?;
+        fs::rename(part, to)
     }
 
     /// The save that is there now goes to the backups. The backup stays.
@@ -173,12 +234,21 @@ impl Saves {
         fs::copy(&backup.path, &part)?;
         if path.exists() {
             let old = self.backup_path(&backup.save)?;
+            self.keep_key(&backup.save, &old)?;
             fs::rename(&path, &old)?;
-            return fs::rename(&part, &path).inspect_err(|_| {
+            return fs::rename(&part, &path).and_then(|_| self.bring_rest(backup)).inspect_err(|_| {
                 let _ = fs::rename(&old, &path);
+                let _ = self.bring_social(&backup.save, &old);
             });
         }
-        fs::rename(part, path)
+        fs::rename(part, path)?;
+        self.bring_rest(backup)
+    }
+
+    /// The key last: with one that does not belong to the save, every password in it is void.
+    fn bring_rest(&self, backup: &Backup) -> io::Result<()> {
+        self.bring_social(&backup.save, &backup.path)?;
+        self.bring_key(&backup.path)
     }
 }
 
@@ -242,6 +312,83 @@ mod tests {
         s.restore(&b[1]).unwrap();
         assert_eq!(read(&s.path("")), character("old"));
         assert_eq!(s.backups().iter().filter(|b| b.state == character("new")).count(), 1);
+    }
+
+    #[test]
+    fn a_backup_brings_the_key_of_the_server_back() {
+        let s = folder("key");
+        write(&s, "", "old");
+        fs::create_dir_all(s.runtime.join("server_pki")).unwrap();
+        fs::write(s.door("door.key"), "first").unwrap();
+        fs::write(s.door("door.crt"), "of the first").unwrap();
+        s.back_up("").unwrap();
+        s.restore(&s.backups()[0]).unwrap(); // the same key: nothing to do
+        assert_eq!(fs::read_to_string(s.door("door.crt")).unwrap(), "of the first");
+        write(&s, "", "new");
+        fs::write(s.door("door.key"), "second").unwrap();
+        let list = s.backups();
+        let first = list.iter().rfind(|b| b.state == character("old")).unwrap();
+        s.restore(first).unwrap();
+        assert_eq!(fs::read_to_string(s.door("door.key")).unwrap(), "first");
+        assert!(!s.door("door.crt").exists()); // the server makes one for this key
+        let list = s.backups();
+        let new = list.iter().find(|b| b.state == character("new")).unwrap(); // and the way back
+        s.restore(new).unwrap();
+        assert_eq!(fs::read_to_string(s.door("door.key")).unwrap(), "second");
+        fs::remove_file(list.iter().rfind(|b| b.state == character("old")).unwrap().path.with_extension("key")).unwrap();
+    }
+
+    #[test]
+    fn a_backup_brings_the_friends_back() {
+        for name in ["", "second"] {
+            let s = folder(&format!("friends{name}"));
+            s.create("other").unwrap();
+            let now = || fs::read_to_string(s.social(name)).unwrap();
+            write(&s, name, "older"); // one from before friends were in the backups
+            s.back_up(name).unwrap();
+            fs::create_dir_all(s.social(name).parent().unwrap()).unwrap();
+            fs::write(s.social(name), "then").unwrap();
+            write(&s, name, "A");
+            s.back_up(name).unwrap();
+            fs::write(s.social(name), "now").unwrap();
+            write(&s, name, "B");
+            let find = |c: &str| s.backups().into_iter().find(|b| b.state == character(c)).unwrap();
+            s.restore(&find("older")).unwrap();
+            assert_eq!(now(), "now");
+            s.restore(&find("A")).unwrap();
+            assert_eq!(now(), "then");
+            s.restore(&find("B")).unwrap(); // and the way back
+            assert_eq!(now(), "now");
+            s.delete(name).unwrap();
+            assert!(!s.social(name).exists());
+            s.restore(&find("A")).unwrap();
+            assert_eq!(now(), "then");
+        }
+    }
+
+    #[test]
+    fn a_restore_that_fails_leaves_the_key_of_the_save() {
+        let s = folder("half");
+        let there = || (read(&s.path("")), fs::read_to_string(s.door("door.key")).unwrap());
+        for dir in ["server_pki", "social"] {
+            fs::create_dir_all(s.runtime.join(dir)).unwrap();
+        }
+        write(&s, "", "old");
+        fs::write(s.door("door.key"), "first").unwrap();
+        fs::write(s.social(""), "then").unwrap();
+        s.back_up("").unwrap();
+        write(&s, "", "new");
+        fs::write(s.door("door.key"), "second").unwrap();
+        fs::write(s.social(""), "now").unwrap();
+        let old = s.backups().pop().unwrap();
+        fs::create_dir_all(s.door("door.key.tmp")).unwrap(); // the key cannot be written
+        assert!(s.restore(&old).is_err());
+        assert_eq!(there(), (character("new"), "second".into()));
+        assert_eq!(fs::read_to_string(s.social("")).unwrap(), "now");
+        fs::remove_dir(s.door("door.key.tmp")).unwrap();
+        fs::create_dir_all(s.social("").with_extension("restore.tmp")).unwrap(); // the friends cannot
+        assert!(s.restore(&old).is_err());
+        assert_eq!(there(), (character("new"), "second".into()));
     }
 
     #[test]

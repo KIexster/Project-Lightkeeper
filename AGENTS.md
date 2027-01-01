@@ -19,6 +19,10 @@ rewrite), and `server/drserver.py` emulates the online services locally.
 2. **Never connect to NetEase's servers.** The loader's networking is off by default; with
    `--server PORT` it may only reach loopback (the local emulator). Do not add code paths that send
    traffic to the real service, and do not use the live service to test the emulator.
+   One exception for playing between computers (docs/online.md): `server/guest.py` may connect to the
+   one address of an invite that the player has pasted, after checking the fingerprint in it, and
+   never to an official domain; `server/door.py` listens for guests only with `drserver.py --open`.
+   The game and the loader still reach only 127.0.0.1, and game files are never sent to a guest.
 3. **Do not touch the anti-cheat or protections of the live service** (`libunisec.so`,
    `libybuaxz.so`, environment checks) and do not help anyone bypass them. The loader simply does
    not load those libraries. Changes to the client's behaviour (for example, using our own key for
@@ -99,7 +103,8 @@ first frame with no aborts) and one run with the emulator.
   - Files keep **LF** line endings. Editors or scripts that write CRLF (PowerShell `Set-Content`)
     will break diffs; use tools that preserve LF.
 - **Server conventions:** routes are added in `route()`. Comment where each reply's fields come
-  from (log, script constants, Java SDK). The server binds to 127.0.0.1 only.
+  from (log, script constants, Java SDK). The server binds to 127.0.0.1 only, except the
+  door of `--open` (docs/online.md).
 - **Python tools** run with `python -I`. Memory tools only read (`PROCESS_VM_READ`); never write to
   the game process.
 - **Network code:** keep the policy in `shim_net.c` intact: nothing leaves loopback. New protocol

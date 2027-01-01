@@ -454,7 +454,7 @@ class Crew:
         new = type(me)(me.proto, me.addr, me.prefix)
         for name in gate.LINK:
             setattr(new, name, getattr(me, name))
-        new.snd_buf, new.guids = unread, dict(me.guids)
+        new.snd_buf, new.lost, new.guids = unread, True, dict(me.guids)
         keys = me.proto.sessions
         key = next(key for key, one in keys.items() if one is me)
         keys[key], keys[key, "mission", id(me)] = new, me

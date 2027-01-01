@@ -959,7 +959,7 @@ class Gone(Players):
         team.add(b)
         b.strikes.fireteam.invites, b.strikes.fireteam.asks = {"x": (a, 30.0), "y": (b, 30.0)}, {"x": (a, 30.0, 1)}
         a.crew.sit()
-        a.snd_nxt, a.rcv_nxt, a.conv, a.snd_buf = 7, 5, b"conv", {6: [b"last", None, 0]}
+        a.snd_nxt, a.rcv_nxt, a.conv, a.snd_buf = 7, 5, b"conv", {6: [b"last", None, 0, 0, 0]}
         a.inbuf, a.entity_id, a.avatar["login_step"] = b"rest", b"account", gate.LOGIN_STEP_DONE
         a.walk_out()
         self.assertEqual((a.dungeon, b.dungeon, a.crew.door), (PIT, PIT, True))  # not in the middle of a message
@@ -971,7 +971,7 @@ class Gone(Players):
         new = self.proto.sessions["1"]
         self.assertIsNot(new, a)
         self.assertEqual((new.avatar_id, new.guids[new.avatar_id], new.dungeon, new.spaceno), (a.avatar_id, 1, None, HAVEN))
-        self.assertEqual((new.snd_nxt, new.rcv_nxt, new.conv, new.snd_buf, new.inbuf, new.entity_id), (7, 5, b"conv", {6: [b"last", None, 0]}, b"rest", b"account"))
+        self.assertEqual((new.snd_nxt, new.rcv_nxt, new.conv, new.snd_buf, new.inbuf, new.entity_id), (7, 5, b"conv", {6: [b"last", None, 0, 0, 0]}, b"rest", b"account"))
         self.assertTrue(all(one is new for one, *_ in said))
         self.assertNotIn("area_create_entity", [method for _, method, _ in said])
         self.assertNotIn(thing[0], new.guids)
@@ -1169,6 +1169,17 @@ class Gone(Players):
             self.assertEqual(turn.call_count, 3)
         self.assertTrue(self.a.crew.empty)
         self.assertEqual(self.a.crew.members(), [self.b])
+
+    def test_a_save_that_fails_stops_nobody(self):
+        """A full disk: without the ticker the server would stand still for everybody."""
+        self.arrive()
+        with patch.object(gate.DB, "due", 1), patch.object(gate.DB, "replace", side_effect=OSError(28, "full")) as save, \
+                patch.object(gate.DB, "write", lambda: gate.GateDb.write(gate.DB)), patch.object(gate.DB, "cost", 0), \
+                patch.object(self.c, "keepalive") as turn:
+            self.real_ticker()
+            self.assertEqual(turn.call_count, 3)
+            save.assert_called_once()  # not ten times a second
+            self.assertGreater(gate.DB.due, crew.time.monotonic() + 3)
 
     def test_an_error_in_the_mission_or_at_the_end(self):
         self.arrive()

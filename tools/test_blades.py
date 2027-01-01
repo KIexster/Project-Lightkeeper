@@ -319,4 +319,25 @@ for role in ("h301", "h104", "h311"):
     check(f"{role}: another place leaves the buttons alone", slots == before, 1)
     check(f"{role}: all of them ready", all(slot["curEnergy"] >= slot["useEnergy"] for kind, slot in slots.items() if 50 <= kind < 60), 1)
 check("the other hits have their own", abilities.HURTS[596] != abilities.HURTS[835], 1)
+
+# ---- a client that lies ----
+for name, many, share in (("a changed client says a million", (10 ** 6,), 1), ("or 100 times ten", (10,) * 100, 1), ("or fewer than none", (-1000,), 0), ("or no number", ("x",), 0)):
+    s = hero("h104")
+    wait(s, 0.1)
+    heavy(s)
+    got = lost(s, M, lambda: burst(s, *((n, 0.0, M) for n in many)))
+    check(name, got / first, share, 0.01)
+for weapon in SWORD, AUTO:  # not a heavy blow, and another weapon
+    found = []
+    for many in 1, 10:
+        s = hero("h104", weapon=weapon)
+        wait(s, 0.1)
+        found.append(lost(s, M, lambda: burst(s, (many, 0.0, M))))
+    check("without splinters, many are one", found[1], found[0])
+s = hero("h104")
+wait(s, 0.1)
+for far in range(100):
+    s.blades.light([3.0 * far, 0.0, 0.0], "W", SWORD)
+check("so many fires and no more", len(s.blades.fires), blades.MOST)
+
 done()

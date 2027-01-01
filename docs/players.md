@@ -1,0 +1,111 @@
+# Players from other computers: accounts, roles, bans
+
+Server: `server/players.py`; what the player's own computer does with his password: `server/passkey.py`; tests: `tools/test_players.py`. The way in (the door, TLS, UDP)
+is in [online.md](online.md). Klex allowed playing between computers on 2026-12-31: off by default, a key for each player, never to NetEase.
+
+## Who is who
+
+Each connection has a *guest* (`GateSession.guest`, `social.Connection.guest`), set by who has accepted it and never by what the game says:
+
+| guest | who | what he gets |
+|---|---|---|
+| `players.HOST` | the host's own games, from the listener on 127.0.0.1 | the characters without an owner: all old saves |
+| a `players.Player` | an account from outside, let in by `players.admit` | the characters with `avatar["owner"]` = his id |
+| `None` | nobody | nothing: no login, no call, no chat |
+
+The client itself logs in as always (`LoginSAuth`); it does not know about any of this. It is refused a character that is not its guest's (`cs_ReqAvatarLogin`,
+`cs_ReqCreateAvatar`), and the chat takes questions only in the name of one's own characters (`Connection.enter`). A guest without a character may call only the login
+(`gate.BEFORE`). From the screen for a new character only the looks are taken.
+
+## Accounts
+
+A name (3 to 16 letters, digits, - and _) and a password (10 characters at least). No e-mail.
+
+- **The password never leaves the player's computer.** `passkey.make` puts it through scrypt with [OWASP's values](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+  (N = 2^17, r = 8, p = 1), salted with the name and the fingerprint of the host's public key, which that computer has just checked itself in TLS. Nothing that the server
+  *says* goes into it: a bad host could else say another one's number and get what is valid there.
+- The server keeps a hash of that with a random salt for each account. A fast one: what comes in is 256 bits that nobody can guess, and who has stolen the save still
+  pays for scrypt with each password that he tries. A slow one here would let logins stop the game for all.
+- **Each computer has a random key of its own.** After signing up or logging in it belongs to the account (8 at most), and from then on it is enough. The same account on
+  another computer has the same characters. One plays at a time: who comes last has the connection.
+- Another password, a recovery or a reset logs out everywhere. The recovery code is shown once, and counts once.
+- Wrong tries: 5 in ten minutes for a name from one address, 20 for an address. The account itself is never locked, or anybody could lock out anybody. The answer for a
+  name that nobody has is the same as for a wrong password.
+- **Signing up needs an invite**: for one person and seven days, or for many. A ban ends the invite that he has used. The host can let everybody sign up ("everybody").
+
+How the live game stored accounts is not known, and does not matter here: it used NetEase's own. The names, numbers and limits are ours.
+
+## What the server keeps
+
+All in the save (`gate_db.json`), so that a copy of it always has the characters with their owners: `players` (id: name, salt, hashes, times, role, ban, mute), `invites`,
+`acts`, `reports`. No password, no key and no address of anybody. An old server ignores these, but it would show all characters to the host.
+
+## Roles
+
+`players.command(wish, by)` is the only way, for the host (`HOST`) and through the door (the connection's own `Player`). The role is looked up each time.
+
+| | may |
+|---|---|
+| moderator | see the list and the reports, kick, mute, ban for up to 24 hours |
+| admin | also: ban for ever, unban, reset the login of somebody who has forgotten it, read what has been done (`acts`) |
+| host | also: give roles, invites, who may sign up |
+
+Nobody can do anything to somebody of his own rank or above. The player reads why and for how long. After a reset he reads at the next login who did it, because an admin
+could get into the account with the code. A muted player still sees his own message, with the reason under it; the others see and hear nothing.
+
+### From the chat
+
+Whoever plays need not leave the game for it: a moderator, an admin or the host writes one of these in any chat. Nobody else sees the line or the answer under it, and neither is kept
+or written into the log. For everybody else the answer is always "You may not do that."
+
+| | |
+|---|---|
+| `/kick NAME why` | |
+| `/mute NAME 30m why` | without a time: 1 hour |
+| `/ban NAME 2h why` | without a time: 24 hours. `3d` and `forever` only for admins and the host |
+| `/unmute NAME`, `/unban NAME` | |
+| `/reports` | the last five |
+
+The answer stands under the line as if from "admin", and so does the reason for somebody who is muted. It has no sender, because the client drops every message that has himself as the
+sender (`ChatComponent.on_channel_message_received`: it has shown his text already). In a whisper it needs a sender, so for a whisper the answer comes in Nearby.
+
+NAME is that of the character or of the account, `@NAME` only that of the account. If two players are called the same, nothing happens and the answer names both accounts: so nobody can bring
+a ban on somebody by calling his character like him. Ours; of moderators' commands in the live game we found nothing (searched 2026-12-31). The order name, time, reason is the
+[usual one on servers that players run](https://modrinth.com/plugin/bans).
+
+## Limits for guests
+
+4 characters; 4,000 calls in ten seconds; a message of 1 MB, also unpacked; no numbers that are not numbers (nan), which pass every comparison. Who goes over one of the
+first is put out. A number in a message has ten bytes at most, for everybody: a very long one would have stopped the server for minutes.
+
+## Not there yet
+
+- Reports: `players.report` keeps them, but the game's own button is not connected.
+- "Take my character home": `players.home` gives the copy, the launcher does not ask for it yet. The other way, from solo to online, is not built.
+- A muted player can still write names and texts of his fireteam search and his Pack.
+
+## What one guest can use
+
+A guest chooses the six bytes by which `GateUdp` tells sessions apart, and each session is worth 60 KB and a turn of the ticker ten times a second.
+So `GateUdp.room` gives one guest 8 sessions at a time and 10 new ones in 30 seconds, counted over all his sockets. If he has 8, the oldest in which nobody
+plays yet makes room, so that a player with a bad line always gets back in; a session with a player is never thrown out by this. All guests
+together have 200; above that only who has none gets one. A guest's session that has said nothing for 20 seconds and has no character yet ends (otherwise 120). In the log he has 400
+lines at once, 20 a second after that, and 4000 characters each. The host's own games on 127.0.0.1 have no such limits. Whatever breaks a question at
+the door only ends that one connection.
+
+All players share one save, which is written whole. The characters of one account may have 16 MB in it together (`players.HEAVY`). A character with 4,204 artifacts, all
+weapons, 1,000 mods and one of every item has 1.9 MB (measured by making one). It is looked at each minute; who is above is put out, comes in no more, and is told to talk to the host.
+Nothing of his is taken away.
+
+## The report button of the game
+
+`CommonReportUI` sends `Accuse.AccuseOther(uid, reason, part of it, his own text, channel, its name, the message, name, profile, kind of channel, …)`, and `AccuseComment`,
+`ReportChannelName` and `ReportRecruitName` for other places. The game then says that the report was sent, without an answer. Who, why and the text go to the moderators' reports. The
+message that the game sends along is not used, because a changed game could put words into somebody's mouth: the last ten lines come from the chat that the server has, and only
+those that the reporter could read. `ReportClan` and `ReportClanBuilding` do nothing yet.
+
+## Copies
+
+With `--open`, `server/keep.py` makes a copy of the save each hour if something has changed, into the launcher's list of backups, as `TIME (hourly).json`, with the key of the
+server beside it as `.key` and the friends, groups and whispers as `.social` (`runtime/social/`, a file of its own). The last 24 stay, and the last one of each of the seven days before that. Those that the player has made stay always. Restoring one in the launcher
+brings its key back too (the certificate is made again from it), so the guests' computers still know the server, and the friends of then. A backup from before December 31, 2026 has no `.social`: then the friends of now stay. **A copy is as secret as the key.**

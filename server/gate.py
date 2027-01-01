@@ -21,6 +21,7 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
 """
 import asyncio
 import base64
+import collections
 import contextlib
 import copy
 import hashlib
@@ -101,6 +102,7 @@ import perks
 import platforms
 import mentor
 import playercard
+import players
 import prey
 import prologue
 import publicevents
@@ -112,6 +114,7 @@ import reputation
 import research
 import resonance
 import rewards
+import saving
 import season
 import shops
 import social
@@ -165,6 +168,8 @@ def pb_parse(b):
     while i < len(b):
         key = shift = 0
         while True:
+            if shift > 63:  # ten bytes at most: a longer one is nonsense, and a very long one would take minutes
+                raise ValueError("a number that is too long")
             c = b[i]; i += 1
             key |= (c & 0x7F) << shift; shift += 7
             if not c & 0x80:
@@ -173,6 +178,8 @@ def pb_parse(b):
         if wt == 0:
             v = shift = 0
             while True:
+                if shift > 63:
+                    raise ValueError("a number that is too long")
                 c = b[i]; i += 1
                 v |= (c & 0x7F) << shift; shift += 7
                 if not c & 0x80:
@@ -180,6 +187,8 @@ def pb_parse(b):
         elif wt == 2:
             n = shift = 0
             while True:
+                if shift > 63:
+                    raise ValueError("a number that is too long")
                 c = b[i]; i += 1
                 n |= (c & 0x7F) << shift; shift += 7
                 if not c & 0x80:
@@ -330,9 +339,18 @@ KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silen
 STALLED = 1.5  # seconds without a turn of the ticker until Heart keeps the links alive in its place
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
-PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
+PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52  # 0x52: assumed, the real client was never seen to send it
 MSS = 960
+AHEAD = 4096  # segments that may come before the one we wait for
+BEFORE = {"LoginSAuth", "LoginDirectly", "DebugLogin", "ReqAvatarLogin", "ReqCreateAvatar", "AccountName.FetchNames", "ReqClientRecorderUploadRate"}  # what a guest without a character may call
 PIECES = 64  # segments of one message at most
+PLACES = 8  # sessions of one guest at a time. His game has one, and old ones for two minutes after a break
+PLACES_OF_ALL = 200  # of all guests together; a full server has some 60 players. Above that, only who has none gets one
+SILENT, SILENT_NEW = 120, 20  # seconds until a session that says nothing ends; the second for a guest who has not come in with a character
+OPENS, OPENS_IN = 10, 30.0  # new sessions of one guest, in so many seconds
+LINES, LINES_A_SECOND = 400, 20  # of one guest in the log
+LINE = 4000  # characters of one of them
+SLOW = 0.05  # seconds that one call may take before the log says so
 
 
 def now_ms():
@@ -343,7 +361,7 @@ OFFLINE = "192.0.2.1"  # the address of "Offline" in the list of servers (drserv
 
 
 # What belongs to the connection with a client, and not to the player (Crew.step_out)
-LINK = ("conv", "sid", "cookie", "cookie2", "rcv_nxt", "rcv_buf", "frags", "snd_nxt", "fec", "inbuf", "rx", "tx", "zc", "zd", "pending_acks", "seed", "entity_id")
+LINK = ("guest", "conv", "sid", "cookie", "cookie2", "rcv_nxt", "rcv_buf", "frags", "snd_nxt", "fec", "inbuf", "rx", "tx", "zc", "zd", "pending_acks", "seed", "entity_id")
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
@@ -353,8 +371,16 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers, clan.Handlers, hunt.Handlers, wish.Handlers,
                   mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers, others.Handlers, friends.Handlers):
+    guest = None  # who he is: players.HOST for the host's own games, a players.Player from outside. None may do nothing
+
+    @property
+    def owner(self):
+        return self.guest.id
+
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
+        # Who he is: a player from another computer (door.py), the host at this one, or None: nobody, who may do nothing
+        self.guest = addr.guest.who if hasattr(addr, "guest") else players.HOST if isinstance(addr, tuple) and addr[0] == "127.0.0.1" else None
         ip = ".".join(str(x) for x in prefix[:4])
         self.name = f"{ip}:{prefix[4] << 8 | prefix[5]}"
         self.offline = ip == OFFLINE  # he has chosen to play alone
@@ -366,7 +392,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.rcv_buf = {}         # sn -> (frg, data)
         self.frags = b""
         self.snd_nxt = 0
-        self.snd_buf = {}         # sn -> [segment bytes, last sent ms, times]
+        self.snd_buf = {}         # sn -> [segment bytes, last sent ms, times, how many later ones have come, ms until it is due again]
+        self.greeted = None
+        self.fresh, self.due, self.lost = [], now_ms(), False  # the new ones, when the next one is due, and whether one is lost
+        self.trip, self.sway, self.wait = None, 0, SOONEST  # ms to the client and back, how much that varies, and how long to wait for an answer
         self.fec = {}             # (group, length, that of a piece) -> {number: piece}
         self.inbuf = b""          # RPC stream from the client (decrypted)
         self.rx = self.tx = None  # RC4 states once the session key is set
@@ -423,7 +452,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.others = others.Others(self)
         self.crew = crew.Crew(self)
         self.camps = camps.Camps(self)
-        self.over = self.mute = False  # mute: Crew.step_out
+        self.over = self.mute = self.ended = False  # mute: Crew.step_out; ended: nothing comes from him any more (GateUdp.ticker)
         self.bounties = bounties.Bounties(self)
         self.reputation = reputation.Reputation(self)
         self.frontlines = frontlines.FrontLines(self)
@@ -446,7 +475,16 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.pending_acks = []
         self.last_seen = self.last_tx = time.monotonic()
 
+    @property
+    def patience(self):
+        return SILENT_NEW if (self.avatar_id is None or self.over) and getattr(self.addr, "guest", None) else SILENT
+
     def log(self, msg):
+        guest = getattr(self.addr, "guest", None)
+        if guest:
+            msg = str(msg)[:LINE]
+            if not share(guest).line():
+                return
         LOGF(f"[gate {self.name}] {msg}")
 
     def send_raw(self, payload):
@@ -497,8 +535,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if step == b"\xff\x00":
             self.send_raw(struct.pack("<I", CONV_H) + b"\xff\x00" + self.sid + self.cookie)
         elif step == b"\x00\x01":
+            self.greeted = None if self.greeted else now_ms()  # not if he asks again: then nobody knows which one he answers
             self.send_raw(STEP2_CONV + b"\x00\x02" + self.sid + self.cookie2)
         elif step == b"\x00\x03":
+            if self.greeted and self.trip is None:
+                self.took(now_ms() - self.greeted)
             # conv and data as the real server sent them (the client stores the 10 data bytes and
             # echoes them in its control datagrams)
             self.send_raw(STEP4_CONV + b"\x00\x04" + STEP4_DATA + bytes(14))
@@ -537,24 +578,52 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             data = b[off + 24:off + 24 + ln]
             off += 24 + ln
             self.conv = conv
+            come = [sn] if cmd in (ACK, ACK2) else [one for one, in struct.iter_unpack("<I", data[:ln // 4 * 4])] if cmd == ACKLIST else []
+            come = [(one, ent) for one in come if (ent := self.snd_buf.pop(one, None))]  # before una, which says that these have come, too
             self.ack_upto(una)
             if cmd == PUSH:
                 self.pending_acks.append((ts, sn))
-                if sn >= self.rcv_nxt and sn not in self.rcv_buf:
+                if self.rcv_nxt <= sn < self.rcv_nxt + AHEAD and sn not in self.rcv_buf:
                     self.rcv_buf[sn] = (frg, data)
-            elif cmd in (ACK, ACK2):
-                self.snd_buf.pop(sn, None)
+            for one, ent in come:
+                self.has_come(one, ent, ts)
         while self.rcv_nxt in self.rcv_buf:
             frg, data = self.rcv_buf.pop(self.rcv_nxt)
             self.rcv_nxt += 1
             self.frags += data
+            if self.guest is not players.HOST and len(self.frags) > players.LONGEST:
+                return self.nonsense("a message that is too long")
             if frg == 0:
                 msg, self.frags = self.frags, b""
                 self.message(msg)
 
+    def has_come(self, sn, ent, ts):
+        """As KCP does it (github.com/skywind3000/kcp): how long an answer takes says how long to wait for one, and what was sent before something that has come
+        already, and has not come, is lost and need not wait for that."""
+        if ent[1] is None:
+            return
+        self.took(now_ms() - ts)  # his answer has the time that stood in ours
+        for other, one in self.snd_buf.items():
+            if other < sn and one[1] is not None and (ent[1] - one[1]) & 0x80000000 == 0:
+                one[3] += 1
+                self.lost |= one[3] >= PASSED
+
+    def took(self, took):
+        took &= 0xFFFFFFFF
+        if took > SILENT * 1000:  # no time of ours
+            return
+        if self.trip is None:
+            self.trip, self.sway = took, took / 2
+        else:
+            self.sway += (abs(took - self.trip) - self.sway) / 4
+            self.trip += (took - self.trip) / 8
+        self.wait = min(LATEST, max(SOONEST, self.trip + 4 * self.sway))
+
     def ack_upto(self, una):
-        for sn in [s for s in self.snd_buf if s < una]:
-            del self.snd_buf[sn]
+        """Most of the time the client says only this: all before una have come"""
+        gone = [self.snd_buf.pop(sn) for sn in [s for s in self.snd_buf if s < una]]
+        if gone and gone[-1][2] == 1:  # the last one: the others may have waited for one that was lost. And only if it is clear which one he means
+            self.took(now_ms() - gone[-1][1])
 
     # ---- KCP output ----
     def seg(self, cmd, frg, ts, sn, data=b""):
@@ -566,15 +635,32 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             out += self.seg(ACK, 0, ts, sn)
         self.pending_acks = []
         t = now_ms()
-        for sn in sorted(self.snd_buf):
-            ent = self.snd_buf[sn]
-            if ent[1] is None or (t - ent[1]) & 0xFFFFFFFF > 300:
+        # Each datagram that comes leads here. All of them are looked at only when one can be due, else the new ones
+        if self.lost or (t - self.due) & 0x80000000 == 0:
+            these, self.lost, self.due = sorted(self.snd_buf), False, (t + LATEST) & 0xFFFFFFFF
+        else:
+            these = self.fresh
+        self.fresh = []
+        for sn in these:
+            ent = self.snd_buf.get(sn)
+            if ent is None:
+                continue
+            # Each time it waits longer: whoever is late has enough to do with what he has already
+            # Later ones may have overtaken it, which is no loss yet: it gets a quarter more than the usual time (as RACK in TCP does, RFC 8985)
+            wait = min(ent[4], (self.trip or 0) * 1.25) if ent[3] >= PASSED else ent[4]
+            if ent[1] is None or (t - ent[1]) & 0xFFFFFFFF > wait:
                 if len(out) + len(ent[0]) > 1200 and out:
                     self.send_raw(out)
                     out = b""
+                ent[0] = ent[0][:8] + struct.pack("<I", t) + ent[0][12:]
                 out += ent[0]
                 ent[1] = t
                 ent[2] += 1
+                ent[3] = 0
+                wait = ent[4] = min(LATEST, self.wait * 1.5 ** (ent[2] - 1))
+            due = (ent[1] + int(wait) + 1) & 0xFFFFFFFF
+            if (due - self.due) & 0x80000000:
+                self.due = due
         if out:
             self.send_raw(out)
 
@@ -584,12 +670,23 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for i in range(0, len(msg) or 1, MSS * PIECES):
             self.send_piece(msg[i:i + MSS * PIECES])
 
+    unheard = False  # he has not acknowledged anything for so long that nothing more is kept for him. Not `full`: that is the enemies' health (prologue.py)
+
     def send_piece(self, msg):
+        if self.unheard:
+            return
         parts = [msg[i:i + MSS] for i in range(0, len(msg), MSS)] or [b""]
         for k, p in enumerate(parts):
             sn = self.snd_nxt
             self.snd_nxt += 1
-            self.snd_buf[sn] = [self.seg(PUSH, len(parts) - 1 - k, now_ms(), sn, p), None, 0]
+            self.snd_buf[sn] = [self.seg(PUSH, len(parts) - 1 - k, now_ms(), sn, p), None, 0, 0, 0]
+            self.fresh.append(sn)
+        if len(self.snd_buf) > players.UNREAD and self.guest is not players.HOST:
+            self.unheard = self.over = True
+            self.snd_buf, self.fresh = {}, []
+            if time.monotonic() - self.last_seen < others.SILENT:  # else only this session ends: after a break he may be back already with another one
+                self.nonsense("nothing back for too long")
+            return
         self.flush()
 
     # ---- RPC ----
@@ -610,18 +707,39 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             frame = self.zc.compress(frame, zstd.ZstdCompressor.FLUSH_BLOCK)
         self.send_message(self.tx.crypt(frame) if self.tx else frame)
 
+    def nonsense(self, what):
+        """No game sends that."""
+        self.inbuf = self.frags = b""
+        self.over = True
+        if self.guest:
+            players.too_much(self.guest, "Your game has sent " + what + ".")
+
+    def allowed(self, size):
+        """Whether he may send one more message of so many bytes. Asked before it is read: a small packet can hold a great many, or one that takes long."""
+        if not self.guest or self.over:
+            return False
+        if self.guest.spend(1 + size // players.WEIGHT):
+            return True
+        self.inbuf = self.frags = b""  # he is put out: nothing more of his is read
+        self.over = True
+        return False
+
     def message(self, msg):
         if self.rx:
             msg = self.rx.crypt(msg)
         if self.zd:
             try:
-                msg = self.zd.decompress(msg)
+                msg = self.zd.decompress(msg, players.LONGEST if self.guest is not players.HOST else -1)
+                if not self.zd.needs_input:
+                    return self.nonsense("a message that is too long")
             except zstd.ZstdError as e:
                 self.log(f"zstd: cannot decompress a {len(msg)}-byte message ({e}): {msg[:32].hex()}")
                 return
         self.inbuf += msg
         while len(self.inbuf) >= 6:
             n, idx = struct.unpack_from("<IH", self.inbuf)
+            if self.guest is not players.HOST and n > players.LONGEST:
+                return self.nonsense("a message that is too long")
             if n < 2 or n > 1 << 24:
                 self.log(f"bad RPC frame header {self.inbuf[:16].hex()}: stream lost")
                 self.inbuf = b""
@@ -632,15 +750,19 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.inbuf = self.inbuf[4 + n:]
             if idx == TO_GAME:
                 self.game_message(body)
-            else:
+            elif self.allowed(n):
                 self.rpc(idx, body)
+            if self.over:
+                return
 
     def game_message(self, data):
         i = 0
         while i + 6 <= len(data):
             n, m = struct.unpack_from("<IH", data, i)
             body = data[i + 6:i + 4 + n]
-            i += 4 + n
+            i += 4 + max(n, 2)
+            if not self.allowed(n):
+                return
             name = GAME_SERVICE[m] if m < len(GAME_SERVICE) else f"method {m}"
             handler = getattr(self, "on_game_" + name, None)
             if handler:
@@ -671,9 +793,20 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if name not in QUIET:
             self.log(f"<- {eid.decode(errors='replace')}.{name}({', '.join(repr(a)[:LOG_ARG] for a in args)})"
                      + (f" other fields {extra}" if extra else ""))
+        if not players.finite(args):
+            return
+        if self.guest is not players.HOST and not self.avatar_id and name not in BEFORE:
+            return self.log(f"{name}: he has no character yet")
         handler = getattr(self, "cs_" + name.replace(".", "__"), None)  # "Comp.Method" -> cs_Comp__Method
         if handler:
-            handler(eid, *args)
+            start, work = time.perf_counter(), time.thread_time()  # the second one: when the computer has something else to do, that is not his fault
+            try:
+                handler(eid, *args)
+            finally:
+                if self.guest and not self.guest.worked(time.thread_time() - work, name):
+                    self.inbuf, self.over = b"", True
+                if (took := time.perf_counter() - start) > SLOW:  # all the others wait for that
+                    self.log(f"SLOW CALL: {name} took {took * 1000:.0f} ms")
 
     def entity_call(self, name, *args, eid=None):
         """Call a method of a client entity (IGateClient.entity_method, AreaMessage MT_GAME_CLIENT)."""
@@ -699,8 +832,16 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         # (GateDb.offer_character): complete that one. Otherwise add a new one.
         param = dict(param)
         roleid = int(param.pop("uid", 0) or 0)
-        if DB.avatars().get(str(roleid), {}).get("login_step") != LOGIN_STEP_M2DONE:
+        mine = DB.of(self.owner)
+        if mine.get(str(roleid), {}).get("login_step") != LOGIN_STEP_M2DONE:
             roleid = new_roleid()
+        if self.guest is not players.HOST:
+            param = players.looks(prefab_id, param)
+            if param is None or str(roleid) not in mine and len(mine) >= players.CHARACTERS:
+                self.log("this character cannot be made")
+                self.entity_call("OnCreateAvatarResult", 1, 0)
+                return
+            param["owner"] = self.owner
         avatar = dict(param, roleid=str(roleid), name=name, prefabID=prefab_id, login_step=LOGIN_STEP_DONE,
                       tutorial_complete=False, first_game=True, createTime=int(time.time()))
         DB.add_avatar(avatar)
@@ -710,6 +851,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_ReqAvatarLogin(self, eid, uid, *rest):
         """Log in with an existing character: Account.OnLoginAvatarResult(erroCode, roleId,
         detailStr), 0 = LoginAvatarDefines.LOGIN_AVATAR_SUCC (assumed)."""
+        if str(uid) not in DB.of(self.owner) and (self.guest is not players.HOST or str(uid) in DB.avatars()):
+            self.log(f"character {uid} is somebody else's")
+            self.entity_call("OnLoginAvatarResult", 1, int(uid), "")
+            return
         self.entity_call("OnLoginAvatarResult", 0, int(uid), "")
         self.avatar_login(int(uid))
 
@@ -1554,7 +1699,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         hotfix.send(self, [*hotfix.fishing_last(), *hotfix.mouse_in_films(), *hotfix.peaceful_places(), *hotfix.no_aim_in_supers(),
                            *hotfix.range_on_map(), *battlepass.buttons(),
                            *hotfix.lumia(rewards.leaves())], self.entity_id)
-        DB.offer_character()
+        DB.offer_character(self.owner)
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
 
     def take_over(self, roleid):
@@ -1574,12 +1719,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 set_aside(roleid, one.avatar)
 
     def free_characters(self):
-        """The characters that nobody plays right now, so that a second game window gets another one. All of them if none is free: after a
+        """His characters that nobody plays right now, so that a second game window gets another one. All of them if none is free: after a
         crash, the old connection is still there for a while."""
+        mine = DB.of(self.owner)
         now = time.monotonic()
         taken = {str(one.avatar.get("roleid")) for one in self.proto.sessions.values()
                  if one is not self and not one.over and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT}
-        return {roleid: one for roleid, one in DB.avatars().items() if roleid not in taken} or DB.avatars()
+        return {roleid: one for roleid, one in mine.items() if roleid not in taken} or mine
 
 
 def entity(avatar):
@@ -1904,7 +2050,7 @@ def saved(data):
     return json.dumps(data, indent=1, skipkeys=True, default=lost)  # the same as json.dump, in a ninth of the time: that one goes piece by piece
 
 
-class GateDb:
+class GateDb(saving.Saving):
     """The emulator's saved state (characters), a JSON file in runtime/."""
     def __init__(self, path):
         self.path = path
@@ -1912,7 +2058,6 @@ class GateDb:
         if os.path.exists(path):
             self.data = json.load(open(path, encoding="utf-8"))
         self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
-        self.due = None  # when what may wait is saved
 
     @contextlib.contextmanager
     def whole(self):
@@ -1929,28 +2074,28 @@ class GateDb:
     def save(self):
         self.wanted = bool(self.held)
         if not self.held:
-            self.write()
+            super().save()
 
-    def soon(self):
-        """For what is no loss if the server stops now, and comes by the hundred: one save a second later for all of it. The client says of
-        every new artifact that he has seen it; with a save for each (70 ms with 4,204 artifacts) its pings waited behind them for
-        half a minute, and it said "Network unstable" (error 11250)."""
-        self.due = self.due or time.monotonic() + 1
-
-    def write(self):
-        self.due = None
+    def replace(self):
+        """Whatever goes wrong, the save before this one stays as it is."""
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(saved(self.data))
         for _ in range(20):
             try:
-                return os.replace(tmp, self.path)
+                os.replace(tmp, self.path)
+                return True
             except PermissionError:  # Windows: another program reads the file at this moment (OneDrive, a virus scanner)
                 time.sleep(0.02)
-        LOGF(f"{self.path} is in use, nothing was saved. The next time everything is")
+        self.warn(f"{self.path} is in use")
+        return False
 
     def avatars(self):
-        for a in self.data["avatars"].values():
+        """All characters, by roleid. What an older save does not have about them is put in once: this is asked for all the time."""
+        there = self.data["avatars"]
+        if self.complete == (id(there), len(there)):
+            return there
+        for a in there.values():
             # LoginManager.UploadLoginInfo reads pub_info["teamLevel"/"region"/"name"/"lastOnline"]
             a.setdefault("pub_info", {"teamLevel": 1, "region": 0, "name": a.get("name", ""),
                                       "lastOnline": int(time.time())})
@@ -1962,17 +2107,25 @@ class GateDb:
             # LoginManager.OnUnDoneAvatarLogin: 0 is not a step ("UnKnown AvatarLoginStep")
             if not a.get("login_step"):
                 a["login_step"] = LOGIN_STEP_DONE
-        return self.data["avatars"]
+        self.complete = id(there), len(there)
+        return there
 
-    def offer_character(self):
+    def of(self, owner):
+        """The characters of a player from outside (players.py), or those of the host: None."""
+        return {roleid: one for roleid, one in self.avatars().items() if one.get("owner") == owner}
+
+    def offer_character(self, owner=None):
         """A new player gets an unfinished character: with it, he plays the first mission, and then the client opens the full
         role screen (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
         character without a name by itself (issue #29)."""
-        if not self.data["avatars"]:
+        if not self.of(owner):
             missing = [name for name in PROLOGUE_TABLES if not game_table(name)]
             if missing:
                 LOGF(f"a new player: no first mission without {', '.join(missing)} (tools/gamedata.py)")
-            self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE if missing else LOGIN_STEP_M1})
+            self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE if missing else LOGIN_STEP_M1,
+                             **({"owner": owner} if owner else {})})
+
+    complete = None  # which characters avatars() has gone through
 
     def add_avatar(self, avatar):
         self.data["avatars"][avatar["roleid"]] = avatar
@@ -1981,6 +2134,11 @@ class GateDb:
 
 DB = GateDb(os.environ.get("DRGATE_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                                                      "runtime", "gate_db.json")))
+
+
+def saves():
+    """All files with things of all players."""
+    return [DB, *saving.MORE]
 
 
 def object_id():
@@ -1995,7 +2153,7 @@ def udp_socket(host, port):
     that has exited, still getting keepalives) comes back as ICMP port unreachable; by default that
     makes the next receive fail with WSAECONNRESET, and asyncio's proactor then stops reading the
     socket, so the next client is never heard. SIO_UDP_CONNRESET off ignores those reports."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_DGRAM)
     if sys.platform == "win32":
         import ctypes
         off, ret = ctypes.c_uint32(0), ctypes.c_uint32(0)
@@ -2039,9 +2197,52 @@ class Heart(threading.Thread):
         for s in list(self.proto.sessions.values()):
             if s.rcv_nxt and not s.over and not s.crew.empty:  # as the ticker does it
                 try:
-                    self.sock.sendto(s.prefix + s.seg(ACK, 0, now_ms(), s.rcv_nxt - 1), s.addr)
+                    alive = s.prefix + s.seg(ACK, 0, now_ms(), s.rcv_nxt - 1)
+                    s.addr.send_beside(alive) if hasattr(s.addr, "guest") else self.sock.sendto(alive, s.addr)
                 except OSError:  # the next one is half a second away
                     pass
+
+
+class Ways:
+    """The way to a client: straight to a game on this computer, or through the door to a guest (door.Flow)"""
+
+    def __init__(self, transport):
+        self.transport = transport
+
+    def sendto(self, data, addr):
+        addr.send(data) if hasattr(addr, "guest") else self.transport.sendto(data, addr)
+
+
+class Share:
+    """What one guest may use of the host's computer. The host's own games have no such limit."""
+    def __init__(self):
+        self.opened = collections.deque(maxlen=OPENS)
+        self.lines, self.since = LINES, time.monotonic()
+
+    def line(self):
+        now = time.monotonic()
+        self.lines, self.since = min(LINES, self.lines + (now - self.since) * LINES_A_SECOND), now
+        if self.lines < 1:
+            return False
+        self.lines -= 1
+        return True
+
+    def may_open(self):
+        now = time.monotonic()
+        if len(self.opened) == OPENS and now - self.opened[0] < OPENS_IN:
+            return False
+        self.opened.append(now)
+        return True
+
+
+def share(guest):
+    if not hasattr(guest, "share"):
+        guest.share = Share()
+    return guest.share
+
+
+SOONEST, LATEST = 300, 3000  # ms until a packet without an answer is sent again
+PASSED = 3  # later packets that have come: then it is lost
 
 
 class GateUdp(asyncio.DatagramProtocol):
@@ -2052,7 +2253,7 @@ class GateUdp(asyncio.DatagramProtocol):
         GateUdp.here = self
 
     def connection_made(self, transport):
-        self.transport = transport
+        self.transport = Ways(transport)
         sock = getattr(transport.get_extra_info("socket"), "_sock", None)  # the transport itself must not be used by another thread
         if sock:
             self.heart = Heart(self, sock)
@@ -2077,6 +2278,8 @@ class GateUdp(asyncio.DatagramProtocol):
         key = (addr, prefix)
         s = self.sessions.get(key)
         if s is None:
+            if not self.room(getattr(addr, "guest", None)):
+                return
             s = self.sessions[key] = GateSession(self, addr, prefix)
             s.log(f"new UDP session from {addr}")
         try:
@@ -2084,14 +2287,33 @@ class GateUdp(asyncio.DatagramProtocol):
         except Exception as e:  # keep the emulator running
             s.log(f"error {type(e).__name__}: {e}\n{traceback.format_exc()}")
 
+    def room(self, guest):
+        """Whether he may have one more session: a guest chooses the six bytes that make a new one, and each takes memory and time of the ticker."""
+        if guest is None:
+            return True
+        if not share(guest).may_open():
+            return False
+        guests = [(key, s) for key, s in self.sessions.items() if getattr(s.addr, "guest", None)]
+        his = [(key, s) for key, s in guests if s.addr.guest is guest]
+        if len(guests) >= PLACES_OF_ALL and his:
+            return False
+        if len(his) >= PLACES:
+            unused = [(s.last_seen, key) for key, s in his if s.avatar_id is None]
+            if not unused:
+                return False
+            del self.sessions[min(unused, key=lambda one: one[0])[1]]  # nobody plays in it yet, so there is nothing to leave
+        return True
+
     async def ticker(self):
         while True:
             await asyncio.sleep(0.1)
             t = time.monotonic()
             if getattr(self, "heart", None):
                 self.heart.beat = t
-            if DB.due and t > DB.due:
-                DB.save()
+            if any(one.due and t > one.due for one in saves()):  # all together, so that they are of the same moment
+                for one in saves():
+                    if one.due:
+                        one.attempt()
             for key, s in list(self.sessions.items()):
                 try:
                     if s.crew.door:
@@ -2099,8 +2321,8 @@ class GateUdp(asyncio.DatagramProtocol):
                         continue
                     if s.crew.silent(t):
                         s.crew.abandon()
-                    if s.crew.finished if s.crew.empty else t - s.last_seen > 120:
-                        s.log("the mission without its host is over" if s.crew.empty else "session idle for 120 s: dropped")
+                    if s.crew.finished if s.crew.empty else t - s.last_seen > s.patience:
+                        s.log("the mission without its host is over" if s.crew.empty else f"session idle for {s.patience} s: dropped")
                         try:
                             s.strikes.stop_looking()
                             s.crew.leave()
@@ -2109,6 +2331,10 @@ class GateUdp(asyncio.DatagramProtocol):
                             s.camps.part()
                         finally:
                             del self.sessions[key]
+                            s.space_id = None  # he is nowhere: what comes back again and again as long as he is in a place ends (the birds of the Haven)
+                            s.ended = True
+                            if s.avatar_id:
+                                social.left(str(s.avatar["roleid"]))
                         continue
                     if s.over and not s.crew.empty:
                         continue

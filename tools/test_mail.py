@@ -34,7 +34,7 @@ class Writer:
 def ask(cmd, wish, part=IGC, aid="1"):
     """A question as it comes from the client, and our answer."""
     wire = Writer()
-    social.Connection(wire).receive(part, 1, {"header": {"rpcid": 7, "aid": aid}, "body": {
+    social.Connection(wire, gate.players.HOST).receive(part, 1, {"header": {"rpcid": 7, "aid": aid}, "body": {
         "cmd": cmd, "payload": base64.b64encode(json.dumps(wish).encode()).decode()}})
     answer = json.loads(wire.data[social.HEAD.size:])
     same("the answer belongs to the question", (answer["header"]["rpcid"], answer["body"]["cmd"]), (7, cmd + 1))

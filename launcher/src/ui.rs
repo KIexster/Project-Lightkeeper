@@ -4,12 +4,23 @@
 use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
 use crate::game::{Game, Problem, Task};
+use crate::host::Hosting;
 use crate::mods::{self, Model, Mods};
+use crate::online::{Servers, Watch, Way};
 use crate::prepare::{Kind, Preparer, Progress, Work};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
 use crate::settings::{has_quality, Settings, FSR3_LIMIT, LANGUAGES, QUALITIES, UPSCALERS};
+use host_page::HostView;
+use online_page::Form;
 use std::io;
 use std::path::PathBuf;
+
+use std::rc::Rc;
+
+#[path = "host_page.rs"]
+mod host_page;
+#[path = "online_page.rs"]
+mod online_page;
 
 pub const WIDTH: f32 = 1120.0;
 pub const HEIGHT: f32 = 680.0;
@@ -105,11 +116,18 @@ pub struct Checks {
     pub refresh: u32,
     /// Makes the files that the server needs from the game; None without Python
     pub preparer: Option<Preparer>,
+    /// Goes to the servers of others; None without Python
+    pub way: Option<Way>,
+    /// The own server, open for others; None without Python
+    pub hosting: Option<Rc<Hosting>>,
+    /// The way to look after the server of somebody else
+    pub remote: Option<Rc<Hosting>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     Play,
+    Online,
     Saves,
     Graphics,
     Mods,
@@ -117,15 +135,20 @@ pub enum Page {
 }
 
 enum Dialog {
+    /// The window closes, and with it the own server
+    CloseServer,
     RemoveMod,
     Delete(String),
     Restore(usize),
     Note(String),
+    /// A note with something to keep
+    Code { text: String, code: String, copied: bool },
 }
 
 #[derive(Clone, Copy)]
 enum Icon {
     Play,
+    Online,
     Saves,
     Graphics,
     Mods,
@@ -162,6 +185,15 @@ pub struct Ui<'a> {
     /// The name for a new save, while it is written
     name: String,
     typing: bool,
+    /// Signing up or logging in, on the page Online
+    form: Option<Form>,
+    host: HostView,
+    /// He has said that the own server may end
+    leaving: bool,
+    servers: Servers,
+    watch: Watch,
+    /// When it last looked whether they answer
+    looked: Option<f32>,
     scroll: f32,
     backdrop: Backdrop,
     wordmark: Option<Image>,
@@ -217,6 +249,12 @@ impl<'a> Ui<'a> {
             upscaler_list: None,
             name: String::new(),
             typing: false,
+            form: None,
+            host: HostView::default(),
+            leaving: false,
+            servers: Servers::load(saves.folder()),
+            watch: Watch::default(),
+            looked: None,
             scroll: 0.0,
             backdrop: Backdrop::default(),
             wordmark: None,
@@ -457,7 +495,8 @@ impl<'a> Ui<'a> {
 
     /// Why it is not possible to play now
     fn blocked(&self) -> Option<&'static str> {
-        let broken = self.list.iter().any(|s| s.name == self.settings.save && s.state == State::Unreadable);
+        let alone = self.chosen_server().is_none();
+        let broken = alone && self.list.iter().any(|s| s.name == self.settings.save && s.state == State::Unreadable);
         if !self.checks.loader {
             Some(self.tr(
                 "The port has not been built: run loader\\run.ps1 once.",
@@ -519,6 +558,8 @@ impl<'a> Ui<'a> {
         match self.page {
             Page::Play if home => self.play_page(c, &mut actions),
             Page::Play => self.setup_page(c, &mut actions),
+            Page::Online if self.host.shown => self.host_page(c),
+            Page::Online => self.online_page(c),
             Page::Saves => self.saves_page(c),
             Page::Graphics => self.graphics_page(c),
             Page::Mods => self.mods_page(c, &mut actions),
@@ -542,6 +583,14 @@ impl<'a> Ui<'a> {
             }
             self.skip_opening = self.down || self.enter;
         }
+        if self.page != Page::Online || actions.close || actions.play {
+            self.end_tending();
+        }
+        if actions.close && self.host_state().is_some() {
+            actions.close = false;
+            self.dialog = Some(Dialog::CloseServer);
+        }
+        actions.close |= self.leaving;
         if self.up {
             self.held = None;
         }
@@ -558,11 +607,21 @@ impl<'a> Ui<'a> {
                 self.down = true;
                 self.focus = None;
                 self.typing = false; // the field takes it again if the click was there
+                self.host.leave_fields();
+                if let Some(form) = &mut self.form {
+                    form.leave_fields();
+                }
             }
             Event::Up => self.up = true,
             Event::Wheel(n) if self.dialog.is_none() => self.scroll -= n * 60.0,
             Event::Wheel(_) => {}
             Event::Char(l) => {
+                if let Some(form) = self.form.as_mut().filter(|_| self.page == Page::Online && self.dialog.is_none()) {
+                    return form.write(l);
+                }
+                if self.host.shown && self.page == Page::Online && self.dialog.is_none() {
+                    return self.write_host(l);
+                }
                 let writes = self.typing && self.dialog.is_none();
                 if writes && l == '\u{8}' {
                     self.name.pop();
@@ -572,6 +631,10 @@ impl<'a> Ui<'a> {
             }
             Event::Key(9, shift) => {
                 self.typing = false;
+                self.host.leave_fields();
+                if let Some(form) = &mut self.form {
+                    form.leave_fields();
+                }
                 let n = self.buttons.len();
                 let at = self.focus.as_ref().and_then(|f| self.buttons.iter().position(|b| b.0 == *f));
                 let next = match (at, shift) {
@@ -708,6 +771,7 @@ impl<'a> Ui<'a> {
         let y = 48.0;
         let links = [
             (Page::Play, Icon::Play, self.tr("Play", "Jugar")),
+            (Page::Online, Icon::Online, self.tr("Online", "En línea")),
             (Page::Saves, Icon::Saves, self.tr("Saves", "Partidas")),
             (Page::Graphics, Icon::Graphics, self.tr("Graphics", "Gráficos")),
             (Page::Mods, Icon::Mods, self.tr("Mods", "Mods")),
@@ -757,6 +821,18 @@ impl<'a> Ui<'a> {
         }
     }
 
+    fn where_he_plays(&self) -> String {
+        if let Some(server) = self.chosen_server() {
+            return server.name.clone();
+        }
+        // An open server goes on with the save that it began with
+        let open = self.checks.hosting.as_ref().and_then(|h| h.now.borrow().as_ref().map(|h| h.save.clone()));
+        match open {
+            Some(save) => format!("{}, {}", self.tr("your open server", "tu servidor abierto"), self.save_name(&save)),
+            None => self.save_name(&self.settings.save),
+        }
+    }
+
     fn play_page(&mut self, c: &mut Canvas, actions: &mut Actions) {
         let left = 62.0;
         let line = self.tr("DESTINY RISING  ·  ON YOUR PC", "DESTINY RISING  ·  EN TU PC");
@@ -792,7 +868,7 @@ impl<'a> Ui<'a> {
             let progress = work.progress();
             return self.preparing(c, bar, &progress);
         }
-        if blocked.is_none() && !self.prepared {
+        if blocked.is_none() && !self.prepared && self.chosen_server().is_none() {
             return self.to_prepare(c, bar, actions);
         }
         let heading =
@@ -801,7 +877,7 @@ impl<'a> Ui<'a> {
         let s = &self.settings;
         let how = format!(
             "{}  ·  {}{}  ·  {}",
-            self.save_name(&s.save),
+            self.where_he_plays(),
             if s.fullscreen {
                 let size = s.full_size.filter(|size| self.checks.draw_size && *size != self.monitor);
                 let size = size.map(|size| format!(", {}", size_name(size))).unwrap_or_default();
@@ -1544,7 +1620,21 @@ impl<'a> Ui<'a> {
                 .to_string(),
                 self.tr("REMOVE", "QUITAR"),
             ),
+            Dialog::CloseServer => (
+                self.tr("Close your server?", "¿Cerrar tu servidor?"),
+                String::new(),
+                self.tr(
+                    "It ends with this window, for everybody who plays on it. To keep it open, minimise the window.",
+                    "Termina con esta ventana, para quien esté jugando en él. Para dejarlo abierto, minimiza la ventana.",
+                )
+                .to_string(),
+                self.tr("CLOSE IT", "CERRARLO"),
+            ),
             Dialog::Note(text) => (self.tr("Note", "Aviso"), String::new(), text.clone(), ""),
+            Dialog::Code { text, copied, .. } => {
+                let label = if *copied { self.tr("COPIED", "COPIADO") } else { self.tr("COPY IT", "COPIARLO") };
+                (self.tr("Your recovery code", "Tu código de recuperación"), String::new(), text.clone(), label)
+            }
         };
         let lines = wrap(c, &text, 480.0);
         let h = 122.0 + 24.0 * lines.len() as f32 + if name.is_empty() { 0.0 } else { 32.0 };
@@ -1567,7 +1657,7 @@ impl<'a> Ui<'a> {
             let (pressed, x) = self.corner_button(c, "yes", right, top, label, true);
             (yes, right) = (pressed, x - 10.0);
         }
-        let no = if label.is_empty() { self.tr("CLOSE", "CERRAR") } else { self.tr("CANCEL", "CANCELAR") };
+        let no = if label.is_empty() || matches!(dialog, Dialog::Code { .. }) { self.tr("CLOSE", "CERRAR") } else { self.tr("CANCEL", "CANCELAR") };
         let mut closed = self.corner_button(c, "no", right, top, no, true).0;
         // Enter closes a note. A question needs a button.
         closed |= self.enter && label.is_empty();
@@ -1576,6 +1666,11 @@ impl<'a> Ui<'a> {
         }
         if !yes {
             self.dialog = Some(dialog);
+        } else if let Dialog::Code { text, code, .. } = dialog {
+            let copied = crate::win::set_clipboard(&code);
+            self.dialog = Some(Dialog::Code { text, code, copied });
+        } else if matches!(dialog, Dialog::CloseServer) {
+            self.leaving = true;
         } else if self.closed_game() {
             match dialog {
                 Dialog::Delete(name) => self.report(self.saves.delete(&name)),
@@ -1586,7 +1681,7 @@ impl<'a> Ui<'a> {
                     self.settings.osiris &= self.model != Model::None;
                     self.report(result)
                 }
-                Dialog::Note(_) => true,
+                Dialog::Note(_) | Dialog::Code { .. } | Dialog::CloseServer => true,
             };
         }
     }
@@ -1618,6 +1713,12 @@ fn status(c: &mut Canvas, at: (f32, f32), fine: bool) {
 fn draw_icon(c: &mut Canvas, icon: Icon, (x, y): (f32, f32), ink: Colour) {
     match icon {
         Icon::Play => c.polygon(&[(x - 4.0, y - 5.5), (x + 6.0, y), (x - 4.0, y + 5.5)], ink),
+        Icon::Online => {
+            // Two people and the line between them
+            c.circle((x - 4.5, y + 3.5), 2.8, ink);
+            c.circle((x + 4.5, y - 3.5), 2.8, ink);
+            c.line(&[(x - 4.5, y + 3.5), (x + 4.5, y - 3.5)], 1.3, ink);
+        }
         Icon::Saves => {
             c.frame(rect(x - 6.0, y - 5.5, 12.0, 11.0), 2.0, ink);
             c.line(&[(x - 6.0, y - 1.5), (x + 6.0, y - 1.5)], 1.2, ink);
@@ -1682,6 +1783,9 @@ mod tests {
                 no_vsync: true,
                 bodies: true,
                 refresh: 120,
+                way: None,
+                hosting: None,
+                remote: None,
                 preparer: None,
             };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
@@ -2164,7 +2268,10 @@ mod tests {
             no_vsync: false,
             bodies: false,
             refresh: 0,
-            preparer: None,
+            way: None,
+                hosting: None,
+                remote: None,
+                preparer: None,
         };
         p.picture("missing.bmp");
         assert!(!p.can("play"));
@@ -2230,4 +2337,209 @@ mod tests {
             println!("{page}: {:.2} ms a picture", start.elapsed().as_secs_f32() * 5.0);
         }
     }
+
+    const PRINT: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    /// Writes into the form and waits until the answer has come
+    fn answered(p: &mut Player, dir: &std::path::Path, says: &str) {
+        p.ui.checks.way = Some(Way::saying(dir, says));
+        p.click("form go");
+        for _ in 0..500 {
+            p.draw(&[]);
+            if !p.can("form back") || p.can("form go") {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("no answer");
+    }
+
+    #[test]
+    fn signs_up_once_and_then_plays_there() {
+        let (dir, saves) = folder("online");
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.settings.language = "en".into();
+        p.ui.checks.way = Some(Way::saying(&dir, ""));
+        p.click("page Online");
+        p.picture("online-empty.bmp");
+        p.click("sign up:");
+        assert!(!p.can("form go"));
+        p.write("127.0.0.1:1/CODE-ABC");
+        p.click("field:1");
+        p.write("Traveler");
+        p.click("field:2");
+        p.write("a long secret");
+        p.picture("online-sign-up.bmp");
+        // Half an invite is not sent to anybody
+        p.click("form go");
+        assert!(p.can("form go") && p.can("field:0"));
+        p.click("field:0");
+        p.write(&"\u{8}".repeat(3));
+        p.write(PRINT);
+        answered(&mut p, &dir, r#"{"error": "This name is taken.", "why": "taken"}"#);
+        p.picture("online-refused.bmp");
+        assert!(p.ui.servers.list.is_empty() && p.ui.settings.server.is_empty());
+        answered(&mut p, &dir, r#"{"ready": true, "welcome": {"recovery": "ABCDEFGH12345678", "server": "Haven"}}"#);
+        p.picture("online-recovery.bmp");
+        assert!(matches!(&p.ui.dialog, Some(Dialog::Code { text, .. }) if text.contains("ABCDEFGH12345678")));
+        p.click("no");
+        assert_eq!(p.ui.settings.server, PRINT);
+        assert_eq!(p.ui.servers.list[0].account, "Traveler");
+        p.picture("online-list.bmp");
+        p.click("page Play");
+        p.picture("online-play.bmp");
+        assert!(p.click("play").play);
+        // What is kept has neither the password nor the code of the invite
+        let kept = fs::read_to_string(dir.join("servers.txt")).unwrap();
+        assert!(!kept.contains("secret") && !kept.contains("CODE"));
+        p.click("page Online");
+        p.click("solo:");
+        assert!(p.ui.settings.server.is_empty());
+        p.click(&format!("forget:{PRINT}"));
+        assert!(p.ui.servers.list.is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+
+    /// In place of the server: it writes down what it is asked
+    fn pretend_server(dir: &std::path::Path, asked: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> Rc<Hosting> {
+        use std::io::{Read, Write};
+        fs::write(dir.join("host.key"), "k").unwrap();
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for s in server.incoming() {
+                let (mut s, mut all, mut part) = (s.unwrap(), String::new(), [0; 1024]);
+                while !all.ends_with('}') {
+                    let n = s.read(&mut part).unwrap();
+                    all += &String::from_utf8_lossy(&part[..n]);
+                }
+                let wish = all.split("\r\n\r\n").last().unwrap().to_string();
+                let answer = match () {
+                    _ if wish.contains("\"list\"") => {
+                        r#"{"players": [{"id": "a1", "name": "Nova", "role": "player", "online": true, "banned": 0, "muted": 0},
+                            {"id": "b2", "name": "Traveler", "role": "moderator", "online": false, "banned": -1, "muted": 0}]}"#
+                    }
+                    _ if wish.contains("reports") => r#"{"reports": [{"who": "Wolf", "account": "Traveler", "by": "Nova", "why": "rude in the chat", "lines": ["one", "two words"]}]}"#,
+                    _ if wish.contains("kick") => r#"{"error": "Only somebody above may do that."}"#,
+                    _ => r#"{"done": true}"#,
+                };
+                asked.lock().unwrap().push(wish);
+                write!(s, "HTTP/1.1 200 OK\r\n\r\n{answer}").unwrap();
+            }
+        });
+        let dir = dir.to_path_buf();
+        Rc::new(Hosting::new(move |settings| {
+            let make = || {
+                let mut c = std::process::Command::new("ping");
+                c.args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null());
+                Ok(c)
+            };
+            crate::host::Host::start(Box::new(make), port, &dir.join("host.key"), &settings.save).map_err(|e| e.to_string())
+        }))
+    }
+
+    #[test]
+    fn the_host_opens_looks_after_it_and_closes() {
+        let (dir, saves) = folder("host");
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let hosting = pretend_server(&dir, asked.clone());
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.settings.language = "en".into();
+        p.ui.checks.hosting = Some(hosting.clone());
+        let wait = |p: &mut Player, what: &str, done: &dyn Fn(&Player) -> bool| {
+            for _ in 0..500 {
+                p.draw(&[]);
+                if done(p) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            panic!("{what}");
+        };
+        p.click("page Online");
+        p.click("host:");
+        p.click("host field:1");
+        p.write("no address/");
+        assert!(!p.can("host open"));
+        p.write(&"\u{8}".repeat(11));
+        p.write("home.example");
+        p.click("host most:1");
+        assert_eq!(p.ui.settings.host_most, 30);
+        p.picture("host-closed.bmp");
+        p.click("host open");
+        wait(&mut p, "it opens", &|p| p.can("ban:a1"));
+        p.picture("host-open.bmp");
+        p.draw(&[Event::Wheel(-10.0)]);
+        p.draw(&[]); // the end of the page is known after one picture
+        assert!(!p.can("host field:1"), "the address is fixed while it is open");
+        p.click("kick:a1");
+        wait(&mut p, "the answer", &|p| p.ui.host.said().contains("Only somebody above"));
+        p.draw(&[Event::Wheel(-10.0)]);
+        p.draw(&[]); // the end of the page is known after one picture
+        p.click("unban:b2");
+        wait(&mut p, "the answer", &|p| p.ui.host.said() == "Done.");
+        assert!(asked.lock().unwrap().iter().any(|w| w == r#"{"do": "unban", "who": "b2"}"#));
+        // Closing the window asks first
+        assert!(!p.click("close").close);
+        p.picture("host-leave.bmp");
+        p.click("no");
+        p.draw(&[Event::Wheel(20.0)]);
+        p.draw(&[]);
+        p.click("host close");
+        assert!(hosting.now.borrow().is_none());
+        assert_eq!(asked.lock().unwrap().last().unwrap(), r#"{"do": "close"}"#);
+        assert!(p.click("close").close);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+
+    #[test]
+    fn a_moderator_looks_after_the_server_of_somebody_else() {
+        let (dir, saves) = folder("tend");
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let remote = pretend_server(&dir, asked.clone());
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.settings.language = "en".into();
+        p.ui.checks.remote = Some(remote.clone());
+        let server = |role: &str| crate::online::Server {
+            address: "127.0.0.1:1".into(),
+            print: PRINT.into(),
+            name: "Haven".into(),
+            account: "Me".into(),
+            role: role.into(),
+        };
+        p.ui.servers.add(server("player")).unwrap();
+        p.click("page Online");
+        assert!(!p.can(&format!("tend:{PRINT}")), "only for who has a role");
+        p.ui.servers.add(server("moderator")).unwrap();
+        p.draw(&[]);
+        p.click(&format!("tend:{PRINT}"));
+        for _ in 0..500 {
+            p.draw(&[]);
+            if p.can("ban:a1") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        p.picture("tend.bmp");
+        assert!(!p.can("role:a1") && !p.can("unban:b2") && !p.can("mute:b2"), "not his to do");
+        p.click("ban:a1");
+        p.picture("tend-sure.bmp");
+        assert!(!asked.lock().unwrap().iter().any(|w| w.contains("\"ban\"")), "one click does not ban");
+        p.click("ban:a1");
+        for _ in 0..500 {
+            p.draw(&[]);
+            if p.ui.host.said() == "Done." {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(asked.lock().unwrap().iter().any(|w| w == r#"{"do": "ban", "who": "a1", "hours": 24}"#));
+        // He leaves the server with the page: the game wants his place there
+        p.click("page Play");
+        assert!(remote.now.borrow().is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
 }

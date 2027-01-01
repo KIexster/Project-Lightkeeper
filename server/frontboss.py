@@ -1,6 +1,7 @@
 """Bosses of the Front Lines whom others protect (docs/frontlines.md, "The bosses"): now and then nothing hurts the boss, until his guards are defeated.
 
 What there is to do and who stands where is what the level scripts say. Ours: at how much of his health it changes, and which guards come first."""
+import collections
 import re
 import time
 import typing
@@ -22,6 +23,8 @@ class Part(typing.NamedTuple):
     bomb: str = ""  # or who leaves a bomb for the shield generator (step.shoot): the part is over when that is broken
     cell: str = ""  # or who leaves the Power Cell for the dome: the part is over when that is open
     cannon: bool = False  # or his shield, until a Scorch Cannon hits him
+    cranium: str = ""  # or who leaves the Arc Cranium for the nodes (step.shoot): the part is over when those are broken
+    at: str = ""  # where those come who have something for this part, if not where the script has them
     to: tuple = ()  # the points (MonsterAIPath, MonsterBubbleBox) over which he goes meanwhile
 
 
@@ -38,8 +41,15 @@ GUROM = Part(Step("VP9i7GiU6FsbojX3rqs9mf", ("巨塔 格尔'奥姆", "刷怪笼1
 KIIROS = Part(Step("UesyWFaFdnR3TsyNB6uBNZ", ("基瑞奥斯-6", "0-.", "狙击手")), cell="侦察机掉球[13]"), Part(
     Step("tMGRD4Ksr8K8xpZuCDbixG", ("1-.",)), cannon=True), Part(
     Step("QCTbpymA3PN33Fu6DWLN52", ("重型侦察机掉球.*", "2-.", "3-.")))
+URUSIUS = Part(Step("NSsRSWmpq7yYtewAJTWkb2", ("boss-.*", "刷怪笼1-[01].*")), until=0.7), Part(
+    Step("FtLsoqUMKTyqXCQHY2xnkF", ("刷怪笼1-[2-4].*",), shoot=("L1vex节点[1-3]",)), cranium="米诺陶[12]"), Part(
+    Step("Y7UxWMMexRgxERbyj4zbr9", ("刷怪笼2-.*",)), until=0.35), Part(
+    Step("YxsP6raPvMxwTeuDvomRfb", ("刷怪笼3-.*",), shoot=("L1vex节点[4-8]",), beam="连线特效管理器2"), cranium="米诺陶[34]", at="bb-中转", to=("bb-二阶段boss15",)), Part(
+    Step("xzuGXmKysboZCR4Ma82TmX", ("刷怪笼4-.*",)))
+RAYS = 8  # so many hits of the ray break a node, as with the lenses of a strike (courses.ARMS). Ours
 BROKEN = "TID_ETS_JSM_Frontline_campus_Boss_01_NOD.DEV4X68pjCzqpoABoURaBb.Data.content"  # "The boss's shield is broken."
 BOSSES = {"JSM_Frontline_campus_Boss_01": ("Destination_FlashPoint_Fallen_PrimeServitor_Default_Boss", KIIROS),
+          "RedSea_Frontline_human_Boss_01": ("Destination_FlashPoint_Vex_Minotaur_SlapRifle_Boss", URUSIUS),
           "RedSea_Frontline_cabal_Boss_01": ("Destination_FlashPoint_Cabal_Colossus_SlugLauncher_Boss", GUROM),
           "JSM_Frontline_station_Boss_01": ("Destination_FlashPoint_Fallen_HeavyShank_Turret_Boss", DEVIL)}
 
@@ -50,8 +60,10 @@ class Boss(Plan):
         self.captain = fugitive.Fugitive(front, prefab)
         self.guards = {}  # the key in the script of those who protect him now, or have the bomb -> where they are
         self.came = {}  # the same key -> (prefab, where he came)
+        self.fallen = set()  # the keys of those of them who are dead
         self.bombs, self.there = None, False  # there: whether he is where he goes in this part
         self.cannons, self.struck = None, False  # struck: one of them has hit him
+        self.burnt = collections.Counter()  # key of a node -> how often the ray has hit it
         super().__init__(front, script, race, [part.step for part in self.parts])
         if any(part.cell for part in self.parts):
             self.batteries = frontcannons.Cell(self)
@@ -83,9 +95,9 @@ class Boss(Plan):
 
     def help(self):
         """Those who protect him in this part come, or who has what it needs. In the first part they come after him."""
-        if who := self.part.guards or self.part.bomb or self.part.cell:
+        if who := self.part.guards or self.part.bomb or self.part.cell or self.part.cranium:
             import frontlines
-            self.guards = {key: frontlines.spot(self.script, thing) for key, thing in steps.level(self.script).items()
+            self.guards = {key: tuple(self.point(self.part.at)) if self.part.at else frontlines.spot(self.script, thing) for key, thing in steps.level(self.script).items()
                            if thing["Type"] == "Monster" and re.fullmatch(who, fights.name(thing))}
             things = steps.level(self.script)
             self.came = {key: (things[key]["PrefabID"], tuple(place)) for key, place in self.guards.items()}
@@ -97,15 +109,17 @@ class Boss(Plan):
         when they come once more, each is one who is not there."""
         there = {group.props.get("entityKey") for group in self.front.crowds}
         for key, (prefab, spot) in self.came.items():
-            if key in self.guards and key not in there and list(prefabs) == [prefab] and tuple(place) == spot:
+            if key in self.guards and key not in there and key not in self.fallen and list(prefabs) == [prefab] and tuple(place) == spot:
                 return {"belongEtsName": self.script, "entityKey": key, "instanceID": key}
         return frontbeams.names(self.script, prefabs, place)
 
     def living(self, alive):
         """{key: enemy} of his guards, and whether one comes once more because whoever had him is gone."""
-        return {group.props["entityKey"]: enemy for group in self.front.crowds for enemy in group.members
-                if enemy in alive and group.props.get("entityKey") in self.guards}, any(
-            self.names(*group).get("entityKey") in self.guards for wave in self.front.waiting for group in wave)
+        there = {group.props["entityKey"]: enemy for group in self.front.crowds for enemy in group.members if enemy in alive and group.props.get("entityKey") in self.guards}
+        coming = any(self.names(*group).get("entityKey") in self.guards for wave in self.front.waiting for group in wave)
+        if not coming:
+            self.fallen |= {*self.guards} - {*there}
+        return there, coming
 
     def protected(self, alive):
         """Whether something still protects him. Who has the bomb leaves it where he dies."""
@@ -123,6 +137,11 @@ class Boss(Plan):
                 import frontlines
                 self.batteries.lies(self.guards[dead[0]], frontlines.spot(self.script, steps.level(self.script)[dead[0]]))
             return bool(self.batteries.left)
+        if self.part.cranium:
+            self.show()
+            if dead and not self.cannons:
+                self.cannons = frontcannons.Cannons(self, frontcannons.CRANIUM, self.came[dead[0]][1], 1)  # where he came from: a Minotaur can die inside a rock
+            return self.row is not None
         if not self.bombs and dead:
             self.bombs = frontbombs.Bombs(self, self.guards[dead[0]])
         self.show()
@@ -132,7 +151,7 @@ class Boss(Plan):
 
     def tick(self, now, alive, waiting, coming=False):
         part = self.part
-        guarded = bool(part.guards or part.bomb or part.cell or part.cannon)
+        guarded = bool(part.guards or part.bomb or part.cell or part.cannon or part.cranium)
         if self.batteries:
             self.batteries.tick()
         if self.cannons:
@@ -161,7 +180,14 @@ class Boss(Plan):
             for lines in self.front.people:
                 if lines.takes_part() and lines.there():
                     lines.session.entity_call("ShowTips", BROKEN, {}, eid=lines.session.avatar_id)
-        return session.space_id == self.targets.get(session, (None,))[0] and eid in self.targets[session][1]
+        if session.space_id != self.targets.get(session, (None,))[0] or eid not in self.targets[session][1]:
+            return False
+        if self.part.cranium and self.cannons and self.cannons.fires(session):  # nothing else breaks a node: effectSkillList in the script
+            key = self.targets[session][1][eid]
+            self.burnt[key] += 1
+            if self.burnt[key] >= RAYS:
+                super().hit(session, eid)
+        return True
 
     def blast(self, session, eid):
         """His bomb has hit something. Whether it was the generator."""
@@ -191,3 +217,6 @@ class Boss(Plan):
         if self.bombs:
             self.bombs.end()
             self.bombs = None
+        if self.cannons and self.cannons.kind == frontcannons.CRANIUM:  # the next one lies somewhere else
+            self.cannons.end()
+            self.cannons = None

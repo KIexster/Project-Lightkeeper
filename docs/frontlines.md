@@ -149,13 +149,12 @@ The other tasks (those of the bosses) are not done yet.
 
 ## The bosses: what their scripts have and we do not use yet
 
-Except for the Devil Shank, Gur'om and Kiiros-6 (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
+Except for the Devil Shank, Gur'om, Kiiros-6 and Urusius (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
 the fight, "Cull the Leader" (2026-12-31), found nothing. The texts are in the order that they seem to have; the script does not say it, and never how much health
 he has left when something begins. Sorted by how much work it looks like, the least first.
 
 | Fight | Its texts | Its things that are not used | What we have for it |
 |---|---|---|---|
-| 10030161 Urusius, Overloaded Terminus | "Defeat Urusius, Overloaded Terminus." (three times), between them twice "Pick up the Arc Cranium and use it to destroy Urusius's nodes." | four Arc Craniums (`电弧颅骨`), eight nodes (`L1vex节点`), beams | the Cranium of `trials.py`, things to destroy of `fronttasks.py` |
 | 10020161 Vathaal, Abettor | "Capture the Hive rift and destroy the ritual crystals.", "Head to the high-up spell array to conduct the ritual.", "Use the ritual sword to defeat Vathaal, Abettor.", "Defeat Vathaal, Abettor." (twice), message "The boss's shield has been destroyed." | four places to hold (left, right, middle, in the air), nine crystals in three rows, seven platforms, nine swords (`邪魔族刀剑`) | places and crystals of `fronttasks.py`, the sword of `crota.py`; the platforms are new |
 | 10030307 a Bracus | "Shoot the tank to detonate it and destroy the Cabal's device.", "Wait for the right moment, then use the device to blow the Cabal leader's shield.", "Defeat the boss." (twice), messages "Defeat the Decurion to acquire a Cabal bomb.", "The boss's shield has been destroyed." | four Decurions, four bombs, four containers with a trap each, a tank to shoot, four areas that explode after a warning | carrying a bomb; containers, tank and areas are new |
 
@@ -178,6 +177,13 @@ socket it takes the dome away that is over three Scorch Cannons. The first shot 
 him. Searched the web twice for him (2027-01-01), found nothing. Ours: that this order of the texts is the order of the fight, that one cell is enough, that the shield needs one hit, that everybody has cannons of his own, that a cannon is as good as the best weapon that he wears (on level 1 it would need 400 shots), and which
 groups come when. Not done: the other three Shanks with a cell (two at the same places, one that makes up for a lost one; the Heavy Shank is there, but without its three
 cells), the cage that brings cells, and the two skiffs.
+
+**Urusius, Overloaded Terminus** (10030161, `server/frontboss.py`, `server/frontcannons.py`): the boss, three of his nodes, the boss, the other five, the boss. While nodes stand nothing hurts him.
+Two Minotaurs come, and when the first of them dies an Arc Cranium lies where he came from: where he dies can be inside a rock, as in a game. Its ray breaks the nodes, and nothing else does: the script gives them one skill that counts (`effectSkillList` 210023), and that
+is the one of the Cranium. Beams go from him to the five, as the script says; for the three it has none. Ours: 70 % and 35 %, that the Minotaurs have the Cranium (as in the Nexus, and in Terminal Overload in *Destiny 2*, which has three nodes, too:
+[Shacknews](https://www.shacknews.com/article/134967/destiny-2-terminal-overload); by his name nothing was found on 2027-01-01), that
+everybody has one of his own, eight hits for a node (as for a lens in the Nexus), which groups come when, that the second pair comes at the "transit" point of the script (`bb-中转`) near him and not 65 m away, and
+the model of a node: that of the Vex puzzle in the same place, because a node breaks with the effect of that puzzle. Not done: the snipers' places, and the cage with his name, which holds three Goblins.
 
 **Beams** (`server/frontbeams.py`): a `LinkEffectMgrEntity` names two things by their keys. The client waits until both are there and takes the beam away when one of them dies
 (`LinkEffectMgrEntity.UseWaitAttachDataSet`, `_OnEntityInDeathState`), so the server only says that there is one, and gives enemies the key that they have in the script.

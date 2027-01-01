@@ -9,7 +9,8 @@ import re
 import missions
 
 NEAR = 9.0  # metres
-RIM = {"复活点 (阶段)5": (41.0, 4.1, 45.0), "复活点 (阶段)9": (-187.0, 41.2, 430.0)}  # places with ground, measured in the game
+RIM = {"复活点 (阶段)5": (41.0, 4.1, 45.0), "复活点 (阶段)9": (-177.5, 41.2, 430.0)}  # places with ground, measured in the game.
+# The second is in the corridor before the arena: 9.5 m beside it is a closed corner, from where one neither gets out nor sees him
 DEEP = 5.0  # metres: who stands so far below the Gladiator is in the middle
 STAGE, SIDE = "复活点 (阶段)", "特殊阶段复活点"
 # The way: a respawn point, whether he is put there, and the fights (the names of their groups)

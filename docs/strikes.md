@@ -358,7 +358,7 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   beginning of each way, because we know nothing in the level script that leads there. **Not solved:** the floor in the middle
   of both arenas, three `BrokenAnimFloor` things each. Without it one falls through. We created them with the status 2, 256, 258 and 1, before he
   came and while he stood at the door: he still falls. The rim around the middle is solid (measured in 20 places), and
-  the Gladiators stand on it, so the fights are there: he is put on the rim of the first arena and can walk to that of the second, and the mutants
+  the Gladiators stand on it, so the fights are there: he is put on the rim of the first arena, and the second is fought from the corridor before it (x = -177.5: from there one sees him 50 m away; eight places around that arena had no ground), and the mutants
   that belong to the middle stand beside the Gladiator. Not done: that the floor breaks, and the phantoms (`输出幻影`).
 - **The operation of the torches** (`210801`, "Incomplete Domain", with Halimedron) has its way from `server/torches.py`: three places with a candelabrum each, then the lower and the upper arena.
   From the client: who is there, the names of the groups ("0-1" to "0-7" first, then "1-1" and so on) and the respawn points. Ours: the order of

@@ -20,21 +20,38 @@ row (24:33); the blue orb without which nobody can hurt the Overseers (26:12).
 
 ## Is each boss where one can see him?
 
-Our test scripts hit without aiming, so they do not notice a boss behind a wall, as Issakis was. So on 2027-01-01 a hidden game went to the
-last fight of each, and a picture was taken from where the players come in, or from 20 and 12 metres.
+Our test scripts hit without aiming, so they do not notice a boss behind a wall, as Issakis was. So on 2027-01-01 hidden games went to the fights of
+each, and pictures were taken: from where the players come in, and from about 20 and 12 metres.
 
 | Boss | Dungeon, step | Seen |
 |---|---|---|
 | Issakis | 200301, 30 | yes, since he stands at the floor effect in the middle. Before: no |
 | Issakis, harder form | 200303, 30 | yes, since it runs on the same steps. Before: no |
+| Za'ul | 200502, 62 | yes, from close by |
+| Nijorun | 200503, 37 | yes |
+| Ir Yût | 200603, 24 | yes |
+| Crota | 200604, 23 and 26 | yes; at 23 a crystal stands between him and the place where one comes in |
+| The Oversoul | 200604, 24 | yes, from 20 m; where one comes in there are crystals before it |
 | Vognos | 210101, 11 | yes |
 | Dehlgor | 210201, 20 | yes |
 | Kalviks | 210301, 16 | yes, from the side; from the front he stands behind his cover |
+| Labiks-2 | 210401, 15, 24 and 26 | yes, each time from the platform |
 | Solrax and Sorgatt | 210501, 29 and 48 | yes |
+| Motraks-2 | 210601, 11 | yes, from its own height. From where one comes in it is 38 m higher, so one has to look up; not tried |
+| Ogrom, first time | 210701, 17 | yes |
+| Ogrom, second time | 210701, 30 | yes, from the corridor. Before: no, the players were put into a closed corner beside it |
 | Halimedron | 210801, 16 | yes |
-| Nijorun | 200503, 37 | yes |
-| Motraks-2 | 210601, 11 | unsure: it flies and moves, the picture was taken from the wrong place |
-| the others | | no picture yet |
+| Grogorsa | 210901, 48 | yes |
+| Vanok | 300205, 24 | yes |
+| Zephyrus | 300501, 18 | yes, from the side; where one comes in a pillar covers most of him |
+| Tog'urk | 300601, 23 | yes |
+| Ta'mol's phantom | 300701, 43 | yes |
+| Ta'mol | 300701, 53 | yes, from 18 m; where one comes in, 82 m away and 24 m lower, the picture shows only his marker |
+| Ir Yût, harder form | 200607, 27 | unsure: the pictures were taken from below her |
+| The boss of The Pit | 300301 | not in this tour: it has a course of its own (`strikes.py`) |
+
+The client knows no activity 1210701 and no 1211101, although the server has rules for both: whoever is sent there stays in the loading screen
+(`KeyError` in `GetComGamePlayData`). For 210701 use 1210702.
 
 ## Crota's End (from videos and the wiki, no recording of the traffic)
 

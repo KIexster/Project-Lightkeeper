@@ -43,6 +43,37 @@ Then forwarding cannot work, and one has to ask the provider for an address of o
 
 An invite contains the host's internet address, and whoever joins sees it. Give invites to people you know.
 
+## The rules
+
+On an open server the game is as close to live as we can make it, and the same for everybody, the host too. Klex proposed this on 2027-01-01. On one's own computer
+nothing of it counts: custom things, unfinished characters and switches are fine there. The server decides it once, at the start (`server/rules.py`; tests: `tools/test_rules.py`).
+
+| What | On an open server |
+|---|---|
+| Saves | of its own. Nothing comes in from offline. A guest may take a copy of his character home |
+| Versions | host and guest need the very same files in `server/`, whatever the version is called. Who has others hears it before his name or password is looked at |
+| Switches for work on the server (`DRGATE_...`) | taken away, and named in the log. Left are `DRGATE_DB`, `DRGATE_LIMITS`, `DRGATE_DRAWS`, `DRGATE_ZONE` and `DRGATE_LOG_ARG` |
+| Osiris | not there, also not for the host. He comes when he is finished |
+| Mods | nothing to do: a mod is only data, there is none but that of Osiris, and the server never takes files from a guest |
+| Draws | only with what one has earned in the game. There is nothing to buy for money. The chances are those of live (below) |
+| Telesto | out of exotic engrams, a quarter as often as Jotunn (ours), never by choice. It does nothing to other players, and says so once in a match |
+| Gifts | only from the host and admins, each written down ([players.md](players.md)) |
+
+**The chances of the draws** are in the game's own tables. Legendary 11.288 % and mythic 2.520 % of all draws, the 60th at the latest, as in the
+[guide of TopUplist](https://topuplist.com/blogs/detail/destiny-rising-raucous-fire-banner-guide) to the live game; `GachaSSRWeightData` gives 2.52 % (39.66 draws in the middle).
+
+**What is still different from live**
+
+- **Everybody has all characters from the start.** On live one begins with Wolf and gets the others from a draw, or for 40 Elemental Condensate of that character or of the
+  universal kind, and new ones for free in an event of their season ([The Game Post](https://thegamepost.com/destiny-rising-season-4-removes-pinnacle-energy-gacha-character-unlocks/),
+  [Inkl](https://www.inkl.com/news/destiny-rising-elemental-condensate-guide-how-to-get-any-character-for-free)). Not changed, because it is for Klex to decide: a draw of a
+  character is worth less here, but nobody has to wait for the one he likes, and no quest is stuck for want of one.
+- In one quest the player has to draw a card. Who cannot pay for it gets what it costs, or he would be stuck. Searched the web for how live did it, found nothing.
+- `DRGATE_LIMITS` (levels and conditions of the activities, `server/locks.py`) is off as long as the host does not turn it on: a mission that does not work would lock the rest.
+- A changed client can show its player what it likes. The server only decides what counts.
+
+The rest is in [issue #347](https://github.com/KIexster/Project-Lightkeeper/issues/347).
+
 ## What must never be given away
 
 In `runtime/`: `door.key` (who the server is), `host.key` and `guest.key` (what programs on this computer show to do what the host, or this guest, may; new at each start), `player.key` (who this computer is on all servers), and the save.
@@ -75,7 +106,7 @@ First connection:
 
 | | |
 |---|---|
-| guest | `{"version": 1, "key": HEX64, "voice": PORT, "invite": CODE, "account": {"do": "sign up" / "log in", "name", "pass", ...}}`; without `account` when the server knows the key. `voice`: where the guest's own voice node listens |
+| guest | `{"version": 1, "release": HEX16, "key": HEX64, "voice": PORT, "invite": CODE, "account": {"do": "sign up" / "log in", "name", "pass", ...}}`; without `account` when the server knows the key. `voice`: where the guest's own voice node listens |
 | host | `{"session": TOKEN, "number": HEX16, "key": HEX64, "login key": PEM, "voice": bool, "welcome": {...}, "server": NAME, "role": ROLE}` or `{"error": TEXT, "why": WORD}` |
 | then | the guest says `{}` every few seconds and the host answers `{}`; `{"end": TEXT}` from the host: it is over; `{"bye": true}` from the guest: his place is free at once |
 

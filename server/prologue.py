@@ -1594,7 +1594,7 @@ class Prologue:
                     if burst := combat.BURST in hit:
                         self.splinter(data.get(KEY_ID), hit)
                     grenade = burst or data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1 or data.get(KEY_ID) in self.abilities.blasts
-                    if self.others.pvp.hit(monster, hit, grenade, data.get(KEY_ID) if data.get(KEY_ID) in self.abilities.spells else None):
+                    if self.others.pvp.hit(monster, hit, grenade, data.get(KEY_ID) if data.get(KEY_ID) in self.abilities.spells else None, data.get(KEY_ID)):
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if armed else None):
                         pass

@@ -14,12 +14,14 @@ import collections
 import combat
 import hotfix
 import osiris
+import rules
 
 WEAPON, ITEM = "aw04s01", 31004101
 PASSIVE = 542  # PerkProData, customParam of aw04s01
 BLAST = 356  # the spell of a projectile that goes off
 BULLET = 1304  # BulletData
 KEY_ID, KEY_SOURCE, KEY_SPELL, KEY_BULLET = 1, 3, 11, 14  # as in prologue.py
+RARE = 0.25  # on an open server it comes so much less often than Jotunn. Ours; Klex wants it to be a rare one
 LIKE, LIKE_ITEM = "aw05s01", 31004102  # an exotic rifle, and Jotunn, the other exotic fusion rifle
 
 # Its story. OURS: the client has none for it, and that of Destiny 2 belongs to Bungie, so this is another one. The English text is also the name by
@@ -127,7 +129,18 @@ def add(name, table):
 
 def with_it(picks):
     found = next((pick for pick in picks.values() if pick.get("itemID") == LIKE_ITEM), None)
-    return {**picks, str(max(map(int, picks)) + 1): {**found, "itemID": ITEM}} if found else picks
+    return {**picks, str(max(map(int, picks)) + 1): {**found, "itemID": ITEM, "weight": found.get("weight", 1) * (RARE if rules.ONLINE else 1)}} if found else picks
+
+
+def choices(picks):
+    """Where a player says himself what he gets. His client does not show him Telesto there; on an open server a changed one does not get it either."""
+    return {key: pick for key, pick in picks.items() if not (rules.ONLINE and pick.get("itemID") == ITEM)}
+
+
+def peaceful(session, number):
+    """On an open server it does nothing to other players until its numbers are balanced (Klex). Enemies do not know the difference. number: that of the
+    hit. What it has fired is still its own when he has another weapon in his hands by then."""
+    return rules.ONLINE and (session.ammo.get(session.slot, (None, ""))[1] == WEAPON or number in session.abilities.blasts or number in session.exotics.bonds.fired)
 
 
 def for_client():

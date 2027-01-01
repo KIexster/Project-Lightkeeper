@@ -30,6 +30,7 @@ sys.path[:0] = [SERVER, HERE]
 import gate         # noqa: E402  (first: the others need it whole)
 import players      # noqa: E402
 import simplayers   # noqa: E402
+import rules  # noqa: E402
 import tunnel       # noqa: E402
 
 ADDR = "127.0.0.2"
@@ -245,7 +246,7 @@ class Guest:
         self.writer = writer
         if tunnel.fingerprint(writer.get_extra_info("ssl_object").getpeercert(True)) != self.print:
             raise tunnel.Refused("another host")
-        writer.write(tunnel.MAGIC + tunnel.pack({"version": tunnel.VERSION, "key": self.key, "invite": None, "account": None, "voice": 7}))
+        writer.write(tunnel.MAGIC + tunnel.pack({"version": tunnel.VERSION, "release": rules.release(), "key": self.key, "invite": None, "account": None, "voice": 7}))
         while "wait" in (answer := await asyncio.wait_for(tunnel.take(reader), 40)):
             self.place = answer["wait"]
             writer.write(tunnel.pack({}))

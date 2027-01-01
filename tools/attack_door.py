@@ -24,6 +24,7 @@ SERVER = os.path.join(HERE, "..", "server")
 sys.path.insert(0, SERVER)
 import keys      # noqa: E402
 import passkey   # noqa: E402
+import rules  # noqa: E402
 import tunnel    # noqa: E402
 
 ADDR = "127.0.0.2"
@@ -73,7 +74,7 @@ class Guest:
 
     async def sign_up(self, name, password="a-good-one-9"):
         account = {"do": "sign up", "name": name, "pass": passkey.make(name, password, self.print.hex())}
-        hello = {"version": tunnel.VERSION, "key": self.key, "invite": None, "account": account, "voice": 7}
+        hello = {"version": tunnel.VERSION, "release": rules.release(), "key": self.key, "invite": None, "account": account, "voice": 7}
         for attempt in range(4):  # loopback shares one rate bucket; a legit sign-up may meet the door's flood guard and wait it out
             try:
                 reader, writer = await self.connect(hello)
@@ -122,7 +123,7 @@ async def junk_before_and_after_tls(port, print_, n):
         try:
             if wait_tls:
                 g = Guest(port, print_)
-                reader, writer = await g.connect({"version": tunnel.VERSION, "key": g.key, "invite": None, "account": None, "voice": 7}, timeout=6)
+                reader, writer = await g.connect({"version": tunnel.VERSION, "release": rules.release(), "key": g.key, "invite": None, "account": None, "voice": 7}, timeout=6)
                 writer.write(payload)  # junk after a real TLS + hello
                 await writer.drain()
                 await asyncio.wait_for(reader.read(100), 4)
@@ -234,7 +235,7 @@ async def save_storm(port, print_, seconds, db_path):
         bad = Guest(port, print_)  # a fresh TLS each time, as a reconnecting client would
         account = {"do": "log in", "name": "Storm", "pass": passkey.make("Storm", "storm-pass-7", bad.print.hex())}
         try:
-            reader, writer = await bad.connect({"version": tunnel.VERSION, "key": bad.key, "invite": None, "account": account, "voice": 7}, timeout=6)
+            reader, writer = await bad.connect({"version": tunnel.VERSION, "release": rules.release(), "key": bad.key, "invite": None, "account": account, "voice": 7}, timeout=6)
             await asyncio.wait_for(tunnel.take(reader), 6)
             writer.close()
             tries += 1
@@ -256,7 +257,7 @@ async def wrong_passwords(port, print_, n):
         bad = Guest(port, print_)
         account = {"do": "log in", "name": "Target", "pass": passkey.make("Target", f"guess{i}", bad.print.hex())}
         try:
-            reader, writer = await bad.connect({"version": tunnel.VERSION, "key": bad.key, "invite": None, "account": account, "voice": 7}, timeout=6)
+            reader, writer = await bad.connect({"version": tunnel.VERSION, "release": rules.release(), "key": bad.key, "invite": None, "account": account, "voice": 7}, timeout=6)
             answer = await asyncio.wait_for(tunnel.take(reader), 6)
             waited += answer.get("why") == "wait"
             writer.close()

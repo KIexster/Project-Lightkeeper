@@ -17,6 +17,7 @@ import time
 import gate
 import keys
 import players
+import rules
 import social
 import tunnel
 import voice
@@ -159,13 +160,15 @@ class Door:
             raise SystemExit("--open needs one address of this computer, not all of them")
         loop = asyncio.get_running_loop()
         for last in range(9, -1, -1):
-            self.server = await asyncio.start_server(self.knock, address, port or random.randrange(20000, 49000), limit=1 << 17)
-            self.address, self.port = self.server.sockets[0].getsockname()[:2]
+            self.server = None
             try:
+                self.server = await asyncio.start_server(self.knock, address, port or random.randrange(20000, 49000), limit=1 << 17)
+                self.address, self.port = self.server.sockets[0].getsockname()[:2]
                 sock = gate.udp_socket(self.address, self.port)
                 break
-            except OSError:  # Windows keeps whole blocks of ports for itself, others for TCP than for UDP
-                self.server.close()
+            except OSError:  # somebody uses it, or Windows keeps it for itself: whole blocks, others for TCP than for UDP
+                if self.server:
+                    self.server.close()
                 if port or not last:
                     raise
         _, self.datagrams = await loop.create_datagram_endpoint(lambda: Datagrams(self), sock=sock)
@@ -270,6 +273,8 @@ class Door:
         try:
             if hello.get("version") != tunnel.VERSION:
                 raise players.Refused("version", "You and the host have different versions of Lightkeeper.")
+            if hello.get("release") != rules.release():
+                raise players.Refused("version", "You and the host have different versions of Lightkeeper. Both need the same one, best the newest.")
             port = hello.get("voice")
             if not isinstance(port, int) or not 0 < port < 65536:
                 raise players.Refused("version", "Your Lightkeeper did not say where its voice chat is.")

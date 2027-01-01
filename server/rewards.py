@@ -36,6 +36,7 @@ import missions
 import osiris
 import playercard
 import reputation
+import telesto
 import trove
 
 BAGS = {20: "bagCurrency", 40: "bagGrowMaterial", 50: "bagConsumeItem", 80: "bagPropTask", 110: "bagSticker", 120: "bagRoleFragment"}  # UConst.BackpackStruct
@@ -723,7 +724,7 @@ class Rewards:
         cls = items().get(item, [None])[0]
         choice = cls in (CHOICE, DECRYPTION)
         picks, levels = entry("RewardDrop", (data.get("clsParam") or {}).get("dropId")), (how["equipLvInfo"] or {}).get(item, {})
-        chosen = picked(how.get("index"), number, picks or {}) if choice else {}
+        chosen = picked(how.get("index"), number, telesto.choices(picks or {})) if choice else {}
         if number < 1 or len(levels) != 1 or not picks or chosen is None or (
                 cls == DECRYPTION and any(picks[key]["itemID"] not in self.session.avatar.get("acquired", ()) for key in chosen)):
             self.session.log(f"cannot open {number} x engram {item}: {how}")

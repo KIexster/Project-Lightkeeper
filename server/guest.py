@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the 
 import drserver  # noqa: E402
 import gate  # noqa: E402
 import passkey  # noqa: E402
+import rules  # noqa: E402
 import social  # noqa: E402
 import tunnel  # noqa: E402
 
@@ -86,7 +87,7 @@ class Host:
             return reader, writer
 
     async def enter(self):
-        reader, writer = await self.connect({"version": tunnel.VERSION, "key": self.key, "invite": self.code, "account": self.account, "voice": self.voice_port})
+        reader, writer = await self.connect({"version": tunnel.VERSION, "release": rules.release(), "key": self.key, "invite": self.code, "account": self.account, "voice": self.voice_port})
         self.account = None  # from now on the key is enough
         while True:
             async with asyncio.timeout(4 * SIGN):

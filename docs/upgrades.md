@@ -206,7 +206,7 @@ characters has used all abilities on the practice range of the game without an e
 **Levels.** A number of `SkillLiteParamData` has a list with one entry for each level of its ability; `Kit.n` reads the one that he has. 17 numbers of 11 characters had always been
 read as those of level 1. Energy that a talent gives back while the ability still runs was lost when it ended (`Abilities.refund`); now it stays.
 
-**Without effect here, and why:** what makes Illusions and clones hold out longer or draw fire (enemies do not attack them); taunting for others (enemies only look for players); that somebody
+**Without effect here, and why:** that somebody
 cannot be silenced (nobody does that here); Cassian's faster throw near a flame (the client's own).
 
 Ours: Siorra and Wolf finish off whoever has 5 % of the health or less, but no boss; Maru's
@@ -257,7 +257,7 @@ projectile (`Ikora.carry`), from where the client says it has begun (`Kit.flies`
 All of these are the client's own: which spell belongs to what is in the names of `SkillSpell` and in their sizes and times, which are the numbers of the same ability
 (`@102_a1_02`). Those that the makers have marked as given up are left out. Two of them also do something that was missing: **the Debris of Ikora's Mini Nova** hurts within
 4 metres every 0.6 seconds for 3 (`102_a1_02` to `_05`; ours: the burst is the first of these five times), and **Ahamkara's Will** lies where Misfortune's Guide has hit.
-An Illusion has none around it: by its text only one that would have been destroyed does, and enemies never shoot at an Illusion here. **Cassian's Solar Wall** (row 51) is a square of 10 metres around the
+An Illusion has none around it: by its text only one that would have been destroyed does (see "Summons that draw fire"). **Cassian's Solar Wall** (row 51) is a square of 10 metres around the
 place where he lands. Its edges give Judgment and make shots that cross them stronger, and not the whole square.
 An area is flat, so ours: it lies 0.35 metres over the ground, and what Estela has thrown at a body lies at the feet of whoever stands there. Where the floor is not even most of it was under it.
 The client says where a barrier is (`Traits.told`), but never for the one of Kabr (1774): that one is there as soon as its use counts.
@@ -321,6 +321,16 @@ has no room for; before, those were gone without giving her anything.
 - **Misfortune** is state 164 of the enemy.
 
 Tested with simulated fights (`tools/test_character_fixes.py`), and what Estela summons also in the game, on 0.1.3.
+
+**Summons that draw fire** (`server/lures.py`, tested by `tools/test_lures.py`). Enemies shoot at the Illusions and the Violent Reverie of Estela and at the clones of Ning Fei if one is nearer than
+any player, or taunts them (the clone of Trickster Clone, for as long as it is there). `NPCLogicPrefab` says which summon is `ignoredByMonster` and how much health it has (`maxhp`, with the level of
+the ability); drones, spirits and the others are left alone. What reduces the damage to them counts now, and so does what happens at the end: an Illusion that would be destroyed
+keeps one point, cannot be hurt for three seconds, has all its health back and leaves Ahamkara's Will, once every 12 seconds (ours: that `108_h0_03` is this pause).
+
+**Overclocked Shot of Helhest** helps her to aim: effect 552 finds the weak spot next to her sights. It runs while she aims and has the shot (`Abilities.aim`, as with Jaren's duel), so the
+time in which a weapon charges stays as it was. Ours: with every weapon, as the text names none.
+
+Not done: that Efrideet's javelin hurts more against a wall. The server has no walls, and the client does not say that somebody was thrown into one. Another enemy and the edge of the storm count.
 
 **Speed.** Measured in the game: `incBaseSpeed`, which some texts and artifacts have, changes nothing in the client (running stays at 7 m/s). `incSprintSpeed`, `incFlexibleSpeed`
 and `incSquatSpeed` do: 0.2 makes 6.9 m/s into 8.4. `server/handling.py` sets these three instead, 0.4 at most (OURS), also for the artifacts 1594 and 1538, which did nothing before.
@@ -583,6 +593,27 @@ the `var` of its `AttributeData`. `reloadTime`, `aimTime`, `switchInTime` and `s
 Ours: how long "for a short time" is, and that 346 looks at 15 metres around him.
 The enhanced forms of 132, 136, 163 and 609 number their values in another way than the plain ones (`perks.RENAMED`); a hit with one of
 these used to raise a KeyError in the server.
+
+**Which weapon a perk counts for** (`tools/test_in_hand.py`, which measures it for every perk; with `table` it prints the lists). The client has a field for it:
+`PerkProData.funcName`. `WeaponPassive` belongs to the weapon in his hands, `ServerCommonPassive` runs on the server whatever he holds (`perks.stowed`). So:
+
+- A perk counts, and is seen, only while its weapon is in his hands. What happens to him meanwhile (a hit that hurts, a kill of a teammate) wakes no `WeaponPassive` of the other one.
+- What was woken in his hands goes on by its own time while the weapon is away, and is there again if he draws it before that is over. 165 and 209 say that they end then. Shots and hits
+  that a perk counts are those of its own weapon (`Perks.counts`).
+- These work in the holster, by their texts: 117, 121, 132, 190, 380, 396resonance, ctaw01s01_01 and e158.
+- These are for both weapons: 195, 368, e180 and e219 load the other one; 369 and 398 make both stronger; 612 and ot107 count what the other one kills; e189 passes the Vivid on; and **617, 624
+  and 625 tie the main weapon to the heavy one** (`Perks.pair`): the less ammunition the heavy one has, the harder the main one hits. Only main weapons come with 617 and 625. The server had looked for
+  them on the heavy one, so they never did anything.
+- The same perk on both: each weapon has its own count (101, 612). 369, 398, 617, 624 and 625 count once, as their buff does not stack (`StackType`).
+
+342, 343, 345, 350 and 634 are not done: no weapon comes with them (`PerkDropData`).
+
+**The icons of perks** (`server/glances.py`, tested by `tools/test_glances.py`). The client has a row of `BuffInfo` with an icon for each perk that comes and goes, and shows it with its number and its time when
+the server says so (`BuffLite_syncBuffData`, as with the states of the abilities). `SHOWS` says for each perk which row, how many stacks and when, from the same counters as the damage; `PAIRS` and `LENDS`
+are those that come from the other weapon. They are looked at ten times a second, and everywhere, not only in the range.
+
+**Another weapon** (`GateSession.take`, `Perks.forget`). Putting one on replaces everything of the one before at once, in both slots and in every place: its skills (the heavy blow of an exotic sword), its
+perks with their counters, its icons and what the client knows of its handling. The same goes for a changed perk or upgrade, and for another character or loadout.
 
 **Perk upgrades** (`server/upgrades.py`, tested by `tools/test_upgrades.py`). A mythic weapon that is adept has them in `resonancePerk`,
 `{"395et1": ["395resonance", "395resonance02"]}`: rows of `PerkItemData` like the perks themselves. `perks.py` puts them with the other perks of the weapon and

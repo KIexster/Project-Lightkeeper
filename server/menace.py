@@ -106,6 +106,12 @@ def story(dungeon):
     for number in range(1, 4):
         rounds.extend(room("A", PORTAL, "中场左侧传送台-初始", ("中场显示屏魔眼-左", ("Z1-关卡开启怪物-左侧传送台1", VANDAL, VANDAL), ("Z1-关卡开启怪物-左侧传送台2", DREG, DREG)),
                      ("A左通道雷达2", "AL左通道后雷达4", "2-A左通道精英3", "2-A左通道狙击4"), number))
+        if dungeon == HARDER:  # in the live game those outside enter it while two are in each room; the way to the others is free then
+            c.title = UNLOCK
+            rounds.append(c.enter(
+                CORRECT, [f"中场显示屏-{side}{part}" for side in "左右" for part in ("背景", "图案")],
+                [(f"交互装置{n}-{side}", f"拼图图案{n}-{side}") for n in (1, 2, 3, 4) for side in "左右"], True, back=middle, message="gt01219",
+                lethal=True, nodes=4, around=around(*((f"Z3-图案守卫怪{n}", DREG, VANDAL) for n in (1, 2, 3, 4)))))
         rounds.extend(room("B", AGAIN, "中场右侧传送台-初始", ("中场显示屏魔眼-右", ("第一轮完成之后右侧精英", OFFICER), ("第一轮完成后小怪右近战", WRETCH, WRETCH), ("右侧魔眼小弟", SHANK, SHANK)),
                       ("B左通道雷达2", "BL左通道后雷达", "2-B左通道精英怪3", "2-B左通道狙击怪4"), number))
     # Have a floor under the team while charging. After the sixth cell, wait for a player to board.

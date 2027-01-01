@@ -184,7 +184,7 @@ class Hunts(Throws):
     def hurts(self, now, bot, one, throw):
         if not self.squad.open(one):  # the end of one before it in the same blast has taken it along
             return
-        grown = self.squad.grown()
+        grown = bot.own.skilled() if bot.own else self.squad.grown()
         extra = combat.table("SkillLiteParamData").get(throw.cost, {}).get("RobotExtraRatio", 1.0)
         self.squad.hit(bot, one, self.number(throw.cost) * extra * grown)
         if throw.lasts:

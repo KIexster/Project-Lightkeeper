@@ -45,6 +45,7 @@ HITS, MISS = 0.4, 1.5  # the share of his shots that hit, and how many metres th
 SHOTS, REST = (5, 9), (0.8, 1.8)  # how many shots he fires one after the other, and the seconds until he fires again
 WEAPONS = {"emptyhand": "aw00000", "kinetic": "aw01c02", "energy": "aw15c01"}
 TRIGGER = 100001  # the skill of every weapon (WeaponData.weaponSkillLiteID): without it the client shows no shot of his
+TRIGGERS = TRIGGER, 100002, 100003, 100009  # those of the weapons of the characters: a bow and the like have their own
 FIRE, FIRED = 316, 317  # states of who shoots
 HIT_NOTHING = 5  # BulletStateEnum.HITEMPTY
 AT_HIM, SPEED = 0.35, 60.0  # the share of the shots at a bot that hit him, and metres per second that they fly
@@ -68,7 +69,7 @@ class Body:
     """His health: what Combat is for a player, as far as others ask for it."""
     def __init__(self, bot):
         self.bot, self.dead, self.ghost, self.hurt = bot, False, None, 0.0  # ghost: where he lies; hurt: when something has hit him last
-        self.life, self.full = dict(HEALTH), dict(HEALTH)
+        self.life, self.full = dict(bot.health), dict(bot.health)
         self.rises, self.told, self.killer = math.inf, set(), ""  # when he gets up by himself; the clients that know that he is dead; and who it was
 
     def show(self, **life):
@@ -82,7 +83,7 @@ class Body:
         now = time.monotonic()
         if self.dead or now < self.hurt or damage <= 0:
             return
-        self.lose(damage * self.bot.host.combat.harder(enemy), enemy.eid.decode(), now)
+        self.lose(damage * (self.bot.own.harder(self.bot, enemy) if self.bot.own else self.bot.host.combat.harder(enemy)), enemy.eid.decode(), now)
         if self.dead:
             self.bot.log(f"bots: {enemy.prefab_id} has killed {self.bot.avatar['name']}")
             for one in self.bot.host.crew.members():
@@ -130,9 +131,11 @@ class Bot:
     gun = WEAPONS["kinetic"]  # what he shoots with
     snd_nxt, snd_buf = 0, ()  # who helps him waits until both have acknowledged it (revive.py): he has no connection
 
-    def __init__(self, host, name, role, body, position, yaw):
+    def __init__(self, host, name, role, body, position, yaw, own=None):
+        """own: a character of the player, with all that he has given him (doubles.Double)."""
+        self.own, self.health = own, own.health if own else HEALTH
         self.host, self.crew, self.role = host, types.SimpleNamespace(lead=host), role  # host: the session of the mission
-        self.avatar_id = base64.b64encode(gate.object_id())
+        self.avatar_id = own.eid if own else base64.b64encode(gate.object_id())
         self.avatar = {"name": name, "roleid": self.avatar_id.decode()}
         self.position, self.yaw = tuple(position), yaw
         self.combat = Body(self)
@@ -149,15 +152,26 @@ class Bot:
         self.sway = sum(name.encode()) % 60 / 10.0
         self.steps = self.sway / 6.0  # how far he is in his steps, and in his breath: not in step with the others
         self.others = types.SimpleNamespace(body=b"", revive=types.SimpleNamespace(by=None), pvp=types.SimpleNamespace(camp=host.others.pvp.camp), public={
-            **HEALTH, "maxhp": HEALTH["hp"], "maxshield": HEALTH["shield"], "name": name, "uid": 0, "charid": body, "camp": CAMP, "level": 1,
+            **self.health, "maxhp": self.health["hp"], "maxshield": self.health["shield"], "name": name, "uid": 0, "charid": body, "camp": CAMP, "level": 1,
             "Role_roleID": role, "Reliquary_nowReliquaryID": int(role[1:]), "Weapon_usingSlot": "kinetic",
             "Equip_showWeaponItems": {slot: {"weaponID": weapon, "dyeColor": 0} for slot, weapon in WEAPONS.items()},
             "Equip_weaponUid": {slot: f"{weapon}_{slot}" for slot, weapon in WEAPONS.items()},
             "Dress_dressData": {"vehicle": 0, "teleportEffect": 0, "ghost": 6110002, "helmet": 0, "roleDress": 0, "reliquary": 0},
             "Head_faceID": "fh01", "Head_faceCreateData": FACE,
             "SkillLite_skillData": {TRIGGER: {"skillID": TRIGGER, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}, **botthrows.skills(role)}})
+        if own:
+            self.arms(own)
         self.characters, self.charged = types.SimpleNamespace(role=role), None  # when he can throw again (botthrows.py)
         self.throwing = 0.0  # until when he stands because of a throw
+
+    def arms(self, own):
+        """He looks like a character of the player, and has the weapons of that one."""
+        self.gun = own.gun
+        weapons = {"emptyhand": WEAPONS["emptyhand"], "kinetic": own.gun, "energy": own.weapons.get("energy", {}).get("weaponID") or WEAPONS["energy"]}
+        skill, public = combat.table("WeaponData").get(own.gun, {}).get("weaponSkillLiteID", TRIGGER), self.others.public
+        public.update(own.looks, Equip_weaponUid={slot: f"{weapon}_{slot}" for slot, weapon in weapons.items()}, Equip_showWeaponItems={
+            slot: {"weaponID": weapon, "dyeColor": own.weapons.get(slot, {}).get("dyeColor", 0)} for slot, weapon in weapons.items()})
+        public["SkillLite_skillData"][skill] = {**public["SkillLite_skillData"][TRIGGER], "skillID": skill}
 
     dungeon, offline, spaceno, space_id = (property(lambda self, name=name: getattr(self.host, name, None)) for name in ("dungeon", "offline", "spaceno", "space_id"))
 
@@ -191,13 +205,13 @@ class Bot:
             self.stepped, self.pace = now, self.speed
         if now - self.stepped < PACE:
             self.sprints = self.pace > (JOGS if self.sprints else SPRINTS)
-            run = botposes.SPRINT if self.sprints else botposes.JOG
+            run = botposes.run(self.sprints, self.role, self.gun)
             self.steps = (self.steps + self.pace * seconds / run.metres) % 1.0
-            self.others.body = run.body(self.steps, self.role)
+            self.others.body = run.body(self.steps, self.role, self.gun)
         elif self.whom or self.shots or now < self.stands or now - self.fired < LOWERS:
-            self.others.body = botposes.aims(now + self.sway, self.pitch, self.role)
+            self.others.body = botposes.aims(now + self.sway, self.pitch, self.role, self.gun)
         else:
-            self.others.body = botposes.stands(self.role)
+            self.others.body = botposes.stands(self.role, self.gun)
 
     def behind(self):
         """How much of the way he still has to go, in metres."""
@@ -232,6 +246,7 @@ class Bots:
         self.session, self.here, self.size = session, [], SIZE
         self.leader, self.last, self.then = None, None, None  # whom they follow, his last place, and when that was
         self.asked, self.wanted = False, 0  # whether those who were to come have come, and how many the search has found
+        self.own = []  # the characters of the player who take the places first (doubles.Double)
         self.mind = None  # those of a PvP match, who play for themselves (pvpbots.Squad)
         self.flying = []  # shots at bots: when they arrive, the enemy, the bot, what it costs
         self.throws = botthrows.Hunts(self)
@@ -239,8 +254,10 @@ class Bots:
     def fill(self, count, size=SIZE):
         """So many bots come, but not more than there are empty places."""
         self.size = size
-        for name, role, body in names(max(0, min(count, self.empty())), {bot.avatar["name"] for bot in self.here}):
-            self.here.append(Bot(self.session, name, role, body, *self.beside(len(self.here) + 1)))
+        count, taken = max(0, min(count, self.empty())), {bot.avatar["name"] for bot in self.here}
+        own, self.own = self.own[:count], []
+        for name, role, body, one in [*((one.name, one.role, None, one) for one in own), *((*other, None) for other in names(count - len(own), taken))]:
+            self.here.append(Bot(self.session, name, role, body, *self.beside(len(self.here) + 1), one))
             self.session.log(f"bots: {name} comes along")
 
     def empty(self):
@@ -248,14 +265,14 @@ class Bots:
 
     def leave(self):
         """The mission is over, or the host is on his way to another one."""
-        self.mind = None
+        self.mind, self.own = None, []
         self.throws.later = []
         self.here, self.flying, self.leader, self.last, self.then, self.asked, self.wanted = [], [], None, None, None, False, 0
 
     def pass_on(self, new):
         """Somebody else is the host from now on (Crew.pass_on). new: his Bots."""
         self.throws.clear()  # what is in the air is gone
-        for name in "here", "size", "asked", "wanted", "mind":
+        for name in "here", "size", "asked", "wanted", "mind", "own":
             setattr(new, name, getattr(self, name))
         for bot in new.here:
             bot.host = bot.crew.lead = new.session
@@ -431,11 +448,12 @@ class Bots:
             bot.face(enemy.pos)
             if not bot.shots and self.throws.begins(bot, enemy, now):
                 continue
+            pace = bot.own.pace if bot.own else (combat.weapon(bot.gun)[0]["intervalTime"], SHOTS, 0.0)
             if not bot.shots:
-                bot.shots = random.randint(*SHOTS)
+                bot.shots = random.randint(*pace[1])
             bot.shots -= 1
             bot.fired = now
-            bot.again = now + (combat.weapon(WEAPONS["kinetic"])[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
+            bot.again = now + (pace[0] - 0.05 if bot.shots else max(pace[2], random.uniform(*REST)))
             hits = random.random() < HITS
             self.shows(bot, enemy.pos, enemy.eid if hits else None)
             if hits:
@@ -457,7 +475,7 @@ class Bots:
         if bot.burst is None:
             bot.bullet += 2
             bot.burst = bot.bullet
-            begins = {1: bot.burst} if skill == TRIGGER else {10: skill, 1: bot.burst, 202: True}  # recorded with the cannon of Arsenal Unleashed
+            begins = {1: bot.burst} if skill in TRIGGERS else {10: skill, 1: bot.burst, 202: True}  # recorded with the cannon of Arsenal Unleashed
             self.tells(bot, "State.HandleFromRPC", FIRE, {"fireType": 0, "skillID": skill, "prepareTime": 0.0})
             self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 1, begins], [5, {57: 1, 1: bot.burst}]])
         bot.bullet, bot.shown = bot.bullet + 2, bot.shown + 1
@@ -472,7 +490,7 @@ class Bots:
         self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 5, {210: bot.shown, 247: 1, 57: 3, 1: bot.burst}],
                                                                        [2, {14: kind, 3: bot.burst, 1: bot.bullet, 207: {33: muzzle}}]])
         flown = None
-        if skill == TRIGGER:
+        if skill in TRIGGERS:
             data, flown = combat.table("BulletData").get(str(kind), {}), base64.b64encode(gate.object_id()).decode()
             self.tells(bot, "SkillLite.OnBulletEmitArgsChangedSPCreate", flown,
                        [bot.burst, muzzle, kind, way, data.get("fireRange", 130.0), data.get("bulletSpeed", 900.0), 0, 0, 0, 0, 0])
@@ -488,7 +506,7 @@ class Bots:
             if flown:
                 self.tells(bot, "SkillLite.OnBulletEmitArgsChangedState", flown, HIT_NOTHING)
         bot.flown = []
-        if bot.shots and not bot.combat.dead and combat.table("WeaponData").get(bot.gun, {}).get("weaponSkillLiteID", TRIGGER) == TRIGGER:
+        if bot.shots and not bot.combat.dead and combat.table("WeaponData").get(bot.gun, {}).get("weaponSkillLiteID", TRIGGER) in TRIGGERS:
             return
         self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 5, {57: 4, 1: bot.burst}]])
         self.tells(bot, "State.HandleFromRPC", FIRED, {})
@@ -502,6 +520,8 @@ class Bots:
 
     def strength(self, bot, enemy):
         """What one shot of his costs: as much as with a rifle of the level that the weapon of the player has whom he follows."""
+        if bot.own:
+            return bot.own.strength(enemy, math.dist(bot.position, enemy.pos))
         bullet = combat.weapon(WEAPONS["kinetic"])[1]
         near, far, away = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0), math.dist(bot.position, enemy.pos)
         least = bullet.get("minDamageRatio", 1.0)

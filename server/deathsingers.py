@@ -105,10 +105,18 @@ def story(plan, things):
 class Sword:
     """The Bridge and the Deathsingers. One Enlightened player at a time carries the relic."""
 
-    def lay(self, spot):
-        self.sword = self.session.create_in_space("InteractWeaponEntity", {
+    def lay(self, spot, safe=None):
+        """safe: where the script has the one who left it. If nobody takes it for some time, it lies there: he may have died where nobody gets to. Ours"""
+        self.sword = eid = self.session.create_in_space("InteractWeaponEntity", {
             **missions.ids(self.script, self.relic), "sunshinePrefabID": crota.RELIC, **MARK,
             **strikes.usable(crota.TAKE, 0, None, pickUpLiteTransformID=int(crota.FORM))}, spot)
+        if safe:
+            self.session.later(LIES, self.session.step, lambda: self.fetch(eid, safe))
+
+    def fetch(self, eid, safe):
+        if self.sword == eid and not self.own:
+            self.session.remove_entity(eid)
+            self.lay(safe)
 
     def take(self, who):
         if self.own or who not in self.cup.lit or self.cup.light and self.cup.who is who:
@@ -153,23 +161,24 @@ class Sword:
 
 numbers = itertools.count(1)  # of the texts
 SWORDS, ALONE, KNIGHTS = 5, 2, 45.0  # the Bridge: swords for a whole team, for one player alone (ours); seconds between two Knights for the totems (ours)
+LIES = 90.0  # seconds that a sword lies where its bearer fell
 SAVE = 205  # InteractData: Interact_Save_Sword (UConst.HiveCrotaMiscEnum)
 
 
 class Blade(Sword):
     """One of the swords of the Bridge."""
-    def __init__(self, bridge, relic, spot):
-        self.session, self.script, self.cup, self.relic, self.home = bridge.session, bridge.script, bridge.cup, relic, spot
+    def __init__(self, bridge, relic, spot, safe=None):
+        self.session, self.script, self.cup, self.relic, self.home = bridge.session, bridge.script, bridge.cup, relic, safe or spot
         self.sword = self.own = self.guard = None  # guard: the Gatekeeper that came for it
         self.holder, self.ready = bridge.session, False  # ready: he is dead, and it can go to a pedestal
-        self.lay(spot)
+        self.lay(spot, safe)
 
     def holds(self, monster):
         enemy = self.session.enemies.find(monster)
         return enemy and enemy.prefab_id == crota.GATEKEEPER
 
     def back(self):
-        """Who had it is dead: it lies where it came from."""
+        """Who had it is dead: it lies where the one came from who left it."""
         self.drop()
         self.lay(self.home)
 
@@ -266,6 +275,7 @@ class Crossing(Gatekeepers):
         self.blades, self.coming, self.across, self.lying = [], set(), set(), []  # across: who has come over, and may walk about there
         for key in self.stands:
             session.acts.set(key, {})
+        self.safe = {}  # a bearer -> where the script has him
         self.told, self.nodes = {}, {}  # player -> what stands on his screen, and in which node
         self.more()
         self.watch()
@@ -286,7 +296,9 @@ class Crossing(Gatekeepers):
         """As many swords at once as there are players who can carry one. Alone, a Knight for the totems comes with each: nobody else could stop him."""
         players = self.session.crew.standing()
         while self.came < self.count and len(self.coming) + len(self.blades) < max(1, len(players)):
-            self.coming.add(self.bring(self.bearers[self.came % len(self.bearers)]))
+            guard = self.bearers[self.came % len(self.bearers)]
+            self.coming.add(eid := self.bring(guard))
+            self.safe[eid] = tuple(guard[1])
             if len(self.session.crew.members()) < 2:
                 self.bring(self.knights[self.came % len(self.knights)])
             self.came += 1
@@ -332,7 +344,7 @@ class Crossing(Gatekeepers):
     def gone(self, enemy):
         if enemy.eid in self.coming:
             self.coming.discard(enemy.eid)
-            self.blades.append(Blade(self, self.relics[self.fallen % len(self.relics)], tuple(enemy.pos)))
+            self.blades.append(Blade(self, self.relics[self.fallen % len(self.relics)], tuple(enemy.pos), self.safe.pop(enemy.eid)))
             self.fallen += 1
         for blade in self.blades:
             if blade.guard == enemy.eid:

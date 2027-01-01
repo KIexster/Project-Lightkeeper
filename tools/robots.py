@@ -27,7 +27,7 @@ options.add_argument("--seconds", type=float, default=55)
 options.add_argument("--seed", type=int, default=1)
 options.add_argument("--part", default="0/1")
 options.add_argument("--only", default="")
-options.add_argument("--players", type=int, help="1 to 3, else in turn")
+options.add_argument("--players", type=int, help="1 to 6, else 1 to 3 in turn")
 options.add_argument("--calm", action="store_true")
 options.add_argument("--steps", action="store_true")
 options.add_argument("--tail", action="store_true")
@@ -220,6 +220,7 @@ class Robot:
         dice, lead = self.dice, session.crew.lead
         alive = [eid for eid, hp in lead.monsters.items() if hp > 0 and eid in lead.places]
         spot = self.raid(session, lead, alive) or aim(lead)
+        alive = [eid for eid in alive if eid in lead.places]  # his sword may have killed one
         if alive and (spot is None or dice.random() < 0.3):
             x, y, z = lead.places[dice.choice(alive)]
             spot = x + dice.uniform(-5, 5), y, z + dice.uniform(-5, 5)
@@ -447,7 +448,7 @@ class Course:
                 last, since = at, clock[0]
             elif all(one.away or not one.session or one.session.crew.lead is not lead for one in self.in_it):
                 since = clock[0]  # nobody is there
-            elif clock[0] > since + STANDS * (4 if lead.story[lead.step:] and lead.story[lead.step].keys() & {"song", "swords"} else 1) and lead is self.lead() and 0 <= lead.step < len(lead.story):
+            elif clock[0] > since + STANDS * (4 if lead.story[lead.step:] and lead.story[lead.step].keys() & {"song", "choir", "swords"} else 1) and lead is self.lead() and 0 <= lead.step < len(lead.story):
                 self.stood.append((lead.step, *sorted(lead.story[lead.step].keys() - {"at", "range", "floor", "land", "quest", "back"})))
                 faults.guarded(lead.next_step)
                 since = clock[0]
@@ -488,7 +489,7 @@ def main():
             break
         dice = random.Random(f"{wanted.seed} {number}")
         random.seed(dice.random())  # that of the server
-        those = {str(FIRST + one): {"name": f"Sim{one}", "roleid": str(FIRST + one), "role": dice.choice(ROLES), "teamLevel": 60} for one in range(1, 4)}
+        those = {str(FIRST + one): {"name": f"Sim{one}", "roleid": str(FIRST + one), "role": dice.choice(ROLES), "teamLevel": 60} for one in range(1, 7)}
         gate.DB.avatars = lambda *args, those=those: those
         course = Course(kind, number, wanted.players or 1 + (turn + wanted.seed) % 3, dice)
         loop.run_until_complete(course.play())

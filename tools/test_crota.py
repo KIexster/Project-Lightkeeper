@@ -62,7 +62,9 @@ def bridge(dungeon):
     plan, level = missions.plan(dungeon), missions.script(dungeon)
     home, yaw = missions.begin(dungeon)
     at = next(n for n, step in enumerate(plan) if "zone" in step)
-    held, over, after = plan[at:at + 3]
+    held, over, way, champions, after = plan[at:at + 5]
+    check("two Spread champions over there, before the last Gatekeepers", [enemy[0] for enemy in champions["enemies"]] == [crota.SPREAD] * 2, True)
+    check("one goes there first", way["at"] == after["gatekeepers"]["spot"] and way["back"] == after["back"], True)
     plate, seconds = held["zone"]
     bridge, state = over["sets"][0]
     swords = over["crossing"]
@@ -100,7 +102,7 @@ def team_of(size):
 
 def cross(dungeon, plan, at, size):
     """The swords, one after the other or several at once, and the last Gatekeepers."""
-    over, after = plan[at + 1:at + 3]
+    over, after = plan[at + 1], plan[at + 4]
     home, far = over["back"][0], over["crossing"]["far"]
     hero, team = team_of(size)
     hero.dungeon, hero.strikes.data, hero.mission, hero.step, hero.arrived = dungeon, b"data", dungeon, at + 1, True
@@ -229,7 +231,7 @@ def cross(dungeon, plan, at, size):
             who.position = home
             duel.turned_back(who, over["back"])
         check("each sword is another one of the script", len(set(relics)), count)
-        hero.step, held[:] = at + 2, []
+        hero.step, held[:] = at + 4, []
         hero.acts.begin(after)
         duel = hero.acts.duel
         check("two last Gatekeepers", len(of(crota.GATEKEEPER)), 2)

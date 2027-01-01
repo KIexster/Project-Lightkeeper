@@ -987,9 +987,12 @@ class Rewards:
 
 class Handlers:
     """Reward claims and calls at a chest, for GateSession."""
-    def cs_ShopCenter__OnBuy(self, eid, product=None, times=None, *rest):
+    def cs_ShopCenter__OnBuy(self, eid, product=None, times=None, first=True, more=None, *rest):
         if type(product) is int and type(times) is int and 0 < product < 1 << 63 and 0 < times < 1 << 31 and not self.hunt.sold(product, times):
-            self.shops.gift(product, times)
+            if self.silver.sells(product):
+                self.silver.buy(product, times, first, more)
+            else:
+                self.shops.gift(product, times)
 
     def cs_ShopCenter__ReceiveJourneyGiftReward(self, eid, step=None, *rest):
         self.shops.journey.gift(step)

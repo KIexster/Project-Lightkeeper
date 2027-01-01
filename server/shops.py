@@ -88,6 +88,8 @@ class Shops:
         props.update(self.journey.props())
         if self.session.avatar.get("weeklyGift") == period(WEEK):
             props["ShopCenter_weekRecord"] = {GIFT: 1}
+        for name, counts in self.session.silver.bought().items():
+            props["ShopCenter_" + name] = {**counts, **props.get("ShopCenter_" + name, {})}
         return props
 
     def gift(self, product, times):

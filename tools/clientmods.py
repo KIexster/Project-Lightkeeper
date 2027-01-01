@@ -1,4 +1,5 @@
-"""Makes server/client/*.json from the .py files there: what runs inside the client, of the emotes, of the switch between battle passes and of START SOLO.
+"""Makes server/client/*.json from the .py files there: what runs inside the client, of the emotes, of the switch between battle passes, of START SOLO and of the
+prices in Lumia Leaves.
 
 The client does not compile text, so this needs CPython 3.11, the version inside the game: py -3.11 tools\\clientmods.py. The result still has
 Python's own numbers for the instructions; server/clientcode.py changes them into the game's with runtime/opmap.json."""
@@ -45,7 +46,7 @@ def compiled(text, name):
 if __name__ == "__main__":
     if sys.version_info[:2] != (3, 11):
         sys.exit("This needs Python 3.11: py -3.11 tools\\clientmods.py")
-    for name, more in (("emotes", {"call": 'LKE("@")'}), ("passes", {}), ("doubles", {})):
+    for name, more in (("emotes", {"call": 'LKE("@")'}), ("passes", {}), ("doubles", {}), ("silver", {})):
         with open(os.path.join(HERE, name + ".py"), encoding="utf-8") as f:
             made = {"mod": compiled(f.read(), f"lightkeeper_{name}.py"), **{key: compiled(text, f"lightkeeper_{name}") for key, text in more.items()}}
         with open(os.path.join(HERE, name + ".json"), "w", encoding="utf-8") as f:

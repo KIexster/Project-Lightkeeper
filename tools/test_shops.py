@@ -43,7 +43,7 @@ class WeeklyGift(unittest.TestCase):
         self.assertEqual(s.entity_call.call_args.args[3:], (False, shops.battlepass.BUY_LIMIT))
         self.assertEqual(s.avatar["items"]["2200001"], 10)
         self.week.return_value += 1
-        self.assertNotIn("ShopCenter_weekRecord", s.shops.props())
+        self.assertEqual(s.shops.props()["ShopCenter_weekRecord"], {})
         s.cs_ShopCenter__OnBuy(None, 3000, 1)
         self.assertEqual(s.avatar["items"]["2200001"], 20)
 

@@ -51,6 +51,27 @@ class Players(unittest.TestCase):
         hit = {prologue.KEY_TARGET_ID: who.avatar_id.decode(), combat.KEY_HIT_PART: part, combat.KEY_HIT_POS: [0.0, 1.0, 0.0]}
         one.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(one.avatar_id, [[one.avatar_id.decode(), prologue.CMD_HIT, {combat.KEY_ID: number, 0: [hit]}]])
 
+    def test_telesto_on_an_open_server(self):
+        """Its shots and its explosions do nothing to players there, and he is told so once. All else hurts as always."""
+        import rules
+        import telesto
+        told, mine = [], [*self.a.ammo[self.a.slot]]
+        self.a.entity_call = lambda name, *args, **more: told.append(name)
+        for online, weapon, hurts in (False, telesto.WEAPON, True), (True, telesto.WEAPON, False), (True, mine[1], True):
+            self.a.ammo[self.a.slot][1] = weapon
+            told.clear()
+            with patch.object(rules, "ONLINE", online):
+                for number in "78":
+                    self.b.combat.hurt, before = 0.0, self.lost(self.b)
+                    self.shoots(self.a, self.b, number=number)
+                    self.assertEqual(self.lost(self.b) > before, hurts, (online, weapon))
+                blast = {prologue.KEY_TARGET_ID: self.b.avatar_id.decode(), combat.KEY_HIT_POS: [0.0, 1.0, 0.0]}
+                self.b.combat.hurt, before = 0.0, self.lost(self.b)
+                self.assertTrue(self.a.others.pvp.hit(self.b.avatar_id, blast, True, None))
+                if weapon == telesto.WEAPON:  # the other one has nothing that explodes
+                    self.assertEqual(self.lost(self.b) > before, hurts)
+            self.assertEqual(told.count("ShowTips"), 0 if hurts else 1)
+
     def lost(self, one):
         return sum(one.combat.full.values()) - sum(one.combat.life.values())
 

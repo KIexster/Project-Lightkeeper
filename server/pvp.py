@@ -14,9 +14,11 @@ import chat
 import combat
 import lasting
 import prologue
+import telesto
 
 NORMAL = 2  # camp of a player everywhere else
 HEAVY, ENDLESS = 3, 1000  # WeaponData.ammoType; the client shows a reserve of more than 999 as endless (CombatWeaponMUI._UpdateBulletNum)
+PEACEFUL = "Telesto does nothing to other players here yet: it is not balanced. Use another weapon."  # Ours, for ShowTips
 HEAD = "head"  # in the name of the bone that was hit
 
 
@@ -59,11 +61,13 @@ class Pvp:
         self.hurts = None  # what a match counts for the assists: hurts(victim, who has hit him)
         self.over = False  # the match has not begun, or the result is on the screen: nobody is hurt
         self.ails, self.touch = lasting.Ailments(session), lasting.Touch(session)  # what goes on hurting him, and his barriers
+        self.told = False  # that Telesto does nothing here
         self.fair, self.aims = True, False  # aims: what an effect costs a player is asked for just now
 
     def enter(self, camp, killed=None, birth=None, hurts=None, fair=True):
         """fair: all are as strong as each other. In Shifting Gates they are not, because they fight enemies as well."""
         self.camp, self.killed, self.birth, self.hurts, self.over, self.fair = camp, killed, birth, hurts, False, fair
+        self.told = False
         self.tell(camp)
 
     def leave(self):
@@ -122,6 +126,11 @@ class Pvp:
         if not who or me.combat.dead or not me.arrived or not who.arrived:
             return True
         alive, weak, how = not who.combat.dead, False, None
+        if spell is None and telesto.peaceful(me.ammo.get(me.slot, (None, ""))[1]):  # also when it goes off: that is no spell of his here
+            if not self.told:
+                self.told = True
+                me.entity_call("ShowTips", PEACEFUL, {}, eid=me.avatar_id)
+            return True
         if spell is not None:
             self.aims = True
             try:

@@ -17,6 +17,7 @@ import time
 import gate
 import keys
 import players
+import rules
 import social
 import tunnel
 import voice
@@ -270,6 +271,8 @@ class Door:
         try:
             if hello.get("version") != tunnel.VERSION:
                 raise players.Refused("version", "You and the host have different versions of Lightkeeper.")
+            if hello.get("release") != rules.release():
+                raise players.Refused("version", "You and the host have different versions of Lightkeeper. Both need the same one, best the newest.")
             port = hello.get("voice")
             if not isinstance(port, int) or not 0 < port < 65536:
                 raise players.Refused("version", "Your Lightkeeper did not say where its voice chat is.")

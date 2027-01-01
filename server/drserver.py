@@ -21,6 +21,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
+import rules  # noqa: E402  (first: it takes the switches away that an open server does not have)
 import door  # noqa: E402
 import gate  # noqa: E402
 import keep  # noqa: E402
@@ -423,7 +424,7 @@ def prepare(path):
 
 
 async def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(allow_abbrev=False)  # rules.py looks for --open
     ap.add_argument("--port", type=int, default=47000)
     ap.add_argument("--log", default="runtime/server.log")
     ap.add_argument("--root", help="the project's folder, for a copy of server/ that is elsewhere (tools/prepare.py)")
@@ -449,6 +450,8 @@ async def main():
         log(f"voice: the node is at {voice.NODE.address}")
     if a.open:
         players.MOST, gate.DB.calm = a.most, True
+        if rules.LEFT_OUT:
+            log("not on an open server: " + ", ".join(rules.LEFT_OUT))
         address, _, port = a.open.rpartition(":") if a.open.count(":") == 1 or "]:" in a.open else (a.open, "", "")
         way = door.Door(folder, log, a.name)
         if a.public:

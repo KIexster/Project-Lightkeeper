@@ -1969,6 +1969,65 @@ class Routes(unittest.TestCase):
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.cannon)
 
+    def test_shut_in(self):
+        """The harder form: the doors are shut while all who stand are inside, and nobody can be left in front of them."""
+        async def go():
+            for number in (1010101, 1040101):
+                session = player()
+                session.strikes.requested = number
+                session.strikes.tick(0)
+                list(session.strikes.plan)
+                session.strikes.arrive()
+                steps = [(k, step) for k, step in enumerate(session.story) if "breaks" in step]
+                self.assertEqual(["shuts" in step for _, step in steps], [session.dungeon == 200103] * 3)
+            acts, (index, step) = session.acts, steps[0]
+            self.assertEqual(len({*step["shuts"]}), 3)
+            session.next_step(index)
+            shut, states = acts.shut, []
+            real = acts.set
+            acts.set = lambda key, state, **more: states.append((key, state)) or real(key, state, **more)
+            inside, outside = (230.0, 44.0, -6.0), (172.0, 41.0, -6.0)
+            other = Mock()
+            other.combat.dead, other.position = False, outside
+            closed = [one for door in step["shuts"] for one in ((door, courses.GONE), (door, None))]
+            opened = [(door, breakin.OPEN) for door in step["shuts"]]
+
+            def beat(mine, his):
+                states.clear()
+                session.position, other.position = mine, his
+                shut.beat()
+                return list(states)
+            with patch.object(session.crew, "standing", side_effect=lambda: [one for one in (session, other) if not one.combat.dead]):
+                self.assertEqual(beat(outside, outside), [])
+                self.assertEqual(beat(inside, outside), [])  # one is still on his way
+                self.assertEqual(beat(inside, (187.0, 40.0, -6.0)), [])  # or in the doorway
+                self.assertEqual(beat(inside, None), [])  # or still loading
+                self.assertEqual((beat(inside, inside), shut.shut, bool(shut.line.node)), (closed, True, True))
+                self.assertEqual(beat(inside, inside), [])
+                self.assertEqual(beat((187.0, 40.0, -6.0), inside), [])  # he leans against the door from inside: it does not open for him
+                other.combat.dead = True  # he lies there, and can be helped up
+                self.assertEqual(beat(inside, inside), [])
+                other.combat.dead = False  # he has come back outside
+                self.assertEqual((beat(inside, outside), shut.line.node), (opened, None))
+                self.assertEqual(beat(inside, inside), closed)
+                session.combat.dead = other.combat.dead = True
+                self.assertEqual(beat(inside, inside), opened)
+                session.combat.dead = other.combat.dead = False
+                beat(inside, inside)
+                states.clear()
+                session.next_step(index + 1)  # both breakers are gone
+                middle = step["shuts"][0]  # the next round needs the battery for it again
+                self.assertEqual([one for one in states if one[0] in step["shuts"]], [*opened, (middle, courses.GONE), (middle, None)])
+                self.assertIsNone(acts.shut)
+                self.assertEqual(beat(inside, inside), [])  # its clock is over
+                session.next_step(index)
+                shut = acts.shut
+                beat(inside, inside)
+                states.clear()
+                acts.over()  # he leaves the mission: nothing is set in a place where it is not
+                self.assertEqual(([one for one in states if one[0] in step["shuts"]], acts.shut), ([], None))
+        asyncio.run(go())
+
     def test_battery(self):
         """The harder form: who carries the battery gets a stack each second and dies with the eleventh. He can put it down and take it again. With more
         than one of them it must not lie there for long, and who stands on an altar gets stacks, too."""

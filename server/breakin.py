@@ -20,6 +20,10 @@ ACTIVE = "gt01102"  # MessageData: the drawbridge console is activated
 CHARGED, MOST = 2216, 10  # BuffInfo "Raid1 battery": what the harder form does to who carries the battery or stands on an altar; its stacks
 LIES, LETHAL = 10, 1e9  # seconds until the battery that lies there kills a team, as in the video; more than anybody bears
 LET_GO = "Put the battery down before 10 (the round button beside its card). Take it again when the number is low."  # ours
+INSIDE, BEFORE = 190.0, 183.0  # x. The doors stand at 185 and are 3 to 5 thick: they shut when all are further than the first, and who then walks up to
+# one from inside is still inside. Who is not as far as the second is in front of them
+DOORS = "对岸中间门", "对岸左侧门（新）", "对岸右侧门（新）"  # the middle one, and those at the sides, which lead out to the altars
+SHUT = "The doors are shut until both circuit breakers are gone."  # ours
 CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
 
 
@@ -81,6 +85,41 @@ class Load:
         self.line.tell(None)
         for who in list(self.stacks):
             self.dead(who)
+
+
+class Shut:
+    """The harder form: those who are inside on the other side cannot get out before both circuit breakers are gone (the same video, 5:04). Who comes back from
+    the dead does so outside, and has to get in again: so the doors are only shut while all who stand are inside."""
+    def __init__(self, acts, doors):
+        self.acts, self.session, self.doors, self.shut = acts, acts.session, doors, False
+        self.line = tabernacle.Line(self.session, "raidShut", "Break In")
+        self.next()
+
+    def next(self):
+        self.session.later(1.0, self.session.step, self.beat)
+
+    def beat(self):
+        if self.acts.shut is not self or self.session.acts is not self.acts:
+            return
+        here = self.session.crew.standing()
+        inside = bool(here) and all(one.position and one.position[0] > (BEFORE if self.shut else INSIDE) for one in here)
+        if inside != self.shut:
+            self.turn(inside)
+        self.next()
+
+    def turn(self, shut):
+        self.shut = shut
+        for door in self.doors:
+            if shut:
+                self.acts.set(door, courses.GONE)  # it rises as soon as it has a state: a closed one is a new one
+            self.acts.set(door, None if shut else OPEN)
+        self.line.tell(SHUT if shut else None)
+
+    def leave(self, stays=True):
+        """The step is over. stays: he is still in the mission."""
+        if self.shut and stays:
+            self.turn(False)
+        self.line.tell(None)
 
 
 def story(dungeon):
@@ -150,7 +189,7 @@ def story(dungeon):
         if index == 2:
             rounds.extend(outpost[1:])
         both = [core, core.replace("0", "")] if harder else [core]  # two in each round, one in the middle and one beside it
-        rounds.append(c.smash(DESTROY, OFFICER, CRYSTAL, *both, back=there,
+        rounds.append(c.smash(DESTROY, OFFICER, CRYSTAL, *both, back=there, **({"shuts": [c.keys[name] for name in DOORS]} if harder else {}),
                               **({"message": ACTIVE, "sets": c.sets(**{"祭坛-对岸右": OPEN})} if index == 2 else {}),
                               around=around("火箭筒队长（左）", "火箭筒队长（右）", ("B2中间精英2人", OFFICER, OFFICER),
                                             ("B2斜坡怪物（左侧）低压", VANDAL, VANDAL), ("B2斜坡怪物（右侧）低压", VANDAL, VANDAL))))

@@ -121,6 +121,7 @@ class Fight(test_frontlines.Players):
     def play(self, number, space, dice):
         self.number, self.PLACE, self.dice, self.turn = number, space, dice, 0
         self.there, self.screens, self.hands = [], {}, {}  # hands: the battery that each of them carries
+        self.chased, self.best, self.healed = None, 1.0, 0  # the one who flees, the health he had last, and for how long he has had more
         self.setUp()
         try:
             self.join()
@@ -172,7 +173,7 @@ class Fight(test_frontlines.Players):
         for one in self.there:
             x, task = dice.random(), one.frontlines.task
             if x < 0.03:
-                one.position = tuple(task.place.spot if task and task.place else self.middle)
+                one.position = tuple(task.place.spot if task and task.place else getattr(task, "goal", None) or self.middle)
             elif x < 0.05:
                 one.position = self.middle[0] + 18, *self.middle[1:]
             elif x < 0.052:
@@ -190,7 +191,7 @@ class Fight(test_frontlines.Players):
     def calm(self):
         for one in self.there:
             task = one.frontlines.task
-            one.combat.dead, one.position = False, tuple(task.place.spot if task and task.place else self.middle)
+            one.combat.dead, one.position = False, tuple(task.place.spot if task and task.place else getattr(task, "goal", None) or self.middle)
             if (aims := self.screens[one].aims) and self.dice.random() < 0.5:
                 one.frontlines.hit(self.dice.choice([*aims]))
             self.works(one, 0.5)
@@ -239,9 +240,28 @@ class Fight(test_frontlines.Players):
             enemy, task = self.dice.choice(foes), one.frontlines.task
             if task and task.place and self.dice.random() < 0.1:
                 enemy.pos = tuple(task.place.spot)
-            for other in self.there:
+            for other in self.there if not enemy.immune else ():
                 if enemy.eid in other.monsters:
-                    other.monsters[enemy.eid] = 0
+                    other.monsters[enemy.eid] = enemy.least
+
+    def flees(self, captain):
+        """Whoever flees does not heal on his way, and is there only once."""
+        if captain is not self.chased:
+            self.chased, self.best, self.healed = captain, 1.0, 0
+        if not captain:
+            return
+        found = [(group, enemy) for group in self.there[0].frontlines.crowds for enemy in group.members
+                 if enemy.prefab_id == captain.prefab and group.owner.monsters.get(enemy.eid, 0) > 0]
+        if len(found) > 1:
+            self.fault("the one who flees is there twice")
+        for group, enemy in found:
+            health = {one.monsters[enemy.eid] / group.owner.full[enemy.eid] for one in self.there if enemy.eid in one.monsters}
+            # One who comes once more gets it with the next tick
+            self.healed = self.healed + 1 if max(health) > self.best + 0.001 else 0
+            if self.healed == 3:
+                self.fault("the one who flees is healthier than before")
+            if not self.healed:
+                self.best = max(health)
 
     def look(self):
         """Whether the screens are right."""
@@ -249,6 +269,7 @@ class Fight(test_frontlines.Players):
         plan = task if isinstance(task, fronttasks.Plan) and not task.full else None
         left = sorted(key for key in plan.row or () if key not in plan.broken) if plan else []
         place = task.place if task and task.place and not (plan.taken if plan else task.state == fronttasks.DONE) else None
+        self.flees(getattr(task, "captain", None))
         for one in self.there:
             screen = self.screens[one]
             if len(screen.tasks) > 1 or len(screen.places) > 1:

@@ -86,6 +86,9 @@ numbers = itertools.count(1)
 
 def of(lines, script, race="Fallen"):
     """The task of this fight, or None: then it is won when everybody is defeated. lines: the FrontLines of one who is in it."""
+    if script == "JSM_Frontline_campus_03" and steps.level(script):
+        import fronttransport  # which needs this file itself
+        return fronttransport.Transport(lines.front, race)
     if script in PLANS and steps.level(script):
         return Plan(lines.front, script, race)
     if script not in HOLDS:
@@ -255,8 +258,10 @@ class Hold:
 
 class Plan(Hold):
     """A fight that goes step by step (PLANS)."""
-    def __init__(self, front, script, race):
-        self.front, self.script, self.race, self.steps = front, script, race, PLANS[script]
+    goal = None  # where the players have to go, if it is not the place of the fight
+
+    def __init__(self, front, script, race, plan=None):
+        self.front, self.script, self.race, self.steps = front, script, race, plan or PLANS[script]
         self.made, self.told, self.changed, self.asked, self.place = {}, {}, {}, set(), None
         self.key = self.thing = None
         self.scenery = {}  # session -> (space, [entities])

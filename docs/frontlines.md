@@ -105,6 +105,7 @@ is taken; only then does the next one begin.
 | 10020106 "Summoning Ritual" | the Hive there and three rows of crystals, then the Hexguard |
 | 10020105 "Laser Lockdown" | the Servitor at the entrance, its terminal, and the lasers of the front door go out. Then a Servitor and a terminal three times: ground floor, outside, upper floor |
 | 10020101 "Research Center Break-in", 10020203 "Take the Initiative" | three times: a Servitor comes with others and leaves a battery, which has to be carried to the barrier. Then the barrier is gone, and the Captain behind it comes with his guards |
+| 10020303 "Stop the Transport" | a chase: a Captain at a device flees twice, then two Heavy Shanks guard him (below) |
 
 - Every enemy and every thing to destroy in these scripts is used exactly once (a test looks at that).
 - What is broken is broken for everybody, and does not come back for one who comes later.
@@ -121,7 +122,18 @@ is taken; only then does the next one begin.
 - Ours: which Shrieker, Sphinx and wave comes in which step, that the rows of crystals come one after the other, and that one hit is enough. The text "Defeat the
   Hexguard conducting the ritual." of 10020106 is not used: when it was shown is not known.
 
-The other tasks (chases, those of the bosses) are not done yet.
+**A chase** (`server/fronttransport.py`; the fleeing itself, for any fight: `server/fugitive.py`): 10020303 "Stop the Transport". Its texts are its four parts: "Defeat the Captain operating the device.", "Chase the
+retreating Captain.", "Defeat the Heavy Shank defending the Captain.", "Eliminate the Captain." The script has the device (`s4029`), the way up to it, the two places that he
+flees to ("to the middle", "to the end") and a point before each of them named "sets off a blink". Searched the web twice for a description (2026-12-31), found nothing.
+
+- At the device he keeps 60 % of his health, however hard a hit is. Then he runs down the way and into the hall, and waits there. When somebody comes near he is at the
+  other end at once, as healthy as before. Nothing hurts him from the device on until both Heavy Shanks are defeated.
+- When he is dead the fight is won, and those who are left go.
+- Ours: the 60 %, the 20 metres from those points (or 10 from him) at which he goes on, that nothing hurts him in between, which groups come in which part (by their numbers), and that the Heavy Shanks
+  are there at once, however many others still live. Not done: the skiff above the device (`SpawnShip`) and the "transport way" of the two groups that stand in line: they fight
+  where they stand.
+
+The other tasks (mines, those of the bosses) are not done yet.
 
 ## Different from live
 

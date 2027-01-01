@@ -1729,6 +1729,7 @@ mod tests {
 
     fn folder(test: &str) -> (PathBuf, Saves) {
         let dir = std::env::temp_dir().join(format!("lightkeeper-ui-{}-{test}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir); // of an older run with the same number
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("gate_db.json"), "{\"avatars\": {\"1\": {\"name\": \"Prueba\"}}}").unwrap();
         let saves = Saves::new(&dir);

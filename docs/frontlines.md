@@ -106,6 +106,7 @@ is taken; only then does the next one begin.
 | 10020105 "Laser Lockdown" | the Servitor at the entrance, its terminal, and the lasers of the front door go out. Then a Servitor and a terminal three times: ground floor, outside, upper floor |
 | 10020101 "Research Center Break-in", 10020203 "Take the Initiative" | three times: a Servitor comes with others and leaves a battery, which has to be carried to the barrier. Then the barrier is gone, and the Captain behind it comes with his guards |
 | 10020303 "Stop the Transport" | a chase: a Captain at a device flees twice, then two Heavy Shanks guard him (below) |
+| 10020201 "Trap Removal" | a chase through mines and lasers (below) |
 
 - Every enemy and every thing to destroy in these scripts is used exactly once (a test looks at that).
 - What is broken is broken for everybody, and does not come back for one who comes later.
@@ -133,7 +134,18 @@ flees to ("to the middle", "to the end") and a point before each of them named "
   are there at once, however many others still live. Not done: the skiff above the device (`SpawnShip`) and the "transport way" of the two groups that stand in line: they fight
   where they stand.
 
-The other tasks (mines, those of the bosses) are not done yet.
+**Another chase** (`server/fronttraps.py`, the mines: `server/frontmines.py`): 10020201 "Trap Removal". Its texts: "Defeat the Captain laying traps.", "Pursue the Captain and remove the
+traps along your path.", "Chase and defeat the fleeing Captain." The script has his way (the end of the first room, a platform, a second one, the last room), a point at each
+platform, three groups of traps and a terminal. Searched the web twice for a description (2026-12-31), found nothing.
+
+- He flees with 60 % of his health, runs to the first platform and waits. When somebody comes to the point there he is on the second, and then in the last room, where he fights.
+- Mines with a beam (`TripMine`, eight): the client draws the beam to the end that the server names. Who touches it or shoots at the mine sets it off.
+- Mines in the ground (`DeadBombMine`, nine): the client has a warning (`PRE_ACTIVE`, they jump up) before they go off. They reach 10 metres (`explodeRange` of the prefab).
+- The terminal before the last room switches off the lasers there. Nobody has to use it: who gets through the lasers is only hurt.
+- Ours: the 60 %, 8 metres at the points, 4 metres and one second for a mine in the ground, what a mine costs (as in a strike), how far the beams reach (down to the floor, or 4 metres
+  up), and when each group of traps is there. The lasers of the first room go out when he flees.
+
+The other tasks (those of the bosses) are not done yet.
 
 ## The bosses: what their scripts have and we do not use yet
 

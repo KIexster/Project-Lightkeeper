@@ -14,6 +14,7 @@ import itertools
 import math
 import random
 import re
+import time
 
 import combat
 import crota
@@ -166,6 +167,7 @@ class Sword:
 numbers = itertools.count(1)  # of the texts
 SWORDS, ALONE, KNIGHTS = 5, 2, 45.0  # the Bridge: swords for a whole team, for one player alone (ours); seconds between two Knights for the totems (ours)
 LIES = 90.0  # seconds that a sword lies where its bearer fell
+GROWS, FADES = 3.0, 10.0  # seconds until the whole bridge is there, and until it is gone, if nobody keeps the plate. Ours
 SAVE = 205  # InteractData: Interact_Save_Sword (UConst.HiveCrotaMiscEnum)
 
 
@@ -274,11 +276,39 @@ class Gatekeepers(Told):
         self.quiet()
 
 
+class Plate:
+    """Somebody has to stay on the plate, on this side or over there (`moreUnitPosList` in the script), or the bridge goes, piece by piece, and comes again
+    when somebody is there (https://www.youtube.com/watch?v=5_eodwoVrUU 5:08, dVvSBWIhogE 17:09). The client draws that and lets them fall
+    (HiveGroupBridge). Who is alone, or the only one still on his feet, cannot keep it and cross, so then it stays. That and the seconds are ours."""
+    def __init__(self, session, bridge, spots, range):
+        self.session, self.bridge, self.spots, self.range = session, bridge, spots, range
+        self.held, self.since, self.had = True, time.time(), 0.0  # since when it grows or goes, and how much of it was there then
+
+    def there(self):
+        """How much of it, 0 to 1."""
+        passed = time.time() - self.since
+        return min(1.0, self.had + passed / GROWS) if self.held else max(0.0, self.had - passed / FADES)
+
+    def tick(self):
+        up = self.session.crew.standing()
+        held = len(up) < 2 or any(who.position and math.dist(who.position, spot) < self.range for who in up for spot in self.spots)
+        if held != self.held:
+            self.had, self.held, self.since = self.there(), held, time.time()
+            self.session.acts.set(self.bridge, {**crota.BRIDGE, "beginChangeProgress": self.had, "maxChangeTime": GROWS if held else FADES,
+                                                "enterActiveTime": self.since if held else 0.0, "leaveActiveTime": 0.0 if held else self.since})
+
+    def leave(self):
+        """The swords are over there: now it stays."""
+        if (eid := self.session.acts.scene.get(self.bridge)) in self.session.guids:
+            self.session.set_props(eid, {**crota.BRIDGE, "beginChangeProgress": self.there(), "maxChangeTime": GROWS, "enterActiveTime": time.time()})
+
+
 class Crossing(Gatekeepers):
     """The Bridge. A bearer leaves a sword when he dies. An Enlightened player carries it across. Only it hurts the Gatekeeper that comes for it over
     there, and then it goes on a pedestal, in this form on any. So often until all swords are there."""
-    def __init__(self, session, cup, relics, far, bearers, knights, guards, stands):
+    def __init__(self, session, plate, cup, relics, far, bearers, knights, guards, stands):
         self.session, self.script, self.relics, self.far = session, missions.script(session.dungeon), relics, far
+        self.plate = Plate(session, **plate)
         self.bearers, self.knights, self.guards, self.stands = bearers, knights, guards, list(stands)
         self.cup = crota.Chalice(session, cup)
         self.cup.lay()
@@ -294,8 +324,14 @@ class Crossing(Gatekeepers):
         if team > 1:
             self.knight()
 
+    def watch(self):
+        self.plate.tick()
+        super().watch()
+
     def next(self, player):
-        if blade := self.held_by(player):
+        if not self.plate.held:
+            text = "The bridge goes! One of you has to stay on the plate, on this side or over there."
+        elif blade := self.held_by(player):
             text = ("Place the sword on the marked pedestal." if blade.ready else "Kill the Gatekeeper. Only the sword hurts him." if blade.guard else
                     "Carry the sword across the bridge.")
         elif any(blade.sword and not blade.own for blade in self.blades):
@@ -393,6 +429,7 @@ class Crossing(Gatekeepers):
 
     def leave(self):
         super().leave()
+        self.plate.leave()
         for eid in self.lying:
             if eid in self.session.guids:
                 self.session.remove_entity(eid)

@@ -87,6 +87,7 @@ def bridge(dungeon):
           and all(near(e[1], far, home) for e in (*swords["guards"], *after["gatekeepers"]["guards"])), True)
     for size in (1, 2, 6):
         (signs if "altars" in swords else cross)(dungeon, plan, at, size)
+    plate_kept(swords["plate"], home, far)
     check("symbols only in the harder form", "altars" in swords, dungeon == 200606)
 
 
@@ -251,6 +252,38 @@ def cross(dungeon, plan, at, size):
         check("then it goes on", len(held), 1)
         hero.acts.begin({"totems": over["totems"]})
         check("the swords go with that", hero.acts.duel is None, True)
+
+
+def plate_kept(what, home, far):
+    """The bridge goes when nobody is on the plate, and comes again from where it was."""
+    check("a plate on each side", what["spots"][0] == home and crota.math.dist(what["spots"][1], far) < crota.math.dist(what["spots"][1], home), True)
+    team, now, sent = [SimpleNamespace(position=home), SimpleNamespace(position=far)], [1000.0], []
+    session = SimpleNamespace(crew=SimpleNamespace(standing=lambda: team), guids={b"bridge"}, set_props=lambda eid, props: sent.append(props),
+                              acts=SimpleNamespace(set=lambda key, props: sent.append(props), scene={what["bridge"]: b"bridge"}))
+    with patch.object(deathsingers.time, "time", lambda: now[0]):
+        plate = deathsingers.Plate(session, **what)
+        now[0] += 60
+        plate.tick()
+        check("somebody is on it: nothing changes", not sent and plate.there() == 1, True)
+        team[0].position = (home[0] + what["range"] + 1, *home[1:])
+        plate.tick()
+        plate.tick()
+        check("it begins to go, once", len(sent) == 1 and sent[0]["leaveActiveTime"] > sent[0]["enterActiveTime"] and sent[0]["beginChangeProgress"] == 1, True)
+        now[0] += deathsingers.FADES / 2
+        check("half of it is gone", plate.there(), 0.5)
+        team[1].position = what["spots"][1]
+        plate.tick()
+        check("over there counts, too, and it comes from where it was", sent[1]["enterActiveTime"] > sent[1]["leaveActiveTime"] and sent[1]["beginChangeProgress"] == 0.5, True)
+        now[0] += 60
+        team[1].position = far
+        plate.tick()
+        now[0] += 60
+        check("all of it is gone", plate.there(), 0)
+        del team[1]
+        plate.tick()
+        check("for who is alone it is there", plate.held and len(sent) == 4, True)
+        plate.leave()
+        check("at the end it stays", sent[4]["enterActiveTime"] > sent[4]["leaveActiveTime"], True)
 
 
 def signs(dungeon, plan, at, size):

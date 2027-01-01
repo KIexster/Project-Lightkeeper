@@ -60,6 +60,8 @@ class Signs(deathsingers.Crossing):
 
     def next(self, player):
         text, done, total = super().next(player)
+        if not self.plate.held:
+            return text, done, total
         if blade := self.held_by(player):
             if blade.ready:
                 text = "Place the sword on the pedestal with its symbol."

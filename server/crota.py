@@ -236,7 +236,9 @@ def crossing(plan, things):
     bearers = spots(r"刷怪笼-负剑者-.|负剑者\d-\d")
     # The harder script says nothing of the Knights for the totems: there they come where the bearers come, on the left and on the right
     sides = spots("刷怪笼-己岸献祭骑士.") or [min(bearers, key=lambda spot: spot[2]), max(bearers, key=lambda spot: spot[2])]
+    stand = things[plate]["Property"]
     swords = {
+        "plate": {"bridge": bridge, "spots": [home, tuple(stand["moreUnitPosList"][0]["Property"]["pos"])], "range": stand["effectRadius"]},
         "cup": cup, "relics": relics, "far": far, "bearers": [(BEARER, spot, look) for spot in bearers], "knights": [(ANNIHILATOR, spot, look) for spot in sides],
         "guards": [(GATEKEEPER, spot, look + 180) for spot in spots("刷怪笼-守门人-[左右]")],
         "stands": sorted((key for key, thing in things.items() if re.fullmatch(r"存储交互物\d", name(thing))), key=lambda key: name(things[key])), **swordsigns.found(things)}

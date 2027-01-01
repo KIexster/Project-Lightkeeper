@@ -109,6 +109,21 @@ def items():
     return result
 
 
+NUMBERS = TEAM_XP, TRAINING, SEASON_XP, PASS_XP, REPUTATION, DUEL_XP, GATES_XP, EMBLEM, reputation.CLASS  # only counted up, in Rewards.give
+FEW = 20  # of what is made one by one; 1,000 weapons would stop an open server for two seconds
+
+
+def most_in_a_letter(item, most):
+    """How many of it an admin may send at once (players.give); 0 for what Rewards.give does not know and would leave out."""
+    cls, bag, _ = items().get(int(item), (None, None, 0))
+    data = entry("ItemData", item)
+    if bag in RECORDS or bag == ENGRAM or cls == ROD or data.get("directUse") or data.get("weaponItemID") or int(item) in (RARE_WEAPON, LEGENDARY_WEAPON):
+        return FEW
+    if cls in NUMBERS or cls in WALLET or bag in BAGS:
+        return most
+    return FEW if cls in archive.CLASSES or cls in playercard.CLASSES or cls in WARDROBE or cls in DUEL or cls == ORNAMENT else 0
+
+
 @functools.lru_cache(None)
 def team_levels():
     return {int(level): data for level, data in gate.game_table("RoleTeamLevelData").items()}
@@ -515,7 +530,7 @@ class Rewards:
                     picks = [(WEAPON, *self.random_weapon(item)) for _ in range(number)]
                     shown[RECORDS[WEAPON][3]] += filter(None, [self.add_record(*pick) for pick in picks])
                 elif weapon := entry("ItemData", item).get("weaponItemID"):  # a certain weapon, with certain perks
-                    picks = [self.add_record(WEAPON, weapon, gear or 1, entry("ItemData", item).get("perk")) for _ in range(number)]
+                    picks = [self.add_record(WEAPON, weapon, gear, entry("ItemData", item).get("perk")) for _ in range(number)]
                     shown[RECORDS[WEAPON][3]] += filter(None, picks)
                 elif bag == STONE:
                     added = sum(bool(self.add_record(bag, item, gear)) for _ in range(number))
@@ -725,6 +740,8 @@ class Rewards:
 
     def add_record(self, bag, item, gear, perks=None):
         saved, name, grids, _ = RECORDS[bag]
+        if bag in (WEAPON, ARTIFACT):  # out of a letter they have no level, and the client cannot read a weapon without one
+            gear = gear or self.gear()
         if bag == ARTIFACT:
             item = self.session.artifacts.granted(item)
         record = {WEAPON: new_weapon, ARTIFACT: new_artifact, MOD: lambda item, gear: new_mod(item),

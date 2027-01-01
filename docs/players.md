@@ -130,3 +130,33 @@ hits, weapons changed in the middle of the fire, journeys of 600 m, a death and 
 always still left. Not tried: a sniper rifle that really hits from far away, and a whole strike by hand.
 
 Not seen by it: good aim that is not his own, hits without a shot, and who is at a place that he cannot have reached.
+
+## The admin page (`tools/admin.py`)
+
+`python -I tools/admin.py` opens a page in the browser: players, suspicious events, reports, invites, bans, gifts and what was done by whom. It listens on 127.0.0.1 only and
+works on the host's computer, and on that of an admin or a moderator whose launcher is logged in at the host: then the questions go the way of the game, and the host looks at the
+role each time (`MAY` in `server/players.py`). So the login is that of the account, and no further port is open. The page shows only what the role allows.
+
+Admins and the host can give items (`give`): a letter in the game to each character of the account, also when the player is away. Every gift is in the list of what was done, where only newer gifts push it out. 200 unopened gifts for one character are the most.
+Of what is made one by one (weapons, artifacts, engrams ...) 20 fit into a letter, of what is only a number 100,000 (`rewards.most_in_a_letter`): 2,000 weapons at once had
+stopped the server for 4.9 s. The characters need no gift: everybody has all of them (`server/characters.py`).
+
+Tried in Edge against a real server with invented accounts: list, ban, unban, reset, invite, gifts and their limits, HTML in names and chat lines stays text, and a server that stops.
+Once a reset showed nothing; 19 later ones all worked within 0.1 s, so the cause is not known. In the game (2026-12-31): two gifts and a letter of `mail.json` in the mailbox, emptied with "Claim all": 507 Lumia Leaves and two weapons, only once, no report of the client. Not tried: an admin on another computer.
+
+## The Discord bot (`tools/discord_bot.py`)
+
+Ours. It runs beside the server, connects out to Discord and posts new reports and suspicious events into one private channel. Commands: `/online`, `/reports`, `/kick`, `/mute`,
+`/unmute`, `/ban`, `/unban`. They come over the connection that the bot has opened itself
+([Discord's documentation](https://docs.discord.com/developers/interactions/receiving-and-responding)), so nothing has to be reachable from outside. It has the rights of an admin, never
+of the host, and answers only the Discord ids in its list, in its channel. Discord gets names and the reason of a report, not the lines of the chat.
+
+The host sets it up once:
+
+1. On <https://discord.com/developers/applications>: *New Application*, then *Bot*, *Reset Token*, and copy the token. It needs none of the *Privileged Gateway Intents*.
+2. *OAuth2*, *URL Generator*: `bot` and `applications.commands`, with the permissions *View Channels* and *Send Messages*. Open the address and choose the server.
+3. Make a private channel and let the bot in.
+4. In Discord's settings, *Advanced*, switch on *Developer Mode*. A right click then copies the id of the server, the channel and each admin.
+5. Write them into `runtime/discord.json` (see the head of `tools/discord_bot.py`). Whoever has this token is the bot: never into git, a chat or a bug report.
+
+Tested without Discord only (`tools/test_discord.py`).

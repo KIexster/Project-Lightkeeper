@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightkeeper: your server</title>
+<style>
+:root { --back:#f4f5f7; --card:#fff; --text:#1d2330; --soft:#5d6678; --line:#d9dde5; --act:#1f5fbf; --bad:#b3261e; --good:#1c7c4a; }
+@media (prefers-color-scheme: dark) { :root { --back:#14171d; --card:#1d222b; --text:#e6e9ef; --soft:#9aa4b5; --line:#323948; --act:#8ab4f8; --bad:#f2958d; --good:#7fd3a4; } }
+* { box-sizing:border-box } [hidden] { display:none !important }
+body { margin:0; background:var(--back); color:var(--text); font:15px/1.5 "Segoe UI", system-ui, sans-serif }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 60px }
+header { display:flex; flex-wrap:wrap; gap:8px 20px; align-items:baseline; margin-bottom:20px }
+h1 { font-size:22px; margin:0 } h2 { font-size:17px; margin:0 0 12px }
+#state { color:var(--soft) } #state.off { color:var(--bad) }
+section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:18px 20px; margin-bottom:18px }
+.wide { overflow-x:auto }
+table { border-collapse:collapse; width:100% } th { text-align:left; color:var(--soft); font-weight:600; font-size:13px }
+th, td { padding:8px 12px 8px 0; border-top:1px solid var(--line); vertical-align:top } thead th { border-top:0 }
+button, select, input { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:6px; padding:5px 11px }
+button { cursor:pointer } button:hover { border-color:var(--act) } button.bad { color:var(--bad) } button.main { color:var(--act); border-color:var(--act) }
+:focus-visible { outline:2px solid var(--act); outline-offset:2px }
+.soft { color:var(--soft) } .on { color:var(--good) } .off { color:var(--bad) }
+.item { border-top:1px solid var(--line); padding:10px 0 } .item:first-child { border-top:0; padding-top:0 }
+.item p { margin:2px 0 } .line { margin:4px 0 0 14px; color:var(--soft); overflow-wrap:anywhere }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+dialog { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:20px; max-width:460px; width:92% }
+dialog::backdrop { background:#0008 } dialog label { display:block; margin:12px 0 } dialog input, dialog select { width:100%; margin-top:4px }
+#said { overflow-wrap:anywhere } #said:empty { display:none }
+</style>
+<main>
+<header><h1>Your server</h1><span id="state">Connecting…</span></header>
+<section id="said" role="status"></section>
+<section><h2>Players</h2><div class="row"><label>Find <input id="find" type="search" autocomplete="off"></label></div>
+<div class="wide"><table><thead><tr><th>Account</th><th>Characters</th><th>State</th><th>Last here</th><th>Role</th><th></th></tr></thead><tbody id="players"></tbody></table></div></section>
+<section><h2>Suspicious events</h2><p class="soft">The server noticed these itself. They are hints, not proof: look before you ban.</p><div id="watch"></div></section>
+<section><h2>Reports from players</h2><div id="reports"></div></section>
+<section id="inviting"><h2>Invites</h2><div class="row"><button class="main" id="one">Invite one person</button><button id="many">Invite many with one code</button></div><div id="invites"></div></section>
+<section id="done"><h2>Gifts</h2><div id="gifts"></div><h2>What else was done</h2><div id="acts"></div></section>
+</main>
+<dialog id="ask"><form method="dialog"><h2 id="what"></h2><p id="about" class="soft"></p>
+<label id="long">How long <select id="hours"><option value="1">1 hour</option><option value="24">1 day</option><option value="168">1 week</option><option value="720">30 days</option><option value="">Forever</option></select></label>
+<div id="gift" hidden><label>Number of the item in the game's data <input id="item" inputmode="numeric" autocomplete="off"></label><label>How many <input id="number" type="number" min="1" max="100000" value="1"></label></div>
+<label id="reason">Reason, which the player reads <input id="why" maxlength="200" autocomplete="off"></label>
+<div class="row"><button value="yes" class="bad" id="yes"></button><button value="no">Cancel</button></div></form></dialog>
+<script>
+"use strict";
+// Names, reasons and chat lines come from players: they only ever become text here, never HTML
+const key = location.hash.slice(1) || sessionStorage.getItem("key") || "";
+sessionStorage.setItem("key", key); history.replaceState(null, "", location.pathname);
+const $ = id => document.getElementById(id);
+const make = (tag, text = "", cls = "") => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+const press = (text, what, cls = "") => { const b = make("button", text, cls); b.onclick = what; return b; };
+const date = s => s ? new Date(s * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+async function ask(wish) {
+  const r = await fetch("/host", { method: "POST", headers: { "X-Page-Key": key, "Content-Type": "application/json" }, body: JSON.stringify(wish) });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+const say = (text, bad) => { $("said").textContent = text; $("said").className = bad ? "off" : ""; };
+async function act(wish, done) {
+  say("Working…");
+  try {
+    const a = await ask(wish);
+    say(a.error || (a.recovery ? `New recovery code for ${wish.who}: ${a.recovery}  It is shown only now. Give it to this player and nobody else.` : a["invite text"] ? `Invite: ${a["invite text"]}` : a.invite ? `Code: ${a.invite}. The door is not open, so this is no whole invite.` : done), a.error);
+  } catch (e) { say(e.message, true); }
+  show();
+}
+function sure(title, about, button, { hours = false, why = true } = {}) {
+  $("what").textContent = title; $("about").textContent = about; $("yes").textContent = button; $("why").value = "";
+  $("long").hidden = !hours; $("reason").hidden = !why; $("hours").value = "24"; $("ask").returnValue = "no"; $("ask").showModal();
+  return new Promise(tell => $("ask").onclose = () => tell($("ask").returnValue === "yes" ? { why: $("why").value, ...(hours && $("hours").value ? { hours: +$("hours").value } : {}) } : null));
+}
+const punish = (do_, name, title, about, button, more) => async () => { const a = await sure(title, about, button, more); if (a) act({ do: do_, who: name, ...a }, `${name}: done.`); };
+const ban = name => punish("ban", name, `Ban ${name}?`, "The player is thrown out and cannot come in again until the ban is over.", "Ban", { hours: true });
+function until(s) { return s < 0 ? "forever" : "until " + date(s); }
+function person(p) {
+  const row = make("tr"), state = make("td"), does = make("td"), role = make("td");
+  state.append(make("div", p.online ? "Online" : "Offline", p.online ? "on" : "soft"));
+  if (p.banned) state.append(make("div", "Banned " + until(p.banned), "off"));
+  if (p.muted) state.append(make("div", "Muted " + until(p.muted), "off"));
+  const pick = make("select"); pick.ariaLabel = "Role of " + p.name;
+  for (const one of ["player", "moderator", "admin"]) { const o = make("option", one); o.selected = one === p.role; pick.append(o); }
+  pick.onchange = async () => { const to = pick.value; if (await sure(`Make ${p.name} ${to}?`, { player: "No rights over others.", moderator: "May kick, mute, read reports and ban for up to a day.", admin: "May also ban forever, lift bans, reset logins and give items." }[to], "Change", { why: false })) act({ do: "role", who: p.name, role: to }, `${p.name} is ${to} now.`); else show(); };
+  role.append(may.has("role") ? pick : make("span", p.role));
+  const buttons = make("div", "", "row");
+  if (p.online) buttons.append(press("Kick", punish("kick", p.name, `Kick ${p.name}?`, "The player may come back at once.", "Kick")));
+  buttons.append(p.muted ? press("Unmute", () => act({ do: "unmute", who: p.name }, `${p.name} may speak again.`)) : press("Mute", punish("mute", p.name, `Mute ${p.name}?`, "Nobody hears or reads this player.", "Mute", { hours: true })));
+  if (!p.banned || may.has("unban")) buttons.append(p.banned ? press("Unban", () => act({ do: "unban", who: p.name }, `${p.name} may come in again.`)) : press("Ban", ban(p.name), "bad"));
+  if (may.has("give")) buttons.append(press("Give item", async () => {
+    $("gift").hidden = false; $("item").value = ""; $("number").value = "1";
+    const a = await sure(`Give ${p.name} an item`, "It comes as a letter in the game, to every character of this account. This is written down.", "Give"); $("gift").hidden = true;
+    if (a) act({ do: "give", who: p.name, item: $("item").value.trim(), number: +$("number").value, ...a }, `${p.name}: the letter is sent.`);
+  }));
+  if (may.has("reset")) buttons.append(press("Reset login", punish("reset", p.name, `Reset the login of ${p.name}?`, "For somebody who has forgotten the password. All their computers are logged out, and you get a new recovery code to give them.", "Reset", { why: false })));
+  does.append(buttons); row.append(make("td", p.name), make("td", p.characters.join(", ")), state, make("td", p.online ? "now" : date(p.last)), role, does);
+  return row;
+}
+function note(r, accounts) {
+  const box = make("div", "", "item"), head = make("p");
+  head.append(make("strong", r.who), ` (account ${r.account})`); box.append(head, make("p", r.why));
+  for (const line of r.lines) box.append(make("p", "“" + line + "”", "line"));
+  const foot = make("div", "", "row"); foot.append(make("span", date(r.time) + (r["by id"] ? ", reported by " + r.by : ""), "soft"));
+  if (accounts.has(r.account)) foot.append(press("Ban", ban(r.account), "bad"));
+  box.append(foot); return box;
+}
+const fill = (id, those, none) => $(id).replaceChildren(...(those.length ? those : [make("p", none, "soft")]));
+let people = [], may = new Set();
+function list() {
+  const find = $("find").value.trim().toLowerCase();
+  const those = people.filter(p => [p.name, ...p.characters].some(n => n.toLowerCase().includes(find)));
+  if (those.length) $("players").replaceChildren(...those.map(person));
+  else { const row = make("tr"), cell = make("td", people.length ? "Nobody has this name." : "Nobody has signed up yet.", "soft"); cell.colSpan = 6; row.append(cell); $("players").replaceChildren(row); }
+}
+async function show() {
+  try {
+    const who = await ask({ do: "list" });
+    if (who.error || !who.players) throw new Error(who.error || "You are not connected to the server. Start the game from the launcher first.");
+    may = new Set(who.may);
+    for (const [id, needs] of [["inviting", "invite"], ["done", "acts"]]) $(id).hidden = !may.has(needs);
+    const [told, acts, codes] = await Promise.all([["reports", { reports: [] }], ["acts", { acts: [] }], ["invites", { invites: {} }]].map(([one, none]) => may.has(one) ? ask({ do: one }) : none));
+    people = who.players.sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
+    $("state").className = ""; $("state").textContent = `Running. ${people.filter(p => p.online).length} online, ${people.length} accounts.`;
+    if (!$("players").contains(document.activeElement)) list();
+    const accounts = new Set(people.map(p => p.name)), all = told.reports.reverse();
+    fill("watch", all.filter(r => !r["by id"]).map(r => note(r, accounts)), "Nothing suspicious.");
+    fill("reports", all.filter(r => r["by id"]).map(r => note(r, accounts)), "No reports.");
+    for (const [id, some] of [["gifts", acts.acts.filter(a => a.do === "give")], ["acts", acts.acts.filter(a => a.do !== "give")]]) fill(id, some.slice(-50).reverse().map(a => make("p", `${date(a.time)}: ${a.by}, ${a.do} ${a.who}${a.until ? " " + until(a.until) : ""}${a.why ? ". " + a.why : ""}`)), "Nothing yet.");
+    fill("invites", Object.keys(codes.invites).map(code => { const row = make("div", "", "item row"); row.append(make("span", code), press("Take back", () => act({ do: "no invite", code }, "This invite does not work any more."))); return row; }), "No open invites.");
+  } catch (e) { $("state").className = "off"; $("state").textContent = e.message === "Failed to fetch" ? "This page's program has ended. Start it again." : e.message; }
+}
+$("find").oninput = list;
+$("one").onclick = () => act({ do: "invite" }, ""); $("many").onclick = () => act({ do: "invite", many: true }, "");
+show(); setInterval(() => { if (!document.hidden && !$("ask").open) show(); }, 5000);
+</script>
+</html>

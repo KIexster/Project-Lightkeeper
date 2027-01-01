@@ -15,6 +15,7 @@ import gate
 import rewards
 
 STATES = READ, TAKEN = "read", "rewarded"  # as NewMailManager calls them. The client sends others itself, when it deletes a letter
+SENDER = "Lightkeeper"  # of our own letters
 FOREVER = 10 * 365 * 86400  # seconds that a letter is kept; ours
 LIST, MARK = 323, 329  # the client's questions: for its letters, and what it has done with some
 NEW = 336  # what we say without being asked: a new letter (CmdOnRecvMailV4 + 1). The client asks for its letters only once, when it comes in
@@ -45,9 +46,23 @@ def letters():
 def send(avatar, name, template, items=None, words=None):
     """A letter of the game's own, by its number in MailTemplateData: the client has the texts. name: each comes only once. words: what stands in them for a
     {word}, as numbers of texts or as they are."""
-    if not template or name in avatar.setdefault("letters", {}):
-        return
-    avatar["letters"][name] = {"template": template, "items": items or {}, "words": words or {}}
+    if template and name not in avatar.setdefault("letters", {}):
+        put(avatar, name, {"template": template, "items": items or {}, "words": words or {}})
+
+
+def write(avatar, name, title, text, items):
+    """A letter in words of our own, as in mail.json, but for him alone"""
+    put(avatar, name, {"title": title, "text": text, "from": SENDER, "items": items})
+
+
+def waiting(avatar, start):
+    """How many letters whose names start like this he has neither emptied nor deleted."""
+    state = avatar.get("mail", {})
+    return sum(name.startswith(start) and not (name in state and (TAKEN in state[name]["states"] or deleted(state[name]))) for name in avatar.get("letters", {}))
+
+
+def put(avatar, name, letter):
+    avatar.setdefault("letters", {})[name] = letter
     import social  # which needs this file itself
     for aid, session in social.sessions.items():
         if session.avatar is avatar:

@@ -10,6 +10,7 @@ from simfight import gate  # noqa: E402
 import combat  # noqa: E402
 import players  # noqa: E402
 import prologue  # noqa: E402
+import rewards  # noqa: E402
 import watch  # noqa: E402
 
 
@@ -134,6 +135,46 @@ class Watched(unittest.TestCase):
         self.assertEqual((len(found), sum(one["by"] == "the server" for one in found)), (20, watch.SHOWN))
         self.assertEqual([one["time"] for one in found], sorted(one["time"] for one in found))
         self.assertIn("more hits than one shot", players.spoken("/reports", players.HOST))
+
+    def test_gifts(self):
+        gate.DB.data["players"]["b"]["role"] = "moderator"
+        gate.DB.data["acts"] = []
+        wish = {"do": "give", "who": "Ana", "item": "2200001", "number": 3}
+        with mock.patch.dict(players.here, {"b": self.ben}):
+            self.assertIn("error", players.command(wish, self.ben))  # a moderator may not
+            weapon = next(str(item) for item, (_, bag, _) in rewards.items().items() if bag == rewards.WEAPON)
+            for bad in {"item": "6"}, {"item": "x"}, {"item": None}, {"number": 0}, {"number": True}, {"number": 10 ** 9}, {"item": weapon, "number": 21}, {"character": "Nobody"}:
+                self.assertIn("error", players.command({**wish, **bad}, players.HOST), bad)
+            self.assertNotIn("letters", gate.DB.data["avatars"]["7"])
+            gate.DB.data["players"]["b"]["role"] = "admin"
+            self.assertEqual(players.command(wish, self.ben), {"done": True})
+        letter, = gate.DB.data["avatars"]["7"]["letters"].values()
+        self.assertEqual(letter["items"], {"2200001": 3})
+        self.assertTrue(letter["from"])
+        self.assertEqual([(one["by"], one["do"], one["who"]) for one in gate.DB.data["acts"]], [("Ben", "give", "Ana")])
+
+    def test_a_gift_cannot_be_hidden(self):
+        gate.DB.data["acts"] = []
+        ask = lambda **wish: players.command({"who": "Ana", **wish}, players.HOST)
+        with mock.patch.multiple(players, ACTS=5, UNOPENED=3):
+            ask(do="give", item="2200001")
+            for _ in range(5):
+                ask(do="mute"), ask(do="unmute")
+            done = [one["do"] for one in gate.DB.data["acts"]]
+            self.assertEqual((done.count("give"), len(done)), (1, 6))  # the mutes have only pushed out each other
+            ask(do="give", item="2200001"), ask(do="give", item="2200001")
+            self.assertIn("error", ask(do="give", item="2200001"))  # enough of them wait
+            avatar = gate.DB.data["avatars"]["7"]
+            avatar["mail"] = {next(iter(avatar["letters"])): {"sent": 1, "states": ["rewarded"]}}
+            self.assertEqual(ask(do="give", item="2200001"), {"done": True})
+
+    def test_for_an_admin_on_discord(self):
+        gate.DB.data["acts"] = []
+        gate.DB.data["players"]["b"]["role"] = "admin"
+        self.assertIn("error", players.command({"do": "invite", "for": "boss 30"}, players.HOST))  # only the host himself
+        self.assertIn("error", players.command({"do": "ban", "who": "Ben", "for": "boss 30"}, players.HOST))  # an admin
+        self.assertEqual(players.command({"do": "mute", "who": "Ana", "for": "boss 30"}, players.HOST), {"done": True})
+        self.assertEqual(gate.DB.data["acts"][0]["by"], "Discord: boss 30")
 
 
 if __name__ == "__main__":

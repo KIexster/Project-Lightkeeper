@@ -18,6 +18,8 @@ import sys
 import time
 
 import gate
+import mail
+import rewards
 import watch
 
 HEX = re.compile("[0-9a-f]{64}")
@@ -37,7 +39,7 @@ WEIGHT = 256       # so many bytes of a message count as one more call: to read 
 UNREAD = 8000      # segments that he has not acknowledged (some 10 MB): the longest login has a few hundred
 PAUSE = 600        # seconds in which so many tries may go wrong:
 TRIES = {"name": 5, "address": 20}  # for one name from one address, and for all names from it. The account itself is never locked
-ACTS, REPORTS = 1000, 200  # so many are kept
+ACTS, REPORTS = 1000, 200  # so many are kept; of the gifts as many again
 INVITES, LASTS = 200, 7 * 86400  # open ones, and seconds
 RANKS = {"player": 0, "moderator": 1, "admin": 2}
 ABOVE = 3          # the host
@@ -313,10 +315,12 @@ def log_out(player):
 
 # ---- the host, his admins and moderators ----
 MODERATORS = {"list", "kick", "ban", "mute", "unmute", "reports"}
-ADMINS = MODERATORS | {"unban", "reset", "acts"}
+ADMINS = MODERATORS | {"unban", "reset", "acts", "give"}
 HOSTS = ADMINS | {"invite", "invites", "no invite", "everybody", "role"}
 MAY = {1: MODERATORS, 2: ADMINS, ABOVE: HOSTS}
 SHORT = 24  # hours: the longest ban of a moderator
+GIFT = 100000  # so many of one thing in one letter at most; ours
+UNOPENED = 200  # so many gifts can wait for one character; ours. The client's mailbox holds 1000 letters
 
 
 def rank(who):
@@ -353,11 +357,14 @@ def command(wish, by):
     somebody who has forgotten his password); the host: invite ("many"), invites, no invite ("code"), everybody ("on": sign up without an invite),
     role ("role"). Nobody can do anything to somebody of his own rank or above."""
     mine = ABOVE if by is HOST else rank(by.id) if isinstance(by, Player) and here.get(by.id) is by and not banned(known().get(by.id, {})) else 0
+    signed = by.name if isinstance(by, Player) else HOST.name
+    if by is HOST and isinstance(wish, dict) and wish.get("for"):  # tools/discord_bot.py asks for an admin: with his rights, and his name stays with it
+        mine, signed = RANKS["admin"], "Discord: " + text(wish["for"], 40)
     if not isinstance(wish, dict) or wish.get("do") not in MAY.get(mine, ()):
         return {"error": "You may not do that."}
     do, why, hours, on = wish["do"], text(wish.get("why")), wish.get("hours"), wish.get("on") is True
     if do == "list":
-        return {"players": [{"id": eid, "name": saved["name"], "characters": characters(eid), "online": eid in here, "role": saved.get("role", "player"),
+        return {"may": sorted(MAY[mine]), "players": [{"id": eid, "name": saved["name"], "characters": characters(eid), "online": eid in here, "role": saved.get("role", "player"),
                              "banned": saved["banned"] if banned(saved) else 0, "muted": saved["muted"] if holds(saved.get("muted")) else 0,
                              "first": saved["first"], "last": saved.get("last", saved["first"])} for eid, saved in known().items()]}
     if do == "acts":
@@ -385,6 +392,8 @@ def command(wish, by):
     one = known().get(who)
     if not one:
         return {"error": "Nobody has this name."}
+    if do == "give":  # also to himself: it is in the list of what was done
+        return give(who, one, wish, why, signed)
     if rank(who) >= mine:
         return {"error": "Only somebody above may do that."}
     until = int(time.time() + hours * 3600) if type(hours) in (int, float) and 0 < hours < 1e6 else -1
@@ -409,15 +418,44 @@ def command(wish, by):
     elif do == "reset":
         answer["recovery"] = code()
         one.update(recovery=hashed(answer["recovery"], one["salt"]), keys=[])
-        one.setdefault("news", []).append(f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime())} UTC: {by.name} has reset your login.")
-    acts = gate.DB.data.setdefault("acts", [])
-    acts.append({"time": int(time.time()), "by": by.name, "do": do, "who": one["name"], "why": why, "until": until if do in ("ban", "mute") else 0})
-    del acts[:-ACTS]
+        one.setdefault("news", []).append(f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime())} UTC: {signed} has reset your login.")
+    noted({"by": signed, "do": do, "who": one["name"], "why": why, "until": until if do in ("ban", "mute") else 0})
     gate.DB.save()
     if who in here and do in ("kick", "ban", "reset"):
         put_out(here[who], sentence("You are banned from this server", until, why) if do == "ban" else "Your login was reset." if do == "reset"
                 else sentence("You have been asked to leave", 0, why))
     return answer
+
+
+def noted(act):
+    """Into the list of what was done. Gifts are only pushed out by other gifts: nobody can hide one behind a thousand mutes."""
+    acts = gate.DB.data.setdefault("acts", [])
+    acts.append({"time": int(time.time()), **act})
+    alike = [one for one in acts if (one["do"] == "give") == (act["do"] == "give")]
+    if len(alike) > ACTS:
+        acts.remove(alike[0])
+
+
+def give(who, one, wish, why, signed):
+    """Things for all his characters or the one that is called "character", in a letter: he takes them out of it when he likes, also if he is not here now."""
+    item, number = str(wish.get("item")), wish.get("number", 1)
+    if not re.fullmatch(r"[0-9]{1,12}", item) or not rewards.entry("ItemData", item):
+        return {"error": "The game has no item with this number."}
+    most = rewards.most_in_a_letter(item, GIFT)
+    if not most:
+        return {"error": "This kind of item cannot be given."}
+    if type(number) is not int or not 0 < number <= most:
+        return {"error": f"1 to {most} of this item at once."}
+    avatars = [avatar for avatar in gate.DB.of(who).values() if not wish.get("character") or avatar.get("name") == wish["character"]]
+    if not avatars:
+        return {"error": "There is no such character."}
+    if any(mail.waiting(avatar, "gift ") >= UNOPENED for avatar in avatars):
+        return {"error": f"{UNOPENED} gifts are waiting there already."}
+    for avatar in avatars:
+        mail.write(avatar, "gift " + secrets.token_hex(8), "A gift", why or "From the team of this server.", {item: number})
+    noted({"by": signed, "do": "give", "who": one["name"], "why": text(f"{number} x item {item}" + (f" ({why})" if why else "")), "until": 0})
+    gate.DB.save()
+    return {"done": True}
 
 
 # ---- the same from the chat, for who is playing ----

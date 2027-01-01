@@ -123,11 +123,18 @@ class Charges:
         self.drop(session)
 
     def end(self):
+        """Returns what has just exploded, as Plan.scenery: that goes with the next part, or nobody would see the explosion that matters."""
         for one in list(self.held):
             self.drop(one)
-        for areas in [*(areas for _, areas in self.lit.values()), *(areas for _, areas in self.smoke)]:
+        for _, areas in self.lit.values():
             self.sweep(areas)
+        left = {}
+        for _, areas in self.smoke:
+            for one, (space, eid) in areas.items():
+                if one.space_id == space:
+                    left.setdefault(one, (space, []))[1].append(eid)
         for one, (space, *kinds) in self.there.items():
             for eid in [eid for kind in kinds for eid in kind] if one.space_id == space else ():
                 one.remove_entity(eid)
         self.there, self.lit, self.smoke = {}, {}, []
+        return left

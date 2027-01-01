@@ -261,14 +261,14 @@ class Boss(Plan):
 
     def end(self):
         super().end()
+        super().clear()  # what clear() has left
         if self.cannons:
             self.cannons.end()
 
     def clear(self):
         super().clear()
         if self.charges:
-            self.charges.end()
-            self.charges = None
+            self.scenery, self.charges = self.charges.end(), None
         if self.bombs:
             self.bombs.end()
             self.bombs = None

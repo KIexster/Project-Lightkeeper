@@ -600,9 +600,11 @@ class Bracus(Lent):
         self.assertTrue(self.task.struck)
         self.wait()
         self.assertFalse(self.boss().immune)
-        self.assertEqual([self.there(kind, one) for one in (self.ana, self.ben) for kind in ("InteractWeaponEntity", "InteractSubmitorEntity", "ExplodeArea", "SceneModelEffect")], [[]] * 8)
+        self.assertEqual([self.there(kind, one) for one in (self.ana, self.ben) for kind in ("InteractWeaponEntity", "InteractSubmitorEntity", "SceneModelEffect")], [[]] * 6)
+        self.assertEqual([len(self.there("ExplodeArea", one)) for one in (self.ana, self.ben)], [1, 1])  # they still see it
         self.strike()
         self.assertIsNone(self.ana.frontlines.front.task)
+        self.assertEqual([self.there("ExplodeArea", one) for one in (self.ana, self.ben)], [[], []])
 
     def test_a_bomb_is_not_lost(self):
         """He dies with it, puts it down or goes: there is one again."""

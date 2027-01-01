@@ -175,7 +175,10 @@ The recorded first week limit is 500 and an earlier season shows 2000 late in th
 The local estimate is 100 points per level, with the cumulative cap increasing by 500
 every seven days from the start of Afterglow up to 20 levels. Progress at the cap pauses.
 The recordings do not confirm those intermediate thresholds or pending tasks.
-The server does not grant fragments, process purchases or claim a reward here.
+
+A level puts its number into `HeroBlessing_freeReward`. `HeroBlessing.ReceiveRewardAll(True)` empties that list and gives the condensate of the
+chosen hero under the name `HeroBlessing`: `FreeFragmentNum` of `HeroBlessingRewardData`, 1 for each level (recorded on 1 January 2027).
+The paid row of rewards is missing.
 Run `python -I tools/test_blessing.py` after Prepare to check progress.
 
 ## Event target claims
@@ -188,6 +191,12 @@ In the loot recording the client notified all three events before claiming these
 | 26122400002 | eventTemplateProgress | 35451 | targetRewards changes to 0 |
 | 12243602 | templateTargetData | 33711 | targetRewards changes to 0 and the player gets team XP |
 | 31401601 | eventTemplateStageTarget | 30728 | team level 57, removal from listenTargets, targetRewards changes to 1 and then 0 on claim |
+
+`GameEvent.ReceiveTargetRewardList(event, [targets])` claims several at once, with the same changes.
+
+26122400002 also has steps (`GameEventProgressData`). Its `progress` is how many of item 2700048 (`EventActivityData`: `tokenItemID`) the player has,
+which the targets give. `GameEvent.ReceiveProgressRewards(event, [20])` sets `progressRewards["26122400002_20"]` to 1 and gives 500 Lumia Leaves,
+once in a life (`RewardControlData`).
 
 `server/gameevents.py` handles unconditional login and team level targets of these three events.
 The local tables have 25 such targets and 17 more that count matching activity wins and named rewards.

@@ -63,6 +63,25 @@ class Claims(unittest.TestCase):
         self.claim(PROGRESS, 35451)
         self.assertEqual(s.rewards.give.call_count, 5)
 
+    @unittest.skipUnless(gameevents.steps(PROGRESS), "Prepare the steps of the events")
+    def test_points(self):
+        """Recorded: 20 points, 500 Lumia Leaves, once."""
+        s, prize = self.s, "S7_Welfare_point_1"
+        self.notify(PROGRESS)
+        s.cs_GameEvent__ReceiveTargetRewardList(None, PROGRESS, [35451, 35451, "x"])
+        s.set_attr.assert_any_call(s.avatar_id, [gameevents.FIELDS[PROGRESS], PROGRESS, "progress"], 2)
+        claim = lambda *steps: s.cs_GameEvent__ReceiveProgressRewards(None, PROGRESS, list(steps))  # noqa: E731
+        s.avatar["items"]["2700048"] = 19
+        claim(20)
+        had = s.avatar["items"].get("2200001", 0)
+        s.avatar["items"]["2700048"] = 20
+        claim(20, 50)
+        claim(20)
+        self.assertEqual(s.avatar["items"]["2200001"] - had, 500)
+        s.rewards.give.assert_called_with(prize)
+        props = s.season.props()[gameevents.FIELDS[PROGRESS]][PROGRESS]
+        self.assertEqual((props["progress"], props["progressRewards"]), (20, {f"{PROGRESS}_20": 1}))
+
     def test_wrong_event_and_closed(self):
         self.claim(RAPID, 33711)
         self.s.conditions.unlocked.return_value = False

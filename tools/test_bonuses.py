@@ -107,5 +107,109 @@ class Bonuses(unittest.TestCase):
             self.assertEqual(self.bits("levelRewardRecord"), [1, 2])
 
 
+
+@unittest.skipUnless(bonuses.combat.table("BlackMarketerBountyGoodsData") and bonuses.combat.table("AffectionLevelData"), "Prepare the tables of the Black Market")
+class Orders(unittest.TestCase):
+    """The bounties of the Black Market, as in a recording of 1 January 2027."""
+    def setUp(self):
+        self.s = s = simfight.session()
+        s.set_attr, s.set_props, s.entity_call, s.empty_map, s.list_append, s.list_pop = (Mock() for _ in range(6))
+        s.rewards.props({"Backpack_weaponData": {}, "Role_roleData": {}})
+        s.avatar["items"] = {"2500007": 15, "4500042": 8}
+        s.avatar["kept"] = {bonuses.AFFECTION: characters.pack({"level": 4, "exp": 17, "levelReward": {}})}
+        s.bonuses.orders()["goods"].update({"4": 1001, "3": 2005, "2": 3101})
+        self.hand_in = lambda *args: s.cs_BlackMarketer__ReqSubmitBountyGoods(None, *args)
+
+    def rank(self):
+        return [self.s.bonuses.affection()[key] for key in ("level", "exp")]
+
+    def test_things_and_rank(self):
+        s = self.s
+        self.hand_in(4, 1001, {2500007: 10})
+        self.assertEqual((s.avatar["items"]["2500007"], s.avatar["items"][COINS], self.rank()), (5, 2000, [4, 23]))
+        self.hand_in(4, 1001, {2500007: 10})  # once a week
+        self.hand_in(3, 2006, {4510001: 25})  # not the one of this week
+        self.assertEqual(s.avatar["items"][COINS], 2000)
+        self.hand_in(3, 2005, {4500042: 8})
+        self.assertEqual((s.avatar["items"][COINS], self.rank()), (5000, [5, 4]))
+        s.avatar = json.loads(json.dumps(s.avatar))
+        props = s.bonuses.props()
+        self.assertEqual(props[bonuses.ORDERS][3]["goodsID"], 2005)
+        self.assertEqual(props[bonuses.AFFECTION]["level"], 5)
+
+    def test_not_enough(self):
+        self.s.avatar["items"]["2500007"] = 9
+        for things in ({2500007: 10}, None, [1], {"weaponUid": []}):
+            self.hand_in(4, 1001, things)
+            self.hand_in(2, 3101, things)
+        self.assertEqual((self.items(), self.rank(), self.s.bonuses.orders()["done"]), (0, [4, 17], {}))
+
+    def items(self):
+        return self.s.avatar["items"].get(COINS, 0)
+
+    def test_a_weapon(self):
+        s, weapons = self.s, bonuses.combat.table("WeaponData")
+        perks = bonuses.combat.table("PerkItemData")
+        good, poor = (next(perk for perk, row in perks.items() if row.get("rarity") == rarity) for rarity in (5, 4))
+        gun = next(gun for gun in weapons if gun.startswith("aw") and weapons[gun].get("itemID") and bonuses.weaponry.quality({"weaponID": gun}) == "5")
+        s.weapons, uids = {}, ["poor", "good"]
+        s.avatar["weapons"] = {}
+        for uid, perk in zip(uids, (poor, good)):
+            s.weapons[uid] = s.avatar["weapons"][uid] = {**gate.weapon_record(uid, gun, 0), "perkList": [perk], "isFocus": 0}
+            s.rewards.bags.setdefault("bagWeapon", {})[uid] = 1
+        self.hand_in(2, 3101, {"weaponUid": uids[0]})
+        s.weapons[uids[1]]["isFocus"] = 1
+        self.hand_in(2, 3101, {"weaponUid": uids[1]})
+        self.assertEqual(self.items(), 0)
+        s.weapons[uids[1]]["isFocus"] = 0
+        self.hand_in(2, 3101, {"weaponUid": uids[1]})
+        self.assertEqual((self.items(), uids[1] in s.avatar["weapons"], uids[0] in s.avatar["weapons"]), (7200, False, True))
+        self.assertEqual(s.bonuses.orders()["done"]["2"][0], weapons[gun]["itemID"])
+
+    def test_an_artifact(self):
+        s, row = self.s, {"goodsType": bonuses.ARTIFACT, "param1": 5, "param2": 206}
+        s.avatar["artifacts"] = {"a": {"id": 1, "randAttr": {"206": 44}, "fixAttr": {"101": 30}}}
+        with patch.object(bonuses.rewards, "item_of", return_value=7), patch.object(bonuses.rewards, "entry", return_value={"quality": 5}):
+            self.assertEqual(s.bonuses.fits(row, "a"), (bonuses.rewards.ARTIFACT, 7))
+            self.assertIsNone(s.bonuses.fits({**row, "param2": 207}, "a"))
+            self.assertIsNone(s.bonuses.fits({**row, "param1": 4}, "a"))
+            s.avatar["artifactTags"] = {"a": 1}
+            self.assertIsNone(s.bonuses.fits(row, "a"))
+
+    def test_another_week(self):
+        s = self.s
+        self.hand_in(4, 1001, {2500007: 10})
+        s.cs_BlackMarketer__ReqGetBountyGoods(None)
+        name, slots, start = s.entity_call.call_args[0]
+        self.assertEqual((name, slots[4], len(slots)), ("BlackMarketer.RspGetBountyGoods", {"slot": 4, "goodsID": 1001}, 6))
+        self.assertTrue(0 <= bonuses.time.time() - start < 7 * 86400)
+        s.empty_map.assert_not_called()
+        with patch("bounties.week", return_value=-1):
+            s.cs_BlackMarketer__ReqGetBountyGoods(None)
+            self.assertEqual(s.bonuses.orders()["done"], {})
+        s.empty_map.assert_called_once_with(s.avatar_id, bonuses.ORDERS)
+
+    def test_brought_over(self):
+        """What he has done this week is done here as well, and the other bounties are new."""
+        import bounties
+        import character
+        now = int(bonuses.time.time())
+        order = {"slot": 4, "submitItemID": 0, "goodsID": 1001, "submitTime": now}
+        brought = character.orders({bonuses.ORDERS: {4: order, 3: {**order, "slot": 3, "submitTime": now - 8 * 86400}}})
+        self.assertEqual((brought["week"], list(brought["done"])), (bounties.week(), ["4"]))
+        self.s.avatar["orders"] = brought
+        self.assertEqual(self.s.bonuses.props()[bonuses.ORDERS], {4: order})
+        self.assertEqual(len(self.s.bonuses.orders()["goods"]), 6)
+        self.hand_in(4, 1001, {2500007: 10})
+        self.assertEqual(self.items(), 0)
+        self.assertEqual(character.orders({})["done"], {})
+
+    def test_quests_of_the_characters(self):
+        s = self.s
+        s.avatar["kept"].update({bonuses.WAITING: [260103], bonuses.CLAIMED: [260101]})
+        for _ in range(2):
+            s.cs_MasterS4__GetAllRoleQuestReward(None)
+        self.assertEqual((s.avatar["items"]["2500015"], s.avatar["kept"][bonuses.CLAIMED], s.avatar["kept"][bonuses.WAITING]), (10, [260101, 260103], []))
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

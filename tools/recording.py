@@ -14,7 +14,7 @@
 #   tools/livetable.py PID Universal.UPublic.UPropertyPath --out runtime/tables/UPropertyPath.json
 #
 # Recordings hold account ids and the names of other players. They are private: never commit or publish them.
-import argparse, collections, json, os, re, struct, sys, zipfile
+import argparse, collections, contextlib, json, os, re, struct, sys, zipfile
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, os.path.join(ROOT, 'server'))
 import gate, mpack
@@ -136,6 +136,27 @@ def change(f):
     if 20 <= oper < 25 or oper == 26:
         return f'{path} gets one more: {content(f)!r}'
     return f'{path} = {content(f)!r}'
+
+
+def follow(props, f):
+    """Does to the properties of somebody, {name: value}, what a PropItem of update_aoi_props says (see change)."""
+    oper, path = f.get(1, [0])[0], [*map(scalar, f.get(6, []))]
+    clears, grows = oper in (gate.PROP_CLEAR, gate.LIST_CLEAR), gate.LIST_APPEND <= oper < gate.LIST_POP or oper == 26
+    if oper == OPER_CALL or 2 not in f and not clears and not grows:
+        return
+    path += [scalar(f[2][0])] if 2 in f else []
+    with contextlib.suppress(KeyError, IndexError, TypeError):  # of something that the recording does not have
+        *path, last = path
+        for name in path:
+            props = props[name]
+        if clears:
+            props[last].clear()
+        elif oper in (gate.PROP_DELETE, gate.LIST_POP):
+            del props[last]
+        elif grows:
+            (props if isinstance(props, list) else props[last]).append(content(f))
+        else:
+            props[last] = [] if oper == 1 else {} if oper == 2 else content(f)
 
 
 class Names:

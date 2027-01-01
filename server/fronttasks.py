@@ -1,12 +1,16 @@
 """What there is to do in a fight of the Front Lines besides defeating everybody (docs/frontlines.md, "The tasks").
 
 The game's own texts name the task of every fight (the nodes of its level script, TID_ETS_<script>_NOD), and what it needs stands in the level
-script. In which order things happen is what the texts say. So far only the places to hold are done."""
+script. In which order things happen is what the texts say. So far there are places to hold, and things to destroy."""
 import itertools
 import math
+import re
 import time
+import typing
 
+import braziers
 import contracts
+import fights
 import missions
 import steps
 import strikes
@@ -22,11 +26,45 @@ HOLDS = {
     "JSM_Frontline_station_06": {"guards": "ksKyvX7F2TwtjL4q2YfyxR", "task": "G8R5dxZfsWrqNdGoF9efFm"},
     "JSM_Frontline_campus_02": {"guards": "oFVU9yZoTmLNsgtRnRwGye", "task": "twRMH8VxSrWfe4yNQ3fbqm"},
     "RedSea_Frontline_curse_02_new": {"task": "rHQNopPwKyvpSmi87gaELA", "after": "Vchitpd3CKtHLvnY3tw9eS", "last": "Y6iSX8xU6TYsYN8hJTDvu6"}}
+
+
+class Step(typing.NamedTuple):
+    """A part of a fight. It is over when all of its enemies are defeated, what has to break is broken and the place is taken."""
+    text: str  # the node with the text
+    foes: tuple = ()  # its waves: each is what the names of the groups are like
+    shoot: tuple = ()  # what has to be destroyed, one row after the other: the names, with that of the group they are in
+    hold: str = ""  # the name of a place to take
+    look: str = ""  # what else there is to see (SceneModelEffect): what the names are like
+
+
+# Fights that go step by step. Which groups and things belong together is what their numbers say. Ours: where a text leaves it open (docs/frontlines.md)
+PLANS = {
+    "RedSea_Frontline_human_04": (  # "Beacon Sabotage": three times enemies and then a beacon
+        Step("2ED6efos3QyQtidqpmFd9h", ("斯芬克斯1|刷怪笼1-.",)), Step("UG3QGWyPDaToyDmy4zY3hJ", shoot=("可破坏物1",)),
+        Step("kc3Y9RWmpv8xgBVu45fjpb", ("斯芬克斯2|刷怪笼2-.",)), Step("BEbWecck7rMWYDJeFbQNrN", shoot=("可破坏物2",)),
+        Step("mYJv8W4a8ZgwKB3PwePtHB", ("斯芬克斯3|刷怪笼3-.",)), Step("8TUdCR8CJqSGodTUGxAwGV", shoot=("可破坏物3",)),
+        Step("RSis8BTiMgHcfWQLsH8ged", ("前线米诺陶|刷怪笼4-1",))),
+    "RedSea_Frontline_human_03": (  # "Conflux Shutdown"
+        Step("dPY9N586m3HzobGgvDjFmN", ("刷怪笼0",)),
+        Step("nzKgLDXXSqHJxwvcTyA8UP", ("刷怪笼1-.", "刷怪笼2-."), hold="通用PVE占领点1", look="场景模型特效-装置[12]"),
+        Step("nzKgLDXXSqHJxwvcTyA8UP", ("刷怪笼3-.", "刷怪笼4-."), hold="通用PVE占领点2", look="场景模型特效-装置[12]"),
+        Step("8hVnRP4uB8bN9HqvZCfSRA", shoot=("可破坏物",)),
+        Step("wYFzyTT24orMe3Va8FxTbB", ("前线米诺陶|刷怪笼5-1",))),
+    "JSM_Frontline_icefield_02": (  # "Teleportation Ritual"
+        Step("TH7EK8CkUDCcbEEzX2WfHL", ("侍僧初始.|初始骑士.", "怪物第一波|尖啸者中")),
+        Step("axWqr9jCb8P7SmVcGPSxkf", ("怪物第二波|尖啸者左", "怪物第三波|尖啸者右")),
+        Step("G3qXrB9heECUGo3TwpuHHM", ("骚扰小怪|巫师",), ("第一排/水晶.", "第二排/水晶.", "第三排/水晶.")),
+        Step("r3aZ8jwXgFkbPjDTK799dc", ("Head欧格|欧格[左右]侧|欧格中央", "前线虫瘤_1|欧格半血补怪."))),
+    "JSM_Frontline_icefield_06": (  # "Summoning Ritual"
+        Step("SXR42YnkmgcViXE5jfFp53", ("侍僧.|巫师.|Hive初始.",), ("第一排/水晶.", "第二排/水晶.", "第三排/水晶.")),
+        Step("HRkSyovLbuVEh4QtKEHQfN", ("前线邪卫",)))}
 numbers = itertools.count(1)
 
 
-def of(lines, script):
+def of(lines, script, race="Fallen"):
     """The task of this fight, or None: then it is won when everybody is defeated. lines: the FrontLines of one who is in it."""
+    if script in PLANS and steps.level(script):
+        return Plan(lines.front, script, race)
     if script not in HOLDS:
         return None
     found = next(((key, thing) for key, thing in steps.level(script).items() if thing["Type"] == "OccupyPointPVE"), None)
@@ -178,3 +216,110 @@ class Hold:
             if one.space_id == space:
                 one.remove_entity(eid)
         self.made = {}
+
+    def hit(self, session, eid):
+        return False
+
+
+class Plan(Hold):
+    """A fight that goes step by step (PLANS)."""
+    def __init__(self, front, script, race):
+        self.front, self.script, self.race, self.steps = front, script, race, PLANS[script]
+        self.made, self.told, self.changed, self.asked, self.place = {}, {}, {}, set(), None
+        self.key = self.thing = None
+        self.scenery = {}  # session -> (space, [entities])
+        self.number, self.broken, self.targets = -1, set(), {}  # targets: session -> (space, {entity: its key in the script})
+        self.go_on()
+
+    @property
+    def full(self):
+        return self.number >= len(self.steps)
+
+    def go_on(self):
+        import frontlines  # which needs this file itself
+        self.clear()
+        self.number += 1
+        if self.full:
+            return
+        step, things = self.steps[self.number], steps.level(self.script)
+        self.front.waiting = [list(wave) for pattern in step.foes if (wave := frontlines.groups(self.script, self.race, pattern))]
+        self.rows = [row for pattern in step.shoot if (row := {key: thing for key, thing in things.items() if fights.fits(things, thing, pattern)})]
+        if step.hold:
+            self.key, self.thing = next((key, thing) for key, thing in things.items() if fights.name(thing) == step.hold)
+
+    def tick(self, now, alive, waiting, coming=False):
+        step = self.steps[self.number]
+        if step.hold and not self.taken:
+            self.build()
+            if self.place.tick(now, [enemy.pos for enemy in alive if getattr(enemy, "pos", None)]):  # it says so only once
+                self.taken = True
+                self.place.say({"Status_enabled": DISABLED, "GuideUI_visible": 0})
+        self.show()
+        if (self.taken or not step.hold) and self.row is None and not (alive or waiting or coming):
+            self.go_on()
+        if not self.full:
+            self.tell(self.steps[self.number].text)
+        return True
+
+    @property
+    def row(self):
+        """What has to be destroyed now."""
+        return next((row for row in self.rows if not self.broken.issuperset(row)), None)
+
+    def show(self):
+        """What has to be destroyed, for everybody who is there and does not have it yet."""
+        import frontlines
+        things, step = steps.level(self.script), self.steps[self.number]
+        for lines in self.front.people:
+            one = lines.session
+            if step.look and lines.there() and self.scenery.get(one, (None,))[0] != one.space_id:
+                self.scenery[one] = one.space_id, [one.create_in_space("SceneModelEffect", {
+                    **{name: thing["Property"][name] for name in (*braziers.SHOWS, "materialIDOnCreate") if thing["Property"].get(name) not in (None, "")}, "belongEtsName": self.script, "entityKey": key, "instanceID": key, "createTime": time.time(),
+                    "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0]}, frontlines.spot(self.script, thing))
+                    for key, thing in things.items() if thing["Type"] == "SceneModelEffect" and re.fullmatch(step.look, fights.name(thing))]
+            if not lines.there() or self.row is None:
+                continue
+            if self.targets.get(one, (None,))[0] != one.space_id:
+                self.targets[one] = one.space_id, {}
+            there = self.targets[one][1]
+            for key, thing in self.row.items():
+                if key in self.broken or key in there.values():
+                    continue
+                props = {**fights.looks(self.script, thing), "belongEtsName": self.script, "entityKey": key, "instanceID": key, "createTime": time.time(),
+                         "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0], "GuideUI_visible": 1, "GuideUI_style": 1,
+                         "GuideUI_offset": [0, 1.0, 0], "maxhp": 1.0, "hp": 1.0, "camp": 3}
+                there[one.create_in_space("Destructible", props, frontlines.spot(self.script, thing))] = key
+
+    def hit(self, session, eid):
+        space, there = self.targets.get(session, (None, {}))
+        if space != session.space_id or eid not in there:
+            return False
+        key = there[eid]
+        self.broken.add(key)
+        for one, (space, theirs) in self.targets.items():
+            for eid in [eid for eid, known in theirs.items() if known == key]:
+                del theirs[eid]
+                if one.space_id == space:
+                    one.set_props(eid, {"hp": 0.0, "Status_state": fights.BROKEN})
+                    one.remove_entity(eid)
+        return True
+
+    def clear(self):
+        """What belongs to a step that is over."""
+        for one, (space, there) in self.targets.items():
+            if one.space_id == space:
+                for eid in there:
+                    one.remove_entity(eid)
+        for one, (space, there) in self.scenery.items():
+            if one.space_id == space:
+                for eid in there:
+                    one.remove_entity(eid)
+        self.scenery = {}
+        for one, (eid, space) in self.made.items():
+            if one.space_id == space:
+                one.remove_entity(eid)
+        self.targets, self.made, self.rows, self.place, self.taken = {}, {}, [], None, False
+
+    def end(self):
+        super().end()
+        self.clear()

@@ -66,7 +66,7 @@ So 20 and 30 in one place are fine. **60 are not**: most pings are good, but som
 - Each step was put together anew for each of the 59 who see it. Now once.
 - From the 16th nearest player on, the steps go out with every third tick. Ours.
 
-The launcher lets 20 in as long as the host does not choose otherwise. One player in a full Haven is about 0.2 Mbit/s of the host's upload; in a mission it is far less (not measured).
+The launcher let 20 in then, as long as the host did not choose otherwise (40 now, see below). One player in a full Haven is about 0.2 Mbit/s of the host's upload; in a mission it is far less (not measured).
 
 ## Through the real door (2027-01-01, `online-night`)
 
@@ -82,7 +82,10 @@ play strikes in threes (enemies, shots, rewards), some come and go, and who find
 | 60, 45 of them in strikes (before the pauses) | 64 % | 37 ms | | 4.8 Mbit/s | 706 MB |
 | **100**, 60 of them in strikes | **95 %** | **1.6 s** | 45 s | | 1,000 MB |
 
-**So 40 are comfortable, 60 the limit, and 100 too many.** `--most` is 60 without a choice, 20 in the launcher. One run each; shots are put in at the server, so their way through the door is not in it.
+**So 40 are comfortable, 60 the limit, and 100 too many.** So 40 is what the server takes if the host does not choose (`--most`, the launcher's *Players at most*); he can go up to 60 there. Who comes after that waits in the line.
+
+**These are simulated players, one run for each row.** A real game sends more than they do; their shots are put in at the server, so the way of those through the door is not in it; and how much the upload of a
+home takes is not measured, only what the server sends (the column above, at least that much).
 
 Two things came out of it:
 

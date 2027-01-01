@@ -25,7 +25,7 @@ import watch
 HEX = re.compile("[0-9a-f]{64}")
 NAME = re.compile("[A-Za-z0-9][A-Za-z0-9_-]{2,15}")  # no letters that only look like others
 VERSION = 1
-MOST = 60          # players from outside at the same time
+MOST = 40          # players from outside at the same time. 60 is the end of what the server holds (docs/load.md)
 KNOWN = 2000       # accounts: an invite that has got about must not fill the save
 DEVICES = 8        # computers of one account; with one more, the oldest has to log in again
 CHARACTERS = 4     # of one account

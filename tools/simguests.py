@@ -377,7 +377,11 @@ async def run(a):
             if time.monotonic() - said > a.say:
                 said = time.monotonic()
                 report(folder, lines, time.time() - a.say, a, short=True)
-            if time.time() - (whole or began + a.patience) > a.seconds or server.poll() is not None or any(task.done() for task in hears):
+                with open(db, encoding="utf-8") as f:
+                    text = f.read()
+                print(f"  the save: {len(text) / 1e6:.1f} MB, {len(json.loads(text)['avatars'])} characters, written {time.time() - os.path.getmtime(db):.0f} s ago", flush=True)
+                del lines[:max(0, len(lines) - int(3 * a.say * a.parts))]  # a run of hours
+            if time.time() - (whole or began + a.patience) > a.seconds or server.poll() is not None or a.until and os.path.exists(a.until) or any(task.done() for task in hears):
                 break
         if whole is None:
             print("NOT ALL OF THEM CAME IN")
@@ -460,6 +464,7 @@ def main():
     ap.add_argument("--listen", type=int, default=1, help="how many of twenty read everything that comes, and measure the ping")
     ap.add_argument("--parts", type=int, default=4, help="processes for the guests")
     ap.add_argument("--say", type=float, default=300, help="seconds between two lines in a long run")
+    ap.add_argument("--until", metavar="FILE", help="end as soon as this file is there")
     for name in ("--folder", "--print"):
         ap.add_argument(name, help=argparse.SUPPRESS)
     ap.add_argument("--part", type=int, nargs=2, help=argparse.SUPPRESS)

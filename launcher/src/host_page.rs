@@ -303,8 +303,11 @@ impl Ui<'_> {
         self.section(c, &mut y, self.tr("PLAYERS AT MOST", "JUGADORES COMO MÁXIMO"));
         let most = self.settings.host_most;
         let step = self.chooser(c, "host most", LIST.x + 230.0, y - 4.0, &most.to_string(), state.is_none());
-        let at = HOST_MOST.iter().position(|n| *n == most).unwrap_or(2) as i32 + step;
+        let at = HOST_MOST.iter().position(|n| *n == most).unwrap_or(4) as i32 + step;
         self.settings.host_most = HOST_MOST[at.clamp(0, HOST_MOST.len() as i32 - 1) as usize];
+        if most > 40 {
+            c.text(Font::Body, 15.0, LIST.x + 250.0, y + 3.0, TEXT, self.tr("With more than 40 it can get slow.", "Con más de 40 puede ir lento."));
+        }
         y += 46.0;
         if let Some(there) = self.host.reach.as_ref().and_then(|w| w.there(&self.reach_address())) {
             self.host.reach = None;

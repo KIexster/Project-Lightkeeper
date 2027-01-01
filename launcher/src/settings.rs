@@ -73,7 +73,7 @@ impl Default for Settings {
             server: String::new(),
             host_name: String::new(),
             host_place: String::new(),
-            host_most: 20,
+            host_most: 40, // docs/load.md: comfortable up to here
             upscale: String::new(),
             frame_generation: false,
             vsync: true,
@@ -226,7 +226,7 @@ mod tests {
             server: "ABC".into(),
             host_name: "Home".into(),
             host_place: "home.example:47123".into(),
-            host_most: 40,
+            host_most: 30,
             save: "Año 2 = x".into(),
             upscale: "a".into(),
             frame_generation: true,

@@ -836,7 +836,7 @@ class Resolute(Walls):
     def ability(self, monster, skill, spell):
         if spell == self.SHOT:
             enemy, part = self.session.enemies.find(monster), self.skills.part
-            weak = enemy and any(spot["isWeak"] and (part == name or part in spot["activeBoneList"])
+            weak = enemy and any(spot["isWeak"] and (part == name or part in spot.get("activeBoneList", ()))
                                  for name, spot in combat.weak_spots(enemy.prefab_id).items())
             return self.n("s1_05") if weak else 1.0
         return 1 + self.n("a2_06") * bool(self.through()) if skill == self.BEAM else 1.0

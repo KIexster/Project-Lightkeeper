@@ -833,12 +833,13 @@ class Acts:
 
     def set(self, key, state, **more):
         """Something of the level script is there, or changes."""
-        session, thing = self.session, missions.script(self.session.dungeon)[key]
-        if state == GONE:
+        session = self.session
+        if state == GONE:  # he can be on his way out already: then the script is that of another place
             eid = self.scene.pop(key, None)
             if eid in session.guids:
                 session.remove_entity(eid)
             return None
+        thing = missions.script(session.dungeon)[key]
         now = {name: time.time() if value == crota.NOW else value for name, value in state.items()} if isinstance(state, dict) else {"Status_state": state, "changeStatusTime": time.time()} if state else {}
         if self.scene.get(key) in session.guids:
             session.set_props(self.scene[key], now)

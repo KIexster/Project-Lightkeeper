@@ -110,7 +110,7 @@ class Crew(Players):
             for method, body in one.heard:
                 for item in gate.pb_parse(body).get(3, []) if method == "update_aoi_props" else []:
                     item = gate.pb_parse(item)
-                    if b"Task_taskUIControlNodes" in item.get(6, [b""])[0]:
+                    if b"Task_taskUIControlNodes" in item.get(6, [b""])[0] and len(item[6]) == 1:  # not a step of its counter
                         if item.get(1, [None])[0] == gate.PROP_DELETE:
                             del there[item[2][0]]
                         else:

@@ -663,8 +663,10 @@ class Race:
 class Handlers:
     """The client's calls about a race, for GateSession."""
     def cs_Gameplay__ChoseRoleOperate(self, eid, state=1, *rest):
-        """READY, below the choice of the Sparrow. state: 1 he is, 0 he is not after all."""
-        if self.race.ready is not None:  # he is asked
+        """READY, below the choice of the Sparrow, or of the characters (doubles.py). state: 1 he is, 0 he is not after all."""
+        if self.strikes.room:
+            self.strikes.room.says(bool(state))
+        elif self.race.ready is not None:  # he is asked
             self.race.ready = bool(state)
 
     def cs_AvatarTrigger(self, eid, *rest):

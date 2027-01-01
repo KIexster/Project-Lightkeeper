@@ -263,6 +263,9 @@ class Hold:
     def touched(self, session, eid):
         pass
 
+    def puts_down(self, session):
+        pass
+
 
 class Plan(Hold):
     """A fight that goes step by step (PLANS)."""
@@ -303,13 +306,17 @@ class Plan(Hold):
             self.front.waiting = [[(prefabs, spot if any("_Servitor_" in prefab for prefab in prefabs) else place) for prefabs, place in wave] for wave in self.front.waiting]
             self.batteries.begin(spot)
 
-    def tick(self, now, alive, waiting, coming=False):
-        step = self.steps[self.number]
-        if step.hold and not self.taken:
+    def holding(self, now, alive):
+        """The place of this step, if it has one that is not taken yet."""
+        if self.steps[self.number].hold and not self.taken:
             self.build()
             if self.place.tick(now, [enemy.pos for enemy in alive if getattr(enemy, "pos", None)]):  # it says so only once
                 self.taken = True
                 self.place.say({"Status_enabled": DISABLED, "GuideUI_visible": 0})
+
+    def tick(self, now, alive, waiting, coming=False):
+        step = self.steps[self.number]
+        self.holding(now, alive)
         self.show()
         self.lasers()
         if step.beam:
@@ -336,9 +343,7 @@ class Plan(Hold):
         for lines in self.front.people:
             one = lines.session
             if step.look and lines.there() and self.scenery.get(one, (None,))[0] != one.space_id:
-                self.scenery[one] = one.space_id, [one.create_in_space("SceneModelEffect", {
-                    **{name: thing["Property"][name] for name in (*braziers.SHOWS, "materialIDOnCreate") if thing["Property"].get(name) not in (None, "")}, "belongEtsName": self.script, "entityKey": key, "instanceID": key, "createTime": time.time(),
-                    "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0]}, frontlines.spot(self.script, thing))
+                self.scenery[one] = one.space_id, [one.create_in_space("SceneModelEffect", self.sight(key, thing), frontlines.spot(self.script, thing))
                     for key, thing in things.items() if thing["Type"] == "SceneModelEffect" and re.fullmatch(step.look, fights.name(thing))]
             if not lines.there() or self.row is None:
                 continue
@@ -352,6 +357,11 @@ class Plan(Hold):
                          "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0], "GuideUI_visible": 1, "GuideUI_style": 1,
                          "GuideUI_offset": [0, 1.0, 0], "maxhp": 1.0, "hp": 1.0, "camp": 3}
                 there[one.create_in_space("Destructible", props, frontlines.spot(self.script, thing))] = key
+
+    def sight(self, key, thing):
+        """The properties of something that is only there to be seen, or is in the way (SceneModelEffect)."""
+        return {**{name: thing["Property"][name] for name in (*braziers.SHOWS, "materialIDOnCreate") if thing["Property"].get(name) not in (None, "")}, "belongEtsName": self.script,
+                "entityKey": key, "instanceID": key, "createTime": time.time(), "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0]}
 
     def ids(self, things, key):
         x, _, z = things[key]["Edit"].get("localDirection") or (0.0, 0.0, 0.0)

@@ -10,7 +10,12 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 - **The five altars**. Take the Chalice at the marker and let it fill (15 seconds solo), then approach the marked lantern.
   One member can do this for everyone. Death or leaving during the fill frees it for another player. The server sends
   `afterActiveAltarNum` at the lantern. A filled Chalice counts for the team even if the carrier dies on the way.
-  We chose lamps 1, 4, 8, 12 and 16 on normal. On hard the fifth stop is at 14, the site with five rune targets.
+  We chose lamps 1, 4, 8, 12 and 14 in both forms. The script has podiums at 1, 4 to 8, 10 to 12, 14 and 16; the one at 16 is beside the last plate,
+  where a team can leave the Chalice ([3:46](https://www.youtube.com/watch?v=5_eodwoVrUU&t=226s)), and has neither champion nor runes in either form.
+- **Champions (normal)**. None at the first podium, then two Rapid-Fire, then two Spread ([3:14](https://www.youtube.com/watch?v=5_eodwoVrUU&t=194s)), and the roster
+  has just these four. Each has a place near his podium (`刷怪笼-勇士4` to `14`). He comes with the fight after the Chalice: in the preview pictures of that video the
+  mark of the second podium is lit already while he stands there. Ours: that the way goes on only when he is dead. The harder form has its Knights at
+  these places, and its champions stay where the general plan puts them.
   Each stop uses the same underground Chalice at a new position. After four minutes the course can proceed without
   finishing that stop, with no point sent.
 - **Hard rune targets**. Starting at the second altar, charge the Chalice and shoot the marked runes. If another

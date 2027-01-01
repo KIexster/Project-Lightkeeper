@@ -469,6 +469,10 @@ for dungeon in crota.ABYSS:
 
     stops = [i for i, step in enumerate(plan) if "altar" in step]
     check("the five altars", [plan[i + 1].get("lantern") for i in stops] == list(range(1, 6)), True)
+    if dungeon == 200601:  # the guide to the normal mode: none at the first, then two Rapid-Fire and two Spread
+        kinds = [[found[1] for enemy in plan[i + 2]["enemies"] if (found := crota.CHAMPION.search(enemy[0]))] for i in stops]
+        check("a champion at each altar but the first", kinds == [[], ["ROF"], ["ROF"], ["AOE"], ["AOE"]], True)
+        check("and nowhere else", sum(bool(crota.CHAMPION.search(enemy[0])) for step in plan for enemy in step.get("enemies", ())), 4)
     fresh, other = simfight.session(), simfight.session()
     fresh.dungeon, fresh.strikes.data = dungeon, b"raid"
     timers, advances, counts, placed = [], [], [], []

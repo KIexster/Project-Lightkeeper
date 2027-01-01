@@ -23,6 +23,8 @@ ABYSS, CROTA = (200601, 200605), (200604, 200608)  # normal, harder
 CROSSING = (200602, 200606)
 IR_YUT = 200607  # only the harder roster includes the two phantoms
 WIZARD, PHANTOM = "CE_Hive_Wizard_Default_Boss", "Wizard_Hive_Incarnation"
+STOPS = 1, 4, 8, 12, 14  # the lanterns where the Chalice is put down; ours. The script has podiums at eleven of them, and no champion at 1 and at 16: that one is beside the last plate
+CHAMPION = re.compile(r"_Shinka_(ROF|AOE)")  # Rapid-Fire, Spread. Normal: one at each stop from the second on (docs/crota.md)
 LANTERN, GROUP = re.compile(r"Hive光能灯笼(\d+)$"), re.compile(r"刷怪笼(\d+)-\d|刷怪笼-(?:勇士|锁台怪)(\d+)")
 THRALL = re.compile("Thrall_Default")
 DEEP = -500.0  # metres: the abyss is below that
@@ -283,6 +285,18 @@ def crossing(plan, things):
     return [{**step, "totems": totems} for step in steps]
 
 
+def champions(who, stops, groups):
+    """The guide to the normal mode: no champion at the first podium, then two Rapid-Fire, then two Spread. Each has a place near his (刷怪笼-勇士). The harder form has Knights there."""
+    places = [groups[f"刷怪笼-勇士{n}"] for n in stops[1:] if f"刷怪笼-勇士{n}" in groups]
+    found = sorted((enemy for group in who.values() for enemy in group if CHAMPION.search(enemy[0])), key=lambda enemy: "_AOE" in enemy[0])
+    if len(places) != len(found):
+        return
+    for group in who.values():
+        group[:] = [enemy for enemy in group if not CHAMPION.search(enemy[0])]
+    for n, enemy, (spot, look) in zip(stops[1:], found, places):
+        who[n].insert(0, (enemy[0], spot, look))
+
+
 def abyss(plan, things, dungeon):
     lanterns = {int(found[1]): (key, tuple(missions.place(thing))) for key, thing in things.items() if (found := LANTERN.match(name(thing)))}
     points = {missions.number(r"阶段复活点(\d+)", name(thing)): tuple(missions.place(thing)) for thing in things.values()
@@ -312,15 +326,14 @@ def abyss(plan, things, dungeon):
     for key, thing in things.items():
         if thing["Type"] == "HiveRuneDestructible" and (match := re.fullmatch(r"Hive符文可破坏物(\d+)-\d+", name(thing))):
             runes[int(match[1])].append(key)
-    # Five altars. On hard, use the last group with five runes in place of the last lamp.
-    stops = (1, 4, 8, 12, 14 if runes[14] and "Hive光能领奖台14" in altars else 16)
+    champions(who, STOPS, {label: (spot, missions.turn(things, things[key])) for key, (label, spot) in groups.items()})
     for n, (key, spot) in sorted(lanterns.items()):
         back = points.get(n) or back
         way = {"go": missions.GO, "at": spot, "range": NEAR, "back": (back, math.atan2(spot[0] - back[0], spot[2] - back[2])), "floor": spot[1] - 40}
         if n == 1:  # he would fall for a kilometre
             steps.append({**way, "at": back, "take": way["back"], "sets": [(other, DARK) for other, _ in lanterns.values()]})
-        if n in stops:
-            count = stops.index(n) + 1
+        if n in STOPS:
+            count = STOPS.index(n) + 1
             text = "Charge the Chalice and shoot the marked runes" if runes[n] else "Take the Chalice of Light and let it fill"
             steps.append({"hold": 240, "text": f"{text} ({count}/5).",
                           "at": altars[f"Hive光能领奖台{n}"], "waves": [], "altar": (cup, count), "runes": runes[n],

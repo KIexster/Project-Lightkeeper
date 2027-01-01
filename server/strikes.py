@@ -21,6 +21,7 @@ import combat
 import commend
 import cordon
 import crew
+import doubles
 import enemies
 import fireteams
 import gate
@@ -542,6 +543,7 @@ class Strikes:
         self.week = of_the_week()  # what his page of the Legendary Campaign shows if he has the limits
         self.today = {}  # which of several activities some entries of the menu stand for
         self.party = None  # those who look for a strike with him (matches.py)
+        self.room, self.company, self.names = None, [], {}  # START SOLO (doubles.py): the choice of his bots, those that he has chosen, and what his client calls the characters
         self.fireteam = fireteams.Fireteam(session)
         self.ironbar = ironbar.Bar(session)
         self.plan, self.until, self.ready = None, 0.0, False  # the way into it, and until when it waits; what he has said
@@ -659,14 +661,16 @@ class Strikes:
         for name, value in (("gameplayID", gameplay), ("activityState", state)):
             self.session.set_attr(player, ["Team_teamData", "teamMemberDict", player.decode(), name], value)
 
-    def match(self, gameplay, voting=True, again=False):
+    def match(self, gameplay, voting=True, again=False, solo=False):
         """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more. voting: with others who
-        look for a fireteam too. In Operation Cordon they vote for the modifiers then. again: he goes on in a tower of the Realm of the Nine."""
+        look for a fireteam too. In Operation Cordon they vote for the modifiers then. again: he goes on in a tower of the Realm of the Nine.
+        solo: with his own characters as bots, if he is alone and the activity has places for them (doubles.py)."""
         if gameplay and not self.fireteam.leads:  # the button of the client is the leader's, too
             self.session.log(f"strike {gameplay}: only the leader of the fireteam can start it")
             return
         self.voting = voting or game(gameplay) == "ironbar" or rivals.size(gameplay) > 1 and game(gameplay) == "trove"  # a match needs somebody to play against, whichever button it was
         self.stop_looking()
+        self.room, self.company = None, []
         if not again and (why := self.session.conditions.locks.why(self.today.get(gameplay, gameplay))):
             self.refuse(gameplay, why)
             return
@@ -701,7 +705,9 @@ class Strikes:
                 host.bring(self.session)
                 return
             mates = self.mates(gameplay, found)
-            if mates is not None:
+            if solo and mates == [] and not self.fireteam.mates() and (places := doubles.possible(found)):
+                self.plan, self.until = doubles.gather(self, places), 0.0
+            elif mates is not None:
                 self.plan, self.until = self.search(gameplay, found, mates), 0.0
         else:
             self.state(0, IDLE, **SEARCH)
@@ -863,6 +869,8 @@ class Strikes:
         if party:
             party.off = True
             self.session.crew.bots.wanted = len(party.bots)
+        elif self.company and not others:
+            self.session.crew.bots.own, self.session.crew.bots.wanted = [bot.pack() for bot in self.company], len(self.company)
         self.state(strike, PLAYING, **SEARCH)
 
     def climb(self, gameplay, again):
@@ -967,7 +975,8 @@ class Strikes:
             self.percent = 0
             more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
                 **{one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions},
-                **{bot.avatar_id.decode(): bot.loading() for bot in (self.session.trove.coming.squad.here if game(gameplay) == "trove" else ())}}})
+                **{bot.avatar_id.decode(): bot.loading() for bot in (self.session.trove.coming.squad.here if game(gameplay) == "trove" else ())},
+                **{bot.eid.decode(): bot.card() for bot in (self.company if len(sessions) == 1 else ())}}})
         return more
 
     def open(self):
@@ -1079,7 +1088,7 @@ class Strikes:
     def over_and_out(self):
         """He plays nothing any more, and is on his feet. Returns whether it was the Legendary Campaign."""
         legendary, told = self.legendary, self.over and game(self.gameplay) == "ironbar"
-        self.gameplay = None
+        self.gameplay, self.company = None, []
         if not told:  # at the end of a match the client was told; at a second time it shows the MVP once more (DungeonDataEntity._OnActivityStateChanged)
             self.state(0, IDLE)
         self.session.combat.wake()
@@ -1849,7 +1858,7 @@ class Strikes:
             self.next()
 
 
-class Handlers(fireteams.Handlers, commend.Handlers):
+class Handlers(fireteams.Handlers, commend.Handlers, doubles.Handlers):
     """The client's calls about activities, for GateSession."""
     def cs_Gameplay__GetMatchHealth(self, eid, gameplay, *rest):
         """The player has chosen an activity: how many others want to play it?"""

@@ -21,7 +21,7 @@ and one of them left. Not tried with two games.
 | | Live | Here | Why |
 |---|---|---|---|
 | How he moves | by the behavior tree of a live server | along the way of the player | the tree is not in the client |
-| His animations | those of his own behaviour, not known | standing, aiming, jogging and sprinting as a player's client sent them | read from a recording of a player |
+| His animations | those of his own behaviour, not known | standing, aiming, jogging and sprinting as a player's client sent them, for each of the 22 characters with his kinds of Primary | read from recordings of a player |
 | Names, looks, weapons | not known for strikes | those of the bots in our races, under our names | they are complete, and known to work there |
 | What a bot's kill counts for | not known | the same as that of a real teammate | **Ours**: with bots it is worth the same as with people |
 | How he fights | each of 15 characters has a behaviour of its own (`RobotPrefab`: `BT_RobotCommonCombat_102` and others) | all alike: bursts at the nearest enemy who sees somebody of the team | the behaviours are not in the client |
@@ -56,18 +56,27 @@ Looked up on 2026-12-30. The official patch notes name them four times:
 ## How he moves and shoots
 
 **The animation** (`server/botposes.py`, `Bot.pose`). The client takes that of another player from that player's client (`PositionInfo.sextra`,
-`AvatarBehavior.CanUseGraphSync`; the format is in [docs/others.md](others.md)), and a bot has none. So the server writes it. Four poses, all with a rifle in
-the hand, read from a recording of the live game of 2026-12-30 (Wolf, auto rifle): standing, aiming, jogging, sprinting.
+`AvatarBehavior.CanUseGraphSync`; the format is in [docs/others.md](others.md)), and a bot has none. So the server writes it. Four poses with a
+Primary weapon in the hand: standing, aiming, jogging, sprinting.
 - **Until 2026-12-31 a bot did what a player of the team had done last.** So he aimed when the player aimed, changed weapons with him, looked where he
   looked, made the gestures of his abilities, and ran with whatever stretch of running the player had shown first, sideways or with another weapon.
 - One number says how far he is in his steps: it goes up evenly, to 600 in 2.08 s while he jogs (4.75 m/s) and to 533 in 1.75 s while he sprints (7.2 m/s),
   and begins anew. We raise it by the way he has gone, so his feet fit the ground at any speed, and there is no seam.
 - He jogs up to 6 m/s and sprints above that, until he is below 5 again. **Ours**; a player has a button for it.
 - He looks up or down at the enemy: `PITCH`, and with it one of the numbers of the bones. Four recorded pairs fit `PITCH / 22`.
-- **Each character has nodes of her own.** Seen on 2026-12-31: Ikora (h102) with the numbers of Wolf (h308) ran, but shot with the barrel towards the ground
-  and without a flash. Her numbers were read from her own client with the same rifle (`aw01c02`). All other characters fall back to the numbers of Wolf (**ours**): bots
-  get them in PvP modes that give out characters (The Clone Warriors, Tag-Team Rumble; `Fighter.become`, and the pose follows the change). How that looks in the game
-  was not seen; as with Ikora, a barrel towards the ground and no flash are possible.
+- **Each character has nodes of his own, with each kind of weapon.** Ikora with the numbers of Wolf ran, but shot with the barrel towards the ground and
+  without a flash (2026-12-31). Recorded on 2027-01-01 from the player's own client, in The Pit: each of the 22 characters with each kind of Primary that he can
+  carry (`archetypes.py`), 57 pairs, and with the rifle of the other bots. All fit one rule:
+  - A node is a page (4096 nodes) and a place in it. The page is that of the graph of the weapon (`WeaponData.graphID`, not its `gunType`); there are three for
+    each, and the client takes them in turn. Below 4096 are the nodes that all share, among them the legs.
+  - A character and a weapon have two numbers, where he jogs and where he runs (`PLACES`). The other places are equally far from the first for everybody who
+    holds that kind of weapon (`ARMS`): the weapon up 41 to 45 before it, low 39 to 42, the sprint 4 after it.
+  - Tan-2, Estela, Ning Fei and Maru have a sprint of their own with the weapon that they begin with: 5 after the jog, with other legs and another length
+    (`OWN`, each measured over two or three seams).
+  - The variables: the first is 0 with two pistols (`aw07`), for then the left hand is not on the weapon, and the one with the bow is 5000 while it is drawn.
+  - Left out: what the client adds for the recoil, and for a sidearm (`aw04`) two more nodes while it is up.
+  - Seen in the game on 2027-01-01: bots of all 22 characters, put in a row, with one or two of their kinds of weapon each, aiming and sprinting. All held the
+    weapon as they should, also in the first of the three pages, which is the one that we always send.
 - There are two ways to stand: weapon low, and still up for some seconds after a shot. The first version had taken the second for the first.
 - **Falling**: after a teleport the player falls the last metres, and his client does not say that he is in the air. A way that goes down more steeply than 45
   degrees is therefore none for the bots; one of them stayed in the air there.
@@ -105,6 +114,38 @@ somebody who has acknowledged everything at once.
 
 Seen in the game (strike 1300201, one player, two bots, 12 seconds of fight): the enemies had a bot as their target in 61 of 86 looks, and hit them ten times. A script then let one
 fall: Ghost, "Help!", the player's client helped him up. The other one, too far away, got up by himself after 20 seconds.
+
+## Start Solo
+
+**Ours**: the live game had nothing like it, it is an idea of the owner of this project. `server/doubles.py`, `server/client/doubles.py` inside the client, and
+`tools/test_doubles.py`. The page of an activity that had bots on the live server (`matches.takes_bots`)
+has START SOLO on the left and START MATCHMAKING on the right, where there was one button, as long as the player has no fireteam. For him START SOLO takes the place of LAUNCH; the right one does what the one did.
+
+- **The room** is the one in which the live game had its players choose their characters (`MatchMainUI`, activity state 3). The player stands in it with his
+  bots. Each of them is one of his own characters, drawn from those that he can play and does not play now. Below each there is a button that opens the
+  game's own list, on the character of that bot; what he takes there changes only that bot. The clock stops meanwhile.
+- **What the bot has with him** is what the player has given that character: looks, both weapons (he shoots with the Primary), their level, stars and
+  mods, artifacts, team level. What does not count is in the table.
+- READY or the end of the clock starts the activity, the door of the room leads back.
+- **The list has no way out but SELECT.** The game hides its cross there, also for the player's own character. SELECT on the one that is marked changes nothing.
+- The game's own check before a start (`Gameplay.StartCheckMatch`) wants a full fireteam, so the button asks only for the tips of the activity
+  (`ActivityUIHelper.GetActivityOpenTipsList`), such as the one about too little Power.
+- `MatchMainUI` counts three seconds after READY in which it can be taken back (`_localPrepareState`), and only then says so (`_playerPrepareState`). The
+  buttons of the bots go with the first, as the player's own does.
+- Code that is sent again to a client that is already in the world has to go to the avatar; to the account (`hotfix.send` with `entity_id`) it is lost.
+
+Seen on 2027-01-01 (The Pit, Fulminator; hidden game, English): all of the above, and bots who killed what stood before them. **Not seen**: the Spanish label.
+
+- CHALLENGE AGAIN takes the same ones along, as the server reads it (`Strikes.again`, `start`); not tried in the game.
+
+| | Live | Here | Why |
+|---|---|---|---|
+| The buttons | one: LAUNCH, or START MATCHMAKING | two, for who has no fireteam, where bots took empty places | **Ours**, asked for by the owner |
+| Who the bots are | not known for strikes | the player's own characters, drawn at random without the one that he plays; he can put in any, also that one or the same one twice | **Ours** |
+| The time to choose | the clock of the room | the same; it stands still while the game's list is open | the client can stop it (`PauseChoseRoleTimer`) |
+| What counts of a character | - | his looks; his Primary with its level, stars, mods, Mod Echo, resonance and catalyst; his artifacts; Emanare; health and defence of the team level | as for the player (`Combat.strength`, `Combat.grow`) |
+| What does not | - | perks, traits and talents; his Power weapon, which he carries but does not fire; recoil; all abilities but those of Ikora and Wolf (`botthrows.py`) | these follow what a player does, and a bot has no client. **Ours** |
+| How he shoots | not known | a burst takes as long as with the rifle of the other bots (0.5 to 0.9 s), with what the magazine holds; who empties it that way loads for as long as the weapon needs (`doubles.pace`) | **Ours** |
 
 ## In PvP
 

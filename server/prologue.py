@@ -526,6 +526,7 @@ class Prologue:
         if "take" in step:  # there is no way for him (missions.py)
             self.hole = None
             self.crew.go(*step["take"])
+        self.acts.time(step)
         self.place_zev(step)
         if "music" in step:
             self.play_music(step["music"])
@@ -929,9 +930,18 @@ class Prologue:
 
     def start_node(self, kind, title, text, **more):
         """An objective: its text on the left and its marks in the world."""
-        self.node = f"prologue{self.step}"
+        self.node, self.told = f"prologue{self.step}", (kind, title, text, more)
+        if self.acts.clock:
+            more = {"timeLimit": self.acts.clock.left, "showTimeLimit": 1, **more}
         self.entity_call("Task.StartEtsTaskNode", self.node, kind, {
             "taskTitle": title, "nodeTitle": title, "nodeDesc": text, "style1_type": "Text", "guideModType": 1, **more}, {}, eid=self.avatar_id)
+
+    def tell_again(self):
+        """The same objective, with the time that there is now."""
+        if self.node:
+            self.end_node()
+            kind, title, text, more = self.told
+            self.start_node(kind, title, text, **more)
 
     def resume(self, number):
         """Go on from a checkpoint after a new login, with what the player had found by then."""

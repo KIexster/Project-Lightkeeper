@@ -33,7 +33,10 @@ all three loses 450 of 750 with our damage, so nobody dies of it with a full shi
   each round, between the two rooms, and opens the way to the second one; 30 seconds from one part to the next, 60
   for somebody alone, as the hall is wide; who guards the terminals
   (`Z3-图案守卫怪1` to `4`): a Dreg and a Vandal each.
-- Missing: the 180 seconds from the portal on (first video 12:29).
+- **180 seconds** (`menace.Clock`) from the portal until the circuit breakers of the control room are gone, else the team dies (first video 12:29, second 25:09).
+  The client shows it beside the objective (`timeLimit` and `showTimeLimit` of `Task.StartEtsTaskNode`), and the line of the passcode, which covers that one,
+  has it, too. In rounds 2 and 3 our rooms have only the passcode, so it is for that. Ours: who is alone has 360; when it is over it begins again with the step
+  where they are, and what was entered of a passcode is gone; those in the middle have the clock of their signs only.
 
 **The battery of Break In, harder form** (`breakin.Load`, from [this video](https://www.youtube.com/watch?v=MoVkISMbXNk) 1:33-5:44). After the bridge is
 there somebody takes the battery in front of it across and puts it into the door in the middle of the other side, which then opens. Each second with it

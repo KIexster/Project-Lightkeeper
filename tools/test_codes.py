@@ -39,7 +39,7 @@ class CodeTest(unittest.TestCase):
             remove_entity=lambda eid: self.removed.append(eid),
             later=lambda *args, **kwargs: None,
             step=lambda: None,
-            acts=types.SimpleNamespace(code=None),
+            acts=types.SimpleNamespace(code=None, clock=None),
         )
 
     def make(self, props):
@@ -143,6 +143,16 @@ class CodeTest(unittest.TestCase):
                 self.assertTrue(code.use(second))
                 self.assertEqual((self.props[code.signs[0]]["halfFlag"], wiped, lines), (codes.BRIGHT, [], dict.fromkeys(lines)))
         self.assertEqual(len(places), 2 + 4 * 3)  # every order comes up
+
+    def test_the_time_of_the_control_room_is_seen(self):
+        """The line of the passcode covers the objective, so it has the clock of the room, or its own if that one is over sooner."""
+        for left, first, second in ((100.0, 100.0, codes.WINDOW), (12.0, 12.0, 12.0)):
+            self.setUp()
+            self.session.acts.clock = types.SimpleNamespace(left=left)
+            code, _, lines = self.ordered(4)
+            self.assertEqual(lines[code.node][2], first)
+            code.use(code.order[0][1])
+            self.assertEqual(lines[code.node][2], second)
 
     def test_who_is_alone_has_longer_in_the_middle(self):
         for members, count, screens, seconds in ((1, 8, ("back-1", "front-1", "back-2", "front-2"), 60.0),

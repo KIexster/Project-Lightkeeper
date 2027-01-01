@@ -123,10 +123,10 @@ class CodeTest(unittest.TestCase):
 
     def test_in_the_order_of_the_nodes(self):
         """The harder form: what the client needs to show the two parts one after the other, and only that order is right."""
-        random.seed(1)  # else one of the 14 orders is missing now and then
+        random.seed(1)  # the same result each time
         places = set()
         for nodes in (2, 4):
-            for _ in range(60):
+            for _ in range(200):
                 self.setUp()
                 code, wiped, lines = self.ordered(nodes)
                 sign = next(props for eid, props in self.created if eid == code.signs[0])

@@ -2250,7 +2250,7 @@ class Routes(unittest.TestCase):
             simfight.clock[0] += crota.FREE + 1
             duel.wake(duel.clashes)
             self.assertEqual(duel.left, remaining)
-            self.assertEqual(session.triumphs.count(12802), 1)
+            self.assertEqual(session.triumphs.count(12802), 0)  # that one is for the Bridge
             self.assertEqual(session.triumphs.count(12804), int(before or not remaining))
 
     def test_crota(self):
@@ -2334,6 +2334,7 @@ class Routes(unittest.TestCase):
                 run.arrive()
                 self.assertEqual(session.position, missions.begin(session.dungeon)[0])
                 asyncio.run(self.clear_course(session))
+                self.assertEqual(session.triumphs.count(12802), 1)
                 self.assertIn("HiveGroupBridge", [kind for kind, props in session.in_space.values()])
 
     def test_rift_sections(self):

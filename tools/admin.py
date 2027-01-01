@@ -29,6 +29,8 @@ RULES = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inlin
 class Page(http.server.BaseHTTPRequestHandler):
     key = port = folder = None
 
+    timeout = 10  # seconds for what he sends
+
     def answer(self, status, kind, body):
         self.send_response(status)
         for name, value in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(body))), ("Content-Security-Policy", RULES), ("Cache-Control", "no-store"),
@@ -48,13 +50,15 @@ class Page(http.server.BaseHTTPRequestHandler):
             self.answer(200, "text/html", f.read())
 
     def do_POST(self):
+        size = self.headers.get("Content-Length", "")
+        size = int(size) if size.isdecimal() and len(size) < 10 else -1
+        asked = self.rfile.read(min(size, 2 * LONGEST)) if size > 0 else b""  # also for a "no": Windows cuts the answer off when something is left unread
         if not self.ours() or self.path != "/host" or not secrets.compare_digest(self.headers.get("X-Page-Key", "").encode(), self.key.encode()):
             return self.answer(403, "text/plain", b"This address is from an earlier start. Close the page and start it again.")
-        size = self.headers.get("Content-Length", "")
-        if not size.isdigit() or int(size) > LONGEST:
+        if not 0 <= size <= LONGEST:
             return self.answer(400, "text/plain", b"")
         try:
-            wish = json.loads(self.rfile.read(int(size)))
+            wish = json.loads(asked)
         except (ValueError, RecursionError):
             wish = None
         if not isinstance(wish, dict) or not isinstance(wish.get("do"), str) or wish["do"] not in MAY:

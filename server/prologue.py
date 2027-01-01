@@ -35,6 +35,7 @@ import shields
 import scenery
 import sights
 import strikes
+import timers
 import towers
 import training
 import unsheathed
@@ -614,7 +615,7 @@ class Prologue:
             self.quests.talks.add(line)
             self.set_attr(self.avatar_id, ["Dialog_dialogData", line], {"id": line, "fromType": 0, "entityID": ""})
             if line != self.talking():  # if the client never says so
-                asyncio.get_running_loop().call_later(LONGEST, self.said, line)
+                timers.later(self, LONGEST, lambda: self.said(line))
 
     def shout(self, line):
         """Somebody says something that is more important than what the others are saying."""
@@ -658,7 +659,7 @@ class Prologue:
     def explains(self, guide):
         self.guides.add(guide)
         if guide != JUMP_UP:  # that one has a button to close it
-            asyncio.get_running_loop().call_later(HINT, self.stop_explaining, guide)
+            timers.later(self, HINT, lambda: self.stop_explaining(guide))
 
     def stop_explaining(self, guide):
         """A hint does not go away by itself if the player does not follow it."""
@@ -852,9 +853,9 @@ class Prologue:
         self.entity_call("OnKickout", "M2Done", eid=self.avatar_id)
 
     def later(self, seconds, step, what):
-        """what() after some seconds, if the story is still at that step."""
+        """what() after some seconds, if the story is still at that step and he has not left."""
         if seconds:
-            asyncio.get_running_loop().call_later(seconds, lambda: self.step == step and what())
+            timers.later(self, seconds, lambda: self.step == step and what())
 
     @property
     def rides(self):

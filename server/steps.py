@@ -4,7 +4,6 @@ to hold. The client shows what to do and where. The server puts there what the s
 Where the things and the enemies are is in the client's tables (PyNeedEtsData). What sets off what in a level script is not, and
 neither is who comes in a fight. So this is ours: a step that waits for a signal or a counter goes on when the player is there, and
 in a fight there are soldiers of the race that lives in the place."""
-import asyncio
 import functools
 import json
 import math
@@ -20,6 +19,7 @@ import fights
 import handbook
 import missions
 import seen
+import timers
 
 PAUSE = 4.0  # seconds until a step goes on that nothing more is known about
 AROUND = 25.0  # metres: so near the player has to be for that, if the step does not say it (guideCircleRadius)
@@ -81,8 +81,8 @@ class Step:
         self.crowds, self.ended = [], False  # the groups of enemies that came for it
 
     def later(self, seconds, what):
-        """what() after some seconds, if the player is still at this step."""
-        asyncio.get_running_loop().call_later(seconds, lambda: self.quests.work.get(self.quest) is self and what())
+        """what() after some seconds, if the player is still at this step and has not left."""
+        timers.later(self.session, seconds, lambda: self.quests.work.get(self.quest) is self and what())
 
     def begin(self):
         """The player is at the step, in the right place."""

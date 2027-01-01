@@ -109,3 +109,24 @@ those that the reporter could read. `ReportClan` and `ReportClanBuilding` do not
 With `--open`, `server/keep.py` makes a copy of the save each hour if something has changed, into the launcher's list of backups, as `TIME (hourly).json`, with the key of the
 server beside it as `.key` and the friends, groups and whispers as `.social` (`runtime/social/`, a file of its own). The last 24 stay, and the last one of each of the seven days before that. Those that the player has made stay always. Restoring one in the launcher
 brings its key back too (the certificate is made again from it), so the guests' computers still know the server, and the friends of then. A backup from before December 31, 2026 has no `.social`: then the friends of now stay. **A copy is as secret as the key.**
+
+## Suspicious events (`server/watch.py`)
+
+Ours; live had an anti-cheat in the client, which the loader does not load. On an open server the host's emulator notes what a changed game does and a real one does not, one
+line for each account and kind, with how often, when last and how bad. The moderators see up to five of them in the list of the reports, as from "the server". Nobody is banned
+by it, and nothing on a player's computer is looked at. The host's own games are left out.
+
+| What | When |
+|---|---|
+| put out for flooding | `players.too_much` ([attack.md](attack.md)) |
+| fires faster than the weapon can | each weapon has its rate in `FixPerkData` (`intervalTime`, and `semiNumber` shots `semiTime` apart in a burst): for Furies III the 390 in a minute that [Destinypedia](https://www.destinypedia.com/Furies_III/Rising) has too. Times what his perks add, and half as much again (ours, for what the client adds by itself). Ten seconds of it may come at once, because after a break in the line all shots arrive together ([token bucket](https://miragenet.github.io/Mirage/docs/guides/remote-actions/rate-limiting)). Not in a Super |
+| fires on with an empty magazine | a whole magazine and ten shots more without a reload. Shots that cost nothing do not count, nor those in a Super |
+| hits from farther away than the weapon reaches | five hits in a row from more than `fireRange` (`FixPerkData`) times 1.5 and 50 m. Measured to where the server has the enemy, not to where the client says it hit. Not for explosions, and not while he is being carried to another place: with 250 ms on the way, 22 honest hits came in during five such journeys |
+| says that he is in a place that cannot be | a place, direction or speed that is no number, infinite or beyond a million meters. The server keeps the last good one (found by claude-4) |
+| claims more hits than one shot can have | more than 13 bullets of a shotgun or 10 splinters of a sword; they do not count anyway |
+
+Measured on 2026-12-31 with two honest guests through the door (100 and 250 ms, 1 % loss), who shot with the game's own fire button: 13 weapons, 1,712 shots and 363
+hits, weapons changed in the middle of the fire, journeys of 600 m, a death and the way back. Nobody was on the list. Of what a weapon may fire, 97 % was
+always still left. Not tried: a sniper rifle that really hits from far away, and a whole strike by hand.
+
+Not seen by it: good aim that is not his own, hits without a shot, and who is at a place that he cannot have reached.

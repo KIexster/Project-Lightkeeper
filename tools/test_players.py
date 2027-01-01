@@ -535,6 +535,47 @@ class Characters(Case):
         gate.GateSession.send_piece(one, b"x")
         self.assertEqual(len(one.snd_buf), 1)
 
+    def test_one_bad_value_does_not_fill_the_log(self):
+        """What he has in his hands is kept: a dict there once made every tick fail, with a whole traceback each time"""
+        one = self.playing(self.ana)
+        one.slot, one.addr = "kinetic", types.SimpleNamespace(guest=types.SimpleNamespace(who=self.ana))
+        for odd in ({}, [], None, 5, "x" * 300, {"a": 1}):
+            one.cs_Weapon__OnSetWeapon(None, odd)
+            self.assertEqual(one.slot, "kinetic")
+        lines = []
+        one.log = lines.append
+        for n in range(1000):
+            try:
+                {}.get([])
+            except TypeError as e:
+                one.failed("tick: ", e)
+        try:
+            one.nothing_like_it
+        except AttributeError as e:
+            one.failed("tick: ", e)
+        self.assertEqual(["Traceback" in line for line in lines], [True, False, False, False, True])
+        self.assertIn("1000 times", lines[3])
+        for n in range(2 * gate.KINDS):  # he may write what he likes into the error
+            try:
+                raise ValueError(n)
+            except ValueError as e:
+                one.failed("", e)
+        self.assertLessEqual(len(one.failures), gate.KINDS + 1)
+        one.failures.clear()
+        one.log = lambda line: False  # no line left for him: it is still to be written
+        try:
+            {}.get([])
+        except TypeError as e:
+            one.failed("", e)
+        self.assertEqual(one.failures, {})
+        again = gate.GateSession(one.proto, one.addr, b"other!")  # a new session of his begins no new count
+        again.log = lines.append
+        try:
+            {}.get([])
+        except TypeError as e:
+            again.failed("", e)
+        self.assertIs(again.failures, one.failures)
+
     def test_no_name_for_two_things(self):
         """A session is made of many classes: a value that is there without __init__ must not be one that another of them sets"""
         def sets(part):

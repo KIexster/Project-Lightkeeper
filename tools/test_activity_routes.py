@@ -1393,7 +1393,7 @@ class Routes(unittest.TestCase):
                     parts.refresh()
                     self.assertFalse(parts.drops)
             elif "code" in step:
-                for terminal in list(session.acts.code.right):
+                for terminal in [eid for _, eid, _ in session.acts.code.order] or list(session.acts.code.right):
                     session.acts.use(terminal)
                 self.assertTrue(session.acts.code.done)
                 self.assertEqual(session.later.call_args.args[-1], session.held)

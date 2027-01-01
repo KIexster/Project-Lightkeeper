@@ -409,7 +409,7 @@ class Acts:
             self.lose()
         if self.code:
             self.code.remove()
-        self.code = codes.Code(session, *step["code"], lethal=step.get("lethal", False)) if "code" in step else None
+        self.code = codes.Code(session, *step["code"], lethal=step.get("lethal", False), nodes=step.get("nodes", 0)) if "code" in step else None
         if self.cell and "brings" not in step:
             self.put_down()
         if session.dungeon == 360001:  # Snowball practice: the cannons stay between waves

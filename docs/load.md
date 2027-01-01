@@ -99,6 +99,19 @@ It helps, and it does not cure: with it a real game survives 12 seconds (twice i
 but not 15. The first limit fits `connected_timeout` 10 in the client's settings. What the second one is, somewhere between 12 and 15 seconds, is open. The
 cure would be a server that does not stand still: tables read before anybody needs them.
 
+An open server does that now (`server/warm.py`): before the door opens it reads all files of `runtime/tables` and `runtime/levels` once, 210 MB, so that Windows has them at hand. In the
+first two arrivals the server opens some 520 files of the one and 96 of the other, one after the other. Measured on 2026-12-31 with two real games through the door and everything on a hard
+disk, the time of the first arrival (`Space.OnTeleportDone`, "SLOW CALL" in the log):
+
+| | first arrival |
+|---|---|
+| right after a build, all tests and an offline run, without it | **15.3 s** (0.7 s of work), the guest lost the connection |
+| tables, levels and the 22 GB of game packages thrown out of Windows' memory, without it | 2.0 s |
+| the same, with it (reading took 6.5 s before the door opened) | 0.56 s |
+
+The 15 s did not come back in the second run, so what else kept the disk busy then is not known. If Windows drops the files hours later, the first use of one can wait for the disk again;
+for that there is still `gate.Heart`.
+
 ## Several groups at the same time
 
 ```

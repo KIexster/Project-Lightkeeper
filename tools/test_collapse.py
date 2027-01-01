@@ -31,6 +31,8 @@ for number, stage in zip(bosses, collapse.RIM):
     check("nobody in this arena stands in the middle, where the floor is missing",
           all(abs(enemy[1][1] - boss[1]) < collapse.DEEP for step in plan[number - 1:number + 1] for enemy in step["enemies"]), True)
     check("he comes to the rim", plan[number - 2]["at"] == collapse.RIM[stage], True)
+door = next(missions.place(thing) for thing in missions.script(DUNGEON).values() if collapse.name(thing) == "门2-2")
+check("before the second arena he stands in line with its door, not beside the corridor", abs(list(collapse.RIM.values())[1][0] - door[0]) < 2, True)
 at, far = None, 0
 for step in plan:
     at = step.get("at", at)

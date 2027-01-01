@@ -762,9 +762,11 @@ class Passage(Chalice):
         if eid == self.podium:
             if self.usable and who is self.who and not who.combat.dead:
                 self.back()
+                self.session.remove_entity(self.eid)  # without a carrier the client shows it where it was made
+                self.lay(tuple(missions.place(missions.script(self.session.dungeon)[self.way["podium"]])))
+                self.session.set_props(self.eid, {"Interact_num": 0})
                 self.session.set_props(self.podium, {"placeChaliceEntityID": self.eid.decode()})
                 self.chest = Chest(self.acts, self.way["chest"])
-                self.session.set_props(self.eid, {"Interact_num": 0})
             return True
         if eid != self.eid or self.eid is None:
             return False

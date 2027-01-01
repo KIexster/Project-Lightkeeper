@@ -494,6 +494,7 @@ class Vathaal(Lent):
         for side in "左右中":
             self.assertTrue(self.boss().immune)
             self.assertEqual(self.there("Destructible"), [])
+            self.boss().pos = list(frontlines.spot(self.script, next(thing for thing in steps.level(self.script).values() if fights.name(thing) == f"邪魔族占领点{side}")))  # he is in the way
             self.stands(f"邪魔族占领点{side}")
             self.wait()
             self.assertEqual([len(self.there("Destructible", one)) for one in (self.ana, ben)], [3, 3])

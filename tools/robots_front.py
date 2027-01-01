@@ -88,7 +88,7 @@ class Screen:
             for name, there in self.barrier:
                 if kind == name:
                     there[eid] = dict(props)
-            if props.get("sunshinePrefabID") in (frontcannons.SCORCH.looks, frontcannons.CRANIUM.looks):
+            if props.get("sunshinePrefabID") in (frontcannons.SCORCH.looks, frontcannons.CRANIUM.looks, frontcannons.SWORD.looks):
                 self.guns[eid] = {"visible": True, **self.batteries.pop(eid)}
             return eid
 
@@ -291,7 +291,7 @@ class Fight(test_frontlines.Players):
                     one.frontlines.hit(eid)
             if eid in aims and one in cannons.held and often == frontboss.RAYS or eid not in aims and one not in cannons.held:
                 self.fault("the ray does not break a node, or something else does")
-        if able and cannons.kind == frontcannons.SCORCH and task.captain.enemy and not task.struck and self.dice.random() < 0.7:
+        if able and cannons.kind in (frontcannons.SCORCH, frontcannons.SWORD) and task.captain.enemy and not task.struck and self.dice.random() < 0.7:
             one.frontlines.hit(task.captain.eid)
             if task.struck != (one in cannons.held):
                 self.fault("his shield breaks without a cannon, or not with one")

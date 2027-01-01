@@ -149,13 +149,12 @@ The other tasks (those of the bosses) are not done yet.
 
 ## The bosses: what their scripts have and we do not use yet
 
-Except for the Devil Shank, Gur'om, Kiiros-6 and Urusius (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
+Except for the Devil Shank, Gur'om, Kiiros-6, Urusius and Vathaal (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
 the fight, "Cull the Leader" (2026-12-31), found nothing. The texts are in the order that they seem to have; the script does not say it, and never how much health
 he has left when something begins. Sorted by how much work it looks like, the least first.
 
 | Fight | Its texts | Its things that are not used | What we have for it |
 |---|---|---|---|
-| 10020161 Vathaal, Abettor | "Capture the Hive rift and destroy the ritual crystals.", "Head to the high-up spell array to conduct the ritual.", "Use the ritual sword to defeat Vathaal, Abettor.", "Defeat Vathaal, Abettor." (twice), message "The boss's shield has been destroyed." | four places to hold (left, right, middle, in the air), nine crystals in three rows, seven platforms, nine swords (`邪魔族刀剑`) | places and crystals of `fronttasks.py`, the sword of `crota.py`; the platforms are new |
 | 10030307 a Bracus | "Shoot the tank to detonate it and destroy the Cabal's device.", "Wait for the right moment, then use the device to blow the Cabal leader's shield.", "Defeat the boss." (twice), messages "Defeat the Decurion to acquire a Cabal bomb.", "The boss's shield has been destroyed." | four Decurions, four bombs, four containers with a trap each, a tank to shoot, four areas that explode after a warning | carrying a bomb; containers, tank and areas are new |
 
 All six also have four places with `赞美太阳` ("praise the sun") in their names, and five of them something hidden: "Draw the Sword..." in 10020161, "Admire the Crystal" in the
@@ -183,6 +182,12 @@ Two Minotaurs come, and where the first of them dies lies an Arc Cranium. Its ra
 is the one of the Cranium. Beams go from him to the five, as the script says; for the three it has none. Ours: 70 % and 35 %, that the Minotaurs have the Cranium (as in the Nexus), that
 everybody has one of his own, eight hits for a node (as for a lens in the Nexus), which groups come when, that the second pair comes at the "transit" point of the script (`bb-中转`) near him and not 65 m away, and
 the model of a node: that of the Vex puzzle in the same place, because a node breaks with the effect of that puzzle. Not done: the snipers' places, and the cage with his name, which holds three Goblins.
+
+**Vathaal, Abettor** (10020161, `server/frontboss.py`): the boss with two Wizards, then three times a rift to hold and its three crystals to destroy, then the place in the air, which seven platforms lead to,
+then nine swords in a ring, and the boss again. Nothing hurts him from the first rift until a blow of a sword breaks his shield; a blow is one of the skills of the form (`ReplaceSkills` of 10005), and a shot or
+an ability with the sword in hand does not do it. He does not count as an enemy near a rift, as nobody could hold it then. Ours: 60 %, the order left, right, middle, that the crystals come when the rift is
+held, which groups come when, that one blow is enough and that everybody has swords of his own. Not done: the pillar of light in the air, and the trigger with two seconds in the middle of the swords.
+Searched on 2027-01-01 for his name with the Front Lines: found nothing.
 
 **Beams** (`server/frontbeams.py`): a `LinkEffectMgrEntity` names two things by their keys. The client waits until both are there and takes the beam away when one of them dies
 (`LinkEffectMgrEntity.UseWaitAttachDataSet`, `_OnEntityInDeathState`), so the server only says that there is one, and gives enemies the key that they have in the script.

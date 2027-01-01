@@ -140,7 +140,7 @@ class Boss(Plan):
             return not self.struck
         if self.part.step.hold:  # first the place, and then what comes out of the ground there
             self.show()
-            self.holding(time.monotonic(), alive)
+            self.holding(self.now, [enemy for enemy in alive if enemy is not self.captain.enemy])  # nothing can hurt him now, so he would be in the way for good
             return not self.taken
         there, coming = self.living(alive)
         if self.part.guards:
@@ -169,7 +169,7 @@ class Boss(Plan):
         return self.row is not None
 
     def tick(self, now, alive, waiting, coming=False):
-        part = self.part
+        part, self.now = self.part, now
         helpers = bool(part.guards or part.bomb or part.cell or part.cranium)
         guarded = bool(helpers or part.cannon or part.step.hold or part.step.shoot)
         if self.batteries:

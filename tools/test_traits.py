@@ -207,19 +207,20 @@ s = hero("h115", prime=1, trait=(2,))
 cast(s, 1414)
 more("h115 Ascend with it", s, 1 + value("115_prime_1"))
 # ---- Wolf ----
+FRAIL = 1 + value("common_qinshi_ratio")  # his flame makes an enemy Corrupt, too
 for prefab, elite in ((COMMON, 0), (ELITE, 1), (BOSS, 1)):
     s = hero("h308", trait=(3,), prefab=prefab)
     base = shoot(hero("h308", prefab=prefab))
     check(f"Wolf trait 3, {elite}: no fire", shoot(s) / base, 1, 1e-5)
     hit(s, 1792, 1143)
-    check(f"Wolf trait 3, {elite}: burns", shoot(s) / base, 1 + elite * value("308_p3_01"), 1e-5)
+    check(f"Wolf trait 3, {elite}: burns", shoot(s) / base, FRAIL * (1 + elite * value("308_p3_01")), 1e-5)
 s = hero("h308", prime=2, mastery=2)
 more("Wolf, no fire", s, 1)
 hit(s, 1792, 1143)
-more("Wolf, Ascend and Weapon Mastery multiply", s, (1 + value("308_prime_1", 2)) * (1 + value("308_g1_02")))
+more("Wolf, Ascend and Weapon Mastery multiply", s, FRAIL * (1 + value("308_prime_1", 2)) * (1 + value("308_g1_02")))
 s = hero("h308")
 hit(s, 1792, 1143)
-more("Wolf with nothing", s, 1)
+more("Wolf with nothing", s, FRAIL)
 # ---- Weapon Mastery ----
 READY = {"h103": lambda s: cast(s, 219), "h305": lambda s: cast(s, 1635), "h308": lambda s: hit(s, 1792, 1143), "h309": lambda s: cast(s, 2805),
          "h310": lambda s: hit(s, 737), "h301": lambda s: hit(s, 979)}
@@ -228,7 +229,7 @@ for role, names in traits.MASTERY.items():
         s = hero(role, mastery=steps)
         more(f"{role} mastery {steps}: not yet", s, 1)
         READY[role](s)
-        more(f"{role} mastery {steps}", s, 1 + (value(names[steps - 1]) if steps else 0))
+        more(f"{role} mastery {steps}", s, (1 + (value(names[steps - 1]) if steps else 0)) * (FRAIL if role == "h308" else 1))
 s = hero("h301", mastery=5)
 s.weapons["W"]["weaponID"] = s.ammo["kinetic"][1] = SWORD
 base = shoot(s)
@@ -471,7 +472,7 @@ s = hero("h310", talent=(1,))
 wounded(s)
 cast(s, 217)
 check("310: the first Voidstep", s.combat.life["hp"], 1)
-cast(s, 217)
+cast(s, 621)
 check("310: the second one heals", s.combat.life["hp"] - 1, value("310_t1_02"))
 cast(s, 217)
 check("310: the third is a first one", s.combat.life["hp"] - 1, value("310_t1_02"))

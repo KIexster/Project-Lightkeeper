@@ -260,6 +260,8 @@ class Abilities:
                 known.pop(number - 1000, None)  # long gone
             if traits.fine(place := (data.get(KEY_HIT) or {}).get(KEY_PLACE)):
                 self.session.traits.kit.lands(data[KEY_SPELL], tuple(place))
+            if traits.fine(start := data.get(prologue.KEY_FROM)) and traits.fine(way := data.get(prologue.KEY_DIRECTION)):
+                self.session.traits.kit.flies(data[KEY_SPELL], tuple(start), tuple(way))
 
     def armed(self, effect):
         """Whether an effect that has hit is the weapon in his hands: a shot, or a blow with a sword. Not an ability."""

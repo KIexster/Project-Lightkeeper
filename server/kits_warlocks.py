@@ -3,11 +3,11 @@ import math
 import random
 
 import abilities
-import buffs
 import combat
 import enemies
 import prologue
-from kits import (CROSSBOW, LIGHT_GRENADES, LINEAR, NEVER, ONE, ROCKETS, SCOUT, SHOTGUN, SIDEARM, SIGNATURES, SNIPER, SUPER, TWO, Kit, kind_of,
+import scenery
+from kits import (CROSSBOW, GAP, LIGHT_GRENADES, LINEAR, NEVER, ONE, ROCKETS, SCOUT, SHOTGUN, SIDEARM, SIGNATURES, SNIPER, SUPER, TWO, Kit, kind_of,
                   kit)
 
 # The Void Spirits of Gwynn, as in the customArgs of their prefab npc103: from how many metres she picks one up, and how long it lies there before that
@@ -20,9 +20,12 @@ class Ikora(Kit):
     """Neutron Rebirth."""
     NOVA, SATELLITES, MINI, REBIRTH = 43, 42, 41, 1947
     BLASTS = {924, 928, 960, 48}  # the effects that are an explosion; 48 is the Mini Nova
+    FLIGHT, BURST = 959, 960  # the Supernova on its way, and its end
+    SPEED, LASTS, EVERY = 16.0, 5.0, 0.1  # bulletSpeed and HittimingTime of 959; OURS: how often it pulls
 
     def begin(self):
         self.gave = {}  # ability -> [when a kill gave it energy, how much]
+        self.nova = None  # [where the Supernova has begun, its way, when, when it has last pulled]
 
     def reborn(self, count):
         if self.step:
@@ -35,6 +38,30 @@ class Ikora(Kit):
             self.take("mini", None, 99)
         elif skill == self.NOVA and self.talent(1):
             self.put_up(skill, lambda spot, yaw: self.hole(spot) if spot else None, 6.0)
+
+    def flies(self, spell, start, way):
+        if spell == self.FLIGHT:
+            self.nova = [start, way, self.now, self.now]
+            self.every(self.EVERY, self.LASTS, lambda nova=self.nova: self.carry() if self.nova is nova else None)
+
+    def carry(self):
+        """The Supernova passes through enemies, hurts them and takes them with it to where it bursts. The client has an area for that (964), which it
+        never begins itself."""
+        start, way, since, last = self.nova
+        if self.session.abilities.began.get(self.BURST, NEVER) >= since:
+            self.nova = None
+            return
+        self.nova[3] = self.now
+        place = [a + b * self.SPEED * (self.now - since) for a, b in zip(start, way)]
+        place[1] -= scenery.CHEST
+        for monster in self.near(place, self.n("s1_01")):
+            if self.cooled(("drawn", monster), self.n("s1_05") - 0.05):
+                self.strike(monster, self.n("s1_02"), self.NOVA, self.NOVA)
+            if enemy := self.movable(monster):  # faster than it flies, so that they stay with it, and on the ground
+                x, y, z = enemy.pos
+                away = math.hypot(place[0] - x, place[2] - z)
+                if (way_to := min(away - GAP, 2 * self.SPEED * (self.now - last))) > 0:
+                    self.session.enemies.put(enemy, [x + (place[0] - x) * way_to / away, y, z + (place[2] - z) * way_to / away])
 
     def hole(self, center):
         """The Singularity where the Nova Bomb has burst."""
@@ -56,7 +83,7 @@ class Ikora(Kit):
             # Its Debris stays there: a1_03 every a1_05 seconds. The burst itself, which the client reports, is the first of these. The rest is ours to do:
             # the client has the look of it (1145) and never begins it
             self.every(self.n("a1_05"), self.n("a1_04") - self.n("a1_05"),
-                       lambda: self.blast(center, self.n("a1_02"), self.n("a1_03"), self.MINI, self.MINI))
+                       lambda: self.blast(center, self.n("t4_02" if self.talent(4) else "a1_02"), self.n("a1_03"), self.MINI, self.MINI))
             self.scenery.field("debris", 1145, center, self.n("a1_04"))
 
     def landed(self, monster, skill, spell, base):
@@ -162,16 +189,20 @@ class Gwynn(Kit):
             if self.trait(2):
                 self.gather(self.n("a1_01"))
         elif place == ONE:
-            self.fired = int(self.energy)
-            if self.energy:
-                self.later(0.6, self.launch)
+            around = [one for one in self.lying if math.dist(one[0], self.session.position) <= self.n("a1_01")]  # they fly with hers
+            self.lying = [one for one in self.lying if one not in around]
+            self.fired = int(self.energy) + len(around)
+            if self.fired:
+                self.later(0.6, lambda: self.launch(around))
 
     def empowers(self):
         return (self.DANCE,) if self.energy >= self.full() else ()
 
-    def launch(self):
-        """Void Dance sends them to the enemies ahead."""
-        count, self.amounts[self.SPIRITS] = int(self.energy), 0.0
+    def launch(self, around=()):
+        """Void Dance sends them to the enemies ahead, and with them those that lie around her."""
+        count, self.amounts[self.SPIRITS] = int(self.energy) + len(around), 0.0
+        for one in around:
+            self.scenery.gone(one[2])
         found = self.near(self.session.position, 30.0)
         for n in range(count):
             self.skills.refund(self.DANCE, self.n("p1_01"))
@@ -214,6 +245,8 @@ class Gwynn(Kit):
 
     def landed(self, monster, skill, spell, base):
         if skill == self.DANCE:
+            if base and self.once("danced", skill):
+                self.heal(self.n("a1_08"))
             if self.halo():
                 self.wound(monster)
         elif self.place(skill) == SUPER:
@@ -392,7 +425,7 @@ class Tan(Kit):
     def landed(self, monster, skill, spell, base):
         if spell != self.BURN:
             return
-        self.stack("scorch", self.n("a1_03"), who=monster)
+        self.scorch(monster)
         if self.bright and self.halo(6) and self.omniscient:  # Umbral Star, and the enhanced one for somebody alone
             alone = self.traits.many < 2
             self.take("umbral" if alone else "enhanced", monster)
@@ -400,7 +433,15 @@ class Tan(Kit):
         if self.bright and self.once("again", skill):
             center = tuple(self.spot(monster))
             amount = self.n("a1_02") * (1 + self.n("t4_01") * self.talent(4))
-            self.later(1.0, lambda: self.blast(center, self.n("a1_01"), amount, skill, skill))
+
+            def again():
+                for one in self.blast(center, self.n("a1_01"), amount, skill, skill):
+                    self.scorch(one)
+            self.later(1.0, again)
+
+    def scorch(self, monster):
+        self.stack("scorch", self.n("a1_03"), who=monster)
+        self.corrupt(monster, self.n("a1_03"))
 
     def struck(self, monster, weapon, weak, amount, pellets):
         kind = kind_of(weapon)
@@ -526,7 +567,6 @@ class Vision:
         self.one, self.key = one, key
         self.again, self.strong = now + 1.0, now + 3.0  # its next attack and its next Intrusion
         self.spot = None  # where it stands
-        self.safe = NEVER  # until when Ahamkara's Will is around it
 
     @property
     def level(self):
@@ -558,7 +598,7 @@ class Estela(Kit):
         self.resonance, self.longer = 0.0, {}  # stacks; Ahamkara's Will (an enemy, or None: that of the Super) -> by how many seconds it is longer
 
     def has(self):
-        return [("resonance", None, self.resonance, math.inf)]
+        return [("resonance", None, self.resonance, math.inf), *(("misfortune", who, 1, until) for who, until in self.traits.marks.items())]
 
     def empowers(self):  # as soon as it is an Illusion of the highest level
         return (self.ILLUSION,) if self.skills.corruption.amount >= self.n("a1_04") else ()
@@ -598,7 +638,6 @@ class Estela(Kit):
     def wills(self):
         """How many of them hold, for the halo no more than two."""
         there = sum(what == "will" and until > self.now for (what, _), (_, until) in self.stacks.items()) + (self.reverie > self.now)
-        there += sum(known.safe > self.now for known in self.strikes)
         return min(2, there) if self.halo(4) else 0
 
     @property
@@ -649,7 +688,7 @@ class Estela(Kit):
         target = self.gazes if self.gazes in found else found[0] if found else None  # OURS: it stays on whom it has begun with
         self.gaze(target)
         for monster in self.near(self.spot(target), self.n("s1_09")) if target else ():
-            more = (1 + self.n("a2_05") * self.traits.marked(monster)) * (1 + self.strength * self.willed(monster))
+            more = (1 + self.n("t4_03" if self.talent(4) else "a2_05") * self.traits.marked(monster)) * (1 + self.strength * self.willed(monster))
             self.minion(monster, self.n("s1_07") * more, self.REVERIE, self.REVERIE)
 
     def gaze(self, target):
@@ -677,8 +716,7 @@ class Estela(Kit):
 
     # ---- Bewitched Illusions ----
     def breathe(self, monster, amount, known):
-        willed = self.willed(monster) or known.safe > self.now
-        self.minion(monster, amount * self.summons(monster) * (1 + self.strength * willed), self.ILLUSION, self.ILLUSION)
+        self.minion(monster, amount * self.summons(monster) * (1 + self.strength * self.willed(monster)), self.ILLUSION, self.ILLUSION)
         if self.cooled("breath", 1.0):
             self.heal(self.n("a1_20"))
 
@@ -706,7 +744,6 @@ class Estela(Kit):
                 continue
             if known.one[0] - now > 0.3 and self.ILLUSION not in self.waits:  # until then the client may still say where it is to be
                 self.stand(known)
-                self.save(known)
             if target and now >= known.again:
                 if known.spot and math.dist(known.spot, self.spot(target)) > self.AWAY:
                     self.blink(known, self.spot(target))
@@ -716,7 +753,7 @@ class Estela(Kit):
 
     def attack(self, known, target, now):
         pause, breaths = (("a1_10", "a1_11"), ("a1_12", "a1_13"), ("a1_14", "a1_15"))[known.level - 1]
-        known.again = now + self.n(pause) / (1 + self.n("h0_05") * (self.willed(target) or known.safe > now))
+        known.again = now + self.n(pause) / (1 + self.n("h0_05") * self.willed(target))
         amounts = [self.n("a1_09")] * int(self.n(breaths))
         if known.level == 3 and now >= known.strong:  # Intrusion
             known.strong = now + self.n("a1_16")
@@ -729,13 +766,6 @@ class Estela(Kit):
         self.called += 1
         self.scenery.order(known.key, "AttackAccess", target.decode(), f"{self.session.avatar_id.decode()}_{self.called}")
         self.breathe(target, amount, known)
-
-    def save(self, known):
-        """An Illusion that takes fatal damage stays, and Ahamkara's Will is around it. OURS: enemies never shoot at one here, so that it has it as soon as it
-        is there, and again as often as it may, while there is somebody to fight."""
-        if self.halo() and self.near(known.spot, self.n("a1_24")) and self.cooled(("safe", known.key), self.n("h0_03")):
-            known.safe = self.now + self.n("h0_01")
-            self.will(known.spot)
 
     def stand(self, known):
         """It comes where she has aimed, or beside her. OURS: it stays there until it goes for somebody, or until she is too far away."""
@@ -804,7 +834,7 @@ class Estela(Kit):
                 seconds = max(self.n("p1_04"), seconds - self.n("p1_03"))
                 self.spreads[other] = times + 1, seconds
                 self.traits.marks[other] = max(self.traits.marks.get(other, NEVER), self.now + seconds)
-                self.session.buffs.show(other, buffs.MISFORTUNE, seconds)
+                self.skills.corruption.gain(self.n("a2_07"))
                 self.scenery.flash("e108a2_boom", self.spot(other))
                 self.strike(other, self.n("p1_02"), self.GUIDE, self.GUIDE)
 
@@ -813,6 +843,8 @@ class Estela(Kit):
             passed = min(0.5, now - getattr(self, "before_now", now))
             self.traits.marks = {monster: until + passed * (until > now) for monster, until in self.traits.marks.items()}
         self.before_now = now
+        for monster, until in self.traits.marks.items():  # who has Misfortune is Corrupt
+            self.corrupt(monster, until - now)
         if self.resonance and not self.fighting:  # so many less in a second
             self.resonance = max(0.0, self.resonance - self.n("h6_02") * 0.1)
         self.illusions(now)
@@ -1023,6 +1055,15 @@ class Hidden(Kit):
         self.blast(spot, self.n("g1_02"), amount, self.SPILLED)
         self.light(self.n("b1_04"))
 
+    def detonate(self, monster, skill, spot):
+        """What Stellar Projection leaves in an enemy goes off. The client knows the explosion, but never begins it. Each enemy is hit by one of them."""
+        center = self.spot(monster) or spot
+        self.scenery.spell(self.DETONATES, center)
+        for one in self.near(center, self.n("a1_11")):
+            if self.cooled(("detonated", one), 0.8):
+                self.deal(one, self.n("a1_06") * self.fight.skilled(self.place(skill)) * self.traits.skill(one, skill, self.DETONATES), skill)
+                self.traits.landed(one, skill, self.n("a1_06"), self.DETONATES)
+
     def landed(self, monster, skill, spell, base):
         spot = self.spot(monster)
         if spell in (self.PIERCES, self.DETONATES):
@@ -1032,6 +1073,7 @@ class Hidden(Kit):
             self.prisms = [one for one in self.prisms if one not in near]
             self.scenery.only("prism", [one[2] for one in self.prisms])
             self.reached += 1 + len(near)
+            self.later(self.n("a1_05"), lambda: self.detonate(monster, skill, spot))
             if self.talent(1):
                 self.volatile(monster, int(self.n("t1_02")))
             if self.talent(2):

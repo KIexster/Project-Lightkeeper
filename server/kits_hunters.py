@@ -204,6 +204,8 @@ class Siorra(Kit):
             self.withdraw(self.SHROUD)
             self.traits.until.pop("veiled", None)
             self.session.buffs.hide(self.session.avatar_id, buffs.VEILED)
+        for monster, until in self.traits.marks.items():
+            self.corrupt(monster, until - now)
         super().tick(now)
 
     def second(self):
@@ -460,6 +462,7 @@ class Ning(Kit):
         if not base or not spot:
             return
         if skill == self.STRIKE:
+            self.corrupt(monster, self.n("a2_05"))
             for one in self.clones:
                 if math.dist(one[0], spot) <= self.n("a1_06") and self.once(("clone", id(one)), skill):
                     if self.halo() and not one[3]:
@@ -603,6 +606,8 @@ class Wolf(Kit):
 
     def landed(self, monster, skill, spell, base):
         spot = self.spot(monster)
+        if spell == self.IGNITES:
+            self.corrupt(monster, 6.0)  # by the text
         if spell == self.IGNITES and self.enhanced.get(skill) and spot and self.once("twice", skill):
             center = tuple(spot)
             self.later(0.3, lambda: self.blast(center, self.n("a2_02") * (1 + self.n("p1_02")), self.n("a2_03"), skill, skill))
@@ -851,7 +856,7 @@ class Helhest(Kit):
 @kit("h310")
 class Umeko(Kit):
     """Shadow Energy and the stacks of Shadow's Curse."""
-    SHURIKEN, VOIDSTEP, SINGULARITY, SHADOW, WEAKNESS, LIGHT = 737, 217, 481, 734, 745, 782
+    SHURIKEN, VOIDSTEP, AGAIN, SINGULARITY, SHADOW, WEAKNESS, LIGHT = 737, 217, 621, 481, 734, 745, 782  # AGAIN: the second dash of her first talent
     TEARS = 428, 463  # what the Singularity costs besides
 
     def begin(self):
@@ -872,6 +877,8 @@ class Umeko(Kit):
             ahead = {one: n for n, one in enumerate(self.ahead(self.n("a1_01"), 10.0))}  # OURS: the nearest one, before all one that she looks at
             for one in sorted(self.near(self.session.position, self.n("a1_01")), key=lambda one: one not in ahead)[:int(self.n("a2_07"))]:
                 self.tangled = one, self.now + self.n("a2_09")
+        elif skill == self.AGAIN:
+            self.slip()
         elif place == SUPER:
             self.reached = set()
 
@@ -1016,6 +1023,7 @@ class Efrideet(Kit):
     COMPETITION, JAVELIN, STORM, EDGE, BURST = 837, 855, 857, 838, 841
     SHOT, THROW, LOST, FADES = 8.0, 20.0, 150.0, 2.0  # OURS: Competitive Advantage for a shot and a javelin; for a hit that costs everything; per second
     LANDS = 478, 476
+    CRASH, FLIES = 557, 5.0  # the blow when an enemy is thrown against another one, which the client never begins; OURS: how far the javelin throws him
 
     def begin(self):
         self.score = 0.0
@@ -1083,13 +1091,30 @@ class Efrideet(Kit):
             if first:
                 self.gain(self.THROW)
             self.pin(monster, seconds)
+            if spot:
+                self.crash(monster, spot)
             if first and spot:  # the Phantom Javelins look for others
-                for one in self.near(spot, 15.0, (monster,), self.trait(1) + self.talent(6)):
+                others = self.near(spot, 15.0, (monster,), self.trait(1) + self.talent(6))
+                for one in others or [monster] * self.talent(6):  # that of the sixth talent comes back to him if there is nobody else
                     self.strike(one, self.n("a2_02") * self.n("p1_01"), skill, skill)
                     if self.session.monsters.get(one, 0) > 0:
                         self.pin(one, seconds)
         elif self.place(skill) == SUPER and base and spot:
             self.storm(tuple(spot))
+
+    def crash(self, monster, spot):
+        """Where the javelin throws him he hits another enemy, or the edge of Storm Exclusion. OURS: what else is in his way we do not know."""
+        x, _, z = self.session.position
+        yaw = math.atan2(spot[0] - x, spot[2] - z)
+        others = [one for one, way in self.along(spot, yaw, self.FLIES, 1.0) if one != monster and way > 0.1]
+        end = spot[0] + self.FLIES * math.sin(yaw), spot[1], spot[2] + self.FLIES * math.cos(yaw)
+        center, until = self.field
+        edge = until > self.now and math.dist(center, spot) < self.n("s1_04") < math.dist(center, end)
+        if others or edge:
+            self.scenery.spell(self.CRASH, (self.spot(others[0]) if others else None) or end)
+            for one in [monster, *others]:
+                if self.once(("crash", one), self.JAVELIN):
+                    self.strike(one, self.n("a2_03"), self.JAVELIN, self.JAVELIN)
 
     def storm(self, spot):
         """The field of lightning where the javelin of her Super has come down."""

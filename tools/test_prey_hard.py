@@ -35,6 +35,7 @@ class Hard(unittest.TestCase):
         session.combat.dead, session.feats.ailing, session.feats.state = False, {}, feats.MOVING
         session.strikes.gameplay = 3001101
         session.strikes.fixed_prey = False
+        session.traits.frail.return_value = 1  # nobody is Corrupt
         self.foes = {}
         session.enemies.find = self.foes.get
         session.enemies.alive = lambda: [foe for foe in self.foes.values() if session.monsters[foe.eid] > 0]

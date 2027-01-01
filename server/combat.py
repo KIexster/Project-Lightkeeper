@@ -834,7 +834,7 @@ class Combat:
     def harder(self, enemy):
         """How much harder this enemy hits than its numbers say."""
         return (self.toughness(enemy) * self.session.camps.harder(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy, self.session)
-                * self.session.leviathan.harder * self.session.mutated.rage(enemy))
+                * self.session.leviathan.harder * self.session.mutated.rage(enemy) * self.session.traits.feeble(enemy))
 
     def wound(self, enemy, damage, skill):
         """What a hit costs the player. The shield catches it first. enemy: None if it is the ground that hurts him."""
@@ -842,7 +842,8 @@ class Combat:
         if self.dead or now < max(self.hurt, self.session.reads):
             return
         harder = self.harder(enemy) if enemy else 1.0
-        self.hurt, damage = self.hurt if enemy and self.mending and self.session.feats.steady() else now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
+        steady = enemy and (self.session.traits.kit.steady() or self.mending and self.session.feats.steady())
+        self.hurt, damage = self.hurt if steady else now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
         if enemy:
             damage *= self.session.feats.braced(element(skill), math.dist(self.session.position, enemy.pos))
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))

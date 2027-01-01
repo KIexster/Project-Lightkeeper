@@ -87,8 +87,9 @@ def stepped(s):
     s.abilities.cast(217, 1)
     s.abilities.happens(1)
     clock[0] += 1.0
-    s.abilities.cast(217, 1)
-    s.abilities.happens(1)
+    if s.kit.talent(1):  # only then the client has the second dash on the button
+        s.abilities.cast(621, 2)
+        s.abilities.happens(2)
     return s.combat.life["hp"]
 
 

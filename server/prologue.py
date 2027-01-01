@@ -1680,7 +1680,7 @@ class Prologue:
         if hp <= 0 or enemy and enemy.immune or lead.guarded(monster):
             return
         if enemy:
-            amount *= self.camps.stronger(enemy)
+            amount *= self.camps.stronger(enemy) * self.traits.frail(enemy)
         lead.way = math.inf, 0.0, lead.way[2]
         self.prey.by = self
         shown, whole, left = {}, amount, None

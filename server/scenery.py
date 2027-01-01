@@ -1,6 +1,7 @@
 """What is seen of a kit (kits.py): barriers, Illusions, clones, drones, spirits, flames. The client draws none of them by itself: it waits for the server
 to create them, as it does with the enemies (docs/upgrades.md). These are the ways, all of them the client's own:
-- a barrier is a SummonedShieldEntity with its row of SkillLite/SkillShieldInfo. It stops the bullets of enemies in the client and lets those of the
+- a barrier has a row of SkillLite/SkillShieldInfo. Most have a class of their own there (ClientType), which draws them; the client makes these by itself,
+  as the drones. The others are a SummonedShieldEntity. It stops the bullets of enemies in the client and lets those of the
   player through; the client then says that the bullet has hit the barrier, and it shows its cracks by its health;
 - an Illusion is an entity of the class that its row of BasePrefab/NPCLogicPrefab names;
 - drones and Void Spirits are made by the client itself, from the property Summon_summoneds of their owner;
@@ -19,6 +20,7 @@ import time
 import gate
 
 LOCAL = "Summon_summoneds"
+OWN = "Summon_summonedDict"  # those that are entities. Only there the client looks whether he has one: Rossi's sixth talent, Estela's Super
 FIELDS = "MagicField_magicfields"
 FIELD = -100  # magicFieldID: "a spell" (SPELL_MAGIC_FIELD). Which one is in logicClassID
 NEW_SPELL = 2  # a command of HandleTotalSkillLiteEventFromRPC
@@ -34,6 +36,8 @@ PIECE, OVERLAP = 2.0, 0.6  # OURS: seconds of an effect that lasts, and how long
 # (SkillShield1) says at its end that the Super (229) is over, but only to its owner: without him the client never lets her use it again. The Gale Barrier of
 # Tariq (110) goes with him.
 OWNED = {1, 106, 110}
+# Rows whose ClientType is a class that only the client makes (OfflineObjMgr). As a SummonedShieldEntity they would be a plain wall
+DRAWN = {1, 2, 3, 48, 49, 51, 103, 106, 109, 110, 115}
 OURS = 2  # camp: that of a player. The client knows no 1, and in any other a barrier is red, as that of an enemy
 
 
@@ -134,11 +138,23 @@ class Scenery:
                  "overTime": now + seconds, "keepTime": float(seconds), "rotation": [0.0, math.degrees(yaw), 0.0], **props}
         for who in one.seen:
             one.name = who.create_in_space(cls, copy.deepcopy(props), list(one.spot), one.name)
+            if who is self.session and self.session.avatar_id in who.guids:
+                who.set_attr(self.session.avatar_id, [OWN, one.name.decode()], props.get("prefabID") or f"shield{props['skillShieldID']}")
         return one
 
     def barrier(self, key, shield, spot, seconds, life, caught, yaw=0.0, end=None):
         """shield: a row of SkillShieldInfo. life: what it catches; infinite if nothing but its time ends it."""
         full, props = float(life) if math.isfinite(life) else 9999.0, {}
+        if shield in DRAWN:
+            one = self.put(key, "local", self.name("kit"), spot, seconds)
+            now, me = time.time(), self.session.avatar_id
+            for who in one.seen:
+                who.set_attr(me, [LOCAL, one.name], {
+                    "uid": one.name, "prefabID": f"shield{shield}", "ownerID": me.decode(), "charID": "p99039", "pos": list(one.spot), "direction": float(yaw),
+                    "camp": OURS, "level": 1, "startTime": now, "overTime": now + seconds, "keepTime": float(seconds), "duration": float(seconds), "hp": full,
+                    "maxhp": full, "customArgs": {"skillShieldID": shield}})
+            one.life, one.most, one.caught, one.end = life, life, caught, end
+            return one
         if shield in OWNED:
             me, now = self.session.avatar_id.decode(), time.time()
             props = {"Summon_ownerID": me, "Summon_directOwnerID": me, "Summon_ownerKind": 1, "Summon_startTime": now, "Summon_duration": float(seconds),
@@ -341,8 +357,12 @@ class Scenery:
     def tell(self, one):
         """The client shows how much a barrier still has."""
         if one.life > 0 and math.isfinite(one.life):
+            me = self.session.avatar_id
             for who in one.seen:
-                if one.name in who.in_space:
+                if one.way == "local":
+                    if me in who.guids:
+                        who.set_attr(me, [LOCAL, one.name, "hp"], float(one.life))
+                elif one.name in who.in_space:
                     who.set_props(one.name, {"hp": float(one.life)})
 
     def gone(self, key, broken=False):
@@ -352,6 +372,8 @@ class Scenery:
         me = self.session.avatar_id
         for who in one.seen:
             if one.way == "entity":
+                if who is self.session and me in who.guids:
+                    who.set_attr(me, [OWN, one.name.decode()], None)
                 if one.name in who.in_space:
                     who.remove_entity(one.name)
                 else:  # that client is in another place by now
@@ -390,6 +412,6 @@ def shelter(session, reached):
     """The barrier, his own or of another player, whose id is among those that a bullet has reached."""
     for owner in [session, *session.others.seen()]:
         for key, one in owner.traits.scenery.all.items():
-            if one.caught and one.name in reached:
+            if one.caught and (one.name in reached or one.way == "local" and one.name.encode() in reached):
                 return Shelter(session, owner.traits.scenery, key)
     return None

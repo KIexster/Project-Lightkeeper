@@ -35,7 +35,7 @@ are open from the start, because most of those quests are not there yet.
 | 41 to 45 | `passive2_1` to `_5` | the steps of Weapon Mastery: 0 or 1 |
 | 51 to 53 | `speciality_1` to `_3` | the traits: 0 or 1 |
 | 61 to 66 | `talent_1` to `_6` | the Talent Tree: 0 or 1 |
-| 71 to 77 | `halo_0` to `_6` | what comes after it for four of the characters |
+| 71 to 77 | `halo_0` to `_6` | what comes after it for five of the characters |
 
 `Reliquary_nowReliquaryDataDict["skillActiveLevelData"]` has the same once more for the character that the player is now, by the numbers of the abilities. The
 client asks it in a fight (`ReliquaryComponent.GetSkillLevel`, `IsPerkUnlocked`).
@@ -207,25 +207,39 @@ characters has used all abilities on the practice range of the game without an e
 read as those of level 1. Energy that a talent gives back while the ability still runs was lost when it ended (`Abilities.refund`); now it stays.
 
 **Without effect here, and why:** what makes Illusions and clones hold out longer or draw fire (enemies do not attack them); taunting for others (enemies only look for players); that somebody
-cannot be silenced (nobody does that here); Cassian's faster throw near a flame (the client's own); icons for Cassian's states (the client has none).
+cannot be silenced (nobody does that here); Cassian's faster throw near a flame (the client's own).
 
-Ours: Siorra and Wolf finish off whoever has 5 % of the health or less, but no boss; Finnala's trait 2 holds an enemy for a second (the 9 of the text would hold him for good); Maru's
+Ours: Siorra and Wolf finish off whoever has 5 % of the health or less, but no boss; Maru's
 Engulf takes all its energy in the 8 seconds that the game gives it; Tariq knocks out for a second whom both blows of the scimitars hit; Jolder gets 4 Rage for a hit; and a Super that takes less
 energy lasts longer instead, as its energy runs with the time here. `tools/test_points.py` measures points of the texts that are easy to miss, and `tools/test_together.py` that each of these talents does as much beside the others as alone.
 
+**Corrupt and Suppression** are two states that the texts of many characters give to an enemy, with one meaning for all (`common_qinshi_ratio`, `common_yizhi_ratio`). **Corrupt:** he takes 20 % more
+damage from everybody, and gets no health back (`Kit.corrupt`, `Traits.frail`): Estela (who has Misfortune), Tan-2's Sunset, Ning Fei, Wolf and Siorra. **Suppression:** his hits hurt 30 % less
+(`Kit.suppress`, `Traits.feeble`): Jolder's Skyfall Slam, Maru's Annihilation Blast and Finnala's Scorched. The client has a row of `BuffInfo` for each element with the icon and the look (2059 to 2061,
+1793 to 1796).
+
+**A second press of the same button** is another skill. The client puts it there itself (`ChangeSkillColumn`) and says with the cast which one it was: 502 calls Jolder's shield back, 1629 sets off Ikora's
+Mini Nova, 621 is the second Voidstep of Umeko, 836 another dodge of Efrideet, 2739 more of Attal's missiles. When Jolder has her shield again the client reports `SkillEvent` 259 (`Kit.event`). Only
+then she is faster and gets Rage; if the 6 seconds run out, she gets only the Overshield.
+
 **What one sees of them** (`server/scenery.py`). The client draws nothing that somebody puts up until the server creates it. There are these ways:
 
-- **Barriers, bubbles, panels, the cage:** an entity `SummonedShieldEntity` with its row of `SkillLite/SkillShieldInfo`. The client stops the bullets of enemies at it, lets those
+- **Barriers, bubbles, panels, the cage:** each has its row of `SkillLite/SkillShieldInfo`. Most rows name a class of the client (`ClientType`) that it makes itself, from `Summon_summoneds` as the drones
+  (`scenery.DRAWN`): as anything else they would be a plain wall. The others are an entity `SummonedShieldEntity`. The client stops the bullets of enemies at it, lets those
   of the player through, and says when one has hit it. The server counts its health, and its cracks follow from that. Who it shelters is not hit until it breaks.
 - **Illusions and clones:** entities of their own. A row of `BasePrefab/NPCLogicPrefab` says of which class an Illusion is (a table that `tools/gamedata.py` now makes, too; the
   launcher brings it to those who have prepared the game before). A Clone of Ning Fei is an avatar with state 10141.
 - **Drones and Void Spirits:** the client makes them itself from the property `Summon_summoneds` of their owner.
+- **What of it is his:** the client asks `Summon_summonedDict` of the player, {entity: prefab}, whether one of his is there, as `shield65` for Rossi's cage (with talent 6 Thread Flow then sends out
+  six threads and not four) or `npc108_s` for the Illusion of Estela's Super. `Scenery.entity` writes it, `Scenery.gone` takes it out.
 - **Areas on the ground** (Ahamkara's Will, the Well, the singularity and the Debris of Ikora, Sunrise, the flames of Cassian, the storm): a spell of the kind
   `MagicFieldSpell`. The client makes it from the property `MagicField_magicfields[uid]` of the player, with `magicFieldID` -100 and the spell in `logicClassID`, and
   brings its effects, its sounds and its size along. Without the property it is gone.
 - **Projectiles and explosions that no button starts** (Attal's Mini Missiles, Gwynn's spirits on their way back, Xuan Wei's Aftermath, Tariq's howl): event 2 of
   `HandleTotalSkillLiteEventFromRPC`, a new spell: 11 its number in `SkillSpell`, 1 a number for this one, 7 and 6 where it begins, 21 and 22 at whom, 42 its direction,
   50 whose it is. The client then says whom it has hit, as with those of the player. The kit has counted that already, so the server ignores it (`Scenery.made`).
+  Three of them also hurt, and nobody had ever begun them: **950**, what Ikora the Hidden's Stellar Projection leaves in an enemy goes off a second later; **1727**, whoever has Arc energy
+  from Xuan Wei's Will Fist explodes when he comes down or is hit again; **557**, whom Efrideet's javelin throws into another enemy, or into the edge of Storm Exclusion, is hurt by that.
 - **Lightning from one to the next:** `SFX.PlayLinkEffectsByServer`. Some of these can be seen for no more than 0.15 seconds.
 - **An effect on somebody:** `SFX.PlayEffectId`; **one that flies to the player:** `SFX.PlayFlyingEffectToPlayer`.
 - **What an Illusion does:** calls of its class in the client: `AttackAccess` (its breath), `DisplayOnDestroy` (it flies at an enemy, the Sacrifice), `DisplayOnFlash`. See
@@ -233,27 +247,37 @@ energy lasts longer instead, as its energy runs with the time here. `tools/test_
 - **Anything else:** an effect in the world, `SFX.PlayEffectInWorldByServer`. The client cannot end one before its time: `ClearEffectByServer` and
   `ClearEffectInWorldByServer` look for it at the body of the player, where those of the world are not. So the server sends a long one in pieces of about two seconds.
 
+**Ikora's Supernova** pulls within 8 metres on its way and hurts every 0.5 seconds (`102_s1_01`, `_02`, `_05`). The client never begins its area for that (964), so the server goes along with the
+projectile (`Ikora.carry`), from where the client says it has begun (`Kit.flies`). **The third claw** of Xuan Wei's Super is a heavy one (`205_s1_04`); held down, the button makes one effect with all of them, and another press begins with the first.
+
 All of these are the client's own: which spell belongs to what is in the names of `SkillSpell` and in their sizes and times, which are the numbers of the same ability
 (`@102_a1_02`). Those that the makers have marked as given up are left out. Two of them also do something that was missing: **the Debris of Ikora's Mini Nova** hurts within
-4 metres every 0.6 seconds for 3 (`102_a1_02` to `_05`; ours: the burst is the first of these five times), and **Ahamkara's Will** lies where Misfortune's Guide has hit and
-around an Illusion that would have been destroyed. Enemies never shoot at an Illusion here, so ours: it has it as soon as it is there with somebody to fight, and again every 12 seconds (`108_h0_03`).
+4 metres every 0.6 seconds for 3 (`102_a1_02` to `_05`; ours: the burst is the first of these five times), and **Ahamkara's Will** lies where Misfortune's Guide has hit.
+An Illusion has none around it: by its text only one that would have been destroyed does, and enemies never shoot at an Illusion here. **Cassian's Solar Wall** (row 51) is a square of 10 metres around the
+place where he lands. Its edges give Judgment and make shots that cross them stronger, and not the whole square.
 An area is flat, so ours: it lies 0.35 metres over the ground, and what Estela has thrown at a body lies at the feet of whoever stands there. Where the floor is not even most of it was under it.
 The client says where a barrier is (`Traits.told`), but never for the one of Kabr (1774): that one is there as soon as its use counts.
-Seen in the game with all 22 characters: both abilities, the Super, the passive when it is full, and each of these effects in play. `tools/test_effects.py` tests what is sent. Not seen there: what a second
+Seen in the game with all 22 characters: both abilities, the Super, the passive when it is full, and each of these effects in play. `tools/test_effects.py` tests what is sent, and `tools/test_ability_texts.py` what the texts say and had been missing. Not seen there: what a second
 player gets of it.
 
 Everything of a player has **camp 2**. The client does not know a camp 1 (`UConst.IsFriendNew` reports an error), and in any other camp a barrier is red, as that of an enemy.
-The dome of Jolder's Super also needs `Summon_ownerID`. The client sets `isDuringSuperAbility229` when the Super begins and clears it when the dome ends
+The dome of Jolder's Super also needs its owner. The client sets `isDuringSuperAbility229` when the Super begins and clears it when the dome ends
 (`SkillShield1.OnFinish`), on the owner of the dome, whom it looks up there. Without him the flag stays, and the button of the Super does nothing until the game is started again.
 Where a thing belongs, the client says: event 23 of `HandleTotalSkillLiteEventFromRPC` is
 `{64: [effect, entity, skill], 205: {9: {pos}, 13: {pos, direction}, 5: {aimTarget}}}`, 9 for where a projectile has landed and 13 for what the skill makes.
 Other players in the same place see it all, but who comes later does not see the barriers and summons that are there already.
 
+**What a node changes in the client itself** (`server/inborn.py`). Parts of an ability ask `HasSkill` of the player, as the beam of Stellar Projection for a second turn (talent 6 of the other Ikora),
+or Thread Flow for two more threads (talent 6 of Rossi-11). For a passive skill that is true only when its `servercid` in `SkillLite_skillData` is not 0; the `cid` alone starts just what the
+passive does by itself. Other parts wait for a number in `SkillTrait_spellActivateInfo` of the player, {trait: level}: 12 is the refraction of Voltaic Slam (talent 1 of Kabr), 32 and 180 are the
+picture of Finnala's talent 1. Without them the damage of these nodes is missing, as the client is the one that finds who is hit.
+
 **What the client shows of a state** (`server/buffs.py`). The icon with its time comes from `BuffLite_syncBuffData[cid]` and `BuffLite_detailBuffData[cid]`; what it looks like is in
 `SkillLite/BuffInfo`. **Invisible** is more than a buff: `State.EnterStateFromRPC("Invisible", ...)` makes the body and the weapons transparent and takes the player off the radar, and the client
 says of every enemy that it cannot see him. It ends that state itself when he shoots or uses an ability, and tells us so (state command 121). The server had only sent the button of
 Siorra's Shroud, so nothing of it was seen, and the enemies went on shooting at her. Now they lose her at once and forget her after half a second. Phantom Touch does not end the
-invisibility, a shot (that misses, too) and Phantom Strike do. Others are invisible for a moment, too (`Buffs.unsee`): Jaren and Ning Fei have a look of their own, in Solar and in Arc (`buffs.LOOKS`).
+invisibility, a shot (that misses, too) and Phantom Strike do. Others are invisible for a moment, too (`Buffs.unsee`): Jaren has a look of his own, in Solar, and Ning Fei that of
+Efrideet in Competition, in Arc (`buffs.LOOKS`). A row of `BuffInfo` with a look of its own covers that: the one with the name of his invisibility (200) is Umeko's, in Void, and is not shown.
 Ours: the look of Siorra, which is that of Umeko's Void (there is none for her), and the half second.
 
 **A passive that is charged.** `Kit.empowers` names the abilities that it makes stronger if he uses them now. The client has two buffs for it that only let a button glow: 1724 for the

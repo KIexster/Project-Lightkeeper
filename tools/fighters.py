@@ -11,6 +11,7 @@ from simfight import check, clock, combat, done  # noqa: E402
 import abilities  # noqa: E402
 import kits  # noqa: E402
 import relics  # noqa: E402
+import scenery  # noqa: E402
 import traits  # noqa: E402
 
 M, N, FAR = b"M" * 16, b"N" * 16, b"F" * 16  # 10 metres before him, 2 metres beside that one, and 60 metres away
@@ -100,6 +101,12 @@ def seen(*args, **kwargs):
         s.sent.append((cls, props))
         return name
     s.create_in_space = make
+
+    def drawn(who, path, what):
+        """What the client makes by itself: a barrier is told as the entities are."""
+        if len(path) == 2 and path[0] == scenery.LOCAL and what and "skillShieldID" in what["customArgs"]:
+            s.sent.append(("barrier", {"skillShieldID": what["customArgs"]["skillShieldID"], "camp": what["camp"], "Summon_ownerID": what["ownerID"]}))
+    s.set_attr = drawn
     s.remove_entity = lambda name: (s.guids.pop(name, None), s.in_space.pop(name, None))
     s.entity_call = lambda name, *args, **kwargs: s.sent.append((name, args))
     s.set_props = lambda name, props: s.sent.append((name, props))

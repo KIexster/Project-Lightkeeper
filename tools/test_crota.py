@@ -62,7 +62,7 @@ def bridge(dungeon):
     plan, level = missions.plan(dungeon), missions.script(dungeon)
     home, yaw = missions.begin(dungeon)
     at = next(n for n, step in enumerate(plan) if "zone" in step)
-    held, over, way, champions, after = plan[at:at + 5]
+    (held, over), (way, champions, after) = plan[at:at + 2], plan[-3:]
     check("two Spread champions over there, before the last Gatekeepers", [enemy[0] for enemy in champions["enemies"]] == [crota.SPREAD] * 2, True)
     check("one goes there first", way["at"] == after["gatekeepers"]["spot"] and way["back"] == after["back"], True)
     plate, seconds = held["zone"]
@@ -79,16 +79,99 @@ def bridge(dungeon):
         enemies = [enemy[1] for step in part for enemy in step.get("enemies", ())]
         check("only enemies on this bank", bool(enemies) and all(crota.math.dist(pos, bank) < crota.math.dist(pos, other) for pos in enemies), True)
     swordsmen = {crota.BEARER, crota.GATEKEEPER}
-    check("both banks have the whole roster, without those of the swords", collections.Counter(e[0] for step in plan for e in step.get("enemies", ()))
+    check("both banks have the whole roster, without those of the swords", collections.Counter(
+        e[0] for group in [*(step.get("enemies", ()) for step in plan), *after["passage"]["groups"]] for e in group)
           == {kind: count for kind, count in missions.listed(dungeon).items() if kind not in swordsmen}, True)
     check("places for everybody", [len(swords[kind]) for kind in ("relics", "stands", "guards")] == [5, 5, 2] and len(swords["bearers"]) == 3 and len(swords["knights"]) == 2, True)
     near = lambda spot, bank, other: crota.math.dist(spot, bank) < crota.math.dist(spot, other)  # noqa: E731
     check("bearers on this side, Gatekeepers on that one", all(near(e[1], home, far) for kind in ("bearers", "knights") for e in swords[kind])
           and all(near(e[1], far, home) for e in (*swords["guards"], *after["gatekeepers"]["guards"])), True)
+    for size in (1, 2, 3):
+        hidden_way(dungeon, after["passage"], size)
     for size in (1, 2, 6):
         (signs if "altars" in swords else cross)(dungeon, plan, at, size)
     plate_kept(swords["plate"], home, far)
     check("symbols only in the harder form", "altars" in swords, dungeon == 200606)
+
+
+def hidden_way(dungeon, way, size):
+    """After the Bridge: the door for two, the Chalice, two walls with a Shrieker each, the podium and the chest."""
+    (host, team), made, timers, told = team_of(size), {}, [], []
+    last = team[-1]
+    host.dungeon, things, far = dungeon, missions.script(dungeon), (-650.0, -1142.0, 646.0)
+    place = lambda key: tuple(missions.place(things[key]))  # noqa: E731
+
+    def create(cls, props, spot, *more):
+        eid = b"%s%d" % (cls.encode(), len(made))
+        made[eid] = dict(props)
+        host.guids[eid] = 1
+        return eid
+
+    def reinforce(enemies):
+        for kind, *_ in enemies:
+            eid = b"foe%d" % (len(host.helpers) + 1)
+            made[eid], host.monsters[eid] = {"kind": kind}, 100.0
+            host.helpers.append(eid)
+    host.create_in_space, host.reinforce = create, reinforce
+    host.set_props = lambda eid, props: made[eid].update(props)
+    host.remove_entity = lambda eid: made.pop(eid) and host.guids.pop(eid, None)
+    host.later = lambda seconds, step, what: timers.append(what)
+    host.set_attr = lambda *args: None
+    host.enemies.find = lambda eid: SimpleNamespace(prefab_id=made[eid]["kind"])
+    host.crew.standing = host.crew.members = lambda: team
+    for who in team:
+        who.dungeon, who.position, who.combat.dead, who.leviathan.buff = dungeon, far, False, lambda *args: None
+        who.triumphs.happened = lambda event, who=who, **facts: told.append((who, facts["interactID"]))
+        who.set_props = host.set_props
+
+    def turn(times=1):
+        for _ in range(times):
+            calls, timers[:] = timers[:], []
+            for call in calls:
+                call()
+    path, host.helpers[:] = crota.Passage(host.acts, way), []
+    state = lambda key: made.get(host.acts.scene.get(key), {})  # noqa: E731
+    walls = [wall for wall, *_ in way["walls"]]
+    check("door and walls are shut", state(way["door"])["Status_state"] == crota.DOOR_SHUT and all(
+        state(wall)["canPassBuffID"] == crota.LIGHT for wall in walls), True)
+    host.position = way["plates"][0]
+    turn(2)
+    check("the door needs two, or one who is alone", path.open, size == 1)
+    last.position = way["plates"][0 if size == 1 else 1]
+    turn(2)
+    check("the door is open, the Chalice is there", path.open and state(way["door"])["Status_state"] == crota.DOOR_OPENS and path.eid in made, True)
+    check("the first enemies", len(host.helpers), len(way["groups"][0]))
+    for who in team:
+        who.position = place(way["cup"])
+    path.use(path.eid, host)
+    check("one can put it down from now on", path.usable, True)
+    turn(crota.FULL + 3)
+    check("nobody takes it from him: it stays in his hands", path.who is host and path.light == crota.FULL and path.lit == ([host] if size == 1 else []), True)
+    if size > 1:
+        path.use(path.eid, last)
+        check("who gave it away is Enlightened", path.lit == [host] and path.who is last, True)
+    host.position = way["walls"][0][2]
+    turn()
+    check("in front of the wall nothing wakes up", path.eyes == [None, None], True)
+    for n, (wall, glow, spot, eye) in enumerate(way["walls"]):
+        host.position = tuple(spot[i] + (eye[i] - spot[i]) * 0.3 for i in range(3))
+        turn()
+        check("the Shrieker behind it wakes up", made[path.eyes[n]]["kind"].count("Shrieker") == 1 and wall in host.acts.scene, True)
+        turn(2)
+        host.monsters[path.eyes[n]] = 0
+        turn()
+        check("it is dead and the wall is gone", path.eyes[n] == crota.GONE and wall not in host.acts.scene and glow not in host.acts.scene, True)
+    check("all of them came, once", len(host.helpers), sum(map(len, way["groups"])))
+    path.use(path.podium, team[0] if size > 1 else simfight.session())
+    check("only the carrier puts it down", path.chest is None, True)
+    path.use(path.podium, path.who)
+    check("the Chalice stands there", state(way["podium"])["placeChaliceEntityID"] == path.eid.decode() and not path.light and not path.usable, True)
+    for who in (*team, *team):
+        who.position = place(way["chest"])
+        check("the chest is there for all", path.use(path.chest.eid, who), True)
+    check("one Triumph each", told == [(who, crota.HIDDEN_CHEST) for who in team], True)
+    path.use(path.eid, host)
+    check("nobody takes the Chalice any more", path.light, 0)
 
 
 def team_of(size):
@@ -104,7 +187,7 @@ def team_of(size):
 
 def cross(dungeon, plan, at, size):
     """The swords, one after the other or several at once, and the last Gatekeepers."""
-    over, after = plan[at + 1], plan[at + 4]
+    over, after = plan[at + 1], plan[-1]
     home, far = over["back"][0], over["crossing"]["far"]
     hero, team = team_of(size)
     hero.dungeon, hero.strikes.data, hero.mission, hero.step, hero.arrived = dungeon, b"data", dungeon, at + 1, True
@@ -233,7 +316,7 @@ def cross(dungeon, plan, at, size):
             who.position = home
             duel.turned_back(who, over["back"])
         check("each sword is another one of the script", len(set(relics)), count)
-        hero.step, held[:] = at + 4, []
+        hero.step, held[:] = len(plan) - 1, []
         hero.acts.begin(after)
         duel = hero.acts.duel
         check("two last Gatekeepers", len(of(crota.GATEKEEPER)), 2)
@@ -1077,14 +1160,14 @@ def hidden_chest(dungeon):
     secret = crota.Secret(one.acts, door, chest)
     secret.watch()
     check("the door is shut", made[b"Door"][-1][1]["Status_state"] == crota.DOOR_SHUT and len(later) == 1, True)
-    secret.use(secret.eid, one)
+    secret.use(secret.chest.eid, one)
     check("nobody opens the chest from far away", not told, True)
     other.position = tuple(missions.place(things[door]))
     later.pop()()
     check("somebody is at the door: it opens, once", made[b"Door"][-1][1]["Status_state"] == crota.DOOR_OPENS and not later, True)
     for who in (one, other, other):
         who.position = tuple(missions.place(things[chest]))
-        check("the chest is his", secret.use(secret.eid, who), True)
+        check("the chest is his", secret.use(secret.chest.eid, who), True)
     check("each gets his Triumph, once", told == [(one, "ActiveInteract", 196), (other, "ActiveInteract", 196)], True)
     check("each sees only his own open", [who for who, _ in made[b"TreasureBoxBase"][1:]] == [one, other], True)
     check("other things are none of its business", secret.use(b"something", one), False)

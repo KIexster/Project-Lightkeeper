@@ -45,7 +45,7 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 - **The hidden chest** (`crota.Secret`, both forms): along the wall on the left there is a door, and the chest is behind it
   ([1:42](https://www.youtube.com/watch?v=5_eodwoVrUU&t=102s)). The level script has both (`模型门`, `隐藏宝箱`), near the sixth lantern. It gives no items, but
   Triumph 17029, which waits for the button 196 in this space, and that gives a chat emote. Each player opens it for himself. Ours: the door opens when
-  somebody is within 6 metres; the script gives it no button. The one of the Bridge is still missing.
+  somebody is within 6 metres; the script gives it no button.
 
 ## The Bridge (200602 and 200606)
 
@@ -72,7 +72,13 @@ Code: `crota.crossing` (the steps), `crota.Totems`, `deathsingers.Crossing` and 
    At the far totems only those stop who come from there; the script has places for more.
 5. **Two Spread champions** (7:31), where the script has places for them (`刷怪笼-对面左勇士2`, `右`). The roster has four of them; the other two stay on the near bank.
 6. **The last Gatekeepers** (7:31). The Chalice stands at the back. Who touches it makes the whole team Enlightened, everybody can take a sword from a pedestal, and two
-   Gatekeepers have to die by them. Then the way goes on to the end of the far bank.
+   Gatekeepers have to die by them. Then the encounter is over (7:55). The other fights of the far bank come before the two champions; until 2027-01-01 they came
+   after the Gatekeepers, and with them those of the passage, so nobody could win without going through it.
+7. **The hidden chest** (7:55 to 9:04, `crota.Passage`), after the reward and "STAY". On the left is "Explore to receive an additional reward." (the client's text).
+   Two players stand on the two sides of the door at the back. One lifts the Chalice behind it; when it is full another takes it from him, and he is Enlightened and
+   can go through a green wall (`过滤门`, `canPassBuffID` 2790). Behind each of the two walls a Shrieker wakes up, and when it is dead the wall is gone. Thralls are in
+   there, too, as in the pictures of the video at 8:30. The Chalice goes onto the podium at the end, and then the chest is there: Triumph 17030 and its emote.
+   Ours: one player alone opens the door, and has the light himself when the Chalice is full; a full Chalice stays in one's hands; the client leaves after 10 minutes instead of 100 seconds.
 
 Who dies with a sword loses it: it lies again where the script has the bearer, and its Gatekeeper waits. After 30 minutes it goes on without the swords, so that nobody is stuck (ours).
 

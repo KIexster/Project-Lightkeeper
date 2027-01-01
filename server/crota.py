@@ -32,6 +32,8 @@ SUBMIT, BUILDS = 203, 40.0  # InteractData, "Submit Enlightenment" (Interact_Sav
 LOCKED, LIGHTS = "gt02076", "gt02075"
 SECRET = "模型门", "隐藏宝箱"  # the door and the hidden chest behind it
 HIDDEN_CHEST = 196  # InteractData: the Triumphs 17029 and 17030 wait for this one
+EXPLORE = "TID_ETS_Raid_Crota_2_NOD.EmnH8QRSV5KQAdraXzzhFf"  # "Explore to receive an additional reward."
+ON_PLATE, WAKES = 2.0, 30.0  # metres from a side of the door at the back of the Bridge; to a Shrieker, for who is behind its wall. Ours
 DOOR_SHUT, DOOR_OPENS, AT_DOOR = 48, 80, 6.0  # Status_state (UConst.SceneEntityStatus: INTERACTABLE, Openning); metres, ours
 PUT, BESIDE_IT = 201, 3.0  # InteractData, "Place Chalice" (Interact_Save_Chalice); metres from the podium to the Chalice, ours
 # The lanterns where the Chalice is put down; ours. The script has podiums at eleven of them, and no champion at 1 and at 16: that one is beside the last plate
@@ -245,7 +247,8 @@ def crossing(plan, things):
     far = min((tuple(missions.place(thing)) for thing in things.values() if thing["Type"] == "ProcessRebornPoint"),
               key=lambda spot: math.dist(home, spot))
     yaw = math.atan2(far[0] - home[0], far[2] - home[2])
-    banks = {home: [], far: []}
+    banks, secret = {home: [], far: []}, []
+    cages = spots(r"刷怪笼-(奴仆|骑士)[12]-\d|尖啸者[12]")  # on the way to the hidden chest. Live the encounter is over before it
     # Two of the four Spread champions wait over there, before the last Gatekeepers (https://www.youtube.com/watch?v=5_eodwoVrUU 7:31). The script has places
     # for them on both sides, and the general plan puts all of them on this one
     posts = spots("刷怪笼-对面[左右]勇士2")
@@ -254,6 +257,8 @@ def crossing(plan, things):
             those = [enemy for enemy in fight["enemies"] if enemy[0] not in (BEARER, GATEKEEPER)]  # they come with the swords
             here = [enemy for enemy in those if enemy[0] == SPREAD]
             those = [enemy for enemy in those if enemy not in here[len(here) // 2:]]
+            secret += [enemy for enemy in those if min(math.dist(enemy[1], cage) for cage in cages) < BESIDE]
+            those = [enemy for enemy in those if enemy not in secret]
             way = plan[index - 1]
             bank = min(banks, key=lambda pos: math.dist(pos, way["at"]))
             if those:
@@ -289,10 +294,11 @@ def crossing(plan, things):
         {"hold": LONGEST, "text": "Kill the sword bearers. With the Chalice's light, carry each sword across and kill its Gatekeeper.", "at": home,
          "waves": [], "sets": [(bridge, GROWING)], "crossing": swords, "sword_crossing": True, "back": (home, yaw), "floor": floor},
         {"go": missions.GO, "at": last["spot"], "range": NEAR, "back": (far, yaw), "floor": far[1] - missions.FALL},
+        *fights(far),
+        {"go": missions.GO, "at": last["spot"], "range": NEAR, "back": (far, yaw), "floor": far[1] - missions.FALL},
         {"fight": missions.FIGHT, "enemies": [(SPREAD, spot, look + 180) for spot in posts]},
         {"hold": LONGEST, "text": "Touch the Chalice, take the swords and defeat the last Gatekeepers.", "at": last["spot"],
-         "waves": [], "gatekeepers": last, "back": (far, yaw), "floor": far[1] - missions.FALL},
-        *fights(far)]
+         "waves": [], "gatekeepers": last, "back": (far, yaw), "floor": far[1] - missions.FALL, "passage": passage(secret, things)}]
     totems = [key for key, thing in things.items() if thing["Type"] == TOTEM]
     return [{**step, "totems": totems} for step in steps]
 
@@ -396,15 +402,30 @@ def feat(dungeon, done, lamps):
     return None
 
 
-class Secret:
-    """The hidden chest of the Abyss, behind a door at the sixth lantern (https://www.youtube.com/watch?v=5_eodwoVrUU 1:42). Everybody opens it for himself. There
-    is nothing in it, but it finishes a Triumph, and that gives an emote. Ours: the door opens when somebody comes near."""
-    def __init__(self, acts, door, chest):
-        self.acts, self.session, self.door, self.chest = acts, acts.session, door, chest
-        things = missions.script(self.session.dungeon)
-        self.spot, self.at_door, self.open, self.found = tuple(missions.place(things[chest])), tuple(missions.place(things[door])), False, []
-        acts.set(door, {"Status_state": DOOR_SHUT})
+class Chest:
+    """A hidden chest. Everybody opens it for himself. There is nothing in it, but it finishes a Triumph, and that gives an emote."""
+    def __init__(self, acts, chest):
+        self.spot, self.found = tuple(missions.place(missions.script(acts.session.dungeon)[chest])), []
         self.eid = acts.set(chest, {"Status_state": strikes.CLOSED, "BornStatus_bornState": 2, **strikes.usable(HIDDEN_CHEST, 0, None)})
+
+    def use(self, eid, who):
+        if eid != self.eid or who in self.found or who.combat.dead or not who.position or math.dist(who.position, self.spot) > AT_DOOR:
+            return eid == self.eid
+        self.found.append(who)
+        with who.crew.only():
+            who.set_props(eid, {"Status_state": strikes.OPENED})
+        who.triumphs.happened("ActiveInteract", interactID=HIDDEN_CHEST, spaceno=who.spaceno)
+        return True
+
+
+class Secret:
+    """The hidden chest of the Abyss, behind a door at the sixth lantern (https://www.youtube.com/watch?v=5_eodwoVrUU 1:42). Ours: the door opens when
+    somebody comes near."""
+    def __init__(self, acts, door, chest):
+        self.acts, self.session, self.door, self.open = acts, acts.session, door, False
+        self.at_door = tuple(missions.place(missions.script(self.session.dungeon)[door]))
+        acts.set(door, {"Status_state": DOOR_SHUT})
+        self.chest = Chest(acts, chest)
 
     def watch(self):
         """Timers belong to one step, so each step begins it anew."""
@@ -417,13 +438,27 @@ class Secret:
         self.session.later(0.5, self.session.step, self.watch)
 
     def use(self, eid, who):
-        if eid != self.eid or who in self.found or who.combat.dead or not who.position or math.dist(who.position, self.spot) > AT_DOOR:
-            return eid == self.eid
-        self.found.append(who)
-        with who.crew.only():
-            who.set_props(eid, {"Status_state": strikes.OPENED})
-        who.triumphs.happened("ActiveInteract", interactID=HIDDEN_CHEST, spaceno=who.spaceno)
-        return True
+        return self.chest.use(eid, who)
+
+    def dead(self, who):
+        pass
+
+
+def passage(enemies, things):
+    """The way to the hidden chest of the Bridge, from the level script, with the enemies who are there: before the first wall, between the two, behind them."""
+    key = {name(thing): at for at, thing in things.items()}
+    at = {label: tuple(missions.place(things[key[label]])) for label in ("过滤门1", "过滤门2", "尖啸者1", "尖啸者2")}
+    walls = [(key[f"过滤门{n}"], key[f"门特效{n}"], at[f"过滤门{n}"], at[f"尖啸者{n}"]) for n in (1, 2)]
+    groups = [[], [], []]
+    for enemy in enemies:
+        groups[next((n for n, (_, _, wall, eye) in enumerate(walls) if not beyond(enemy[1], wall, eye)), 2)].append(enemy)
+    return {"door": key["结尾开门"], "plates": [tuple(missions.place(things[key[label]])) for label in ("触发器开门左", "触发器开门右")], "walls": walls,
+            "cup": key["圣杯-连通关"], "podium": key["圣杯底座2"], "chest": key["隐藏关宝箱"], "groups": groups}
+
+
+def beyond(spot, wall, eye):
+    """Whether he has gone through a wall. eye: the Shrieker behind it."""
+    return (spot[0] - wall[0]) * (eye[0] - wall[0]) + (spot[2] - wall[2]) * (eye[2] - wall[2]) > 0
 
 
 DARK_SECONDS = 60
@@ -658,6 +693,83 @@ class Chalice:
             self.back()
         if who in self.lit:
             self.dim(who)
+
+
+class Passage(Chalice):
+    """The hidden chest of the Bridge, after the reward (https://www.youtube.com/watch?v=5_eodwoVrUU 7:55 to 9:04). Two players open the door at the back.
+    One lifts the Chalice behind it, and when it is full another takes it from him. He is Enlightened then and can go through a green wall, where a
+    Shrieker wakes up. When it is dead the wall is gone. The Chalice goes onto the podium at the end, and the chest is there."""
+    def __init__(self, acts, way):
+        super().__init__(acts.session, way["cup"])
+        self.acts, self.way, self.chest, self.open, self.usable = acts, way, None, False, False
+        self.eyes = [None, None]  # the Shriekers: an entity, or GONE when it is dead
+        acts.set(way["door"], {"Status_state": DOOR_SHUT})
+        for wall, glow, *_ in way["walls"]:
+            acts.set(wall, {"canPassBuffID": LIGHT})
+            acts.set(glow, {})
+        self.podium = acts.set(way["podium"], {"Interact_num": 0})
+        text = f"ZH_STR(, {EXPLORE}.Data"
+        strikes.objective(self.session, EXPLORE.rsplit(".", 1)[1], f"{text}.nodeTitle)", f"{text}.bbList.0.style3_promptText)", 0, 1, False)
+        self.watch()
+
+    def watch(self):
+        session, here = self.session, [who.position for who in self.session.crew.standing() if who.position]
+        if not self.open:
+            left, right = self.way["plates"]
+            sides = {min((left, right), key=lambda plate: math.dist(plate, spot)) for spot in here if min(math.dist(spot, left), math.dist(spot, right)) < ON_PLATE}
+            if sides and (len(sides) == 2 or len(session.crew.members()) < 2):
+                self.open = True
+                self.acts.set(self.way["door"], {"Status_state": DOOR_OPENS})
+                self.lay()
+                session.reinforce(self.way["groups"][0])
+        for n, (wall, glow, spot, eye) in enumerate(self.way["walls"]):
+            if self.eyes[n] is None and any(math.dist(one, eye) < WAKES and beyond(one, spot, eye) for one in here):
+                before = set(session.helpers)
+                session.reinforce(self.way["groups"][n + 1])
+                self.eyes[n] = next((eid for eid in session.helpers if eid not in before and "Shrieker" in session.enemies.find(eid).prefab_id), GONE)
+            if self.eyes[n] not in (None, GONE) and session.monsters.get(self.eyes[n], 0) <= 0:
+                self.eyes[n] = GONE
+                self.acts.set(wall, GONE)
+                self.acts.set(glow, GONE)
+        session.later(0.5, session.step, self.watch)
+
+    def schedule(self):
+        """When it is full it waits for somebody who takes it. Is there nobody, he has its light and keeps it: he has to go on alone. Ours"""
+        if self.light < FULL:
+            return super().schedule()
+        if not any(one is not self.who and one not in self.lit for one in self.session.crew.standing()):
+            self.lit = [*(one for one in self.lit if one is not self.who), self.who]
+            self.who.leviathan.buff(self.who.avatar_id, LIGHT)
+
+    def show(self):
+        usable = bool(self.light) and not self.chest
+        if usable != self.usable:
+            self.usable = usable
+            self.session.set_props(self.podium, strikes.usable(PUT, 0, None) if usable else {"Interact_num": 0})
+
+    def take(self, who):
+        super().take(who)
+        self.show()
+
+    def back(self):
+        super().back()
+        self.show()
+
+    def use(self, eid, who):
+        if self.chest and self.chest.use(eid, who):
+            return True
+        if eid == self.podium:
+            if self.usable and who is self.who and not who.combat.dead:
+                self.back()
+                self.session.set_props(self.podium, {"placeChaliceEntityID": self.eid.decode()})
+                self.chest = Chest(self.acts, self.way["chest"])
+                self.session.set_props(self.eid, {"Interact_num": 0})
+            return True
+        if eid != self.eid or self.eid is None:
+            return False
+        if not self.chest:
+            super().use(eid, who)
+        return True
 
 
 RUNE_MODEL = "s3127"

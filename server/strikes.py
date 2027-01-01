@@ -46,7 +46,7 @@ CARRY = "10001"  # SkillLiteTransformData: the player carries an orb. It is a we
 HAND = "temporary_weapon"  # its slot
 CLOSED, OPENED = 2 << 16, 3 << 16  # Status_state of a chest
 FILM = 60.0  # seconds after which the strike begins even if the client does not say that the film is over
-HAVEN, LEAVE = 100101, 220.0  # the space; seconds until the client leaves a strike by itself
+HAVEN, LEAVE, SECRET = 100101, 220.0, 600.0  # the space; seconds until the client leaves a strike by itself; for the way to the hidden chest of the Bridge, ours
 FAR = 40.0  # metres: the player would not see a chest that is farther away
 AWAY = 100.0  # metres from the chest: another player of the mission gets what is in it at once. Ours
 IDLE, MATCHING, CONFIRMING, STARTING, PLAYING, FOUND = 0, 1, 2, 4, 5, 12  # UConst.ActivityStateEnum
@@ -1289,6 +1289,8 @@ class Strikes:
             self.treasure()
         for one in team:
             one.succeed(seconds)
+        if session.story and "passage" in session.story[-1]:
+            session.acts.secret = crota.Passage(session.acts, session.story[-1]["passage"])
         self.course, self.events = None, []
 
     def succeed(self, seconds):
@@ -1351,6 +1353,8 @@ class Strikes:
         if not practice:
             gate.DB.save()
         wait = 5.0 if self.game and not self.game.box else LEAVE - 120.0  # until the page with the result comes by itself: time for the chest
+        if won and session.story and "passage" in session.story[-1]:
+            wait = SECRET  # and for the hidden one
         return {"isSucceed": won, "mvp": self.best().session.avatar_id.decode(), "gameplayID": self.gameplay, "logicEndTime": time.time(),
                 "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": wait, "hightRewrad": self.better, "taskFlag": False,
                 "recordResultData": {int(kind) if kind.isdigit() else kind: n for kind, n in best.items()},

@@ -2027,6 +2027,10 @@ class Routes(unittest.TestCase):
                 self.assertEqual(len(set(cores)), 3)
                 self.assertEqual({len(step["breaks"]) for step in story if "breaks" in step}, {2 if harder else 1})
                 self.assertEqual(any("burns" in step for step in story), harder)
+                final = [enemy[0] for step in story if step.get("fight") == breakin.FINAL for enemy in step["enemies"]]
+                self.assertEqual((final.count(breakin.GREAT), final.count(breakin.DRONES)), (2 if harder else 1, 2))
+                early = [step for step in story if any(enemy[0] == breakin.DRONES for enemy in step.get("around", ()))]
+                self.assertEqual([step["breaks"][0][0] for step in early], cores[1:2] if harder else [])  # the second round
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.cannon)
 

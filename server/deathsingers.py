@@ -16,8 +16,8 @@ import random
 import re
 
 import combat
-import crew
 import crota
+import lines
 import missions
 import strikes
 
@@ -189,7 +189,7 @@ class Blade(Sword):
 
 class Told:
     """What stands on the left of the screen in a part of the raid: each player sees what he can do next. Ours"""
-    NODE, TITLE, told = crew.ALONE + "Swords", "The Bridge", None  # told: player -> what he sees
+    NODE, TITLE, told = lines.ALONE + "Swords", "The Bridge", None  # told: player -> what he sees
 
     def watch(self):
         """What they have and what is there change in many places, so this looks by itself."""

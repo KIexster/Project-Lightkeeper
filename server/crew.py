@@ -20,6 +20,7 @@ import traceback
 
 import bots
 import gate
+import lines
 import others
 import social
 
@@ -30,7 +31,6 @@ OWN = b"Avatar", b"PlayerAvatar", b"SparrowVehicle"  # classes that others.py sh
 APART = 1.2  # metres between two players when all are taken somewhere
 CALLS = "Audio.PlayAudioByBank", "Task.StartEtsTaskNode", "Task.EndEtsTaskNode", "SetMonsterHpUI", "ScreenNotify"  # what the mission tells the player of the host, and is for all
 PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
-ALONE = "own"  # a line on the left of the screen whose node begins like this is for one player only. Every other one of the host is for all
 KNOWN = 1.5  # seconds until the client knows a boss, before his health can be on the screen
 KEPT = 300.0  # so long a place is held (held), and a PvP match goes on without any player, for one who may come back: a match takes about that long, and starting the game again 80 seconds (ours)
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
@@ -390,7 +390,7 @@ class Crew:
         if path[0] == "Task_taskUIControlNodes":
             if len(path) == 2:
                 (self.lines.discard if value is None else self.lines.add)(path[1])
-            if path[1].startswith(ALONE):
+            if path[1].startswith(lines.ALONE):
                 return
         if not self.host and path[0] == "Task_taskUIControlNodes":
             self.journal.node(path, value, oper)

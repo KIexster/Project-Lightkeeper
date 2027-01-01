@@ -16,7 +16,8 @@ way for one player, which should help less the more players there are. How the p
 things (`courses.Script.called`). Before, its steps were worked out by `missions.py` alone: no portals, no screens, and Issakis behind a wall.
 **The shock waves of Issakis, harder form** (`tabernacle.ROW`): three right after each other each time, and tall ones from the first round on (first video
 24:33-26:03, [the other one](https://www.youtube.com/watch?v=KHZuWgxXDvw) 31:00). Ours: 1.5 seconds from one to the next. A jump takes 1.05 seconds in the game,
-so who is alone gets over all three without any ability. The line on the left counts them. Who misses
+so who is alone gets over all three without any ability. The line on the left counts them; it says
+"Jump now!" 0.8 seconds before each wave (`AHEAD`, also in the normal form), as a jump is in the air from 0.1 to 1.05 seconds after the button. Who misses
 all three loses 450 of 750 with our damage, so nobody dies of it with a full shield.
 
 **The passcodes of The Menace Above, harder form** (`codes.py`, `nodes`). The client has all of it (`RaidHopePortalScreen`: `inHardMode`, `graphicTagShowTime`,

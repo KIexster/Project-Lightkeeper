@@ -140,11 +140,14 @@ for i, step in enumerate(cores):
     warn = pending.pop()
     pending.clear()
     warn()
-    check("warn first", warnings == [tabernacle.JUMP] and not wounds, True)
+    check("say first that it comes", warnings == ["Arc wave is coming."] and not wounds, True)
+    pending.pop(0)()
+    check("then when to jump", warnings[1:] == [tabernacle.JUMP] and not wounds, True)
     pending.pop(0)()
     check("a jump is safe, a low platform only in round one", wounds == (["guest"] if i else []), True)
     check("restore the core objective", warnings[-1] == step["fight"], True)
     s.landed, guest.landed = True, False
+    pending.pop(0)()
     pending.pop(0)()
     pending.pop(0)()
     check("the next wave hits the grounded player", wounds[-1] == "host", True)
@@ -207,8 +210,10 @@ check("no hit does anything to him", s.acts.struck(boss, enemy, {"hit": True}, 1
 wounds.clear()
 s.landed, guest.landed, guest.position = True, True, (base[0], base[1] + 3, base[2])
 passes(tabernacle.EVERY - tabernacle.WARNING)
+check("they are told that it comes", shown["guest"] == "Arc wave is coming." and not wounds, True)
+passes(tabernacle.WARNING - tabernacle.AHEAD)
 check("they are told to jump", shown["guest"] == tabernacle.JUMP and not wounds, True)
-passes(tabernacle.WARNING)
+passes(tabernacle.AHEAD)
 check("a low wave misses who stands higher", wounds == ["host"] and shown["host"] is None, True)
 passes(tabernacle.EVERY - tabernacle.WARNING)
 old = timers[-1][1]
@@ -239,17 +244,17 @@ check("no line is left on their screens", nodes == [], True)
 # The harder form: three in a row, for him at the side and for him in the middle
 check("a jump of a second fits between two of them", tabernacle.NEXT > 1.2, True)
 for what in ("side", "middle"):
-    told, hits = [], []
+    told, hits, clock = [], [], []
     with unittest.mock.patch.object(tabernacle, "sweep", lambda session, high: hits.append((round(now[0], 2), high))):
         now, plan = [0.0], []
         s.later = lambda seconds, step, act: plan.append((now[0] + seconds, act))
         s.acts.step = {**cores[0], "row": tabernacle.ROW, "wave": tabernacle.TALL}
         if what == "side":
             s.acts.stage = stage = tabernacle.Stage(s.acts, "x", (0.0, 0.0, 0.0), 0.0, tabernacle.TALL, tabernacle.ROW)
-            stage.boss, stage.tell = boss, told.append
+            stage.boss, stage.tell = boss, lambda text: told.append(text) or clock.append((now[0], text))
             stage.goes_on()
         else:
-            s.show_fight, s.fight, s.monsters[boss] = told.append, [boss], 100.0
+            s.show_fight, s.fight, s.monsters[boss] = lambda text: told.append(text) or clock.append((now[0], text)), [boss], 100.0
             tabernacle.waves(s.acts, boss)
         while plan and now[0] < 2 * tabernacle.EVERY + 4:
             plan.sort(key=lambda one: one[0])
@@ -259,6 +264,9 @@ for what in ("side", "middle"):
     after = first + 2 * gap + tabernacle.EVERY
     check(f"{what}: three waves, then a pause", [at for at, _ in hits][:5] == [first, first + gap, first + 2 * gap, after, after + gap], True)
     check(f"{what}: tall ones", {high for _, high in hits} == {s.acts.step["back"][0][1] + tabernacle.TALL}, True)
+    jumps = [at for at, text in clock if text and "Jump" in text]
+    check(f"{what}: to jump is said just before each", len(jumps) > 3 and all(
+        abs(hit - at - tabernacle.AHEAD) < 0.01 for at, (hit, _) in zip(jumps, hits)), True)
     check(f"{what}: each one is said", [text for text in told if text and "Jump" in text][:4] == [f"Arc wave {k} of 3! Jump now!" for k in (1, 2, 3, 1)], True)
 s.acts.stage = None
 done()

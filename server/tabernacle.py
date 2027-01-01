@@ -175,12 +175,21 @@ CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
 # Ground waves in the two core phases (#360). Timing, damage and height above the checkpoint are ours.
 EVERY, WARNING, DAMAGE = 12.0, 1.25, 150.0
 JUMP = "Arc wave! Jump now!"
+AHEAD = 0.8  # seconds from that line to the wave: a jump is in the air from 0.1 to 1.05 seconds after the button, so he has up to 0.65 to react
 # The harder form: three in a row, and tall ones from the first round on (docs/raids.md). The seconds between them are ours: a jump takes one
 ROW, NEXT, TALL = 3, 1.5, 5.0
 
 
-def warning(number, row):
-    return JUMP if row == 1 else f"Arc wave {number} of {row}! Jump now!"
+def announce(number, row, seconds, tell, later, hit):
+    """First that a wave comes, then when to jump, then the wave."""
+    which = "Arc wave" if row == 1 else f"Arc wave {number} of {row}"
+
+    def jump():
+        tell(which + "! Jump now!")
+        later(AHEAD, lambda: hit(number))
+
+    tell(which + " is coming.")
+    later(seconds - AHEAD, jump)
 
 
 WINDOW, CLOCK = 120.0, "issakisCore"  # seconds per damage phase, local timing for solo play
@@ -204,15 +213,20 @@ def waves(acts, boss):
 
     def warn():
         if fighting():
-            session.show_fight(warning(1, row))
-            session.later(WARNING, session.step, lambda: hit(1))
+            announce(1, row, WARNING, tell, later, hit)
+
+    def tell(text):
+        if fighting():
+            session.show_fight(text)
+
+    def later(seconds, what):
+        session.later(seconds, session.step, lambda: fighting() and what())
 
     def hit(number):
         if fighting():
             sweep(session, step["back"][0][1] + step["wave"])
             if number < row:
-                session.show_fight(warning(number + 1, row))
-                session.later(NEXT, session.step, lambda: hit(number + 1))
+                announce(number + 1, row, NEXT, tell, later, hit)
                 return
             session.show_fight(step["fight"])
             session.later(EVERY - WARNING, session.step, warn)
@@ -279,14 +293,12 @@ class Stage:
         self.later(EVERY - WARNING, self.warn)
 
     def warn(self):
-        self.tell(warning(1, self.row))
-        self.later(WARNING, lambda: self.hit(1))
+        announce(1, self.row, WARNING, self.tell, self.later, self.hit)
 
     def hit(self, number):
         sweep(self.session, self.acts.step["back"][0][1] + self.wave)
         if number < self.row:
-            self.tell(warning(number + 1, self.row))
-            self.later(NEXT, lambda: self.hit(number + 1))
+            announce(number + 1, self.row, NEXT, self.tell, self.later, self.hit)
             return
         self.tell(None)
         self.later(EVERY - WARNING, self.warn)

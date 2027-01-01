@@ -2114,6 +2114,8 @@ class GateUdp(asyncio.DatagramProtocol):
                         try:
                             s.strikes.stop_looking()
                             s.crew.leave()
+                            s.platforms.leave()  # its timer would go on for ever, and with it all that he had
+                            s.over = True  # the same for the clock of the emotes
                             s.frontlines.leave()
                             s.publicevents.leave()
                             s.camps.part()

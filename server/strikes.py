@@ -566,6 +566,7 @@ class Strikes:
         self.burnt = 0.0  # when the floor hurt him last
         self.things = {}  # name -> entity id
         self.kills, self.deaths, self.started = 0, 0, 0.0
+        self.feats = collections.Counter()  # what he has done for the Triumphs of a raid (crota.feat)
         self.counts = collections.Counter()  # damage and healing (combat.DEALT, HEALED, TAKEN)
         self.orbs, self.filled = {}, 0  # orb -> the terminal it belongs in; how many are there
         self.slips = None, 0  # a step of the mission, and the revives that falls have cost there
@@ -1027,7 +1028,7 @@ class Strikes:
         guest.strikes.join(self)
         guest.back = self.session.back
         if old and self.game is not self.ironbar:  # he has logged in again. A match does this itself (Match.welcome)
-            for name in "kills", "deaths", "counts":
+            for name in "kills", "deaths", "counts", "feats":
                 setattr(guest.strikes, name, getattr(old.strikes, name))
             self.session.set_attr(self.data, ["avatarInfo", old.avatar_id.decode()], None)
         self.session.set_attr(self.data, ["avatarInfo", guest.avatar_id.decode()], guest.strikes.player())
@@ -1259,6 +1260,10 @@ class Strikes:
             self.lost()
             return
         self.done = True
+        import crota
+        if feat := crota.feat(session.dungeon, [one.feats for one in team], session.acts.lamps):  # before the others give up: that counts for nobody
+            for one in team:
+                one.session.triumphs.happened("CustomEnumTrigger", **{feat: 1})
         if self.pack_target:
             session.hunt.victory(self.pack_target)
             self.pack_target = None

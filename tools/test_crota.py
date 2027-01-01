@@ -1093,6 +1093,14 @@ def hidden_chest(dungeon):
 for dungeon in crota.ABYSS:
     hidden_chest(dungeon)
 
+# The Triumphs of a whole team
+for dungeon, what, done, lamps, feat in (
+        (200601, "lanterns", (5,), 5, "crotaLightLamp"), (200605, "lanterns", (2, 2, 2, 2, 2), 5, "crotaLightLamp"), (200601, "lanterns", (1,), 1, None),
+        (200601, "lanterns", (5, 1), 5, None), (200601, "lanterns", (4,), 4, None), (200605, "lanterns", (2, 2, 2, 2, 1, 1), 5, "crotaLightLamp"),
+        (200602, "bearers", (0, 7), 0, "crotaKillSwordman"), (200606, "bearers", (1, 6), 0, None), (200602, "bearers", (0, 0), 0, None),
+        (200603, "singers", (1, 2), 0, "crotaKillWizard"), (200607, "singers", (0, 3), 0, None), (200603, "bearers", (3,), 0, None), (200604, "bearers", (3,), 0, None)):
+    check(f"{what} {done} in {dungeon}", crota.feat(dungeon, [collections.Counter({what: n}) for n in done], lamps) == feat, True)
+
 # Ir Yut has both shades in both forms. The list of the normal form leaves them out.
 for dungeon in (200603, 200607):
     plan = missions.plan(dungeon)

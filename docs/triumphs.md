@@ -47,8 +47,11 @@ Older messages are not backfilled because history is limited and public channels
 
 ## Crota's End
 
-The Enlightened reader at a completed altar gets the lantern credit. The player killing a Swordbearer
-or a member of the Deathsinger choir gets the corresponding kill. The second winning sword breaks
+Three are judged at the end of an encounter, for the whole team (`crota.feat`), by the client's own texts: all five
+lanterns with at least two for each player (12801), all Swordbearers of the Bridge by one player (12802), and a Shield
+Singer for each player (12803). A lantern counts for the one who filled the Chalice and the one who placed it, so six
+players need only one each; that is ours. Searched the web for them on 2027-01-01, found nothing. "Break Crota's shield
+within 5s" (12804) is still given without its time: our fight has one sword after the other. The second winning sword breaks
 the shield and gives its wielder the shield credit. Locally the finishing kill means the final blow
 on Crota. Reaching half health or defeating the Oversoul does not count.
 

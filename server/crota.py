@@ -20,7 +20,7 @@ import shields
 import strikes
 
 ABYSS, CROTA = (200601, 200605), (200604, 200608)  # normal, harder
-CROSSING = (200602, 200606)
+CROSSING, SONGS = (200602, 200606), (200603, 200607)
 WIZARD, PHANTOM = "CE_Hive_Wizard_Default_Boss", "Wizard_Hive_Incarnation"
 # The podium, and what one sees while it is locked and when it no longer is
 PODIUM = {"place": "Hive光能领奖台{}", "closed": "领奖台封闭特效{}", "open": "领奖台解除特效{}"}
@@ -381,6 +381,19 @@ def abyss(plan, things, dungeon):
     steps[-1]["sets"] = [(door[0], {"Status_state": 1})]
     return [*steps, {"go": "Cross the bridge to the exit.", "at": (door[1][0] - NEAR, *door[1][1:]), "range": 5.0,
                      "floor": door[1][1] - 40, "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE), (door[0], OPENED)]}]
+
+
+def feat(dungeon, done, lamps):
+    """The Triumph that a whole team gets at the end of an encounter, or None. done: what each has done (Strikes.feats). The client's words: "light all
+    the lanterns, with all members of the fireteam lighting at least 2 lanterns each", "one teammate defeat all Swordbearers", "all members of the
+    fireteam defeat at least 1 Shield Singer each". Ours: six players light one each, since a lantern counts for two players and there are five."""
+    if dungeon in ABYSS and lamps >= len(STOPS) and min(one["lanterns"] for one in done) >= min(2, 2 * len(STOPS) // len(done)):
+        return "crotaLightLamp"
+    if dungeon in CROSSING and 0 < sum(one["bearers"] for one in done) == max(one["bearers"] for one in done):
+        return "crotaKillSwordman"
+    if dungeon in SONGS and min(one["singers"] for one in done) > 0:
+        return "crotaKillWizard"
+    return None
 
 
 class Secret:

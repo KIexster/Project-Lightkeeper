@@ -278,6 +278,7 @@ row("aw10s02", "aw10s02_talent", "after four precise kills", 3.6, lambda: (lambd
 row("aw10s02", "ctaw10s02_02", "precise, a strong enemy", 1.2, lambda: shot(fight("aw10s02", nodes=3, foe=3), True))
 row("aw10s04", "aw10s04", "precise kill: arrow", 1.0, lambda: (lambda s: (kill(s, True), besides(s, M) / s.hit)[1])(fight("aw10s04")))
 row("aw10s04", "ctaw10s04_02", "precise kill: arrow", 1.3, lambda: (lambda s: (kill(s, True), besides(s, M) / s.hit)[1])(fight("aw10s04", nodes=3)))
+row("aw10s04", "e203", "and its four small ones after that, two for each", 3.0, lambda: (lambda s: ([shot(s, True) for _ in range(2)], besides(wait(s, 1.5), N) / s.hit)[1])(fight("aw10s04", "e203")))
 row("aw10s04", "e203", "two quick precise hits: the storm", 3.0, lambda: (lambda s: ([shot(s, True) for _ in range(2)], besides(s, N) / s.hit)[1])(fight("aw10s04", "e203")))
 
 # ---- bows ----

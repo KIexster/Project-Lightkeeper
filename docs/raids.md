@@ -12,6 +12,30 @@ way for one player, which should help less the more players there are. How the p
 | The Menace Above | six power cells in three rounds. In each, two players go to control rooms through portals, and a passcode brings the others after them. A wrong passcode kills | The original time limits and splitting the team are missing. Locally the first correct half starts a 30-second clock. Expiry clears the partial code for a retry. Here one player steps into each active portal for the group. Six cells in three A/B rounds power a moving elevator. A wrong answer drops the standing team in either control room. The teaching gate is safe here |
 | Issakis's Tabernacle | he lands on the platform left, then right, and kills who stands there. Two circuit breakers at each, and meanwhile his shock waves: low ones in the first round, higher ones in the second ([guide, 26:11 to 27:38](https://www.youtube.com/watch?v=R-v2oYW-b1I&t=1571s)). In the middle two Impact champions each open a portal. In each of the two rooms behind them a screen, guarded by a Servitor, shows one weak spot, and a long hall joins the rooms. When both are hit he opens ([guide, 27:40 to 30:20](https://www.youtube.com/watch?v=R-v2oYW-b1I&t=1660s), [Eclipse, 33:27 to 34:10](https://www.youtube.com/watch?v=KHZuWgxXDvw&t=2007s)); the level script has both rooms for both rounds, too. Hitting a wrong limb kills the team. After two failed tries the team dies | His jump and the wave itself cannot be seen: he goes and comes, and a line on the left warns of both. Ours: four seconds until he lands, eight metres around him, a wave every 12 seconds. Each of the two damage phases lasts up to 120 seconds locally. Remaining health carries over after the first window. Missing the second ends the attempt. Both rooms are there in both rounds, and both spots have to be hit, in any order. The team does not split: all go through one portal (left in the first round, right in the second), take the hall to the other room, and are brought out four seconds after its screen is free (ours). The screens are the game's own (`RaidHopeScreen`): `partStates` {number: 1} marks a part of him in orange. Each draws only its half, as one sees him from the front: left 1 arm, 2 tail, 5 to 7 the legs from front to rear, right 4, 3, 8 to 10, and on both 11 the back (found by trying 1 to 11 in the game). A line on the left says it in words, and in the arena both spots glow. His rockets in the meantime are missing. The Arc wave uses a warning and a height check |
 
+**The harder form (200103, 200203, 200303)** runs on the same three files. Its level scripts are of the same places and have other names for some
+things (`courses.Script.called`). Before, its steps were worked out by `missions.py` alone: no portals, no screens, and Issakis behind a wall.
+**Missing there** ([guide](https://www.youtube.com/watch?v=MoVkISMbXNk)): a battery instead of the key (1:40), and whoever carries it or stands on a
+platform dies after about ten seconds, so they take turns (2:14); codes that the two sides enter in turn, dot by dot (15:13); three shock waves in a
+row (24:33); the blue orb without which nobody can hurt the Overseers (26:12).
+
+## Is each boss where one can see him?
+
+Our test scripts hit without aiming, so they do not notice a boss behind a wall, as Issakis was. So on 2027-01-01 a hidden game went to the
+last fight of each, and a picture was taken from where the players come in, or from 20 and 12 metres.
+
+| Boss | Dungeon, step | Seen |
+|---|---|---|
+| Issakis | 200301, 30 | yes, since he stands at the floor effect in the middle. Before: no |
+| Issakis, harder form | 200303, 30 | was behind the same wall; stands now where he does in 200301 |
+| Vognos | 210101, 11 | yes |
+| Dehlgor | 210201, 20 | yes |
+| Kalviks | 210301, 16 | yes, from the side; from the front he stands behind his cover |
+| Solrax and Sorgatt | 210501, 29 and 48 | yes |
+| Halimedron | 210801, 16 | yes |
+| Nijorun | 200503, 37 | yes |
+| Motraks-2 | 210601, 11 | unsure: it flies and moves, the picture was taken from the wrong place |
+| the others | | no picture yet |
+
 ## Crota's End (from videos and the wiki, no recording of the traffic)
 
 The videos, by the minute, are in [issue 358](https://github.com/KIexster/Project-Lightkeeper/issues/358).

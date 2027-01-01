@@ -18,6 +18,7 @@ DREG, WRETCH, SHANK, EXPLODER, SNIPER, VANDAL, STRONG, OFFICER, WELDER, BLADE, H
     "Common_Fallen_Shank_Sniper_Elite", "Common_Fallen_Vandal_Rifle_Normal", "Common_Fallen_Vandal_Rifle_Elite", "Common_Fallen_Captain_Rifle_Elite",
     "Common_Fallen_Captain_MoltenWelder_Elite", "Common_Fallen_Captain_Blade_Elite", "Common_Fallen_HeavyShank_Turret_Elite")
 DEAD, LIVE = 1, 2  # Status_state (UConst.SceneEntityStatus) of the high-voltage lines
+HARDER = 200203  # the form of the mission that opens last: the same place, with other names for some of it
 CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
 
 
@@ -26,6 +27,10 @@ def story(dungeon):
     c = courses.Script(dungeon, GATE)
     if not c.things:
         return []
+    if dungeon == HARDER:
+        c.called({"教学复活点 (阶段1)": "教学复活点2", "教学复活点 (阶段2)": "教学复活点3", "教学复活点 (阶段3)": "教学复活点 (阶段2)", "通关复活点 (阶段4)": "通关复活点 (阶段3)",
+                  **{f"{r}囚室复活点 (特殊){at}-{n}": f"{r}囚室复活点 (特殊){at}" for r in "AB" for at in ("左1", "左2", "左3") for n in (1, 2)},
+                  **{f"{r}囚室复活点 (特殊)4-1": f"{r}囚室复活点 (特殊)左3" for r in "AB"}})  # it has none at the end of a control room
 
     def around(*groups):
         return [enemy for group in groups for enemy in c.group(*(group if isinstance(group, tuple) else (group,)))]

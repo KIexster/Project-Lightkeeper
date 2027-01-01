@@ -182,6 +182,7 @@ def story(dungeon):
     c = courses.Script(dungeon, OPENING)
     if not c.things:
         return []
+    c.called({f"上场{room}房间监视眼0{n}": f"{room}房间监视之眼{n}" for room in "AB" for n in (1, 2)})  # in the harder form, 200303
 
     def around(*groups):
         return [enemy for group in groups for enemy in c.group(*(group if isinstance(group, tuple) else (group,)))]

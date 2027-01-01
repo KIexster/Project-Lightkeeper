@@ -879,13 +879,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.log(f"character {uid} is somebody else's")
             self.entity_call("OnLoginAvatarResult", 1, int(uid), "")
             return
-        if DB.calm and self.guest is not players.HOST:  # with guests, one after the other; not the host's own game
-            return TURNS.take(self, lambda: self.lets_in(int(uid)))
-        self.lets_in(int(uid))
-
-    def lets_in(self, uid):
-        self.entity_call("OnLoginAvatarResult", 0, uid, "")
-        self.avatar_login(uid)
+        self.entity_call("OnLoginAvatarResult", 0, int(uid), "")
+        self.avatar_login(int(uid))
 
     def avatar_login(self, roleid, there=None):
         """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off. there: the id of the entity if his client has it
@@ -1699,12 +1694,17 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.entity_call("AllowLoginNow", int(time.time()), SERVER_ZONE, True)
 
     def cs_LoginSAuth(self, eid, *args):
-        self.login_reply()
+        self.login()
 
     def cs_LoginDirectly(self, eid, *args):
-        self.login_reply()
+        self.login()
 
     def cs_DebugLogin(self, eid, *args):
+        self.login()
+
+    def login(self):
+        if DB.calm and self.guest is not players.HOST:  # with guests, one after the other; not the host's own game
+            return TURNS.take(self, self.login_reply)
         self.login_reply()
 
     def login_reply(self):
@@ -2175,28 +2175,48 @@ DB = GateDb(os.environ.get("DRGATE_DB", os.path.join(os.path.dirname(os.path.abs
 
 class Turns:
     """Who comes in costs some 0.3 s in which nobody else gets an answer. When many come at once, as after a restart, there is a pause after each one, in which
-    those who play already get theirs. Both numbers are ours."""
+    those who play already get theirs. Who waits sees in the game's own panel how many are before him, as on live (AccountQueueComponent.Wait): each such answer also starts
+    the 15 s again after which his client gives up (LoginManager.AddServerCBTimeOutTimer). The two numbers are ours."""
     PAUSE = 0.5  # seconds from one to the next
-    LONGEST = 20  # seconds that the last one waits, about: with very many the pauses get shorter
+    TELL = 5  # seconds from one answer to the next for those who wait, and how long somebody waits without one
 
     def __init__(self):
-        self.free, self.waiting = 0.0, set()  # when the next one may come, and the sessions that wait
+        self.free, self.waiting = 0.0, {}  # when the next one may come; session: what to do when it is his turn, in their order
+        self.timer = None
 
     def take(self, session, come):
-        now = time.monotonic()
         if session in self.waiting:  # he asks again
             return
-        at = max(now, self.free)
-        self.free = at + min(self.PAUSE, self.LONGEST / (len(self.waiting) + 1))
-        if at == now:
+        now = time.monotonic()
+        if not self.waiting and now >= self.free:
+            self.free = now + self.PAUSE
             return come()
-        self.waiting.add(session)
-        asyncio.get_running_loop().call_later(at - now, self.next, session, come)
+        self.waiting[session] = come
+        self.tell(session, len(self.waiting) - 1)
+        if not self.timer:
+            self.timer = asyncio.get_running_loop().call_later(max(0, self.free - now), self.next)
 
-    def next(self, session, come):
-        self.waiting.discard(session)
-        if not session.over and not getattr(session, "ended", False):
-            come()
+    def tell(self, session, before):
+        """How many are before him ("... Lightbearers ahead of you"), if he has to wait for longer, and again and again until it is his turn."""
+        if before * self.PAUSE + self.free - time.monotonic() > self.TELL:
+            session.entity_call("AccountQueue.Wait", before, int(1 / self.PAUSE))  # pos, tps
+        asyncio.get_running_loop().call_later(self.TELL, self.again, session)
+
+    def again(self, session):
+        if session in self.waiting and not session.over and not session.ended:
+            session.entity_call("AccountQueue.Wait", list(self.waiting).index(session), int(1 / self.PAUSE))
+            asyncio.get_running_loop().call_later(self.TELL, self.again, session)
+
+    def next(self):
+        self.timer = None
+        while self.waiting:
+            session = next(iter(self.waiting))
+            come = self.waiting.pop(session)
+            if not session.over and not session.ended:
+                self.free = time.monotonic() + self.PAUSE
+                if self.waiting:
+                    self.timer = asyncio.get_running_loop().call_later(self.PAUSE, self.next)
+                return come()
 
 
 TURNS = Turns()

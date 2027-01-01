@@ -90,7 +90,9 @@ home takes is not measured, only what the server sends (the column above, at lea
 Two things came out of it:
 
 - **Many at once.** A login costs some 0.3 s in which nobody else gets an answer. When 40 came within six seconds, those who were in waited 370 ms for each answer, and up to 3 s. Now there is half a
-  second from one to the next (`gate.Turns`; ours): 22 ms, 194 at worst. The last of 40 waits 13 s instead of 3, the last of 60 21 s instead of 11. The host's own game never waits.
+  second from one to the next (`gate.Turns`; the half second is ours): 30 ms, 224 at worst. The last of 40 waits 17 s instead of 3. The host's own game never waits. **The game has a panel for this**, with how
+  many are before him: `AccountQueueComponent.Wait(pos, tps)`, before `Account.OnLogin`. It is needed: after 15 s without an answer a real game gives up and goes back to the title
+  (`LoginManager.AddServerCBTimeOutTimer`), which the simulated ones never do and two real games showed. Each `Wait` starts the 15 s again, so it is sent every five.
 - **Who had left stayed in memory** until the birds of Haven flew by again (up to two minutes), 7 MB each. With people who come and go that was 560 MB after a minute with eight; now it stays level
   (355 to 368 MB over 75 logins of twenty who come and go).
 

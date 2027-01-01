@@ -13,15 +13,17 @@ import haven  # noqa: E402
 
 class Turns(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.turns, self.came = gate.Turns(), []
-        self.turns.PAUSE, self.turns.LONGEST = 0.05, 2
+        self.turns, self.came, self.told = gate.Turns(), [], []
+        self.turns.PAUSE, self.turns.TELL = 0.05, 0.12
 
     def one(self, name):
-        class Session:
-            over = ended = False
-        session = Session()
+        session = type("Session", (), {"over": False, "ended": False})()
+        session.entity_call = lambda method, place, speed: self.told.append((name, method, place))
         session.ask = lambda: self.turns.take(session, lambda: self.came.append((name, time.monotonic())))
         return session
+
+    def names(self):
+        return [name for name, _ in self.came]
 
     async def test_one_after_the_other(self):
         those = [self.one(n) for n in range(6)]
@@ -29,12 +31,31 @@ class Turns(unittest.IsolatedAsyncioTestCase):
         for one in those[1:]:
             one.ask()
             one.ask()  # twice is once
-        self.assertEqual([name for name, _ in self.came], [0])  # who finds nobody before him comes in at once
-        await asyncio.sleep(0.6)
-        self.assertEqual([name for name, _ in self.came], [0, 1, 2, 3, 4, 5])
+        self.assertEqual(self.names(), [0])  # who finds nobody before him comes in at once
+        await asyncio.sleep(0.8)
+        self.assertEqual(self.names(), [0, 1, 2, 3, 4, 5])
         gaps = [b[1] - a[1] for a, b in zip(self.came, self.came[1:])]
         self.assertGreater(min(gaps), 0.02)
         self.assertFalse(self.turns.waiting)
+        later = self.one("later")
+        later.ask()
+        self.assertEqual(self.names()[-1], "later")
+
+    async def test_who_waits_long_sees_how_many_are_before_him(self):
+        self.turns.TELL = 0.2  # four pauses
+        for n in range(12):
+            self.one(n).ask()
+        self.assertIn((11, "AccountQueue.Wait", 10), self.told)
+        self.assertFalse([name for name, *_ in self.told if name < 5])  # the next ones see nothing of it
+        await asyncio.sleep(1.2)
+        places = [place for name, _, place in self.told if name == 11]
+        self.assertGreaterEqual(len(places), 3)
+        self.assertEqual(places, sorted(places, reverse=True))
+        self.assertLess(places[-1], 4)
+        self.assertEqual(self.names(), list(range(12)))
+        count = len(self.told)
+        await asyncio.sleep(0.3)
+        self.assertEqual(len(self.told), count)  # and nothing once he is in
 
     async def test_who_has_left_does_not_come(self):
         those = [self.one(n) for n in range(4)]
@@ -42,21 +63,27 @@ class Turns(unittest.IsolatedAsyncioTestCase):
             one.ask()
         those[1].over = those[2].ended = True
         await asyncio.sleep(0.4)
-        self.assertEqual([name for name, _ in self.came], [0, 3])
+        self.assertEqual(self.names(), [0, 3])
 
-    async def test_very_many_do_not_wait_for_ever(self):
-        self.turns.PAUSE, self.turns.LONGEST = 1, 0.3
-        for n in range(200):
-            self.one(n).ask()
-        self.assertLess(self.turns.free - time.monotonic(), 3)
+    async def test_one_that_goes_wrong_does_not_hold_up_the_rest(self):
+        asyncio.get_running_loop().set_exception_handler(lambda *args: None)
+        self.one(0).ask()
+        bad = self.one("bad")
+        self.turns.take(bad, lambda: 1 / 0)
+        self.one(2).ask()
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.names(), [0, 2])
+
+    async def test_his_client_hears_in_time(self):
+        self.assertLess(gate.Turns.TELL * 2, 15)  # LoginManager.AddServerCBTimeOutTimer
 
     async def test_who_waits_is_not_dropped(self):
         session = gate.GateSession.__new__(gate.GateSession)
         session.avatar_id, session.over, session.addr = None, False, types.SimpleNamespace(guest=True)
         self.assertEqual(session.patience, gate.SILENT_NEW)
-        gate.TURNS.waiting.add(session)
-        self.addCleanup(gate.TURNS.waiting.discard, session)
-        self.assertGreater(session.patience, gate.Turns.LONGEST * 3)
+        gate.TURNS.waiting[session] = None
+        self.addCleanup(gate.TURNS.waiting.pop, session)
+        self.assertGreater(session.patience, 60)
 
 
 class Birds(unittest.IsolatedAsyncioTestCase):

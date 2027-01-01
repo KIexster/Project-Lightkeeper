@@ -39,17 +39,17 @@ Code: `crota.crossing` (the steps), `crota.Totems`, `deathsingers.Crossing` and 
 2. **The swords.** A bearer comes, one for each player who can carry a sword (*负剑者* in the script), and leaves his sword where he dies. With the light of the
    Chalice one takes it and carries it across (6:51). Over there a Gatekeeper comes for it, whom only a sword hurts: two heavy or four light blows (ours). Then it
    goes on a pedestal, in this mode on any (5:49). Live: five swords. Ours: as many as there are players, five at most, and **two for one player alone**.
+   If nobody takes it for 90 seconds the sword lies where the script has the bearer, as he may have died where nobody gets to (ours).
 3. **Who comes over alive**: with a sword, with the Chalice or Enlightened (6:30). Who does not falls back to the near checkpoint. The line is the middle between the two
    checkpoints (ours). Who has been over there may stay there without light, until he goes back over the middle.
 4. **The totems** (4:48). An Annihilator Knight walks to the nearest totem. When he is there, its clock runs for 12 seconds (`countdown` in the script), and
    then the whole team dies, unless somebody has killed him before. The client shows the clock, the ring and the warning by itself (`HiveAnnihilationTotems`: ACTIVE, `enterTimestamp`,
    `leaveTimestamp`, `leftTime`). With a team one comes every 45 seconds; alone one comes with each bearer, and no other, as nobody could stop him from over there (ours).
-   A sword lies where its bearer fell. If nobody takes it for 90 seconds it lies where the script has the bearer, as he may have died where nobody gets to (ours).
    At the far totems only those stop who come from there; the script has places for more.
 5. **The last Gatekeepers** (7:31). The Chalice stands at the back. Who touches it makes the whole team Enlightened, everybody can take a sword from a pedestal, and two
    Gatekeepers have to die by them. Then the way goes on to the end of the far bank.
 
-Who dies with a sword loses it: it lies again where its bearer fell, and its Gatekeeper waits. After 30 minutes it goes on without the swords, so that nobody is stuck (ours).
+Who dies with a sword loses it: it lies again where the script has the bearer, and its Gatekeeper waits. After 30 minutes it goes on without the swords, so that nobody is stuck (ours).
 
 **Not there yet**: the two Spread champions before the last Gatekeepers, that somebody has to keep the plate, and the harder form (200606), which plays the same here but in the
 live game has a symbol on each sword, two bearers at once, and kills who carries the wrong one. Its script says nothing of the Knights for the totems; they come where the bearers come.

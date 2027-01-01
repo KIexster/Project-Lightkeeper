@@ -2,7 +2,6 @@
 and chairs, arcade machines, a cat, chickens, flags, birds, and the names of its places. All of it stands in the client's level
 scripts (runtime/levels, made by tools/gamedata.py from the user's own copy), but the client only shows what the server creates.
 What one can do with a thing is not in the scripts: that is from recordings of the live game, or from what the client calls."""
-import asyncio
 import math
 import random
 import time
@@ -11,6 +10,7 @@ import combat
 import gate
 import rewards
 import strikes
+import timers
 
 HAVEN = 100101
 SEAT, ARCADE, CAT, ANIMAL, EFFECT = "InteractDressEntity", "GameArcadeEntity", "InteractDressPairEntity", "HarmlessAnimal", "SceneEffect"
@@ -112,7 +112,7 @@ class Haven:
             return
         now, wait = time.time(), random.uniform(rules["randomMin"], rules["randomMax"])
         self.session.set_props(eid, {"createTime": now, "nextPlayTime": now + wait})
-        asyncio.get_running_loop().call_later(wait, self.play, eid, rules, space)
+        timers.later(self.session, wait, lambda: self.play(eid, rules, space))
 
     def use(self, eid):
         """The player takes a seat, a place at an arcade machine or a cat. The client does the rest."""

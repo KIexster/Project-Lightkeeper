@@ -141,9 +141,10 @@ alone has one for himself, so nothing changes for him.
 ## Who has left does not stay in memory
 
 In a run of six hours with 30 robots that come and go there were 278 sessions in memory after two hours, and the server grew in heaps (666 to 741 MB
-in half an hour, 2027-01-01). Three things held those who had left; `GateUdp.ticker` ends them when it drops a session:
+in half an hour, 2027-01-01). Four things held those who had left; `GateUdp.ticker` ends them when it drops a session:
 
 - Timers of a mission's step (`Prologue.later`). The loop keeps what a timer needs until it is due, here the whole session; "Almost There" has one of ten minutes.
 - A step of a quest that looks every second whether the player is there (`steps.Step.wait`). It never asked whether he still was in the game.
-  Both belong to the session now (`timers.py`): use `timers.later` for everything that is about one player.
+- The birds of Haven (`Haven.play`) come again and again as long as his place is the same, and for who leaves the game it never changes.
+  All these belong to the session now (`timers.py`): use `timers.later` for everything that is about one player.
 - `Others.shown` and `Others.walked`: one who was held by a timer held all whom he had seen in Haven, and they whom they had seen. 15 held more than 60.

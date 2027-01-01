@@ -2165,3 +2165,4 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.others.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"tick: error {type(e).__name__}: {e}\n{traceback.format_exc()}")
+            s = None  # else the last one who leaves would stay until the next one comes

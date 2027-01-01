@@ -1247,16 +1247,18 @@ class Gone(Players):
             for one, step in zip((here, gone), waits):
                 one.later(600, one.step, lambda: told.append("held"))
                 step.wait()
+                one.guids[b"birds"] = 1
+                one.haven.play(b"birds", {"randomMin": 1, "randomMax": 2}, one.space_id)  # comes again and again as long as he is in Haven
             return waits
         waits = asyncio.run(begin())
         mine = [*gone.timers]
-        self.assertEqual((len(mine), len(here.timers)), (2, 2))
+        self.assertEqual((len(mine), len(here.timers)), (3, 3))
         for one, other in ((here, gone), (gone, here)):
             one.others.shown, one.others.walked = {other.avatar_id: other}, {other: 1.0}
         gone.last_seen = crew.time.monotonic() - 500
         self.real_ticker()
         self.assertEqual((gone.others.shown, gone.others.walked), ({}, {}))  # he holds nobody else either
-        self.assertEqual(([one.cancelled() for one in mine], [one.cancelled() for one in here.timers]), ([True] * 2, [False] * 2))
+        self.assertEqual(([one.cancelled() for one in mine], [one.cancelled() for one in here.timers]), ([True] * 3, [False] * 3))
 
         async def once_more():  # nothing new begins for him either; for the other one it goes on
             timers.later(here, 0, lambda: told.append("here"))
@@ -1264,7 +1266,7 @@ class Gone(Players):
             waits[1].wait()
             await asyncio.sleep(0.01)
         asyncio.run(once_more())
-        self.assertEqual((told, gone.timers, len(here.timers), waits[1].looked), (["here"], None, 2, 2))
+        self.assertEqual((told, gone.timers, len(here.timers), waits[1].looked), (["here"], None, 3, 2))
 
     def test_an_error_in_the_mission_or_at_the_end(self):
         self.arrive()

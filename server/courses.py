@@ -36,6 +36,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   bursts  what one sees when something is broken: {its key: (key of an effect,)}, or (key of a warning, key of the hot ground that is there
           then). It stays hot, and hurts (Script.bursts)
   message what appears for some seconds at the top of the screen (MessageData key)
+  turns   (seconds, words): then the same objective says something else
   zone    a place that he is to capture: (key of the script, seconds that he has to stand in it) (Script.capture)
   slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
   swords  Crota's shield, and the keys of the swords that break it (crota.Duel). From the step with the bearer of the sword on
@@ -391,6 +392,8 @@ class Acts:
         if "unmarked" in step:  # the objective is only the words
             session.end_node()
             session.start_node(prologue.NODE_KILL_MONSTER, step.get("quest", session.quest), step["text"], killType=2, num=1, prefabIDs=[])
+        if "turns" in step:
+            session.later(step["turns"][0], session.step, functools.partial(self.reword, step["turns"][1]))
         if "message" in step:
             session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
         if self.shut:  # before what this step sets: the next round closes the one in the middle again
@@ -846,6 +849,14 @@ class Acts:
                 session.set_props(eid, {"visible": False})  # he has it in his hands
             if "cell" in self.step:
                 session.held()
+
+    def reword(self, text):
+        """The same objective with other words."""
+        session = self.session
+        if session.node and session.acts is self:
+            kind, title, _, more = session.told
+            session.end_node()
+            session.start_node(kind, title, text, **more)
 
     def solve(self, eid):
         """The client says that the two halves fit together."""

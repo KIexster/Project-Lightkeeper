@@ -247,17 +247,26 @@ A mission that somebody has recorded or filmed gets one: a module with a `story(
 the names in the level script, and the top of the file says what a step can have (lines, conversations, enemies on the way, a boss who flees or
 is protected). `prologue.MISSIONS` has the two that are older.
 
-**Final Choice** (603702, Estela's quest 20816) was made without a source. There is one: [a video, 71:10 to 79:59](https://www.youtube.com/watch?v=BBZeBeB1LF0&t=4270s).
-Ours differs from it in many parts ([the comparison](https://github.com/KIexster/Project-Lightkeeper/issues/186#issuecomment-8292773266)) and is still to be rebuilt. Its level script
-has the places, the things and the people, and the client has 23 lines for it. The order is inferred from their names, the folders of the script
-(Heart, Dream, Wish) and what is said: the skull in the cave, Elathi's house with the firewood, the bow and four targets, four pictures, the rune,
-the birthday, and the choice. The words of the objectives are ours; the client has its own (`TID_ETS_Estela_Quest03_LOOP`).
+**Final Choice** (603702, Estela's quest 20816) goes by [a video, 71:10 to 79:59](https://www.youtube.com/watch?v=BBZeBeB1LF0&t=4270s):
+
+- 71:20: one shot at the skull of Zelpachad, and she wakes up in the house that she had with Elathi.
+- 72:10: the first day: five pieces of firewood, the bow, three targets in the yard, and the bow goes back.
+- 73:40: the same day again. When the wood is in its place there is a revelation outside, two halves of a picture. "You must awaken."
+- 74:50: and once more, with the revelation in the house. "You must leave."
+- 75:10: the door is closed. She shoots the target indoors; the third revelation: "The truth lies in the bedroom."
+- 75:40: the birthday, with two answers. Then she breaks the rune, the house burns (77:05), and Elathi begs her to stay.
+- 77:40: in the cave she shoots the skull until it breaks (it has a health bar), and talks to Wolf (79:20).
+
+The words of the objectives are the client's own (`TID_ETS_Estela_Quest03_LOOP`); some of them change after a while ("View the revelation." to "Ignore
+him."), for which there is `turns`. The names in the level script fit. **Ours:** the times, what the targets and the skull can take, and which picture belongs to which
+day: by their numbers, and the fourth is not used. **Missing:** the bow in her hands (no form in `SkillLiteTransformData` has one), the fire, and the targets that
+one may shoot on the second and the third day. The lines 01 to 05 belong to steps of the quest before the mission.
 
 **Its dream house is missing**: the things and the people are at their places, but the building around them is not. It is probably a part of
 the map `Mission_Estela` that the server has to switch on (`SceneLevelVisibleData`, as quests do with theirs), but we do not know a name for it. There
 is none in the tables or the level script, and a search of the running game's memory only found the name of the map itself. Not worth another search without a recording.
 
-It brought two kinds of steps:
+It brought these kinds of steps:
 
 - `gathers`: things of the level script that he is to use (`InteractEntity`). With the last one the step is over.
 - `aligns`: a `SceneEffectJigsawPuzzleEntity` with its two halves (`leftEff`, `rightEff`, found by their entity keys). The client compares where their
@@ -276,7 +285,7 @@ It brought two kinds of steps:
 | Labyrinth (602401) | `labyrinth.py` | a video |
 | Desperado (602701) | `desperado.py` | a video |
 | Armageddon (602901) | `armageddon.py` | a video |
-| Final Choice (603702) | `finalchoice.py` | the level script and the lines; a video is still to be followed, see above |
+| Final Choice (603702) | `finalchoice.py` | [a video](https://www.youtube.com/watch?v=BBZeBeB1LF0&t=4270s), see above |
 | Back Again (602202) | `library.py` | nothing: the order is inferred from the level script, see below |
 | Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video, and a recording for what is in [strikes.md](strikes.md) |
 | Strike Nexus Interface (300501) | `nexus.py` | a video |

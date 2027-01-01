@@ -39,7 +39,7 @@ missing = {}
 for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
     plan = missions.plan(dungeon) if dungeon not in missions.WRITTEN and dungeon not in missions.STRIKES else []
     who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
-        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *step.get("beyond", {}).get("crew", ()), *filter(None, [step.get("beyond", {}).get("soul")]), *(
+        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *step.get("beyond", {}).get("crew", ()), *filter(None, [step.get("beyond", {}).get("soul"), step.get("champion")]), *step.get("throne", {}).get("begin", ()), *step.get("throne", {}).get("stop", ()), *(
         enemy for group in step.get("song", {}).values() for enemy in group)))
     if swords := next((step["crossing"] for step in plan if "crossing" in step), None):  # they come as often as it takes (deathsingers.Crossing)
         who.update(dict.fromkeys({enemy[0] for kind in ("bearers", "guards") for enemy in swords[kind]}, 99))

@@ -331,6 +331,8 @@ class Acts:
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
+        self.rounds = None  # of Ir Yut (deathsingers.Rounds)
+        self.secret = None  # the hidden chest of the Abyss (crota.Secret)
         self.room = None  # the one whose walls come closer
         self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
         self.data = None  # the entity that says which parts of the map are there
@@ -507,7 +509,7 @@ class Acts:
             session.monsters[boss] = step["starts"] * session.full[boss]
             session.set_props(boss, {"hp": session.monsters[boss]})
         if session.fight and "ir_yut" in step:
-            deathsingers.opening(self)
+            self.rounds = deathsingers.Rounds(self)
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
         if session.fight:
@@ -533,10 +535,17 @@ class Acts:
                 session.set_props(session.strikes.data, {"afterActiveAltarNum": self.lamps})
             self.altar.leave()
             self.altar = None
+        if "secret" in step and not self.secret:
+            self.secret = crota.Secret(self, *step["secret"])
+        if self.secret:
+            self.secret.watch()
         if "altar" in step:
             if step["altar"][1] == 1:
                 self.lamps = 0
             self.altar = crota.Altar(session, *step["altar"], step["at"])
+        elif "throne" in step:
+            place = missions.place(missions.script(session.dungeon)[step["podium"]["place"]])
+            self.altar = crota.Throne(session, step["throne"], tuple(place))
         if self.duel and not step.keys() & {"swords", "song", "crossing", "gatekeepers"}:
             self.duel.leave()
             self.duel = None
@@ -773,6 +782,8 @@ class Acts:
     def use(self, eid, who=None):
         """One of the players has used something. The power cell is a weapon that he holds instead of his own, and it protects those around him."""
         session, who = self.session, who or self.session
+        if self.secret and self.secret.use(eid, who):
+            return
         for one in self.slag:
             if eid == one.eid and not self.busy(who):
                 one.take(who)
@@ -781,7 +792,7 @@ class Acts:
         if self.gun:
             if not self.busy(who):
                 self.gun.use(eid, who)
-        if self.altar and not self.altar.ready and not self.altar.shots and not self.altar.guardian and "altar" in self.step:
+        if self.altar and not self.altar.ready and not self.altar.shots and not self.altar.guardian and self.step.keys() & {"altar", "throne"}:
             self.altar.use(eid, who)
         if self.duel:
             self.duel.use(eid, who)
@@ -1306,7 +1317,7 @@ class Acts:
     def guard(self):
         """Others come, and protect him."""
         if "ir_yut" in self.step:
-            deathsingers.clear_clock(self.session)
+            deathsingers.tell(self.session, deathsingers.SHADES)
         _, others, line = self.wards.pop(0)
         self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), True)
         before = set(self.session.helpers)
@@ -1348,6 +1359,8 @@ class Acts:
         if self.arena:
             self.arena.gone(monster)
         enemy = self.session.enemies.find(monster)
+        if self.altar:
+            self.altar.died(monster)
         if self.altar and monster == self.altar.guardian and "altar" in self.step:
             self.altar.guardian = None
             if not self.altar.shots:
@@ -1364,6 +1377,7 @@ class Acts:
         if monster in self.guards:
             self.guards.discard(monster)
             if not self.guards and self.session.fight:
-                self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), False)
                 if "ir_yut" in self.step:
-                    deathsingers.opening(self)
+                    self.rounds.shield()
+                else:
+                    self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), False)

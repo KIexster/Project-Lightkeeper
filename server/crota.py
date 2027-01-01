@@ -21,8 +21,22 @@ import strikes
 
 ABYSS, CROTA = (200601, 200605), (200604, 200608)  # normal, harder
 CROSSING = (200602, 200606)
-IR_YUT = 200607  # only the harder roster includes the two phantoms
 WIZARD, PHANTOM = "CE_Hive_Wizard_Default_Boss", "Wizard_Hive_Incarnation"
+# The podium, and what one sees while it is locked and when it no longer is
+PODIUM = {"place": "Hive光能领奖台{}", "closed": "领奖台封闭特效{}", "open": "领奖台解除特效{}"}
+# The last plate: its podium, what shows the percentage, its button and what one sees when it is on
+THRONE = {"place": "Hive光能领奖台16", "slate": "Hive石板占领点-结尾", "button": "桥塞启迪交互-结尾", "on": "桥占领激活特效-结尾"}
+STOPPERS = re.compile("Knight|_Shinka_")  # of the last fight: who stops the bridge. Ours
+SUBMIT, BUILDS = 203, 40.0  # InteractData, "Submit Enlightenment" (Interact_Save_Enlightened); seconds until the last bridge is there, ours
+# MessageData: "The Podium has been locked. Defeat the combatants to unlock it.", "A Podium of Light has been activated, temporarily dispelling the Darkness."
+LOCKED, LIGHTS = "gt02076", "gt02075"
+SECRET = "模型门", "隐藏宝箱"  # the door and the hidden chest behind it
+HIDDEN_CHEST = 196  # InteractData: the Triumphs 17029 and 17030 wait for this one
+DOOR_SHUT, DOOR_OPENS, AT_DOOR = 48, 80, 6.0  # Status_state (UConst.SceneEntityStatus: INTERACTABLE, Openning); metres, ours
+PUT, BESIDE_IT = 201, 3.0  # InteractData, "Place Chalice" (Interact_Save_Chalice); metres from the podium to the Chalice, ours
+# The lanterns where the Chalice is put down; ours. The script has podiums at eleven of them, and no champion at 1 and at 16: that one is beside the last plate
+STOPS = 1, 4, 8, 12, 14
+CHAMPION = re.compile(r"_Shinka_(ROF|AOE)")  # Rapid-Fire, Spread. Normal: one at each stop from the second on (docs/crota.md)
 LANTERN, GROUP = re.compile(r"Hive光能灯笼(\d+)$"), re.compile(r"刷怪笼(\d+)-\d|刷怪笼-(?:勇士|锁台怪)(\d+)")
 THRALL = re.compile("Thrall_Default")
 DEEP = -500.0  # metres: the abyss is below that
@@ -75,17 +89,17 @@ def number(label):
 
 def story(plan, things):
     """The course of a part of the raid (missions.plan)."""
-    dungeon = next(one for one in (*ABYSS, *CROSSING, *CROTA, IR_YUT) if missions.script(one) is things)  # it is read only once
+    dungeon = next(one for one in (*ABYSS, *CROSSING, *CROTA) if missions.script(one) is things)  # it is read only once
     if dungeon in CROSSING:
         return crossing(plan, things)
-    if dungeon == IR_YUT:
-        return ir_yut(plan)
     return abyss(plan, things, dungeon) if dungeon in ABYSS else crota(plan, things)
 
 
-def ir_yut(plan):
-    """Move the two incarnations from the approach to Ir Yut's fight. The half-health trigger is ours."""
-    pair = [enemy for step in plan for enemy in step.get("enemies", ()) if enemy[0] == PHANTOM]
+def ir_yut(plan, things=()):
+    """The two shades come in Ir Yut's fight. The list of the harder form has them before it, that of the normal form leaves them out, though they come there as
+    well (docs/crota.md). In a live run they came at about half health."""
+    pair = [enemy for step in plan for enemy in step.get("enemies", ()) if enemy[0] == PHANTOM] or [
+        (PHANTOM, tuple(missions.place(things[key])), missions.turn(things, things[key])) for key in things if things[key].get("PrefabID") == PHANTOM]
     boss = next((step for step in plan if step.get("enemies") and step["enemies"][0][0] == WIZARD), None)
     if len(pair) != 2 or boss is None:
         return plan
@@ -283,6 +297,29 @@ def crossing(plan, things):
     return [{**step, "totems": totems} for step in steps]
 
 
+def champions(who, stops, groups):
+    """{lantern: the champion of its podium}. The guide to the normal mode: none at the first, then two Rapid-Fire, then two Spread.
+    Each has a place near his podium (刷怪笼-勇士). The harder form has Knights there."""
+    places = [groups[f"刷怪笼-勇士{n}"] for n in stops[1:] if f"刷怪笼-勇士{n}" in groups]
+    found = sorted((enemy for group in who.values() for enemy in group if CHAMPION.search(enemy[0])), key=lambda enemy: "_AOE" in enemy[0])
+    if len(places) != len(found):
+        return {}
+    for group in who.values():
+        group[:] = [enemy for enemy in group if not CHAMPION.search(enemy[0])]
+    return {n: (enemy[0], spot, look) for n, enemy, (spot, look) in zip(stops[1:], found, places)}
+
+
+def throne(fight, things, cup, bridge, back):
+    """The last plate. Part of the last fight comes when the bridge begins to grow, and those who stop it halfway: the Knights, and on hard the champions, too."""
+    found = {what: next((key for key, thing in things.items() if name(thing) == label), None) for what, label in THRONE.items()}
+    spot = tuple(missions.place(things[found["slate"]]))
+    stop = [enemy for enemy in fight["enemies"] if STOPPERS.search(enemy[0])]
+    rest = [enemy for enemy in fight["enemies"] if not STOPPERS.search(enemy[0])]
+    fight["enemies"] = rest[::2]
+    return {"hold": 900, "text": "Consume Enlightenment to activate the stone plate.", "at": spot, "waves": [], "lamp": spot,
+            "podium": {"place": found.pop("place")}, "throne": {**found, "cup": cup, "bridge": bridge, "begin": rest[1::2], "stop": stop}, "back": (back, math.pi / 2), "floor": spot[1] - 40}
+
+
 def abyss(plan, things, dungeon):
     lanterns = {int(found[1]): (key, tuple(missions.place(thing))) for key, thing in things.items() if (found := LANTERN.match(name(thing)))}
     points = {missions.number(r"阶段复活点(\d+)", name(thing)): tuple(missions.place(thing)) for thing in things.values()
@@ -312,19 +349,22 @@ def abyss(plan, things, dungeon):
     for key, thing in things.items():
         if thing["Type"] == "HiveRuneDestructible" and (match := re.fullmatch(r"Hive符文可破坏物(\d+)-\d+", name(thing))):
             runes[int(match[1])].append(key)
-    # Five altars. On hard, use the last group with five runes in place of the last lamp.
-    stops = (1, 4, 8, 12, 14 if runes[14] and "Hive光能领奖台14" in altars else 16)
+    locks = champions(who, STOPS, {label: (spot, missions.turn(things, things[key])) for key, (label, spot) in groups.items()})
+    secret = tuple(next(key for key, thing in things.items() if name(thing) == label) for label in SECRET)
     for n, (key, spot) in sorted(lanterns.items()):
         back = points.get(n) or back
-        way = {"go": missions.GO, "at": spot, "range": NEAR, "back": (back, math.atan2(spot[0] - back[0], spot[2] - back[2])), "floor": spot[1] - 40}
+        way = {"go": missions.GO, "at": spot, "range": NEAR, "back": (back, math.atan2(spot[0] - back[0], spot[2] - back[2])), "floor": spot[1] - 40,
+               "secret": secret}
         if n == 1:  # he would fall for a kilometre
             steps.append({**way, "at": back, "take": way["back"], "sets": [(other, DARK) for other, _ in lanterns.values()]})
-        if n in stops:
-            count = stops.index(n) + 1
-            text = "Charge the Chalice and shoot the marked runes" if runes[n] else "Take the Chalice of Light and let it fill"
+        if n in STOPS:
+            count = STOPS.index(n) + 1
+            text = ("Charge the Chalice and shoot the marked runes" if runes[n] else
+                    "Defeat the champion, let the Chalice fill and place it on the podium" if n in locks else "Let the Chalice fill and place it on the podium")
             steps.append({"hold": 240, "text": f"{text} ({count}/5).",
-                          "at": altars[f"Hive光能领奖台{n}"], "waves": [], "altar": (cup, count), "runes": runes[n],
-                          "back": way["back"], "floor": way["floor"]})
+                          "at": altars[f"Hive光能领奖台{n}"], "waves": [], "altar": (cup, count), "runes": runes[n], "champion": locks.get(n),
+                          "podium": {what: key for key, thing in things.items() for what, label in PODIUM.items() if name(thing) == label.format(n)},
+                          "lamp": spot, "back": way["back"], "floor": way["floor"]})
             if guardian and runes[n]:
                 for key, (label, position) in groups.items():
                     if label == f"刷怪笼-锁台怪{n}":
@@ -337,9 +377,40 @@ def abyss(plan, things, dungeon):
         steps += [way, {**fight, "enemies": who[n], "sets": [(key, LIT)]}]
     bridge, door = (next((key, tuple(missions.place(thing))) for key, thing in things.items() if name(thing) == label)
                     for label in ("Hive组合超灵桥-结尾", "Hive克洛塔第一关关底大门"))
-    steps[-1]["sets"].append((door[0], {"Status_state": 1}))
+    steps.append(throne(steps[-1], things, cup, bridge[0], back))
+    steps[-1]["sets"] = [(door[0], {"Status_state": 1})]
     return [*steps, {"go": "Cross the bridge to the exit.", "at": (door[1][0] - NEAR, *door[1][1:]), "range": 5.0,
                      "floor": door[1][1] - 40, "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE), (door[0], OPENED)]}]
+
+
+class Secret:
+    """The hidden chest of the Abyss, behind a door at the sixth lantern (https://www.youtube.com/watch?v=5_eodwoVrUU 1:42). Everybody opens it for himself. There
+    is nothing in it, but it finishes a Triumph, and that gives an emote. Ours: the door opens when somebody comes near."""
+    def __init__(self, acts, door, chest):
+        self.acts, self.session, self.door, self.chest = acts, acts.session, door, chest
+        things = missions.script(self.session.dungeon)
+        self.spot, self.at_door, self.open, self.found = tuple(missions.place(things[chest])), tuple(missions.place(things[door])), False, []
+        acts.set(door, {"Status_state": DOOR_SHUT})
+        self.eid = acts.set(chest, {"Status_state": strikes.CLOSED, "BornStatus_bornState": 2, **strikes.usable(HIDDEN_CHEST, 0, None)})
+
+    def watch(self):
+        """Timers belong to one step, so each step begins it anew."""
+        if self.open:
+            return
+        if any(who.position and math.dist(who.position, self.at_door) < AT_DOOR for who in self.session.crew.standing()):
+            self.open = True
+            self.acts.set(self.door, {"Status_state": DOOR_OPENS})
+            return
+        self.session.later(0.5, self.session.step, self.watch)
+
+    def use(self, eid, who):
+        if eid != self.eid or who in self.found or who.combat.dead or not who.position or math.dist(who.position, self.spot) > AT_DOOR:
+            return eid == self.eid
+        self.found.append(who)
+        with who.crew.only():
+            who.set_props(eid, {"Status_state": strikes.OPENED})
+        who.triumphs.happened("ActiveInteract", interactID=HIDDEN_CHEST, spaceno=who.spaceno)
+        return True
 
 
 DARK_SECONDS = 60
@@ -586,22 +657,97 @@ def show_rune(acts, key, rune, right):
 
 
 class Altar(Chalice):
-    """Abyss. One player fills the Chalice for the team, then the lantern can be lit."""
+    """Abyss. One player fills the Chalice for the team, somebody places it on the podium, then the lantern can be lit. A champion locks the
+    podium until he is dead. Where there are runes (the harder form), they take the place of both."""
     def __init__(self, session, key, count, spot):
         super().__init__(session, key)
         self.count, self.ready = count, False
         self.shots = {}
-        self.guardian = None
-        self.lay(spot)
+        self.guardian = self.champion = self.podium = None
+        self.things, self.usable = session.acts.step.get("podium", {}), False  # usable: whether the client shows the button, to the one who carries it
+        x, y, z = spot
+        if "place" in self.things:
+            self.podium = session.acts.set(self.things["place"], {"Interact_num": 0})
+            lantern = session.acts.step["lamp"]
+            part = BESIDE_IT / max(math.hypot(lantern[0] - x, lantern[2] - z), BESIDE_IT)
+            x, z = x + (lantern[0] - x) * part, z + (lantern[2] - z) * part
+        self.lay((x, y, z))
+        if champion := session.acts.step.get("champion"):
+            self.lock(champion)
+
+    def lock(self, champion):
+        session = self.session
+        before = set(session.helpers)
+        session.reinforce([champion])
+        self.champion = next((eid for eid in session.helpers if eid not in before), None)
+        if self.champion:
+            session.acts.set(self.things["closed"], {})
+            self.tell(LOCKED)
+
+    def tell(self, message):
+        for player in self.session.crew.members():
+            player.entity_call("ShowTipsByMessageID", message, eid=player.avatar_id)
+
+    def died(self, monster):
+        if monster == self.champion:
+            self.unlock()
+
+    def unlock(self):
+        """The champion is dead."""
+        self.champion = None
+        self.session.acts.set(self.things["closed"], GONE)
+        self.session.acts.set(self.things["open"], {})
+        self.show()
+
+    def show(self):
+        """The button of the podium: when it is not locked, and the Chalice is full, or somebody has its light already and has handed it on. Ours"""
+        usable = bool(self.podium and not self.ready and not self.champion and self.light and (self.light == FULL or self.lit) and not self.runes())
+        if usable != self.usable:
+            self.usable = usable
+            self.session.set_props(self.podium, strikes.usable(PUT, 0, None) if usable else {"Interact_num": 0})
+
+    def runes(self):
+        return self.session.acts.step.get("runes", ())
+
+    def use(self, eid, who):
+        if eid and eid == self.podium:
+            if self.usable and who is self.who and not who.combat.dead:
+                self.place()
+            return
+        super().use(eid, who)
+
+    def place(self):
+        """It stands on the podium. Who placed it has its light, too, else nobody would have it when one plays alone. Ours"""
+        who = self.who
+        self.back()
+        if who not in self.lit:
+            self.lit.append(who)
+            who.leviathan.buff(who.avatar_id, LIGHT)
+        self.session.set_props(self.podium, {"placeChaliceEntityID": self.eid.decode()})
+        self.tell(LIGHTS)
+        self.complete()
+
+    def grow(self, turn):
+        super().grow(turn)
+        self.show()
+
+    def back(self):
+        super().back()
+        self.show()
+
+    def schedule(self):
+        if self.light == FULL and not self.runes() and not self.ready:
+            return  # it waits for the podium, or for somebody who takes it
+        super().schedule()
 
     def bless(self, turn, receiver=None):
         if self.turn != turn or self.ready or self.shots:
             return
         super().bless(turn, receiver)
         acts = self.session.acts
-        keys = acts.step.get("runes", ())
+        keys = self.runes()
         if not keys:
-            self.complete()
+            self.show()
             return
         self.turn += 1  # a teammate who took the Chalice keeps it without charging again
         if guard := acts.step.get("guardian"):
@@ -661,6 +807,85 @@ class Altar(Chalice):
     def leave(self):
         self.hide()
         super().leave()
+        for key in self.things.values():
+            self.session.acts.set(key, GONE)
+        self.podium = None
+
+
+class Throne(Altar):
+    """The end of the Abyss. An Enlightened player gives his light to the plate, and the bridge grows. Halfway enemies stop it until they are dead
+    (https://www.youtube.com/watch?v=5_eodwoVrUU 3:41, dVvSBWIhogE 9:37). The Chalice can be left on the podium beside it."""
+    def __init__(self, session, parts, spot):
+        self.parts, self.on, self.stops = parts, False, None  # stops: who stops the bridge now
+        super().__init__(session, parts["cup"], 0, spot)
+        self.button = session.acts.set(parts["button"], strikes.usable(SUBMIT, 0, None))
+
+    def use(self, eid, who):
+        if eid and eid == self.button:
+            if who in self.lit and not self.on and not who.combat.dead:
+                self.start(who)
+            return
+        super().use(eid, who)
+
+    def take(self, who):
+        self.session.set_props(self.podium, {"placeChaliceEntityID": ""})
+        super().take(who)
+
+    def complete(self):
+        """It stands there, and can be taken again."""
+
+    def start(self, who):
+        session, self.on = self.session, True
+        self.dim(who)
+        session.acts.set(self.parts["button"], GONE)
+        session.acts.set(self.parts["on"], {})
+        session.reinforce(self.parts["begin"])
+        self.say("Build the Oversoul Throne Bridge.")
+        self.build(0.0)
+
+    def say(self, text):
+        session = self.session
+        kind, title, _, more = session.told
+        session.end_node()
+        session.start_node(kind, title, text, **more)
+
+    def build(self, done):
+        """It grows, to the half and then to the end."""
+        import contracts
+        session, now = self.session, time.time()
+        for props in ({"CProgress_refreshTime": now, "CProgress_point": 100.0 * done}, {"CProgress_rate": 100.0 / BUILDS}, {"statusCode": contracts.OCCUPYING}):
+            session.acts.set(self.parts["slate"], props)
+        session.acts.set(self.parts["bridge"], {**BRIDGE, "enterActiveTime": now, "beginChangeProgress": done, "maxChangeTime": BUILDS})
+        session.later(BUILDS / 2, session.step, self.end if done else self.halt)
+
+    def halt(self):
+        session = self.session
+        before = set(session.helpers)
+        session.reinforce(self.parts["stop"])
+        self.stops = {eid for eid in session.helpers if eid not in before}
+        if not self.stops:
+            self.build(0.5)
+            return
+        session.acts.set(self.parts["slate"], {"CProgress_rate": 0.0, "CProgress_point": 50.0})
+        session.acts.set(self.parts["bridge"], {**BRIDGE, "enterActiveTime": time.time(), "beginChangeProgress": 0.5, "maxChangeTime": 1e6})
+        self.say("The bridge has stopped! Defeat the Knights.")
+
+    def died(self, monster):
+        if self.stops and monster in self.stops:
+            self.stops.discard(monster)
+            if not self.stops:
+                self.say("Build the Oversoul Throne Bridge.")
+                self.build(0.5)
+
+    def end(self):
+        import contracts
+        self.session.acts.set(self.parts["slate"], {"statusCode": contracts.FINISHED, "CProgress_rate": 0.0, "CProgress_point": 100.0})
+        self.session.held()
+
+    def leave(self):
+        super().leave()
+        for what in "button", "on", "slate":
+            self.session.acts.set(self.parts[what], GONE)
 
 
 class Duel:

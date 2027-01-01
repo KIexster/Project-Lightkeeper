@@ -376,7 +376,7 @@ class Gladsheim(deathsingers.Told):
             self.session.set_attr(self.boss, ["WeakSpot_weakSpotData", spot, "state"], walker.BROKEN)
         self.open = False
 
-    def cost(self, monster, hit, amount):
+    def cost(self, monster, hit, amount, who=None):
         """What a hit costs him, or None if it is somebody else. On his way only his red spots can be hit, and they cost him nothing."""
         if monster != self.boss:
             return None

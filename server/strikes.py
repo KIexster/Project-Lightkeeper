@@ -420,7 +420,7 @@ def team(me, avatar, role):
 # together. Under seven minutes and under ten minutes there is something else, once for the four missions that share it (TargetListenData)
 LEGENDARY, LAST_LEGEND = 27, 15102
 CORE, CORES_A_WEEK = 4500004, 12  # the item; ConstData.LEGEND_WEEKLY_LIMIT_NUM
-ELIVAGAR = 200501, 200502, 200504, 200505  # the parts whose data entity draws the candelabra, the brazier and how far Zau'ul is (ginunaga.py, zauul.py)
+ELIVAGAR = range(200501, 200507)  # the raid whose data entity draws the candelabra, the braziers and how far Zau'ul is (ginunaga.py, zauul.py, njorun.py)
 CROTAS_END = range(200601, 200609)  # the raid whose data entity has the clash with Crota (docs/crota.md)
 DOWN = 10.0  # seconds that somebody who comes back waits while all of the others are down. Ours
 WHEEL = 10.0  # seconds that Shifting Gates waits for a client whose loading screen does not say that it has shown the event. Ours

@@ -1,7 +1,7 @@
 # Elivagar
 
 The raid with Ginunaga (200501), Zau'ul in Gladsheim (200502) and Njorun in Hvergelmir (200503); 200504 to 200506 are the harder forms. Each part is a
-dungeon of its own. Ginunaga and Zau'ul are made from the videos. Njorun is still worked out from the level script ([strikes.md](strikes.md)).
+dungeon of its own. All three are made from the videos.
 
 ## Ginunaga
 
@@ -74,3 +74,37 @@ Sources: [guide A](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=410s), [guide B
 
 Not done: his charge in the baths (`MS_Centurion_Angrybull_CrashTest`, guide B 13:01), and of the harder form the runes, the buff for two players and the 18
 places where one may catch the Eye: it goes by the rules above.
+
+## Hvergelmir: Njorun
+
+`server/njorun.py`, tested by `tools/test_njorun.py`. **Not yet tried in a game** (2027-01-01).
+
+Sources: [guide A, 9:45](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=585s), [guide B, 14:00](https://www.youtube.com/watch?v=xDHfDMYw6LA&t=840s), only their transcripts.
+There is a [whole fight](https://www.youtube.com/watch?v=ea08NzlCNTg), too: not looked at yet. "Client" is the level script, the tables and the scripts of the client.
+
+| What | From |
+|---|---|
+| Six plates, three on each side, and everybody has to stand on one. The side says which team one is in | guide A 9:45, guide B 14:40; the plates: client |
+| One room has the brazier: layers outside of its light, ten kill. Enemies, an orb into the brazier, then the Piercing champion, and the rune is above it | guide A 10:40, guide B 15:42 to 18:00 |
+| In the other room the Rapid-Fire champion leaves a big orb. Who goes into it is alone, and sees the rune of the candelabrum where another one stands with the Eye | guide A 11:01 to 12:01, guide B 20:01 to 21:41 |
+| Three of six candelabra are right. A wrong one kills who ignites it | guide A 12:01, guide B 22:21 |
+| Then the teams do the other part. Here the rooms change and not the players: the level script has both sets of things in both rooms | guide B 15:01; client |
+| Two tentacles in a room, one with a blue and one with a red eye. The blue one first, then the other one turns blue. Who shoots a red one dies | guide A 10:21, guide B 16:20 |
+| The health of an eye is a share of that of the tentacle (0.0052), and the tentacle itself is not hurt | client (`MonsterWeakSpotData`) |
+| A slide with six tentacles. Each costs 70 % of the health | guide A 12:41, guide B 23:01; `damageRatio`: client |
+| Njorun fights in the hall and can be hurt already. Domes of light take the layers away | guide A 13:00, guide B 23:41 |
+| Her nine tentacles, blue eyes first. Then she pulls everybody to the middle, and then she can be hurt | guide A 13:40 to 14:22, guide B 24:40 to 25:42 |
+| Nearly dead she screams, and for a moment nothing hurts her | guide A 14:41, guide B 26:01 |
+| If she lives after that, it goes on in the rooms | guide A 14:22, guide B 26:20 |
+
+Ours:
+
+- **one player alone** does one half and not two: first the room with the brazier, then he sees the rune for 6 s and is in the other room. The fire waits for him;
+- who has nobody in the illusion, because he is alone in his room, reads on the left which rune the candelabrum has;
+- how long the brazier burns (240, 200 or 150 s for one, two or three, more players), how many enemies come and how often, and how far the light reaches;
+- that there is one clock for both rooms. In live the other room seems to have one of its own (guide B 18:21);
+- she fights for 40 s, four of the nine eyes are blue at first, she pulls from 25 m and that costs 30 %, and she can be hurt for 150, 90 or 60 s;
+- the health at which she screams (10 %), and that she stays from then on;
+- which eyes the two tentacles of a room have: 3 and 5, after the names of their parts.
+
+Missing: what only the harder form has, the scene at the beginning, and her own moves (shock waves, circles on the ground that throw one up).

@@ -77,6 +77,7 @@ import guns
 import lethe
 import mines
 import missions
+import njorun
 import orbs
 import prologue
 import seen
@@ -548,7 +549,7 @@ class Acts:
         elif "throne" in step:
             place = missions.place(missions.script(session.dungeon)[step["podium"]["place"]])
             self.altar = crota.Throne(session, step["throne"], tuple(place))
-        if self.duel and not step.keys() & {"swords", "song", "crossing", "gatekeepers", "gladsheim", "ginunaga"}:
+        if self.duel and not step.keys() & {"swords", "song", "crossing", "gatekeepers", "gladsheim", "ginunaga", "njorun"}:
             self.duel.leave()
             self.duel = None
         if self.totems and "totems" in step:
@@ -570,6 +571,10 @@ class Acts:
             if self.duel:
                 self.duel.leave()
             self.duel = ginunaga.Ginunaga(session, **step["ginunaga"])
+        if "njorun" in step and session.fight:
+            if self.duel:
+                self.duel.leave()
+            self.duel = njorun.Njorun(session)
         if "orbs" in step:
             import tabernacle
             self.orbs = self.orbs or tabernacle.Orbs(self)
@@ -694,8 +699,8 @@ class Acts:
             return 0.0
         if (soul := getattr(self.duel, "soul", None)) and soul.shuts(monster, who or self.session):
             return 0.0
-        if isinstance(self.duel, zauul.Gladsheim):
-            cost = self.duel.cost(monster, hit, amount)
+        if hasattr(self.duel, "cost"):  # Zau'ul, Njorun and her tentacles
+            cost = self.duel.cost(monster, hit, amount, who or self.session)
             if cost is not None:
                 return cost
         elif self.duel and hit and self.duel.holds(monster):

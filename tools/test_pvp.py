@@ -246,7 +246,7 @@ class Lasting(Players):
 
     def become(self, one, role):
         one.characters = types.SimpleNamespace(role=role)
-        one.traits.role = one.traits.who = role
+        one.traits.role = one.traits.owner = role
         one.traits.kit = kits.of(one.traits)
         return one.traits.kit
 

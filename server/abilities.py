@@ -17,13 +17,17 @@ import cn_tarik
 import combat
 import corruption
 import crota
+import hotfix
 import inborn
 import kits
+import knives
 import mutated
 import osiris
 import osiris_fight
 import prologue
 import pvp
+import roaming
+import roster
 import surprises
 import telesto
 import traits
@@ -42,6 +46,7 @@ GONE = 10, 11, 13, 15  # the commands with which an effect ends
 # SkillInfo.costType (UConst.SkillLiteUseEnergyType): when a use takes its energy. 1: at REAL, 2: at the end, 3: when the button comes up; 0: it has its own way.
 # The client takes one use off by itself at REAL, so what we say before that is taken off twice (the two uses of Jaren's Emergency Evasion)
 AT_ONCE, AT_LET_GO = 0, 3
+DRAWN, LAST_SHOT, GROWTH = 0.7, 0.25, "@104_a1_02"  # seconds; OURS: how the shots of a Super with a gun of its own grow with its level, as roster_kit.CURVE
 EXIT_AFTER = 3.0  # seconds the client has to come out of a Super; it finishes a blow first
 # The effects (spells) that hurt whom they hit: the number that says how much -> their ids. The others fly, look for a target
 # or push. The client's copy of the spells does not say it; it follows from their names and from the descriptions.
@@ -158,10 +163,15 @@ class Abilities:
         self.began = {}  # spell -> when he has done it last
         self.swung, self.blow = 0.0, 1.0  # the last heavy blow with a sword, and how much of a light one it was
         self.marked = []  # whom the last Blazing Shot of Jaren was for
+        self.knife_effect = None
+        self.unshot = False  # a Blazing Shot of a new character has shot nobody so far
+        self.given = False  # it has its energy back for that
         self.aiming = OURS  # the last effect that has marked a target for his Super
         self.fires = {}  # enemy -> until when he burns, when it hurts next, and how much
         self.blows = {}  # enemy -> how many in a row he has got, and when the last one
         self.form, self.until, self.leaving = None, 0.0, False  # the Super he is in, and when it ends
+        self.own_slot = None  # of the weapon that he had before the gun of his Super
+        self.draws = None  # when the client is told to put that gun into his hands
         self.charged = {}  # button -> (its energy, when that was so)
         self.early = {}  # skill in use -> whether something has given back energy meanwhile
         self.part = None  # which part of an enemy the last hit has struck
@@ -170,6 +180,7 @@ class Abilities:
         self.osiris = osiris_fight.Fight(session)
         self.corruption = corruption.Corruption(session)
         self.inborn = inborn.Inborn(session)
+        self.roam = roaming.Roam(self)  # a Super of a new character in which he goes where he likes
 
     def set(self, *path, value):
         self.session.set_attr(self.session.avatar_id, list(path), value)
@@ -255,7 +266,13 @@ class Abilities:
             if data[KEY_SPELL] in LANDS:
                 self.lands(LANDS[data[KEY_SPELL]], data)
             if data[KEY_SPELL] == VOW:
-                self.marked = self.mark()
+                self.marked, self.unshot = self.mark(), False
+                if knives.single(self.session):
+                    self.marked, self.knife_effect = knives.aimed(self.session, data) or self.marked[:1], number
+                knives.thrown(self.session, self.marked, data)
+                if self.given:  # it shoots after all: what was over was another ability, so he pays
+                    self.given = False
+                    self.refund(VOWS, -1.0)
             for known in self.spells, self.skills, self.uses:
                 known.pop(number - 1000, None)  # long gone
             if traits.fine(place := (data.get(KEY_HIT) or {}).get(KEY_PLACE)):
@@ -292,6 +309,13 @@ class Abilities:
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an
         effect of an ability, because those have their own numbers."""
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
+        if spell in knives.BULLETS and knives.single(self.session):
+            # The client still reports the rest of Blazing Shot. Only one impact can trigger damage or perks.
+            if spell != VOW or self.knife_effect != effect:
+                return 0.0
+            self.knife_effect = None
+            self.marked = [enemy]
+        knives.hit(self.session, spell, enemy, hit)
         alive, self.part = self.session.monsters.get(enemy, 0) > 0, hit.get(combat.KEY_HIT_PART)
         if spell in HURTS:
             self.happens(effect)
@@ -318,6 +342,8 @@ class Abilities:
         if skill.get("clsName") == "SkillSword":
             return part
         cost = self.number(HURTS.get(spell)) or prologue.FIST_DAMAGE
+        if spell == VOW and knives.single(self.session):
+            cost *= 4.5  # 268 at level one becomes 1206 before bonuses
         if spell in GROWS:
             more, most, seconds = map(self.number, GROWS[spell])
             row, last = self.blows.get(enemy, (0, 0.0))
@@ -385,6 +411,7 @@ class Abilities:
 
     def refund(self, skill, share):
         """An ability gets back a share of the energy that one use takes."""
+        skill = roster.mine(self.session.characters.role, skill)
         if skill in osiris_fight.SKILLS:  # they all live on the same energy
             self.osiris.gain(share * osiris_fight.COST)
             return
@@ -438,7 +465,7 @@ class Abilities:
                 self.charge(info(one), energy)
 
     def prolong(self, share):
-        """The Super that he is in gets a share of its energy back."""
+        """The Super that he is in gets a share of its energy back, or loses one (less than 0)."""
         if share and self.form and not self.leaving:
             now, lasts, full = time.monotonic(), self.form["keepEnergy"], float(self.form["maxEnergy"])
             self.until = min(now + lasts, self.until + share * lasts)
@@ -448,6 +475,7 @@ class Abilities:
 
     def place(self, skill):
         """Which of the character's skills this is (ReliquaryData): activeSkill_3 is his way to hit, superAbility the Super."""
+        skill = roster.mine(self.session.characters.role, skill)
         character = combat.table("ReliquaryData").get(self.session.characters.role[1:], {})
         for name in ("activeSkill_3", "activeSkill_1", "activeSkill_2", "superAbility"):
             skills = character.get(name) or []
@@ -515,13 +543,17 @@ class Abilities:
             return
         had = self.energy(conf["FireType"]) if form(skill) and not self.form else 0.0
         self.spend(skill)
+        self.given = self.given and roster.games(skill) != VOWS
+        self.unshot = roster.games(skill) == VOWS and bool(roster.ROLE.fullmatch(self.session.characters.role or ""))
+        if self.unshot:
+            self.knife_effect = None
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
-        self.session.feats.mend(self.number(HEALS.get(skill)))
+        self.session.feats.mend(self.number(HEALS.get(roster.games(skill))))
         self.session.mutated.cast(skill)
         if mutated.tag(skill):
             self.session.emanare.cast()
-        if form(skill) and not self.form:
+        if form(skill) and not self.form and not (form(skill).get("tmpUseWeapon") and prologue.strikes.HAND in self.session.ammo):
             self.enter(form(skill), had / conf["maxEnergy"] if form(skill).get("minUseEnergy") else 1.0)
 
     def silence(self, seconds):
@@ -560,6 +592,14 @@ class Abilities:
                 slot["disable"] = on
                 self.set("Slot_slotData", kind, "disable", value=on)
 
+    def over(self):
+        """The client says that an ability is over (State.Handle 305). Blazing Shot does not shoot without a target. The game's text says that bullets which
+        hurt nobody give energy back; so far only the new characters get it, all of it and only if there was no bullet at all."""
+        self.roam.over()
+        if self.unshot:
+            self.unshot, self.given = False, True
+            self.refund(VOWS, 1.0)
+
     def mark(self):
         """Whom Jaren has marked, as far as we can tell: the client shoots at them, but does not say how many they are."""
         session, found = self.session, []
@@ -593,7 +633,7 @@ class Abilities:
             self.session.feats.cast(self.place(skill), MOVES in (conf.get("funcTagsList") or ()))
         if not self.form or self.place(skill) in ("activeSkill_1", "activeSkill_2"):
             self.session.traits.cast(skill, self.place(skill))
-        else:
+        elif not self.roam.press(skill):
             self.session.traits.blow(skill)
         if self.place(skill) in ("activeSkill_1", "activeSkill_2"):
             self.session.quests.helped()
@@ -678,9 +718,64 @@ class Abilities:
         for skill in new["ReplaceSkills"]:
             self.set("SkillLite_skillData", skill, value=attacks["SkillLite_skillData"][skill])
             self.set("Slot_slotData", info(skill)["FireType"], value=attacks["Slot_slotData"][info(skill)["FireType"]])
+        if self.gun:
+            self.own_slot = prologue.strikes.hand(self.session, self.gun, True)
+            self.hold(self.gun)
         self.session.set_props(self.session.avatar_id, {"SuperAbility_transformID": new["TransformID"]})
+        if self.gun:
+            self.draws = time.monotonic() + DRAWN
+            self.session.set_props(self.session.avatar_id, {"Weapon_usingSlot": prologue.strikes.HAND})
         if new["TransformID"] == DUEL:
             self.aim(True)
+        if self.roam.on:
+            hotfix.send(self.session, hotfix.seen_from_behind(True))
+
+    # ---- a Super with a gun of its own (roster.armed) ----
+    @property
+    def gun(self):
+        """The weapon that he has only for his Super, while it lasts."""
+        return self.form.get("tmpUseWeapon") if self.form and self.form["TransformID"] > roster.FORMS else None  # others of the game carry something too
+
+    def draw(self):
+        """The gun into his hands, whatever the client still waits for (the last argument): it waits for the end of a skill, but is not told that
+        of the Super. While that lasts (hotfix.BLANK) it does not do it at all."""
+        self.draws = None
+        self.session.entity_call("Weapon.ServerSetWeapon", prologue.strikes.HAND, True, True, eid=self.session.avatar_id)
+
+    def flew(self, weapon):
+        """A bullet of that weapon has landed: he still has his own in his hands."""
+        if self.gun and self.draws is None and weapon != self.gun:
+            self.draws = time.monotonic()
+
+    def fired(self):
+        """A shot, hit or miss. After the last one it is over, as soon as that has landed and he has lowered the gun."""
+        if self.gun and self.session.slot == prologue.strikes.HAND:
+            self.session.traits.blow(self.form["skillID"])
+            left = self.session.ammo[self.session.slot][2]
+            self.session.log(f"Super: shot, {left} left")
+            if left <= 0:
+                self.until = min(self.until, time.monotonic() + LAST_SHOT)
+
+    def shot(self, enemy, hit, prefab_id, closed=()):
+        """What such a shot costs: a number of the ability, which grows with its level, and more at a weak spot. Not of the weapons and what makes them stronger."""
+        skill, (_, bullet) = self.form["skillID"], combat.weapon(self.gun)
+        first, level = number(GROWTH), self.session.relics.level(skill)
+        cost = bullet["maxHitDamageMonster"] * (number(GROWTH, level) / first if first else 1.0)
+        _, weak = self.session.combat.strength({"weaponID": self.gun}, False, prefab_id, hit, 1.0, closed)
+        stronger = self.session.combat.skilled("superAbility") * self.session.traits.skill(enemy, skill, None) * (bullet.get("hitRatio", 1.0) if weak else 1.0)
+        self.session.damage(enemy, hit, cost * stronger, weak, how=skill)
+        self.session.traits.landed(enemy, skill, cost)
+
+    def put_away(self):
+        """He has his own weapon in his hands again."""
+        self.draws = None
+        session, me, hand = self.session, self.session.avatar_id, prologue.strikes.HAND
+        if session.ammo.pop(hand, None):
+            session.slot = self.own_slot
+        if self.own_slot in session.equipped:
+            self.hold(session.equipped[self.own_slot][1])
+        session.entity_call("Weapon.ServerSetWeapon", self.own_slot, True, eid=me)
+        session.set_props(me, {"Weapon_usingSlot": self.own_slot})
 
     def tick(self, now):
         """Ten times a second."""
@@ -689,6 +784,10 @@ class Abilities:
         self.osiris.tick(now)
         self.corruption.tick(now)
         self.inborn.tick()
+        knives.tick(self.session, now, lambda share: self.refund(VOWS, share))
+        self.roam.tick(now)
+        if self.gun and self.draws is not None and now >= self.draws:
+            self.draw()
         for enemy, (until, again, cost, skill) in list(self.fires.items()):
             if self.session.monsters.get(enemy, 0) <= 0:  # the client puts out the fires of the dead
                 del self.fires[enemy]
@@ -699,7 +798,9 @@ class Abilities:
                 if again >= until and self.fires.pop(enemy):
                     self.session.set_attr(enemy, ["BuffLite_syncBuffData", FIRE], None)
                     self.session.set_attr(enemy, ["BuffLite_detailBuffData", FIRE], None)
-        if self.form and now > self.until + EXIT_AFTER:
+        if self.form and self.roam.busy:
+            pass
+        elif self.form and now > self.until + (0 if self.gun or self.roam.on else EXIT_AFTER):
             self.leave()
         elif self.form and now > self.until and not self.leaving:
             self.leaving = True
@@ -708,7 +809,8 @@ class Abilities:
     def leave(self):
         """The Super is over: the client has said so, or did not answer."""
         if self.form:
-            old, self.form, self.leaving = self.form, None, False
+            old, gun, roamed, self.form, self.leaving = self.form, self.gun, self.roam.on, None, False
+            self.roam.clear()
             left = max(0.0, self.until - time.monotonic()) / old["keepEnergy"]
             if left and old.get("minUseEnergy"):  # what is left stays for the next one
                 self.recharge(old["skillID"], left * info(old["skillID"])["maxEnergy"])
@@ -716,12 +818,21 @@ class Abilities:
             self.blows.clear()
             if old["TransformID"] == DUEL:
                 self.aim(False)
+            if gun:
+                self.put_away()
             self.session.entity_call("SuperAbility.ExitTransformServer", old["TransformID"], eid=self.session.avatar_id)
             self.session.set_props(self.session.avatar_id, {"SuperAbility_preExiting": False, "SuperAbility_transformID": 0})
             for skill in old["ReplaceSkills"]:
                 self.set("SkillLite_skillData", skill, value=None)
                 self.set("Slot_slotData", info(skill)["FireType"], value=None)
             self.set("Slot_slotData", SUPER_ENERGY, value=None)
+            if roamed:
+                hotfix.send(self.session, hotfix.seen_from_behind(False))
+                # the button of the step is that of an ability again: it shows the last skill that it was given
+                for skill, one in self.known.get("SkillLite_skillData", {}).items():
+                    if self.place(skill) in ("activeSkill_1", "activeSkill_2"):
+                        self.set("SkillLite_skillData", skill, value=one)
+                        self.session.entity_call("Slot.UpdateSlot", [info(skill)["FireType"]], True, eid=self.session.avatar_id)
             if self.session.characters.role == osiris.ROLE:
                 self.osiris.arrange()
                 self.osiris.repeat()

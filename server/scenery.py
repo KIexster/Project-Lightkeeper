@@ -103,10 +103,10 @@ class Scenery:
             who.entity_call("SFX.PlayEffectInWorldByServer", one.name, look, list(one.spot), [0.0, math.degrees(yaw), 0.0],
                             float(left if last else PIECE + OVERLAP), [float(size)] * 3, eid=self.session.avatar_id)
 
-    def flash(self, look, spot, seconds=2.0, size=1.0):
+    def flash(self, look, spot, seconds=2.0, size=1.0, yaw=0.0):
         """One that nobody has to remember."""
         for who in self.everybody():
-            who.entity_call("SFX.PlayEffectInWorldByServer", self.name("kit"), look, [float(value) for value in spot], [0.0, 0.0, 0.0], float(seconds),
+            who.entity_call("SFX.PlayEffectInWorldByServer", self.name("kit"), look, [float(value) for value in spot], [0.0, math.degrees(yaw), 0.0], float(seconds),
                             [float(size)] * 3, eid=self.session.avatar_id)
 
     def entity(self, key, cls, props, spot, seconds, yaw=0.0):

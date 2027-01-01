@@ -195,10 +195,13 @@ Which draws and which bones: from the [CN Character Lab](https://github.com/crie
 | shadow, 93 bones; the braids' | 3342, 312; 5976 |
 | the braids | 28440, from farther away 21516 |
 | the fire in the Super: the same parts once more | shaders `36644d17`, `09bb9647` |
+| the half second after a return from death, when she forms out of light | shaders `0c8326ab`, `1a52c3a7`; the braids' `bae4418d`, `1a52c3a7` |
 
 - The body has the vertex shader `3e207b6e` (`a0257461` in first person) and the fragment shader `76e5588e` (FNV-1a of the SPIR-V words).
   Set 0 has the camera and the bones (3x4, from byte 80), set 1 the material with the light of the place.
 - The fragment shader writes the five targets the engine lights later. The ambient pass uses a simple local lighting model with the scene tint, a hemisphere term and a soft camera-facing term. The engine still applies its sunlight and shadows.
+- After a return from death the constants are 6320 bytes, and all in them is 16 bytes earlier. The body is there at once, with the light from before the death; only
+  the sparks around it are the game's (`own_body.c`, `FORMS_COLOUR`).
 - The joints of the skeleton: where a bone and its parent move the same point to the same place, in 115 poses.
 - Only the nearest body to the camera changes, within 9 m; so another player's or a person's Tan-2 stays (not tried with a second player).
 
@@ -254,6 +257,8 @@ has `h113` for the overview). The shadows of her body are left out, as they woul
 
 The film is that of Tan-2, with the sword of his Super (below). The client takes it from `fightMontage`, which is empty in his row so that he does not come in
 with it on the character screen; until `hotfix.osiris_film` there was nobody to see. Not tried: other players on the results screen, where only the nearest body changes.
+
+The page of the fireteam has the same body, and says `film` as well while it is there (`hotfix.fireteam_page`). The model of his relic is hidden on it.
 
 ### In films
 
@@ -433,7 +438,7 @@ one that comes with it; and that those of others in the list (Wolf, Jaren and on
 
 The page where a character ascends has a signature (`CharacterPrimeUI`). The client takes its name from `diaryRoleSign` in `RoleStoryCtrlData`, by
 `CharacterStoryTools.GetRoleSignImg`. He is not in that table, and what is missing shows as a white square. A row of his own there would also say that he has a story, so
-`hotfix.osiris_signature` only changes the answer of that function: `img_tower_icon_bg_FeatheredArrowDamageIncrease_06`, a picture of 320x320 like
+`hotfix.signatures` only changes the answer of that function: `img_tower_icon_bg_FeatheredArrowDamageIncrease_06`, a picture of 320x320 like
 the signatures, which no table, code or layout names and which has no twin; or the client's empty picture if the player has no signature for him.
 
 The file is `runtime/osiris/signature.dat`: `OSG1`, then the picture in BC7. `tools/osiris_mod.py` makes it from `signature_yx_h113.png` in the

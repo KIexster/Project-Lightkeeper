@@ -10,11 +10,12 @@ import math
 import time
 
 import abilities
-import antonio
 import buffs
+import clips
 import combat
 import kits
 import relics
+import roster
 import scenery
 import weaponry
 
@@ -78,8 +79,8 @@ class Traits:
 
     def reset(self):
         """He comes to another place, is another character or dies."""
-        self.who = self.session.characters.role  # whose levels these are
-        self.role = antonio.acts(self.who)
+        self.owner = self.session.characters.role  # who he is, and whose rules hold for him: the same, but for a new character (roster.py)
+        self.role = roster.of(self.owner)
         self.scenery.clear()
         if getattr(self, "kit", None):
             self.kit.silence()
@@ -103,12 +104,12 @@ class Traits:
     @property
     def usable(self):
         """In Bulwark Ops everybody is the same, as with the perks. Somebody else now: nothing of the one before holds."""
-        if self.who != self.session.characters.role:
+        if self.owner != self.session.characters.role:
             self.reset()
         return not self.session.beginner and not self.session.bulwark.data
 
     def level(self, place):
-        return self.session.relics.levels.get(self.who, {}).get(place, 0)
+        return self.session.relics.levels.get(self.owner, {}).get(place, 0)
 
     def talent(self, role, which):
         """Whether he is this character and has it: 1 to 6. The same for the traits: 1 to 3."""
@@ -125,7 +126,7 @@ class Traits:
     @property
     def prime(self):
         """His level of Ascend."""
-        return self.session.relics.saved(self.who).get("primeLevel", 0)
+        return self.session.relics.saved(self.owner).get("primeLevel", 0)
 
     def holds(self, what):
         return self.until.get(what, NEVER) > time.monotonic()
@@ -190,6 +191,8 @@ class Traits:
     # ---- how hard hits are ----
     def rises(self, monster):
         """Whether Ascend counts now, for a hit of this enemy."""
+        if roster.ascends(self.owner):
+            return self.holds("ascend")
         if self.role == WOLF:
             return self.burns(monster)
         if self.role == NING:  # while he is faster
@@ -200,7 +203,8 @@ class Traits:
 
     def always(self, monster):
         """How much more everything that he does hurts."""
-        more = number(f"{self.role[1:]}_prime_1", self.prime) if self.prime and self.rises(monster) else 0.0
+        whose = self.owner if roster.ascends(self.owner) else self.role
+        more = number(f"{whose[1:]}_prime_1", self.prime) if self.prime and self.rises(monster) else 0.0
         if self.trait(WOLF, 3) and self.burns(monster) and self.tier(monster) >= weaponry.ELITE:  # Bane of the Mighty
             more += number("308_p3_01")
         if self.talent(TAN, 1) and self.dusk:  # Condensed Glow
@@ -223,7 +227,7 @@ class Traits:
         if not self.usable:
             return 1.0
         self.weak = weak
-        return (1 + self.always(monster) + self.kit.precise * weak) * (1 + self.shot(monster, weapon) + self.kit.shot(monster, weapon, weak))
+        return (1 + self.always(monster) + self.kit.precise * weak) * (1 + self.shot(monster, weapon) + self.kit.shot(monster, weapon, weak) + self.favored("guns"))
 
     @property
     def ricochets(self):
@@ -312,7 +316,10 @@ class Traits:
         if not self.usable:
             return
         role, now = self.role, time.monotonic()
+        clips.cast(self.session, place, skill)
         self.given.pop(place, None)
+        if place in SIGNATURES and roster.ascends(self.owner):
+            self.start("ascend", roster.ASCENDED)
         if place in SIGNATURES or place == SUPER:
             if role == NING:
                 self.stacks = min(int(number("305_g1_04")), self.stacks + int(number("305_g1_01")))
@@ -387,6 +394,7 @@ class Traits:
     def blow(self, skill):
         """An attack of his Super."""
         if self.usable:
+            clips.blow(self.session)
             self.kit.blow(skill)
 
     def struck(self, monster, base, weapon=None, weak=False, amount=0.0, pellets=1):

@@ -15,19 +15,20 @@ import combat
 import gate
 import osiris
 import rewards
+import roster
 
 PAGES = 1001, 1009, 2009, 2011, 2014, 2042  # FunOpenData, for the Characters screen (CharacterUtil.FUNC_OPEN_DICT): Overview,
 # the Talent Tree, Artifacts, Relic Abilities, the levels of weapons, the Power. The live server opened them one by one
 # The places (UConst.ReliquarySlotIDConf), and the field of ReliquaryData that says what is there
-SUPER, FIRST, SECOND, AWOKEN, PASSIVE = 1, 21, 22, 25, 31
+SUPER, FIRST, SECOND, MELEE, AWOKEN, PASSIVE = 1, 21, 22, 23, 25, 31
 MASTERY = {41 + n: f"passive2_{n + 1}" for n in range(5)}  # Weapon Mastery: a place for each of its five steps
 TRAITS = {51 + n: f"speciality_{n + 1}" for n in range(3)}
 TALENTS = {61 + n: f"talent_{n + 1}" for n in range(6)}
 HALO = {71 + n: f"halo_{n}" for n in range(7)}  # what comes after the sixth talent. Few characters have it
-FIELDS = {SUPER: "superAbility", FIRST: "activeSkill_1", SECOND: "activeSkill_2", 23: "activeSkill_3", 24: "activeSkill_4",
+FIELDS = {SUPER: "superAbility", FIRST: "activeSkill_1", SECOND: "activeSkill_2", MELEE: "activeSkill_3", 24: "activeSkill_4",
           AWOKEN: "awokeSkill", PASSIVE: "passiveSkill", **MASTERY, **TRAITS, **TALENTS, **HALO}
 GROWING = SUPER, FIRST, SECOND  # these have levels; the others are there or not
-AT_FIRST = {*GROWING, 23, 24, PASSIVE}  # what everybody has, as in the recording of a new player
+AT_FIRST = {*GROWING, MELEE, 24, PASSIVE}  # what everybody has, as in the recording of a new player
 MOST, LAST_LEVELS, FOR_LAST = 18, 17, 80  # ConstData.CHARACTER_SKLV_LIMIT; 17 and 18 only from team level 80 on (ReliquaryUtil.ROLE_SKILL_COND)
 # What the steps need besides their price: a team level, or the Power that the character once had, a little less for a
 # legendary one (ReliquaryUtil.TRAIT_UNLOCK_COND, WEAPON_MASTERY_UNLOCK_COND)
@@ -75,6 +76,11 @@ def crystal(role):
     return combat.table("RoleData").get(role, {}).get("constellationItem", 0)
 
 
+def given(role):
+    """Whether he has crystals from the team level (osiris.CRYSTALS): Osiris and the new characters, who are in no draw of the game."""
+    return role == osiris.ROLE or role in roster.everybody()
+
+
 def talent_price(role, number):
     return combat.table("TalentUnlockData").get(str(number + 1), {}).get("legendUnlockCost" if mythic(role) else "mysticUnlockCost", 1)
 
@@ -106,7 +112,7 @@ class Relics:
     def level(self, skill):
         """The level of an ability that the player has now; 1 for all that has none."""
         role = self.session.characters.role
-        place = place_of(role, skill)
+        place = place_of(role, roster.mine(role, skill))
         return max(1, self.levels.get(role, {}).get(FIRST if place == AWOKEN else place, 1))  # UConst.ReliquaryAwokeSkillFollowSID
 
     def number(self, role, places):
@@ -200,10 +206,10 @@ class Relics:
         """A talent, for Light Crystals of this character: again one after the other."""
         if role not in self.levels or number not in range(len(TALENTS)) or number != self.number(role, TALENTS):
             return
-        if self.osiris_pays() if role == osiris.ROLE else self.session.rewards.spend({crystal(role): talent_price(role, number)}):
+        if self.pays(role) if given(role) else self.session.rewards.spend({crystal(role): talent_price(role, number)}):
             self.set(role, {[*TALENTS][number]: 1})
-            if role == osiris.ROLE:
-                self.count()
+            if given(role):
+                self.count(role)
             if number == len(TALENTS) - 1:
                 self.halo(role, 0)
                 self.session.set_attr(self.session.avatar_id, ["Role_roleData", role, "dynamicIcon"], True)
@@ -252,27 +258,35 @@ class Relics:
     # ---- Light Crystals ----
     def crystals(self, role):
         drawn = self.session.avatar.get("items", {}).get(str(crystal(role)), 0)
-        return drawn + self.earned() if role == osiris.ROLE and role in self.levels else drawn
+        return drawn + self.earned(role) if given(role) and role in self.levels else drawn
 
-    def earned(self):
-        """Those that Osiris has from the team level (osiris.CRYSTALS). They are not things in a bag: what is left of them is what his talents
-        have not taken, without those talents that a crystal from the draws has paid for."""
-        used = self.number(osiris.ROLE, TALENTS) - self.session.avatar.get("osirisDrawnCrystals", 0)
-        return sum(level <= self.team_level for level in osiris.CRYSTALS) - used
+    def paid(self, role):
+        """How many of his talents a crystal from the draws has paid for."""
+        avatar = self.session.avatar
+        return avatar.get("osirisDrawnCrystals", 0) if role == osiris.ROLE else avatar.get("drawnCrystals", {}).get(role, 0)
 
-    def osiris_pays(self):
+    def earned(self, role):
+        """Those that he has from the team level (given). They are not things in a bag: what is left of them is what his talents have not
+        taken, without those talents that a crystal from the draws has paid for."""
+        return sum(level <= self.team_level for level in osiris.CRYSTALS) - self.number(role, TALENTS) + self.paid(role)
+
+    def pays(self, role):
         """One crystal for a talent: first those of the team level."""
-        if self.earned() > 0:
+        if self.earned(role) > 0:
             return True
-        if not self.session.rewards.spend({crystal(osiris.ROLE): 1}):
+        if not self.session.rewards.spend({crystal(role): 1}):
             return False
-        self.session.avatar["osirisDrawnCrystals"] = self.session.avatar.get("osirisDrawnCrystals", 0) + 1
+        paid, avatar = self.paid(role) + 1, self.session.avatar
+        if role == osiris.ROLE:
+            avatar["osirisDrawnCrystals"] = paid
+        else:
+            avatar.setdefault("drawnCrystals", {})[role] = paid
         return True
 
-    def count(self):
-        """Tells the client how many crystals Osiris has now: one more team level, or one talent."""
-        if osiris.ROLE in self.levels:
-            self.session.set_attr(self.session.avatar_id, ["Reliquary_specialityItemDict", osiris.ROLE], self.crystals(osiris.ROLE))
+    def count(self, *roles):
+        """Tells the client how many crystals they have now: one more team level (all of them), or one talent."""
+        for role in roles or filter(given, self.levels):
+            self.session.set_attr(self.session.avatar_id, ["Reliquary_specialityItemDict", role], self.crystals(role))
 
     def wanted(self, role):
         """How many more of his crystals are of use."""

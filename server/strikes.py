@@ -261,6 +261,22 @@ def skills(session, form, has):
                     session.abilities.set(prop, key, value=value if has else session.abilities.known.get(prop, {}).get(key))
 
 
+def hand(session, weapon, loaded):
+    """The weapon that he is about to have in his hands besides his own (HAND). Returns the slot of the one that he has now."""
+    player, own = session.avatar_id, session.slot if session.ammo else gate.NO_WEAPON  # in Haven he has none in his hands
+    if not own:  # the inventory can arrive before OnSetWeapon. An empty return slot would look like a failed pickup
+        own = "kinetic" if "kinetic" in session.ammo else next(iter(session.ammo))
+    uid = f"{weapon}_{next(session.combat.numbers)}"
+    session.set_attr(player, ["Backpack_weaponData", uid], {"weaponID": weapon, "ammoNum": 0}, gate.PROP_AMAP)
+    session.set_attr(player, ["Equip_showWeaponItems", HAND], {"weaponID": weapon, "dyeColor": 0}, gate.PROP_AMAP)
+    session.set_attr(player, ["Equip_weaponUid", HAND], uid)
+    if loaded:
+        session.ammo[HAND] = [uid, weapon, *prologue.magazine(weapon)]
+        session.show_ammo(HAND)
+        session.slot = HAND
+    return own
+
+
 def arm(session, number, orb, data, loaded=False, drops=False):
     """The player carries an orb (an entity) from now on: another form (SkillLiteTransformData) with a weapon of its own. Returns the slot
     of the weapon that he had in his hands, or nothing if the table is not there. loaded: it is a real weapon, with bullets. drops: the client shows
@@ -268,19 +284,10 @@ def arm(session, number, orb, data, loaded=False, drops=False):
     player, form = session.avatar_id, combat.table("SkillLiteTransformData").get("Data", {}).get(number)
     if form is None:
         return None
-    # The inventory can arrive before OnSetWeapon. An empty return slot would look like a failed pickup.
-    own = session.slot if session.ammo else gate.NO_WEAPON
-    if not own:
-        own = "kinetic" if "kinetic" in session.ammo else next(iter(session.ammo))
-    uid = f"{form['tmpUseWeapon']}_{next(session.combat.numbers)}"
+    if session.abilities.gun:  # that of his Super (Abilities.enter): there is only one place for such a weapon
+        session.abilities.leave()
     session.set_props(orb, {"Interact_carryOwnerID": player.decode()})
-    session.set_attr(player, ["Backpack_weaponData", uid], {"weaponID": form["tmpUseWeapon"], "ammoNum": 0}, gate.PROP_AMAP)
-    session.set_attr(player, ["Equip_showWeaponItems", HAND], {"weaponID": form["tmpUseWeapon"], "dyeColor": 0}, gate.PROP_AMAP)
-    session.set_attr(player, ["Equip_weaponUid", HAND], uid)
-    if loaded:
-        session.ammo[HAND] = [uid, form["tmpUseWeapon"], *prologue.magazine(form["tmpUseWeapon"])]
-        session.show_ammo(HAND)
-        session.slot = HAND
+    own = hand(session, form["tmpUseWeapon"], loaded)
     skills(session, form, True)
     session.set_props(player, {"InteractAvatar_carryEntityID": orb.decode(), "SuperAbility_transformID": form["TransformID"],
                                "SuperAbility_tmpInstanceData": {**data, "entityID": orb.decode()},

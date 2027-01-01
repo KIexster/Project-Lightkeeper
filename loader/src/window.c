@@ -200,6 +200,18 @@ static bool mouse_message(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res) 
     return false;
 }
 
+enum { JUMP_TIMER = 0x5350, WM_JUMP = WM_APP + 2 };
+static bool jumping;
+
+static void release_jump(HWND h) {
+    if (!jumping) return;
+    KillTimer(h, JUMP_TIMER);
+    game_key(VK_SPACE, false, false);
+    jumping = false;
+}
+
+void window_jump(void) { if (g_hwnd) PostMessageW(g_hwnd, WM_JUMP, 0, 0); }
+
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     // A key belongs to the game or to the text field from its press to its release. WM_CHAR only names the
     // key by its scan code (0 = unknown, for example a character sent by another program).
@@ -208,7 +220,18 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     LRESULT res;
     if (g_window_mouse && mouse_message(h, msg, wp, lp, &res)) return res;
     switch (msg) {
+    case WM_TIMER:
+        if (wp != JUMP_TIMER) break;
+        release_jump(h);
+        return 0;
+    case WM_JUMP:  // window_jump(): an ability of a new character begins with the game's own jump
+        if (!game_down[VK_SPACE] && !jumping && SetTimer(h, JUMP_TIMER, 110, NULL)) {
+            jumping = true;
+            game_key(VK_SPACE, true, false);
+        }
+        return 0;
     case WM_KILLFOCUS:
+        release_jump(h);
         high = 0;
         for (unsigned vk = 0; vk < 256; ++vk) {
             if (game_down[vk]) game_key(vk, false, false);

@@ -42,6 +42,9 @@ add_executable(drloader
   src/frame_dump.c
   src/vk_follow.c
   src/own_body.c
+  src/own_clip.c
+  src/own_knives.c
+  src/own_others.c
   src/portrait.c
   src/fsr3_game.c
   src/frame_gen.c

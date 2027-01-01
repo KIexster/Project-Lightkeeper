@@ -93,7 +93,6 @@ import medley
 import missions
 import nine
 import osiris
-import antonio
 import mpack
 import others
 import mutated
@@ -114,6 +113,7 @@ import reputation
 import research
 import resonance
 import rewards
+import roster
 import season
 import shops
 import social
@@ -728,8 +728,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if before := avatar.pop("lent", None):  # he has left the game in a mission where he had to be somebody else
                 avatar["role"] = before
             role = characters.WOLF if mission else avatar.get("role", characters.WOLF)
-            if role == osiris.ROLE and not osiris.on() or role == antonio.ROLE and not antonio.on():
-                role = characters.WOLF  # chosen with DRGATE_OSIRIS=1 or DRGATE_ANTONIO=1: without it the client does not know him
+            if role == osiris.ROLE and not osiris.on() or roster.ROLE.fullmatch(role) and role not in characters.everybody():
+                role = characters.WOLF  # chosen with DRGATE_OSIRIS=1, or while his folder was there: without it the client does not know him
             if os.environ.get("DRGATE_RELIQUARY"):
                 role = "h" + os.environ["DRGATE_RELIQUARY"]
             # Role_roleID, Role_roleData: without them Ghost -> Characters fails in
@@ -1543,10 +1543,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         # aid is an int (AccountManager.OnServerLogin stores it with SetPropInt); a str fails the
         # client's native argument conversion (ConvertError ... [OnLogin]).
         self.entity_call("OnLogin", "local", "local", 1)
-        if osiris.on():
-            hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
-        if antonio.on():
-            hotfix.send(self, hotfix.rows(antonio.for_client(game_table)), self.entity_id)
+        new = {name: list(more) for name, more in osiris.for_client(game_table).items()} if osiris.on() else {}
+        for name, more in roster.for_client(TABLES).items():
+            new[name] = [*new.get(name, ()), *more]
+        if new:
+            hotfix.send(self, hotfix.rows(new, roster.worn(TABLES), roster.words(TABLES)), self.entity_id)  # before there is a player: he can be one of them
         hotfix.send(self, hotfix.rows(archetypes.for_client()), self.entity_id)
         hotfix.send(self, telesto.for_client(), self.entity_id)
         if event := hardprey.opened(bounties.week()):
@@ -1860,7 +1861,7 @@ def pb_float(v):
 
 
 MISSING = set()  # the tables that we have asked for
-READ = {}  # those that we have read: {path: (the time of the file, whether Osiris is in it, the table)}. A login asks for a hundred
+READ = {}  # those that we have read: {path: (the time of the file, whether Osiris is in it, the new characters, the table)}. A login asks for a hundred
 
 
 def plain(name):
@@ -1873,16 +1874,16 @@ def game_table(name):
     takes a copy."""
     path = os.path.join(TABLES, name + ".json")
     try:
-        mark = os.stat(path).st_mtime_ns, (osiris.on(), antonio.on())
+        mark = os.stat(path).st_mtime_ns, osiris.on(), roster.everybody()
     except OSError:
         if name not in MISSING:
             MISSING.add(name)
             LOGF(f"runtime/tables/{name}.json is missing (tools/gamedata.py makes it)")
         return {}
-    if READ.get(path, ())[:2] != mark:
+    if READ.get(path, ())[:3] != mark:
         with open(path, encoding="utf-8") as f:
-            READ[path] = *mark, telesto.add(name, archetypes.add(name, antonio.add(name, osiris.add(name, json.load(f)))))
-    return READ[path][2]
+            READ[path] = *mark, telesto.add(name, archetypes.add(name, roster.add(name, osiris.add(name, json.load(f)), TABLES)))
+    return READ[path][3]
 
 
 # The newest season that the user's copy has (a copy from before 2026-12-24 ends with 6); see GateSession.avatar_login

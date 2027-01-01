@@ -117,6 +117,24 @@ check("each of his six bullets hurts once", [enemy for enemy, *_ in hits] == [fr
 check("as an ability", {how for *_, how in hits} == {abilities.VOWS}, True)
 check("what a bullet costs", {abilities.HURTS[bullet] for bullet in bullets} == {"@303_a1_05"}, True)
 check("he has marked those before him", s.abilities.marked == [front, side], True)
+back = []
+s.abilities.refund = lambda skill, share: back.append((skill, share))
+s.others.does("State.HandleFromRPC", 305)
+check("he gets nothing back", len(back), 0)
+s.abilities.unshot = True  # as after the cast of a new character with this ability
+s.others.does("State.HandleFromRPC", 305)
+s.others.does("State.HandleFromRPC", 305)
+check("without a bullet a new character gets it back, once", back == [(abilities.VOWS, 1.0)], True)
+s.abilities.unshot, s.abilities.given = True, False  # the next cast
+does((prologue.CMD_EFFECT, {1: 30, 3: 1, 11: 1475}))
+s.others.does("State.HandleFromRPC", 305)
+check("but not after a bullet", len(back), 1)
+s.abilities.unshot = True
+s.others.does("State.HandleFromRPC", 305)
+does((prologue.CMD_EFFECT, {1: 31, 3: 1, 11: 1475}))
+does((prologue.CMD_EFFECT, {1: 32, 3: 1, 11: 1475}))
+check("if another ability was over and it shoots after all, he pays", back[1:] == [(abilities.VOWS, 1.0), (abilities.VOWS, -1.0)], True)
+del s.abilities.refund
 
 
 def aims():

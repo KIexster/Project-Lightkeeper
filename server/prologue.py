@@ -19,6 +19,7 @@ import types
 
 import abilities
 import blades
+import clips
 import cn_tarik
 import bootcamp
 import combat
@@ -1029,6 +1030,7 @@ class Prologue:
         self.yaw = gate.pb_float(yaw[1][0]) if 1 in yaw else 0.0
         if self.platforms.on:  # then it is his place on the platform
             self.position, self.yaw = self.platforms.stands(self.position), self.yaw + self.platforms.on.yaw
+        clips.went(self)
         self.platforms.feel()
         self.others.moved(gate.pb_float(info[6][0]) if 6 in info else 0.0, body)
         if os.environ.get("DRGATE_CONSOLE"):
@@ -1509,6 +1511,8 @@ class Prologue:
     def cs_TargetProxy__BulletImpactInAreaWithWeaponInfo(self, eid, position, bullet, weapon, *rest):
         if eid == self.avatar_id and self.characters.role == cn_tarik.ROLE:
             cn_tarik.note_impact(self, position, bullet, weapon)
+        if eid == self.avatar_id:
+            self.abilities.flew(weapon)
 
     def cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self, eid, events, *rest):
         """What the player's skills did (SkillLiteComponent.rpcCache): [[owner, command, data], [command, data]...].
@@ -1568,6 +1572,7 @@ class Prologue:
                     self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.volley = None if data.get(KEY_LAST) else data.get(KEY_ID)
                 self.abilities.osiris.fired()
+                self.abilities.fired()
                 self.show_ammo(self.slot)
                 self.crew.lead.acts.fired(self)
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
@@ -1646,6 +1651,9 @@ class Prologue:
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
             closed = enemy.walker.closed if enemy.walker else self.crew.lead.acts.closed(monster)
+            if self.abilities.gun == weapon:
+                self.abilities.shot(monster, hit, enemy.prefab_id, closed)
+                return
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid) or {"weaponID": weapon, **self.frontlines.lent}  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             if not weak and not grenade and self.traits.usable and self.traits.kit.torso(monster):

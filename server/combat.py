@@ -397,7 +397,7 @@ def weak_spots(prefab_id):
 
 def spot(prefab_id, part):
     """The weak spot that this part of an enemy belongs to (KEY_HIT_PART), or None."""
-    return next((name for name, data in weak_spots(prefab_id).items() if part == name or part in data["activeBoneList"]), None)
+    return next((name for name, data in weak_spots(prefab_id).items() if part == name or part in data.get("activeBoneList", ())), None)
 
 
 def weapon(weapon_id):
@@ -893,7 +893,7 @@ class Combat:
         _, bullet = weapon(mine["weaponID"])
         kind = artifacts.POWER if self.session.slot == "energy" else artifacts.PRIMARY
         part, away = hit.get(KEY_HIT_PART), math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
-        weak = not explosion and any(part == name or part in spot["activeBoneList"] for name, spot in weak_spots(prefab_id).items()
+        weak = not explosion and any(part == name or part in spot.get("activeBoneList", ()) for name, spot in weak_spots(prefab_id).items()
                                      if spot["isWeak"] and name not in closed)
         gun = table("WeaponData").get(mine["weaponID"], {})
         board = 1 + self.bonuses[emanare.WEAPONS] + self.bonuses[emanare.POWER if self.session.slot == "energy" else emanare.PRIMARY]

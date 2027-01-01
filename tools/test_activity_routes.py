@@ -2197,7 +2197,9 @@ class Routes(unittest.TestCase):
         window = duel.window
         duel.close(window - 1)
         self.assertFalse(duel.holds(duel.boss))  # alone: it stays down meanwhile
-        session.damage(eid, {}, 1e9)
+        with patch.object(session, "tell_again") as again:
+            session.damage(eid, {}, 1e9)
+            again.assert_called_once()  # the line before it
         self.assertIsNone(soul.eid)
         self.assertEqual(duel.window, window + 1)
         soul.come()

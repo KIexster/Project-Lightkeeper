@@ -42,8 +42,11 @@ beside its card puts it down. On the ground it must not stay for more than ten s
 altar of this side is charged, too. In each round there are two circuit breakers (the level script has six), so it takes two Scorch Cannons.
 
 - Ours: one less each second; who is alone is charged by the battery only, and it may lie there as long as he needs: with two stops he is across in 36 seconds
-  (walked with the keys). The altars need not be held while somebody crosses, since our whole team goes across; that the two on the other side are shut in
-  (5:04) is missing. When he who carries it dies, it lies there for the others.
+  (walked with the keys). The altars need not be held while somebody crosses, since our whole team goes across. When he who
+  carries it dies, it lies there for the others.
+- **Shut in** (`breakin.Shut`, the same video 4:50-5:55): while the two circuit breakers of a round are to be destroyed, the door in the middle and the two at the
+  sides are closed as soon as all who stand are inside. With the breakers gone they open. Ours: who comes back from the dead does so outside, and then the doors open
+  again until he is in; and at the end the one in the middle opens, too (in the video only those at the sides), as the last fight is behind it.
 - **Putting things down**: the client shows that button only if `InteractAvatar_transformID` is set, and then says `InteractAvatar.ExitTransform`. Before, nobody
   could put down a battery, also not in The Menace Above and in Lift Chase, and it was seen twice, in his hands and above its base.
   Who is in the air leaves it on the last ground that he had, who has died where his Ghost is. If nobody takes it for 90 seconds (ours), it is at its

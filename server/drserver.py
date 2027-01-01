@@ -31,6 +31,7 @@ import players  # noqa: E402
 import social  # noqa: E402
 import tunnel  # noqa: E402
 import voice  # noqa: E402
+import warm  # noqa: E402
 
 LOG = None
 MUCH = 200 << 20  # bytes of the log; ours
@@ -452,6 +453,7 @@ async def main():
         way = door.Door(folder, log, a.name)
         if a.public:
             way.public = tunnel.place(a.public)
+        await warm.up(log)
         await way.open(address.strip("[]"), int(port or tunnel.PORT))
         way.copies = loop.create_task(keep.watch(os.path.dirname(folder), os.path.join(folder, "door.key"), log))
     arrivals = loop.create_task(newcomers.bring(log))  # kept, or it could be gone before it has ended

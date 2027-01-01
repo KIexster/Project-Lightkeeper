@@ -16,6 +16,7 @@ import time
 
 import abilities
 import combat
+import hotfix
 import prologue
 import relics
 import rewards
@@ -44,10 +45,11 @@ ENERGIES = {
     "h310": {734: (PASSIVE_SLOT, 0.0)},  # Umeko: Shadow Energy
     "h312": {838: (PASSIVE_SLOT, 0.0)},  # Efrideet: Competitive Advantage
 }
-# role: {skill: (how many uses it holds, a talent (1-6) or a trait (-1 to -3) that makes it so many, how many then)}
+# role: {skill: (how many uses it holds, what makes it so many: a talent (1-6), a trait (-1 to -3) or the halo (11-17), how many then)}
 CHARGES = {
     "h103": {218: (1, 2, "103_t2_02")},
     "h105": {1652: (1, 1, "105_t1_02"), 205: (1, -3, "105_t1_02")},
+    "h108": {2029: (1, 13, 2)},
     "h109": {2621: (2, 0, None)},
     "h115": {1414: (1, 1, "115_t1_01"), 1415: ("115_b1_11", 0, None)},
     "h202": {1779: (1, 2, 2)},
@@ -62,6 +64,33 @@ CHARGES = {
     "h311": {452: (1, 6, 2)},
     "h312": {855: (2, 0, None)},
 }
+# role: {what he or an enemy has, a name in Kit.stacks or in Traits.until: (its row of the client's SkillLite/BuffInfo, the most of it)}. So the client shows
+# the icon, the time and the number. What is not here has no row there that says the same
+NOTICES = {
+    "h102": {"rebirth": (1298, 16), "gravity": (924, 1)},  # Neutron Rebirth, Gravity Susceptibility
+    "h103": {"rending": (3563, 1), "steady": (3564, 1), "piercing": (995, 1)},  # Rending Wound, less damage, Penetrating Shot
+    "h104": {"phosphorus": (1334, 1), "dark": (3544, 1), "radiant": (3541, 1), "scorch": (1182, 1)},  # Phosphorus, Dark, Radiant, Scorched
+    "h105": {"joy": (476, 1), "fusion": (1867, 1)},  # Mint's Joy, Light Fusion
+    "h108": {"resonance": (3538, 40)},  # Resonance
+    "h109": {"weave": (1064, 3)},  # Weave
+    "h115": {"annihilation": (2188, 1), "volatile": (2261, 2), "chain": (2913, 1)},  # Void Annihilation, Volatile Energy, Void Chain
+    "h202": {"blind": (970, 1)},  # Blind
+    "h204": {"starlight": (163, 10), "runs": (1088, 1), "indomitable": (2149, 1), "lit": (1142, 1), "bloom": (1030, 1)},  # Starlight, Acceleration,
+    # Unstoppable, Blades of Starlight, Blooming Flower
+    "h205": {"aftermath": (2358, 3), "instinct": (1771, 3)},  # Aftermath, Mighty Instinct
+    "h206": {"engulfs": (484, 1), "split": (1586, 1)},  # Acceleration, Explosive Resonance
+    "h207": {"scorched": (650, 8), "ember": (1540, 3)},  # Scorched, Ember
+    "h211": {"blind": (970, 1)},
+    "h303": {"stag": (584, 1), "welling": (1395, 8), "wanted": (3579, 1), "odds": (1562, 1)},  # Stag Protection, Welling Light, Wanted Mark, Against the Odds
+    "h305": {"hidden": (200, 1), "seen": (586, 1), "beside": (1217, 1)},  # Invisibility and Acceleration, Phantom Strike Damage Bonus, Acceleration
+    "h308": {"dash": (999, 1), "bar": (892, 1)},  # Wolf's Dash; and with this one the client draws the bar of Lupine Nature
+    "h309": {"salvo": (1919, 12), "wind": (1362, 1), "deployed": (1956, 1), "residue": (2183, 4), "recovery": (514, 4), "analysis": (389, 1),
+             "overclocked": (216, 1)},  # Salvo, Agile Step, Drone Damage Bonus, Arc Residue, Arc Recovery, Scan Analysis, Overclocked Shot
+    "h310": {"curse": (716, 4), "voidstep": (717, 1)},  # Shadow's Curse, Voidstep
+    "h311": {"intendment": (2519, 5)},  # Gales' Intendment
+    "h312": {"playing": (1299, 1)},  # Hunting Mode
+}
+GLOW = {9: 1724, 10: 3506}  # button -> the row of BuffInfo with which the client shows that the ability on it is empowered (LogicEffect.ShowButtonEnhancementEffect)
 TWINS = {1055: 1060, 1060: 1055}  # two skills that share their uses: the drones of Helhest
 GAP, STEPS, EVERY = 1.5, 4, 0.1  # OURS: metres from the middle where somebody comes to rest who is pulled there; in so many moves, so many seconds apart
 STEEP = 3.0  # OURS: metres of height over which nobody is pulled
@@ -90,6 +119,9 @@ class Kit:
     def __init__(self, traits):
         self.traits, self.session, self.role = traits, traits.session, traits.role
         self.amounts = {skill: begin for skill, (_, begin) in ENERGIES.get(self.role, {}).items()}
+        self.noted = {}  # (who, buff) -> what the client shows of it: how many, until when
+        self.drawn, self.space, self.surely = {}, None, NEVER  # ability -> (its button, the picture on it now); see repaint
+        self.glows = {}  # button -> what was on it when the client was told that it glows
         self.told = {}  # skill -> what the client knows of its energy
         self.stacks = {}  # (what, enemy or None) -> [how many, until when]
         self.fields = []  # [when it does something again, every how many seconds, until when, what]
@@ -97,9 +129,11 @@ class Kit:
         self.done = set()  # what is only there once for a use
         self.deep = False  # one of our own hits is on its way
         self.held = {}  # enemy -> until when he cannot do anything
+        self.slowed = {}  # enemy -> [how much slower he is, until when]
         self.last = NEVER  # when he has hit somebody last
         self.ready = {}  # what -> from when on it is there again
         self.offered = {}  # skill -> [the one that has its button now, until when]
+        self.repeats = {}  # skill -> [since when, the energy that it had then, what another use of it does]
         self.waits = {}  # skill -> [until when it waits for its place, what is done there]
         self.blew = NEVER  # when the last attack of his Super was
         self.begin()
@@ -130,10 +164,7 @@ class Kit:
         return self.now - max(self.last, self.fight.hurt) < combat.HEALTH_AFTER
 
     def n(self, name):
-        return number(f"{self.role[1:]}_{name}")
-
-    def leveled(self, name):
-        """A number that grows with the level of its ability."""
+        """One of his numbers. What grows with the level of an ability is at the level that he has."""
         return self.skills.number(f"@{self.role[1:]}_{name}")
 
     def talent(self, which):
@@ -219,6 +250,18 @@ class Kit:
         show(None, yaw)."""
         self.waits[skill] = [self.now + seconds, show]
 
+    def pressed(self, skill):
+        """The button of a skill goes down. cast comes later, when its use counts (Abilities.phase)."""
+
+    def let_go(self, skill):
+        """The client says that the use of a skill is over."""
+
+    def charged(self, skill, seconds):
+        """The client says how long he has held the button of a skill, before what it does begins."""
+
+    def lands(self, spell, spot):
+        """The client says where an effect of his begins, as the blast of what he has thrown."""
+
     def placed(self, skill, spot, yaw):
         if skill in self.waits:
             self.waits.pop(skill)[1](spot, self.session.yaw if yaw is None else yaw)
@@ -283,13 +326,16 @@ class Kit:
 
     def ahead(self, length, width):
         """The enemies on the line that he looks along."""
-        x, _, z = self.session.position
-        yaw, found = self.session.yaw, []
+        return [monster for monster, _ in self.along(self.session.position, self.session.yaw, length, width)]
+
+    def along(self, spot, yaw, length, width):
+        """The enemies on a line, and how far away from its beginning each one is."""
+        (x, _, z), found = spot, []
         for enemy in self.foes():
             dx, dz = enemy.pos[0] - x, enemy.pos[2] - z
             along, aside = dx * math.sin(yaw) + dz * math.cos(yaw), dx * math.cos(yaw) - dz * math.sin(yaw)
             if 0 <= along <= length and abs(aside) <= width:
-                found.append(enemy.eid)
+                found.append((enemy.eid, along))
         return found
 
     def before(self, metres):
@@ -309,6 +355,16 @@ class Kit:
             self.session.enemies.stop(enemy, True)
         self.held[monster] = enemy.dazed = max(until, self.held.get(monster, NEVER))
         return True
+
+    def slow(self, monster, share, seconds):
+        """The enemy walks and runs so much slower."""
+        had, until = self.slowed.get(monster, (0.0, NEVER))
+        self.slowed[monster] = max(share, had if until > self.now else 0.0), self.now + seconds
+
+    def drag(self, monster):
+        """How fast an enemy still is."""
+        share, until = self.slowed.get(monster, (0.0, NEVER))
+        return 1 - share if until > self.now else 1.0
 
     def draw(self, center, radius=math.inf, only=None, gap=GAP):
         """Enemies are pulled to a place: those around it, or only these. Bosses, tanks and who is led somewhere stay."""
@@ -372,12 +428,112 @@ class Kit:
                     s.set_attr(s.avatar_id, ["Slot_slotData", kind, key], slot[key])
                 s.entity_call("Slot.UpdateSlot", [kind], True, eid=s.avatar_id)
 
+    def has(self):
+        """What there is besides the stacks and Traits.until for the client to show: (name, enemy or None, how many, until when)."""
+        return ()
+
+    def empowers(self):
+        """The abilities that his passive makes stronger if he uses them now."""
+        return ()
+
+    def glowing(self):
+        """{button: what is on it}: those that glow. A stand-in (offer) has the button of the skill."""
+        known = self.skills.known.get("SkillLite_skillData") or {}
+        found = {}
+        for skill in self.empowers():
+            one = self.offered.get(skill, [skill])[0]
+            button = (known.get(one) or {}).get("button")
+            if button in GLOW:
+                found[button] = one, bool(self.skills.form)
+        return found
+
+    def pictures(self):
+        """{ability: the picture that its button has now instead of its own}."""
+        return {}
+
+    def repaint(self):
+        """The client puts these pictures on the buttons. In a new place it knows nothing of them, and it may not have its buttons yet: once more a bit later."""
+        s = self.session
+        if s.avatar_id not in s.guids:
+            return
+        if self.space is not s.buffs.on:  # a new one whenever the client makes the player anew
+            self.space, self.drawn, self.surely = s.buffs.on, {}, self.now + 4.0
+        elif self.surely < self.now:
+            self.drawn, self.surely = {}, math.inf
+        known = self.skills.known.get("SkillLite_skillData") or {}
+        wanted = {skill: (known[skill]["button"], icon) for skill, icon in self.pictures().items() if "button" in (known.get(skill) or {})}
+        for skill in {**self.drawn, **wanted}:
+            if self.drawn.get(skill) != (new := wanted.get(skill)):
+                button, icon = new or (self.drawn[skill][0], None)
+                hotfix.send(s, hotfix.picture(skill, button, icon))
+        self.drawn = wanted
+
+    def notices(self):
+        """{(who, buff): (how many, until when, the most)}: what the client has to show now."""
+        rows, me, now = NOTICES.get(self.role, {}), self.session.avatar_id, self.now
+        held = [(what, who or me, count, until) for (what, who), (count, until) in self.stacks.items()]
+        held += [(what, me, 1, until) for what, until in self.traits.until.items()] + [(what, who or me, *rest) for what, who, *rest in self.has()]
+        return {(who, rows[what][0]): (int(count), until, rows[what][1]) for what, who, count, until in held if what in rows and count >= 1 and until > now}
+
+    def notify(self):
+        """Tells the client what has changed. A time that only gets a little longer all the time is told about once a second."""
+        buffs, found, lit = self.session.buffs, self.notices(), self.glowing()
+        for button, what in lit.items():
+            key = self.session.avatar_id, GLOW[button]
+            found[key] = 1, math.inf, 1
+            if self.glows.get(button) != what:  # another ability on a button puts its glow out
+                self.noted.pop(key, None)
+        self.glows = lit
+        for key, (count, until, most) in found.items():
+            had = self.noted.get(key)
+            if not had or key not in buffs.on or had[0] != count or (until != had[1] and abs(until - had[1]) > 1.0):
+                self.noted[key] = count, until
+                buffs.show(*key, until - self.now, count, most)
+        for key in [key for key in self.noted if key not in found]:
+            del self.noted[key]
+            buffs.hide(*key)
+        self.repaint()
+
+    def silence(self):
+        """Somebody else begins."""
+        for skill, (button, _) in self.drawn.items():
+            hotfix.send(self.session, hotfix.picture(skill, button, None))
+        self.drawn = {}
+        for key in self.noted:
+            self.session.buffs.hide(*key)
+        self.noted = {}
+
     # ---- his buttons ----
     def offer(self, skill, other, seconds=math.inf):
         """Another skill is on the button of this one, for so long or until it is used."""
         self.offered[skill] = [other, self.now + seconds]
         self.arrange()
         self.skills.refund(other, 1.0)
+
+    def repeat(self, skill, do):
+        """As long as what it has made is there he can use the same skill once more, which does something else. The client lets him if it has its energy."""
+        kind = abilities.info(skill)["FireType"]
+
+        def give():
+            self.repeats[skill] = self.now, self.skills.energy(kind), do
+            self.skills.refund(skill, 1.0)
+        self.later(0.05, give)  # when this use has cost its energy
+
+    def repeated(self, skill):
+        """Whether this use of the skill is that second one."""
+        if skill not in self.repeats:
+            return False
+        do = self.repeats[skill][2]
+        self.settle(skill)
+        do()
+        return True
+
+    def settle(self, skill):
+        """It is over: the skill has what it would have by now."""
+        if skill in self.repeats:
+            since, had, _ = self.repeats.pop(skill)
+            slot = self.skills.known["Slot_slotData"][abilities.info(skill)["FireType"]]
+            self.skills.recharge(skill, min(slot["maxEnergy"], had + slot["rateData"]["base"]["rate"] * (self.now - since)))
 
     def withdraw(self, skill):
         if skill in self.offered:
@@ -422,15 +578,21 @@ class Kit:
         """The part of Weapon Mastery that is so much of the shot."""
         return 0.0
 
+    def reaches(self, effect, targets):
+        """An attack has reached these enemies: before the first of them is hurt."""
+
     def ability(self, monster, skill, spell):
         """What an ability costs: a factor."""
         return 1.0
 
     guard = 0.0  # how much of a hit does not get through to him
     healing = 0.0
+    precise = 0.0  # how much more a precise hit does
+    overclocked = False  # whether the next shots are the ones of Overclocked Shot
     pace = 0.0  # how much faster he is: walking, reloading, shooting. The client itself makes him faster in his Super
     reloads = 0.0
     rate = 0.0
+    draws = 0.0  # so much less time for the charge of a Linear Fusion Rifle and for a bow
 
     def swing(self, weapon):
         """The same for the blows of a sword."""
@@ -457,6 +619,13 @@ class Kit:
 
     def killed(self, monster, how):
         """An enemy is dead, by whatever of his."""
+
+    def seen(self):
+        """The client has ended his invisibility: he has shot or used something."""
+
+    def torso(self, monster):
+        """Whether any hit of a weapon counts as a precise one for this enemy."""
+        return False
 
     def dealt(self, monster, amount, how):
         """Anything of his has cost an enemy so much."""
@@ -502,6 +671,7 @@ class Kit:
             self.second()
             self.stacks = {key: one for key, one in self.stacks.items() if one[1] > now}
         self.show()
+        self.notify()
 
 
 KITS = {}

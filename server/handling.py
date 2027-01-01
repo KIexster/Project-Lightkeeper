@@ -101,8 +101,10 @@ class Handling:
         return int(HALVES.get(what, left >= size / 2) == (left >= size / 2))  # 619
 
     def wanted(self, now):
-        found, perks = {**self.session.fittings.hands(), **self.session.feats.hands(now), **self.session.traits.hands(),
-                        **self.session.research.hands(), **self.session.exotics.hands()}, self.session.perks
+        session, perks = self.session, self.session.perks
+        found = {**session.fittings.hands(), **session.weaponry.hands(), **session.feats.hands(now), **session.traits.hands(),
+                 **session.research.hands(), **session.exotics.hands(), **session.arms.hands(), **session.mythics.hands(),
+                 **session.upgrades.hands(now)}
         for slot, ammo in list(self.session.ammo.items()):
             for perk, p in perks.of(ammo[0]).items():
                 for what, number, way in TURNS.get(perk, (None, ()))[1]:

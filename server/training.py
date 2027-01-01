@@ -261,12 +261,13 @@ class Training:
 
     def ability(self, effect):
         """What an effect of an ability costs a target that never breaks, and the skill. The level script lets weapons and abilities hurt it; how
-        much is ours: the number of the ability, without what depends on an enemy."""
+        much is ours: the number of the ability, with his talents, but without what depends on an enemy."""
         his = self.session.abilities
         spell, skill = his.spells.get(effect), his.skills.get(effect)
         if spell not in abilities.HURTS:
             return 0.0, skill
-        return (his.number(abilities.HURTS[spell]) or prologue.FIST_DAMAGE) * self.session.combat.skilled(his.place(skill)), skill
+        stronger = self.session.combat.skilled(his.place(skill)) * self.session.traits.skill(None, skill, spell)
+        return (his.number(abilities.HURTS[spell]) or prologue.FIST_DAMAGE) * stronger, skill
 
     def hit(self, eid, damage, place, effect=None):
         """Whether he has hit one of the targets that never break. damage: a function, or None for an ability, and that is this effect."""

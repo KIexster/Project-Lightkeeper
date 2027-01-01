@@ -71,6 +71,11 @@ class Corruption:
                 skills.set("Slot_slotData", SLOT, key, value=slot[key])
             self.session.entity_call("Slot.UpdateSlot", [SLOT], True, eid=self.session.avatar_id)
 
+    @property
+    def level(self):
+        """That of an Illusion which she would summon now."""
+        return sum(self.amount >= number(name) for name in NEEDS)
+
     def gain(self, more):
         """More of it. Her second trait: faster while the Illusion of the Super is there."""
         traits = self.session.traits
@@ -101,7 +106,7 @@ class Corruption:
         now, traits = time.monotonic(), self.session.traits
         if place == "superAbility":
             self.reverie = now + number("108_s1_02")
-        level = sum(self.amount >= number(name) for name in NEEDS) if skill == ILLUSION else 0
+        level = self.level if skill == ILLUSION else 0
         if level:
             self.gain(-number(NEEDS[level - 1]))
             self.illusions.append([now + number("108_t4_01" if traits.usable and traits.talent(ROLE, 3) else "108_a1_06"), level])

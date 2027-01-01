@@ -15,8 +15,10 @@ import math
 import os
 import random
 import time
+import types
 
 import abilities
+import blades
 import cn_tarik
 import bootcamp
 import combat
@@ -34,6 +36,7 @@ import scenery
 import sights
 import strikes
 import towers
+import training
 import unsheathed
 import walker
 import zev
@@ -49,8 +52,10 @@ KEY_SKILL = 10  # in a CMD_START
 KEY_ITEM_TYPE = 24  # in a CMD_START of a skill that picks something up or puts it in (KEY_PICKUP_ITEM_TYPE)
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
+KEY_PHASE, LANDS, OVER = 57, 3, (5, 6)  # in a CMD_SKILL: how far a skill has got; it does what it is for (each blow of a sword), and it has ended
 KEY_LAST = 247  # and there, too: it is the last one of its volley
 KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
+KEY_BURSTS = 48  # in a CMD_HIT (KEY_MULTI_EXPLODE_INFO_DICT): several explosions, see bursts
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
     21, 27, 40, 51, 87, 103, 168
@@ -376,12 +381,27 @@ def hits_in(data):
             yield data
         elif isinstance(data.get(KEY_PELLETS), dict):
             yield from pellets(data[KEY_PELLETS])
+        elif isinstance(data.get(KEY_BURSTS), list):
+            yield from bursts(data[KEY_BURSTS])
+            yield from hits_in({key: value for key, value in data.items() if key != KEY_BURSTS})
         else:
             for value in data.values():
                 yield from hits_in(value)
     elif isinstance(data, list):
         for value in data:
             yield from hits_in(value)
+
+
+def bursts(found):
+    """Explosions that come together, as those of the splinters of a sword: [[[where, how many of them there], [[position, part, enemy], ...]], ...].
+    One record for each enemy of each, with how many hit it."""
+    for (spot, count), reached in found:
+        parts = {}
+        for place, part, who in reached:
+            if who not in parts or math.dist(place, spot) < math.dist(parts[who][0], spot):
+                parts[who] = place, part
+        for who, (place, part) in parts.items():
+            yield {KEY_TARGET_ID: who, KEY_HIT_POS: place, combat.KEY_HIT_PART: part, combat.PELLETS: count, combat.BURST: list(spot)}
 
 
 def target(position, reach):
@@ -1231,7 +1251,7 @@ class Prologue:
         """Another magazine for the weapons with this ammoType (WeaponData): 1 primary, 3 heavy."""
         for slot, ammo in self.ammo.items():
             if table("WeaponData").get(ammo[1], {}).get("ammoType", 1) == kind and slot != strikes.HAND:
-                size, reserve = magazine(ammo[1])
+                size, reserve = self.magazine(slot), magazine(ammo[1])[1]
                 if self.beginner and kind == 3:  # in the recording a brick gives 2 to 10, and he never has more than at the start
                     ammo[3] = min(ammo[3] + random.randint(*BRICK), size + reserve - ammo[2])
                 else:
@@ -1239,14 +1259,20 @@ class Prologue:
                 self.show_ammo(slot)
                 self.perks.picked(slot)
 
+    def magazine(self, slot):
+        """How many bullets the magazine of this weapon holds."""
+        uid, weapon, *_ = self.ammo[slot]
+        return magazine(weapon)[0] if weapon in BULLETS else self.perks.size(uid)
+
     def show_ammo(self, slot, reloaded=False):
         """The bullets of a weapon, as the live server tells the client. Those in the magazine (bulletNumMask) come with the
         number of the last shot (<< 10): the client counts by itself and is ahead, so it leaves out older news. After a
-        reload they are negative. ammoNum: those in reserve."""
+        reload they are negative; of a sword it does not count, so there it always takes the number. ammoNum: those in reserve."""
         if self.others.pvp.endless(self.ammo[slot][1]):
             self.ammo[slot][3] = self.others.pvp.filled(self.ammo[slot][1], 0, 0)[1]  # whatever took some of it
-        uid, _, loaded, reserve = self.ammo[slot]
-        self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "bulletNumMask"], -loaded if reloaded else self.shot << 10 | loaded)
+        uid, weapon, loaded, reserve = self.ammo[slot]
+        self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "bulletNumMask"],
+                      -loaded if reloaded and not blades.sword(weapon) else self.shot << 10 | loaded)
         self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "ammoNum"], reserve)
 
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
@@ -1262,8 +1288,8 @@ class Prologue:
 
     def cs_Weapon__OnReloadEnd(self, eid, slot, *rest):
         if slot in self.ammo:
-            _, weapon, loaded, reserve = self.ammo[slot]
-            self.reload(slot, min(magazine(weapon)[0] - loaded, reserve), loaded)
+            _, _, loaded, reserve = self.ammo[slot]
+            self.reload(slot, min(self.magazine(slot) - loaded, reserve), loaded)
             self.show_ammo(slot, reloaded=True)
 
     def cs_Weapon__OnSingleReloadEnd(self, eid, *rest):
@@ -1273,8 +1299,11 @@ class Prologue:
         if slot not in self.ammo:
             return
         _, weapon, loaded, reserve = self.ammo[slot]
-        before, room = self.shells.setdefault(slot, loaded), magazine(weapon)[0] - loaded
-        taken = max(0, min(int(combat.weapon(weapon)[0].get("singleReloadNum") or 1), room, reserve))
+        before, room = self.shells.setdefault(slot, loaded), self.magazine(slot) - loaded
+        each = self.upgrades.single(slot, self.ammo[slot][0], int(combat.weapon(weapon)[0].get("singleReloadNum") or 1))
+        each = self.mythics.single(slot, self.ammo[slot][0], each, before)
+        reserve = self.ammo[slot][3]
+        taken = max(0, min(each, room, reserve))
         if taken < min(room, reserve):
             self.ammo[slot][2:] = loaded + taken, reserve - taken
         else:
@@ -1284,8 +1313,8 @@ class Prologue:
 
     def reload(self, slot, taken, before):
         """He has reloaded: so many bullets go from the reserve into the magazine, where `before` were left when he began."""
-        _, weapon, loaded, reserve = self.ammo[slot]
-        self.nine.gifts.reloaded(before / max(1, magazine(weapon)[0]))
+        _, _, loaded, reserve = self.ammo[slot]
+        self.nine.gifts.reloaded(before / max(1, self.magazine(slot)))
         more = min(self.perks.reloaded(slot), reserve - taken)
         if taken + more > 0:
             self.feats.reloaded(slot)
@@ -1472,6 +1501,8 @@ class Prologue:
         A bullet that lands is CMD_HIT with the list of what it hit; the sword and the fist name nobody (strike).
         The bullets of the enemies are here too (combat.py). An event without an owner has that of the one before."""
         self.others.casts(events)
+        self.arms.seen(events)
+        self.mythics.seen(events)
         owner = None
         for *who, command, data in events:
             owner = who[0] if who else owner
@@ -1509,11 +1540,17 @@ class Prologue:
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_EFFECT:
                 self.publicevents.flies(data.get(KEY_SOURCE), data.get(KEY_ID))
+            if command == CMD_SKILL and data.get(KEY_PHASE) in OVER:
+                self.abilities.ended(data.get(KEY_ID))
+            if command == CMD_SKILL and data.get(KEY_PHASE) == LANDS and self.slot in self.ammo and self.abilities.wields(data.get(KEY_ID)):
+                self.perks.fire(self.slot, data)  # a blow with a sword has no number of a shot
+                self.blades.spend(self.slot, self.abilities.skills.get(data.get(KEY_ID)))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot = data[KEY_SHOT]
                 self.shells.pop(self.slot, None)
-                self.perks.fire(self.slot)
-                if not (self.volley == data.get(KEY_ID) and combat.volley(self.ammo[self.slot][1])):
+                self.perks.fire(self.slot, data)
+                same = self.volley == data.get(KEY_ID) and combat.volley(self.ammo[self.slot][1])
+                if not self.arms.free(self.ammo[self.slot][0], data) and not same:
                     self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.volley = None if data.get(KEY_LAST) else data.get(KEY_ID)
                 self.abilities.osiris.fired()
@@ -1522,38 +1559,69 @@ class Prologue:
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
                     self.explain(RELOAD)
             if command == CMD_HIT:
-                grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1 or data.get(KEY_ID) in self.abilities.blasts
                 self.abilities.osiris.bullet = data.get(KEY_ID)
                 if self.characters.role == cn_tarik.ROLE:
                     self.feats.volley = data.get(KEY_ID, self.shot)
-                self.traits.many = len({hit[KEY_TARGET_ID] for hit in hits_in(data)})
+                self.traits.reaches(data.get(KEY_ID), {hit[KEY_TARGET_ID].encode() for hit in hits_in(data)})
                 self.perks.many = max(self.perks.many, self.traits.many)
+                armed = self.abilities.armed(data.get(KEY_ID))
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
+                    if burst := combat.BURST in hit:
+                        self.splinter(data.get(KEY_ID), hit)
+                    grenade = burst or data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1 or data.get(KEY_ID) in self.abilities.blasts
                     if self.others.pvp.hit(monster, hit, grenade, data.get(KEY_ID) if data.get(KEY_ID) in self.abilities.spells else None):
                         pass
-                    elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
+                    elif self.legacy.hit(monster, self.crack(hit, grenade) if armed else None):
                         pass
                     elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
-                            monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self,
-                            hit.get(KEY_HIT_POS)):
+                            monster, self.crack(hit, grenade) if armed else None, self, hit.get(KEY_HIT_POS)):
                         pass
                     elif exploration.hit(self, monster):
                         pass
-                    elif self.training.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None,
-                                           hit.get(KEY_HIT_POS), data.get(KEY_ID)):
-                        pass
+                    elif monster in self.training.balls:
+                        life = self.training.balls[monster] / training.TARGET["hp"]
+                        self.training.hit(monster, self.practise(monster, hit, grenade, life) if armed else None, hit.get(KEY_HIT_POS), data.get(KEY_ID))
                     elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
                             self.shoot(monster, hit, grenade)
+                    elif self.arms.lands(self.abilities.spells.get(data.get(KEY_ID)), monster, hit):
+                        pass
                     else:
                         share = self.abilities.hit(data.get(KEY_ID), monster, hit)
                         if share:
-                            self.shoot(monster, hit, grenade, share)
+                            self.shoot(monster, hit, grenade, 1.0 if burst else share)
                 if self.characters.role == cn_tarik.ROLE and data.get(KEY_ID) not in self.abilities.spells:
                     cn_tarik.impact(self, data.get(KEY_ID), data)
+
+    def practise(self, monster, hit, grenade, life):
+        """The same for a target of the range, which also shows what the perks do. life: which share of its health is left."""
+        uid, weapon, *_ = self.ammo.get(self.slot, (None, None))
+        if not weapon:
+            return None
+
+        def cost(prefab):
+            amount, weak = self.combat.strength(self.weapons.get(uid, {"weaponID": weapon}), grenade, prefab, hit)
+            place = hit.get(KEY_HIT_POS) or self.position
+            enemy, away = types.SimpleNamespace(prefab_id=prefab, pos=place, eid=monster), math.dist(self.position, place)
+            self.perks.board = life
+            amount *= self.perks.stronger(monster, enemy, weak, grenade, away)
+            self.perks.struck(monster, enemy, weak, grenade, away, amount)
+            self.perks.board = None
+            return amount
+        return cost
+
+    def splinter(self, effect, hit):
+        """One of the bursts of a sword: which bullet it is, and the fire that a charged one leaves on the ground."""
+        uid, weapon, *_ = self.ammo.get(self.slot, (None, None))
+        self.abilities.wield(effect)
+        if bullet := blades.splinter(weapon, self.perks.charged) if self.perks.heavy else None:
+            hit[combat.BULLET] = bullet
+            if self.perks.charged:
+                spot, foot = hit[combat.BURST], self.places.get(hit[KEY_TARGET_ID].encode())
+                self.blades.light([spot[0], min(spot[1], foot[1]) if foot else spot[1], spot[2]], uid, weapon)
 
     def crack(self, hit, grenade):
         """What a hit of the weapon costs a thing that is as hard as an enemy."""
@@ -1566,7 +1634,10 @@ class Prologue:
             closed = enemy.walker.closed if enemy.walker else self.crew.lead.acts.closed(monster)
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
+            if not weak and not grenade and self.traits.usable and self.traits.kit.torso(monster):
+                amount, weak = amount * combat.weapon(weapon)[1].get("hitRatio", 1.0), True
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
+            amount = self.arms.instead(uid, grenade, amount, lambda: self.combat.strength(mine, False, enemy.prefab_id, {}, share)[0])
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away, monster)
             amount *= self.traits.gun(monster, weapon, weak) * self.abilities.osiris.gun(weak, monster)
             if self.characters.role == cn_tarik.ROLE:

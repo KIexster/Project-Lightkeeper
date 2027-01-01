@@ -270,6 +270,7 @@ class Shields:
         health, rate = (rates[at] for at in (SAME if element == shield.element else OTHER))
         if element != shield.element and RESIST in self.affixes("monsterAffixId"):
             rate *= 1.0 - number(RESIST, "defRatio")
+        rate *= self.session.arms.pierces(how)
         shield.hit = time.monotonic()
         caught = min(shield.now, amount * rate)
         shown = {KEY_ELEMENT: element, KEY_SHIELD: shield.element, **({KEY_ON_SHIELD: True} if caught else {})}
@@ -329,6 +330,7 @@ class Shields:
                 if not shield.spots[name]:
                     self.session.set_attr(eid, ["WeakSpot_weakSpotData", name, "state"], BROKEN)
             harm = shield.now - sum(shield.spots.values())
+        harm *= self.session.arms.pierces(how, shinka=True)
         if harm <= 0:
             return 0.0, {}
         shield.now, shield.hit = max(0.0, shield.now - harm), time.monotonic()

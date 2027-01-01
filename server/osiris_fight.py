@@ -127,7 +127,10 @@ class Fight:
         self.path = None, 0.0  # the gesture of his last choice, and until when the other one gives energy back
 
     def reset(self):
-        """He is somebody else, or comes to another place."""
+        """He is somebody else, or comes to another place. That comes for everybody, and the others have abilities of their own on these buttons."""
+        if PASSIVE not in self.session.abilities.own:
+            self.clear()
+            return
         self.end_field()
         for who, buff in list(self.buffs):
             self.unbuff(who, buff)
@@ -659,11 +662,10 @@ class Fight:
 
     def fired(self):
         """In Eye of Horus the weapon reloads itself, from what he has in reserve."""
-        import combat
         s = self.session
         if self.eye_until and self.on and s.slot in s.ammo:
-            _, weapon, loaded, reserve = s.ammo[s.slot]
-            more = max(0, min(reserve, combat.magazine(weapon)[0] - loaded))
+            uid, _, loaded, reserve = s.ammo[s.slot]
+            more = max(0, min(reserve, s.perks.size(uid) - loaded))
             s.ammo[s.slot][2:] = loaded + more, reserve - more
 
     def shot(self, eid, hit, weak, amount=0.0, linear=False):

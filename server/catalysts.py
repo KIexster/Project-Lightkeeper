@@ -16,7 +16,7 @@ OPEN = 30303  # ConstData.CATALYST_UNLOCK_CONDITION
 PRECISE, BLAST, HIGH, CLOSE = "precise", "blast", "high", "close"
 # Nodes that only make some hits of the weapon stronger, by the first number in their text: what has to be so. perks.py has more
 STRONGER = {"ctaw05s01_01": {PRECISE}, "ctaw09s02_01": {PRECISE}, "ctaw10s01": {HIGH}, "ctaw10s02_02": {PRECISE, HIGH}, "ctaw03s01_02": {BLAST},
-            "ctaw15s03_02": {BLAST}, "ctaw07s01_01": {CLOSE}}
+            "ctaw15s03_02": {BLAST}}
 
 
 def group(number):

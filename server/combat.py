@@ -19,6 +19,7 @@ import re
 import time
 
 import artifacts
+import blades
 import camps
 import emanare
 import gate
@@ -29,6 +30,7 @@ STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WOR
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
 KEY_START_POS, KEY_FROM_ENTITY = 33, 157  # the same: where a hit comes from, and from whom
 CHEST = 1.2  # metres above the ground: where a hit is shown
+BURST, BULLET = "burst", "bullet"  # in a hit of an explosion that came with others: where it was, and the bullet that burst (prologue.bursts)
 PELLETS = "pellets"  # in a hit of a shotgun: how many of a shot it stands for (prologue.pellets)
 WHOLE = "whole"  # there, too: how many of the shot have hit this enemy, wherever
 
@@ -838,7 +840,9 @@ class Combat:
         if enemy:
             damage *= self.session.feats.braced(element(skill), math.dist(self.session.position, enemy.pos))
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
-            damage = self.session.traits.absorb(damage)
+            damage = self.session.traits.absorb(damage * self.session.arms.attacked(element(skill)))
+            damage = self.session.arms.suffers(damage)
+            self.session.mythics.attacked()
         self.session.feats.covered, whole = self.session.overshield.now > 0, damage
         damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
         if damage < whole:
@@ -892,11 +896,15 @@ class Combat:
                  * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)
                     + self.session.fittings.extra(mine.get("uid"), explosion, gun.get("elementType"))))
         if explosion:
-            return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
+            if BURST not in hit:
+                return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
+            burst = table("BulletData").get(str(hit.get(BULLET)), bullet)
+            faded = blades.fades(burst, math.dist(hit[BURST], hit.get(KEY_HIT_POS) or hit[BURST]))
+            return burst.get("maxExplosiveDamageMonster", 0.0) * grown * faded * hit.get(PELLETS, 1), False
         amount = bullet.get("maxHitDamageMonster", 25.0) * grown * hit.get(PELLETS, 1)
         near, far = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0)
         if near < far and away > near:  # CombatUtils._CalcWeaponHitDistanceRatio
-            least = bullet.get("minDamageRatio", 1.0)
+            least = min(1.0, bullet.get("minDamageRatio", 1.0) + self.session.weaponry.farthest(mine))
             amount *= max(least, 1 - (away - near) * (1 - least) / (far - near))
         return amount * (bullet.get("hitRatio", 1.0) if weak else 1.0), weak
 
@@ -911,6 +919,9 @@ class Combat:
         self.session.emanare.tick(now)
         self.session.handling.tick(now)
         self.session.exotics.tick(now)
+        self.session.arms.tick(now)
+        self.session.mythics.tick(now)
+        self.session.upgrades.tick(now)
         self.session.feats.tick(now)
         self.session.overshield.tick(now)
         self.session.traits.tick(now)

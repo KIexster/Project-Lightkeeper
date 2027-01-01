@@ -197,7 +197,7 @@ class Perks(Players):
 
     def test_every_number_is_known(self):
         """None of them stays at its full strength unnoticed, and none gets stronger."""
-        source = "".join(open(os.path.join(os.path.dirname(perks.__file__), name), encoding="utf-8").read() for name in ("perks.py", "exotics.py"))
+        source = "".join(open(os.path.join(os.path.dirname(perks.__file__), name), encoding="utf-8").read() for name in ("perks.py", "exotics.py", "arms.py", "mythics.py"))
         for perk in combat.table("PerkItemData"):
             base = perks.SUFFIX.sub("", perk)
             if f'"{base}"' not in source or "resonance" in perk or perk in ("e219", "e209") or not perks.params(perk, "perkProParamsPvP"):

@@ -76,6 +76,10 @@ class Fittings:
             self.session.set_attr(me, [ATTR, key], dict(BOTH), gate.PROP_AMAP)
         self.sent = wanted
 
+    def sum(self, uid, attribute):
+        """So many points of an attribute they add."""
+        return sum(value for name in self.of(uid) for what, how, value in attributes(name) if what == attribute and how == "add")
+
     def extra(self, uid, blast, element):
         """How much more a hit hurts."""
         counts = (BLAST if blast else DIRECT) | {what for what, of in ELEMENTS.items() if of == element}

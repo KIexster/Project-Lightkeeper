@@ -29,7 +29,8 @@ CHARACTERS = 4     # of one account
 CALLS, WINDOW = 2000, 10  # what one player may send in so many seconds. A real game: 139 at most, none longer than 723 bytes (docs/attack.md)
 HEAVY = 16 << 20   # bytes in the save for all characters of one account: many times what somebody with everything has (docs/players.md)
 WEIGHED = 60       # seconds between two looks at that
-WORK = 3.0         # seconds of the processor that his calls may take in that time. Coming in with a character takes one, no mission comes near it
+WORK = 2.0         # seconds of the processor that his calls may take in that time; no mission comes near it
+COMING = {"LoginSAuth", "ReqAvatarLogin", "Space.OnTeleportDone"}  # takes one second here, and three on a slow computer: once in that time it does not count
 LONGEST = 1 << 16  # bytes of one message of his, unpacked
 WEIGHT = 256       # so many bytes of a message count as one more call: to read a long one is work, too
 UNREAD = 8000      # segments that he has not acknowledged (some 10 MB): the longest login has a few hundred
@@ -59,7 +60,7 @@ class Host:
     def spend(self, calls=1):
         return True
 
-    def worked(self, seconds):
+    def worked(self, seconds, name=""):
         return True
 
 
@@ -70,7 +71,7 @@ class Player:
     """One connection of somebody from outside."""
     def __init__(self, who, welcome=None):
         self.id, self.welcome, self.sent, self.since = who, welcome or {}, 0, time.monotonic()
-        self.weighed, self.work = self.since, 0.0
+        self.weighed, self.work, self.came = self.since, 0.0, set()
 
     @property
     def name(self):
@@ -80,17 +81,20 @@ class Player:
         """Whether he may send that. Nobody gets near this by playing; who does is put out."""
         now = time.monotonic()
         if now - self.since > WINDOW:
-            self.sent, self.since, self.work = 0, now, 0.0
+            self.sent, self.since, self.work, self.came = 0, now, 0.0, set()
         self.sent += calls
         if self.sent > CALLS:
-            put_out(self, "Your game has sent too much at once.")
+            too_much(self, "Your game has sent too much at once.")
         return self.sent <= CALLS
 
-    def worked(self, seconds):
+    def worked(self, seconds, name=""):
         """What his calls have cost. Some take half a second, and everybody waits for them: he may not ask for those as often as for a cheap one."""
+        if name in COMING and name not in self.came:
+            self.came.add(name)
+            return self.work <= WORK
         before, self.work = self.work, self.work + seconds
         if before <= WORK < self.work:
-            put_out(self, "Your game has asked for too much at once.")
+            too_much(self, "Your game has asked for too much at once.")
         return self.work <= WORK
 
 
@@ -227,6 +231,8 @@ async def admit(hello, address="", ahead=0):
             other["keys"].remove(key)
     if key not in one["keys"]:
         one["keys"] = [*one["keys"], key][-DEVICES:]
+    if (left := paused.get(who, (0, 0))[1] - time.monotonic()) > 0:
+        raise Refused("wait", f"Your game has sent things that no game sends. You can come back in {math.ceil(left / 60)} min.")
     if heavy(who):
         raise Refused("heavy", TOO_BIG)
     if who not in here and len(here) + ahead >= MOST and not rank(who):
@@ -272,6 +278,20 @@ def weigh(player):
         player.weighed = now
         if heavy(player.id):
             put_out(player, TOO_BIG)
+
+
+PAUSES = 1, 5, 30, 120  # minutes; ours
+FORGOTTEN = 86400
+paused = {}  # {id: (how many times, until when)}, not saved
+
+
+def too_much(player, text):
+    """Put out for what no game does. He may not come back at once: each time he could stop the server for WORK seconds."""
+    now = time.monotonic()
+    times, until = paused.get(player.id, (0, 0))
+    times = times + 1 if now - until < FORGOTTEN else 1
+    paused[player.id] = times, now + PAUSES[min(times, len(PAUSES)) - 1] * 60
+    put_out(player, text)
 
 
 def put_out(player, text):

@@ -490,9 +490,24 @@ class Characters(Case):
         with mock.patch.object(gate.time, "thread_time", lambda: next(clock) * 0.5):
             for _ in range(20):
                 self.called(one, "LoginSAuth")
-        self.assertEqual(len(done), int(players.WORK / 0.5) + 1)
+        self.assertEqual(len(done), 1 + int(players.WORK / 0.5) + 1)  # the first time he comes in does not count
         self.assertEqual([who for who, _ in self.dropped], [self.ana])
         self.assertTrue(one.over)
+
+    def test_he_may_not_come_back_at_once(self):
+        now = gate.time.monotonic()
+        with mock.patch.dict(players.paused, clear=True), mock.patch.object(players.time, "monotonic", lambda: now):
+            for minutes in (*players.PAUSES, players.PAUSES[-1]):
+                players.too_much(log_in(), "x")
+                now += minutes * 60 - 1
+                with self.assertRaises(players.Refused) as refused:
+                    log_in()
+                self.assertEqual(refused.exception.why, "wait")
+                now += 2
+            now += players.FORGOTTEN
+            players.too_much(log_in(), "x")
+            now += players.PAUSES[0] * 60 + 1
+            log_in()
 
     def test_who_never_says_that_it_has_come(self):
         one = self.playing(self.ana)

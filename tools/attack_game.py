@@ -361,7 +361,7 @@ async def server(db, runtime):
     if os.path.exists(log):
         os.remove(log)
     out = open(os.path.join(runtime, "server.out"), "ab")
-    process = subprocess.Popen([sys.executable, "-I", os.path.join(SERVER, "drserver.py"), "--open", f"{ADDR}:0", "--port", "0", "--log", log],
+    process = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--server", "--open", f"{ADDR}:0", "--port", "0", "--log", log],
                                env={**os.environ, "DRGATE_DB": db, "PYTHONUTF8": "1"}, stdout=out, stderr=out)
     for _ in range(200):
         await asyncio.sleep(0.2)
@@ -479,6 +479,11 @@ async def run(a):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--server"]:  # drserver.py, but he may come back at once after he was put out, or the next attack would have to wait
+        import drserver
+        del sys.argv[1]
+        players.PAUSES = (0,)
+        sys.exit(asyncio.run(drserver.main()))
     if sys.argv[1:2] == ["--honest"]:
         asyncio.run(honest(int(sys.argv[2]), sys.argv[3], sys.argv[4]))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

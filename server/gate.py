@@ -704,7 +704,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.inbuf = self.frags = b""
         self.over = True
         if self.guest:
-            players.put_out(self.guest, "Your game has sent " + what + ".")
+            players.too_much(self.guest, "Your game has sent " + what + ".")
 
     def allowed(self, size):
         """Whether he may send one more message of so many bytes. Asked before it is read: a small packet can hold a great many, or one that takes long."""
@@ -795,7 +795,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             try:
                 handler(eid, *args)
             finally:
-                if self.guest and not self.guest.worked(time.thread_time() - work):
+                if self.guest and not self.guest.worked(time.thread_time() - work, name):
                     self.inbuf, self.over = b"", True
                 if (took := time.perf_counter() - start) > SLOW:  # all the others wait for that
                     self.log(f"SLOW CALL: {name} took {took * 1000:.0f} ms")

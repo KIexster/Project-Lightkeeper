@@ -7,8 +7,10 @@ import unittest
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
 import test_frontlines  # noqa: E402
 import fights  # noqa: E402
+import combat  # noqa: E402
 import frontboss  # noqa: E402
 import frontlines  # noqa: E402
+import prologue  # noqa: E402
 import steps  # noqa: E402
 
 SERVITOR = "Common_Fallen_Servitor_Default_Elite"
@@ -275,6 +277,21 @@ class Kiiros(Boss):
         self.assertIsNone(self.ana.frontlines.front.task)
         self.assertEqual([self.there(kind, one) for one in both for kind in ("InteractWeaponEntity", "InteractSubmitorEntity", "SceneModelEffect")], [[]] * 6)
         self.assertNotEqual(ben.slot, "hand")
+
+    def test_a_cannon_is_as_good_as_his_own_weapons(self):
+        self.opens(self.ana)
+        self.take(self.ana)
+        self.ana.frontlines.hit(self.boss().eid)
+        self.wait()
+        self.ana.weapons["own"], self.ana.equipped = {"weaponID": "aw03a04", "level": 1}, {"kinetic": ("own", "aw03a04")}
+        lost = []
+        for self.ana.weapons["own"]["level"] in 1, 80:
+            before, boss = self.ana.monsters[self.boss().eid], self.boss()
+            self.ana.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.ana.avatar_id, [[self.ana.avatar_id.decode(), prologue.CMD_HIT, {
+                combat.KEY_ID: str(len(lost)), 0: [{prologue.KEY_TARGET_ID: boss.eid.decode(), combat.KEY_HIT_POS: list(boss.pos)}]}]])
+            lost.append(before - self.ana.monsters[boss.eid])
+        self.assertAlmostEqual(lost[1] / lost[0], combat.better({"weaponID": "o1027", "level": 80}))
+        self.assertGreater(lost[1], 5 * lost[0])
 
     def test_who_has_it_dies_or_goes(self):
         ben = self.player("2")

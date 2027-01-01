@@ -78,6 +78,11 @@ class Cannons:
         """Whether what he shoots with now is one of them."""
         return session in self.held and session.slot == strikes.HAND
 
+    def record(self, session):
+        """It is as good as the best weapon that he wears: on level 1 it would do next to nothing to a boss of his level. Ours."""
+        worn = [session.weapons[uid].get("level", 1) for uid, _ in session.equipped.values() if uid in session.weapons]
+        return {"level": max(worn, default=1)} if self.fires(session) else {}
+
     def drop(self, session):
         """He has his own weapon in his hands again, and it lies where it was."""
         if session in self.held:

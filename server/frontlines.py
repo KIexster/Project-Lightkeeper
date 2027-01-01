@@ -423,6 +423,12 @@ class FrontLines(Fights):
         """He has hit something that is not an enemy. Whether it belongs to the task."""
         return bool(self.task and self.joined and not self.session.combat.dead and self.task.hit(self.session, eid))
 
+    @property
+    def lent(self):
+        """What the record of a weapon that the fight has lent him says (frontcannons.py)."""
+        cannons = getattr(self.task, "cannons", None)
+        return cannons.record(self.session) if cannons else {}
+
     def puts_down(self):
         """He does not want the weapon of the fight any more (cs_SuperAbility__OnExitTransform)."""
         if self.task:

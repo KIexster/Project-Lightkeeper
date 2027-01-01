@@ -364,6 +364,8 @@ def pellets(targets):
             part = more[0] if isinstance(more[0], str) else more[1]
             hit = parts.setdefault(part, {KEY_TARGET_ID: who, KEY_HIT_POS: place, combat.KEY_HIT_PART: part, combat.PELLETS: 0})
             hit[combat.PELLETS] += 1
+        for hit in parts.values():
+            hit[combat.WHOLE] = len(landed)
         yield from parts.values()
 
 
@@ -1482,7 +1484,11 @@ class Prologue:
                 elif reached and (barrier := scenery.shelter(self, reached)):
                     self.combat.hit(data.get(KEY_ID), barrier)
                 continue
+            if isinstance(data, dict) and command != CMD_START:
+                self.abilities.phase(command, data)
             if command == CMD_NEWS and isinstance(data, dict):
+                if isinstance(source := data.get(64), list) and source and isinstance(about := data.get(205), dict) and (about.get(9) or about.get(13)):
+                    self.abilities.happens(source[0])
                 self.traits.told(data)
             if command == CMD_START and data.get(KEY_SKILL) == FLAMES_SKILL:
                 self.unfreeze()
@@ -1572,7 +1578,7 @@ class Prologue:
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
             self.abilities.osiris.shot(monster, hit, weak, amount, combat.table("WeaponData").get(weapon, {}).get("gunType") == LINEAR)
             self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0)
-                               * share * hit.get(combat.PELLETS, 1), weapon, weak, amount, hit.get(combat.PELLETS, 1))
+                               * share * hit.get(combat.PELLETS, 1), weapon, weak, amount, hit.get(combat.WHOLE, 1))
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than

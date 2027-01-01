@@ -2,6 +2,7 @@
 import math
 
 import abilities
+import combat
 import rewards
 import weaponry
 from kits import HAND_CANNON, LINEAR, NEVER, ONE, SCOUT, SHOTGUN, SIGNATURES, SNIPER, SUPER, TWO, Kit, kind_of, kit
@@ -222,7 +223,7 @@ class Jaren(Kit):
 
     def struck(self, monster, weapon, weak, amount, pellets):
         if self.cooled("totem", 0.2):
-            self.totem(1 + (kind_of(weapon) == SHOTGUN and pellets >= 6))  # OURS: twelve pellets in a shot
+            self.totem(1 + (kind_of(weapon) == SHOTGUN and 2 * pellets >= combat.pellets(weapon)))
             if weak and self.trait(1):
                 self.rewarded += 1
                 if self.rewarded >= 3:

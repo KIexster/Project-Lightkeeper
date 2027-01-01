@@ -210,6 +210,33 @@ Where a thing belongs, the client says: event 23 of `HandleTotalSkillLiteEventFr
 `{64: [effect, entity, skill], 205: {9: {pos}, 13: {pos, direction}, 5: {aimTarget}}}`, 9 for where a projectile has landed and 13 for what the skill makes.
 Other players in the same place see it all, but who comes later does not see the barriers and summons that are there already.
 
+**When an ability counts** (`Abilities.phase`). `CMD_START` only says that the button went down. How far the use is, comes in key 57 of a `CMD_SKILL` (`SkillEventEnum`): 1 it gets
+ready, 2 he lets go, 3 it happens (`RealFire`), 5 it is over; 6, 7 and 8 mean that he has taken it back, and then there was no 3. The energy goes with
+`SkillInfo.costType`: 1 at the 3, 2 at the end, 3 at the 2, 0 in a way of its own. Until 0.1.2 the server took everything at `CMD_START`, so an ability that is held
+could not be taken back. And as the client takes one use off by itself at the 3, a second use that we had already counted went, too: both of Jaren's Emergency Evasion. Now a use
+counts at the 3, or as soon as something of it hits. Ours: a Super that lasts begins at the 2, and those of costType 2 count at the 3, too, because what they put up has to be there by then.
+Tariq and Osiris have their own way. Seen in our own logs of the game: `1`, 57: 1 at once, 57: 2 and 57: 3 after 0.4 s, 57: 5 after 1.5 s, `15`.
+
+**Uses that come back.** Wolf's Strike is ready again after a kill with it, after Infernal Claws has finished somebody off, and with all of Lupine Nature, which is there from the start.
+That is as in live ([Destinypedia](https://www.destinypedia.com/Wolf/Rising)). It also came back when it hit a body or a thing that is no enemy; that was a mistake.
+
+**Void Spirits.** Half of the pellets of a shot on one enemy give one ([Destinypedia](https://www.destinypedia.com/Gwynn/Rising)), wherever they hit him: the server had counted those of each part of the body
+alone, so near an enemy, where they spread over him, there was none. A shotgun has `scatterLevel` * 4 + `needCenter` pellets, 13, and a slug is one (`combat.pellets`). The client picks a
+Spirit up within 6 metres after half a second (`customArgs` of `npc103`), but only while state 1955 has fewer than 6 of them. So the server shows that state, and leaves on the ground what she
+has no room for; before, those were gone without giving her anything.
+
+**What Estela summons** does nothing by itself in the client: the server has to tell it (`SummonedDisasterSource`, `SummonedViolentFantasy`, `kits_warlocks.py`).
+
+- The HUD takes the time that is left from `Summon_startTime`, `_duration`, `_overTime` and the owner; with a `Summon_keepTime` above 0 the clock stands still.
+- An **Illusion** attacks with skill 2328 (level 1) or 3116; its bullet leaves after 0.6 s (`AttackAccess`, target and a name for the bullet) and hurts then. `DisplayOnFlash` moves it.
+  It comes where she has aimed (effect 1547). Ours: it stands beside whoever it attacks if he is more than 12 metres away, and comes back to her beyond the range of 46.
+- **Violent Reverie** comes where she has aimed (effect 1652). `Summon.FireEventToGraph` with `ToFire` or `ToIdle` gives its movement and its sounds, `targetID` turns it. The beam is laser spell 1771 of the
+  player, which `UpdateLaserDirectionInfo` (command 22) leads from one point to another. Its 70 metres are those of the game, but it had hit through walls. Ours: it hits
+  whom the client says that he sees her, and those within 10 metres; it stays on one until he is dead; how high the beam begins and ends.
+- **Misfortune** is state 164 of the enemy.
+
+Tested with simulated fights (`tools/test_character_fixes.py`), not in the game yet.
+
 **Speed.** Measured in the game: `incBaseSpeed`, which some texts and artifacts have, changes nothing in the client (running stays at 7 m/s). `incSprintSpeed`, `incFlexibleSpeed`
 and `incSquatSpeed` do: 0.2 makes 6.9 m/s into 8.4. `server/handling.py` sets these three instead, 0.4 at most (OURS), also for the artifacts 1594 and 1538, which did nothing before.
 A reload that is twice as fast takes 0.72 s instead of 1.45. A sword swings faster with `SwingSpeedUpRatio@add@Kit@<slot>` (0.5: a slash takes 0.35 s instead of 0.52), not with `swordSpeed`.

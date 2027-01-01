@@ -30,6 +30,7 @@ KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicConte
 KEY_START_POS, KEY_FROM_ENTITY = 33, 157  # the same: where a hit comes from, and from whom
 CHEST = 1.2  # metres above the ground: where a hit is shown
 PELLETS = "pellets"  # in a hit of a shotgun: how many of a shot it stands for (prologue.pellets)
+WHOLE = "whole"  # there, too: how many of the shot have hit this enemy, wherever
 
 # How hard a place is (CombatSceneData), by the first four digits of its number: Jiangshi, the Red Sea. A mission has
 # its own in DungeonData
@@ -423,6 +424,12 @@ def magazine(weapon_id):
     arm, _ = weapon(weapon_id)
     size = int(arm.get("capacity", 30))
     return size, math.ceil(size * (arm.get("maxBulletNum") or 11)) - size
+
+
+def pellets(weapon_id):
+    """How many bullets one shot of a shotgun has, as the client counts them (EquipUtil): 13, or the one of a slug."""
+    _, bullet = weapon(weapon_id)
+    return max(1, int(bullet.get("scatterLevel", 0)) * 4 + bool(bullet.get("needCenter")))
 
 
 def volley(weapon_id):

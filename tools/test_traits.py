@@ -49,6 +49,7 @@ def hero(role, talent=(), trait=(), mastery=0, prime=0, prefab=COMMON):
 
 def cast(s, skill):
     s.abilities.cast(skill, 1)
+    s.abilities.happens(1)  # what the client says when he lets go
 
 
 class alone:

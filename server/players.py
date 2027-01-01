@@ -356,6 +356,9 @@ def command(wish, by):
     somebody who has forgotten his password); the host: invite ("many"), invites, no invite ("code"), everybody ("on": sign up without an invite),
     role ("role"). Nobody can do anything to somebody of his own rank or above."""
     mine = ABOVE if by is HOST else rank(by.id) if isinstance(by, Player) and here.get(by.id) is by and not banned(known().get(by.id, {})) else 0
+    signed = by.name if isinstance(by, Player) else HOST.name
+    if by is HOST and isinstance(wish, dict) and wish.get("for"):  # tools/discord_bot.py asks for an admin: with his rights, and his name stays with it
+        mine, signed = RANKS["admin"], "Discord: " + text(wish["for"], 40)
     if not isinstance(wish, dict) or wish.get("do") not in MAY.get(mine, ()):
         return {"error": "You may not do that."}
     do, why, hours, on = wish["do"], text(wish.get("why")), wish.get("hours"), wish.get("on") is True
@@ -389,7 +392,7 @@ def command(wish, by):
     if not one:
         return {"error": "Nobody has this name."}
     if do == "give":  # also to himself: it is in the list of what was done
-        return give(who, one, wish, why, by)
+        return give(who, one, wish, why, signed)
     if rank(who) >= mine:
         return {"error": "Only somebody above may do that."}
     until = int(time.time() + hours * 3600) if type(hours) in (int, float) and 0 < hours < 1e6 else -1
@@ -414,9 +417,9 @@ def command(wish, by):
     elif do == "reset":
         answer["recovery"] = code()
         one.update(recovery=hashed(answer["recovery"], one["salt"]), keys=[])
-        one.setdefault("news", []).append(f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime())} UTC: {by.name} has reset your login.")
+        one.setdefault("news", []).append(f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime())} UTC: {signed} has reset your login.")
     acts = gate.DB.data.setdefault("acts", [])
-    acts.append({"time": int(time.time()), "by": by.name, "do": do, "who": one["name"], "why": why, "until": until if do in ("ban", "mute") else 0})
+    acts.append({"time": int(time.time()), "by": signed, "do": do, "who": one["name"], "why": why, "until": until if do in ("ban", "mute") else 0})
     del acts[:-ACTS]
     gate.DB.save()
     if who in here and do in ("kick", "ban", "reset"):
@@ -425,7 +428,7 @@ def command(wish, by):
     return answer
 
 
-def give(who, one, wish, why, by):
+def give(who, one, wish, why, signed):
     """Things for all his characters or the one that is called "character", in a letter: he takes them out of it when he likes, also if he is not here now."""
     item, number = str(wish.get("item")), wish.get("number", 1)
     if not re.fullmatch(r"[0-9]{1,12}", item) or not rewards.entry("ItemData", item):
@@ -438,7 +441,7 @@ def give(who, one, wish, why, by):
     for avatar in avatars:
         mail.write(avatar, "gift " + secrets.token_hex(8), "A gift", why or "From the team of this server.", {item: number})
     acts = gate.DB.data.setdefault("acts", [])
-    acts.append({"time": int(time.time()), "by": by.name, "do": "give", "who": one["name"], "why": text(f"{number} x item {item}" + (f" ({why})" if why else "")), "until": 0})
+    acts.append({"time": int(time.time()), "by": signed, "do": "give", "who": one["name"], "why": text(f"{number} x item {item}" + (f" ({why})" if why else "")), "until": 0})
     del acts[:-ACTS]
     gate.DB.save()
     return {"done": True}

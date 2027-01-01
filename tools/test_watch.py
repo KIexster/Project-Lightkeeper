@@ -86,6 +86,14 @@ class Watched(unittest.TestCase):
         self.assertEqual(letter["items"], {"5": 3})
         self.assertEqual([(one["by"], one["do"], one["who"]) for one in gate.DB.data["acts"]], [("Ben", "give", "Ana")])
 
+    def test_for_an_admin_on_discord(self):
+        gate.DB.data["acts"] = []
+        gate.DB.data["players"]["b"]["role"] = "admin"
+        self.assertIn("error", players.command({"do": "invite", "for": "boss 30"}, players.HOST))  # only the host himself
+        self.assertIn("error", players.command({"do": "ban", "who": "Ben", "for": "boss 30"}, players.HOST))  # an admin
+        self.assertEqual(players.command({"do": "mute", "who": "Ana", "for": "boss 30"}, players.HOST), {"done": True})
+        self.assertEqual(gate.DB.data["acts"][0]["by"], "Discord: boss 30")
+
 
 if __name__ == "__main__":
     unittest.main()

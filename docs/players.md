@@ -123,3 +123,29 @@ by it, and nothing on a player's computer is looked at. The host's own games are
 | claims more hits than one shot can have | more than 13 bullets of a shotgun or 10 splinters of a sword; they do not count anyway |
 
 Not seen by it: good aim that is not his own, hits without a shot, and who is at a place that he cannot have reached.
+
+## The admin page (`tools/admin.py`)
+
+`python -I tools/admin.py` opens a page in the browser: players, suspicious events, reports, invites, bans, gifts and what was done by whom. It listens on 127.0.0.1 only and
+works on the host's computer, and on that of an admin or a moderator whose launcher is logged in at the host: then the questions go the way of the game, and the host looks at the
+role each time (`MAY` in `server/players.py`). So the login is that of the account, and no further port is open. The page shows only what the role allows.
+
+Admins and the host can give items (`give`): a letter in the game to each character of the account, also when the player is away. Every gift is in the list of what was done.
+The characters need no gift: everybody has all of them (`server/characters.py`).
+
+## The Discord bot (`tools/discord_bot.py`)
+
+Ours. It runs beside the server, connects out to Discord and posts new reports and suspicious events into one private channel. Commands: `/online`, `/reports`, `/kick`, `/mute`,
+`/unmute`, `/ban`, `/unban`. They come over the connection that the bot has opened itself
+([Discord's documentation](https://docs.discord.com/developers/interactions/receiving-and-responding)), so nothing has to be reachable from outside. It has the rights of an admin, never
+of the host, and answers only the Discord ids in its list, in its channel. Discord gets names and the reason of a report, not the lines of the chat.
+
+The host sets it up once:
+
+1. On <https://discord.com/developers/applications>: *New Application*, then *Bot*, *Reset Token*, and copy the token. It needs none of the *Privileged Gateway Intents*.
+2. *OAuth2*, *URL Generator*: `bot` and `applications.commands`, with the permissions *View Channels* and *Send Messages*. Open the address and choose the server.
+3. Make a private channel and let the bot in.
+4. In Discord's settings, *Advanced*, switch on *Developer Mode*. A right click then copies the id of the server, the channel and each admin.
+5. Write them into `runtime/discord.json` (see the head of `tools/discord_bot.py`). Whoever has this token is the bot: never into git, a chat or a bug report.
+
+Tested without Discord only (`tools/test_discord.py`).

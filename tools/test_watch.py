@@ -150,8 +150,23 @@ class Watched(unittest.TestCase):
             self.assertEqual(players.command(wish, self.ben), {"done": True})
         letter, = gate.DB.data["avatars"]["7"]["letters"].values()
         self.assertEqual(letter["items"], {"2200001": 3})
-        self.assertTrue(letter["from"])  # the client does not show one without (seen in the game)
+        self.assertTrue(letter["from"])
         self.assertEqual([(one["by"], one["do"], one["who"]) for one in gate.DB.data["acts"]], [("Ben", "give", "Ana")])
+
+    def test_a_gift_cannot_be_hidden(self):
+        gate.DB.data["acts"] = []
+        ask = lambda **wish: players.command({"who": "Ana", **wish}, players.HOST)
+        with mock.patch.multiple(players, ACTS=5, UNOPENED=3):
+            ask(do="give", item="2200001")
+            for _ in range(5):
+                ask(do="mute"), ask(do="unmute")
+            done = [one["do"] for one in gate.DB.data["acts"]]
+            self.assertEqual((done.count("give"), len(done)), (1, 6))  # the mutes have only pushed out each other
+            ask(do="give", item="2200001"), ask(do="give", item="2200001")
+            self.assertIn("error", ask(do="give", item="2200001"))  # enough of them wait
+            avatar = gate.DB.data["avatars"]["7"]
+            avatar["mail"] = {next(iter(avatar["letters"])): {"sent": 1, "states": ["rewarded"]}}
+            self.assertEqual(ask(do="give", item="2200001"), {"done": True})
 
     def test_for_an_admin_on_discord(self):
         gate.DB.data["acts"] = []

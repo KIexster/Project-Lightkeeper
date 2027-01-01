@@ -530,7 +530,7 @@ class Rewards:
                     picks = [(WEAPON, *self.random_weapon(item)) for _ in range(number)]
                     shown[RECORDS[WEAPON][3]] += filter(None, [self.add_record(*pick) for pick in picks])
                 elif weapon := entry("ItemData", item).get("weaponItemID"):  # a certain weapon, with certain perks
-                    picks = [self.add_record(WEAPON, weapon, gear or 1, entry("ItemData", item).get("perk")) for _ in range(number)]
+                    picks = [self.add_record(WEAPON, weapon, gear, entry("ItemData", item).get("perk")) for _ in range(number)]
                     shown[RECORDS[WEAPON][3]] += filter(None, picks)
                 elif bag == STONE:
                     added = sum(bool(self.add_record(bag, item, gear)) for _ in range(number))

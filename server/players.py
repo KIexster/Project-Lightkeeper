@@ -39,7 +39,7 @@ WEIGHT = 256       # so many bytes of a message count as one more call: to read 
 UNREAD = 8000      # segments that he has not acknowledged (some 10 MB): the longest login has a few hundred
 PAUSE = 600        # seconds in which so many tries may go wrong:
 TRIES = {"name": 5, "address": 20}  # for one name from one address, and for all names from it. The account itself is never locked
-ACTS, REPORTS = 1000, 200  # so many are kept
+ACTS, REPORTS = 1000, 200  # so many are kept; of the gifts as many again
 INVITES, LASTS = 200, 7 * 86400  # open ones, and seconds
 RANKS = {"player": 0, "moderator": 1, "admin": 2}
 ABOVE = 3          # the host
@@ -320,6 +320,7 @@ HOSTS = ADMINS | {"invite", "invites", "no invite", "everybody", "role"}
 MAY = {1: MODERATORS, 2: ADMINS, ABOVE: HOSTS}
 SHORT = 24  # hours: the longest ban of a moderator
 GIFT = 100000  # so many of one thing in one letter at most; ours
+UNOPENED = 200  # so many gifts can wait for one character; ours. The client's mailbox holds 1000 letters
 
 
 def rank(who):
@@ -418,14 +419,21 @@ def command(wish, by):
         answer["recovery"] = code()
         one.update(recovery=hashed(answer["recovery"], one["salt"]), keys=[])
         one.setdefault("news", []).append(f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime())} UTC: {signed} has reset your login.")
-    acts = gate.DB.data.setdefault("acts", [])
-    acts.append({"time": int(time.time()), "by": signed, "do": do, "who": one["name"], "why": why, "until": until if do in ("ban", "mute") else 0})
-    del acts[:-ACTS]
+    noted({"by": signed, "do": do, "who": one["name"], "why": why, "until": until if do in ("ban", "mute") else 0})
     gate.DB.save()
     if who in here and do in ("kick", "ban", "reset"):
         put_out(here[who], sentence("You are banned from this server", until, why) if do == "ban" else "Your login was reset." if do == "reset"
                 else sentence("You have been asked to leave", 0, why))
     return answer
+
+
+def noted(act):
+    """Into the list of what was done. Gifts are only pushed out by other gifts: nobody can hide one behind a thousand mutes."""
+    acts = gate.DB.data.setdefault("acts", [])
+    acts.append({"time": int(time.time()), **act})
+    alike = [one for one in acts if (one["do"] == "give") == (act["do"] == "give")]
+    if len(alike) > ACTS:
+        acts.remove(alike[0])
 
 
 def give(who, one, wish, why, signed):
@@ -441,11 +449,11 @@ def give(who, one, wish, why, signed):
     avatars = [avatar for avatar in gate.DB.of(who).values() if not wish.get("character") or avatar.get("name") == wish["character"]]
     if not avatars:
         return {"error": "There is no such character."}
+    if any(mail.waiting(avatar, "gift ") >= UNOPENED for avatar in avatars):
+        return {"error": f"{UNOPENED} gifts are waiting there already."}
     for avatar in avatars:
         mail.write(avatar, "gift " + secrets.token_hex(8), "A gift", why or "From the team of this server.", {item: number})
-    acts = gate.DB.data.setdefault("acts", [])
-    acts.append({"time": int(time.time()), "by": signed, "do": "give", "who": one["name"], "why": text(f"{number} x item {item}" + (f" ({why})" if why else "")), "until": 0})
-    del acts[:-ACTS]
+    noted({"by": signed, "do": "give", "who": one["name"], "why": text(f"{number} x item {item}" + (f" ({why})" if why else "")), "until": 0})
     gate.DB.save()
     return {"done": True}
 

@@ -102,6 +102,8 @@ Each request reads the file once. Edits take effect on the next request, even in
 - The client asks for its letters once, when it comes in. A new one has to be announced: a push to `igc` with `cmd` 336 (`CmdOnRecvMailV4` + 1) and the letter.
 - The server writes letters itself with `mail.send`: they are in the save of the player (`letters`), and carry `mailTemplateID` and in `escapeDict` the words
   for the places in the text (`{name}`; the number of a text is enough).
+- For tests: the page has to be opened as the button does it (`GhostFunctionTools.MailImpl`: `RequestOpenUI`, then `SetAllMailDataList`). Opened through its
+  proxy alone it stays empty, and a letter that comes meanwhile is the only one in it. If `mailTemplateID` is in `MailTemplateData`, its texts win over ours.
 - What is in it is asked for on the game server: `Mail.GetSingleMailReward`, `Mail.GetAllMailReward` → `Mail.GetMailRewardResult` with the letters,
   and then `Item.OnReceiveItems` with the source `Mail`. After that the client marks the letter as read once more, and the answer has `rewarded` too.
 - **What is in a letter** is in `extra`: `itemDict` (number of the item as text → how many), and `equipList`, `artifactFragmentList` and `moduleList` for

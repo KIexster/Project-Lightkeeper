@@ -404,39 +404,62 @@ char *vfs_synthetic(const char *path, size_t *len) {
 }
 
 // When Vulkan fails once, the game leaves a marker. At the next start it then writes CustomDriver=1 into GraphicConfig.ini and brings a graphics
-// driver of its own, for phones. Here that one is NULL, and every start from then on crashes (libGame.so+0x5add571). Both can also come with the
-// copy from a phone. See docs/driver_guard.md. Returns whether there was anything to do.
-bool graphics_forgive(void) {
-    static const char on[] = "CustomDriver=1", *const markers[] = {"vulkan-initialize-failed-pre.tag", "vulkan-initialize-failed.tag"};
-    char path[300], text[4096];
-    wchar_t at[2048];
-    bool found = false;
-#define LOCAL_DATA "/sdcard/Android/data/com.netease.g108na/files/LocalData/"
-    for (int i = 0; i < 2; i++) {
-        snprintf(path, sizeof path, LOCAL_DATA "%s", markers[i]);
-        if (!vfs_translate(path, at, 2048) || !exists_w(at)) continue;
-        found = true;
-        wchar_t lower[2048];
-        map_paths(path, at, lower, 2048);
+// driver of its own, for phones, or goes on with OpenGL ES ("fallback"). Here there is neither, and every start from then on crashes
+// (libGame.so+0x5add571). These files can also come with the copy from a phone. See docs/driver_guard.md. Returns whether something was put right.
+// The paths are those that the game itself asks for: what is hidden (vfs_whiteout) is only hidden under that name.
+#define LOCAL_DATA "/storage/emulated/0/Android/data/com.netease.g108na/files/LocalData/"
+
+static bool forgive_marker(const char *path, bool *failed) {
+    wchar_t at[2048], lower[2048];
+    if (!vfs_translate(path, at, 2048) || !exists_w(at) || !map_paths(path, at, lower, 2048)) return false;
+    if (exists_w(at)) {
+        SetFileAttributesW(at, FILE_ATTRIBUTE_NORMAL);  // one that is read-only can't be deleted
         DeleteFileW(at);
-        if (lower[0] && exists_w(lower)) vfs_whiteout(path);
     }
-    snprintf(path, sizeof path, LOCAL_DATA "GraphicConfig.ini");
+    if (lower[0] && exists_w(lower)) vfs_whiteout(path);
+    if (!vfs_translate(path, at, 2048) || !exists_w(at)) return true;
+    LOGW("graphics: %s can't be taken away: the game will probably crash", path);
+    *failed = true;
+    return false;
+}
+
+static bool forgive_driver(const char *path, bool *failed) {
+    static const char on[] = "CustomDriver=1";
+    wchar_t at[2048];
     FILE *f = vfs_translate(path, at, 2048) ? _wfopen(at, L"rb") : NULL;
-    if (f) {
-        size_t n = fread(text, 1, sizeof text - 1, f);
-        fclose(f);
-        text[n] = 0;
-        char *set = strstr(text, on);
-        if (set) {
-            found = true;
-            set[sizeof on - 2] = '0';
-            if (vfs_translate_write(path, at, 2048, false) && (f = _wfopen(at, L"wb"))) {
-                fwrite(text, 1, n, f);
-                fclose(f);
-            } else LOGW("graphics: %s has %s and can't be changed: the game will crash", path, on);
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    rewind(f);
+    char *text = size > 0 && size < 1 << 20 ? malloc((size_t)size + 1) : NULL;
+    size_t n = text ? fread(text, 1, (size_t)size, f) : 0;
+    fclose(f);
+    if (text) text[n] = 0;
+    char *set = text ? strstr(text, on) : NULL;
+    bool done = false;
+    if (set) {
+        set[sizeof on - 2] = '0';
+        if (n == (size_t)size && vfs_translate_write(path, at, 2048, false)) {
+            if (exists_w(at)) SetFileAttributesW(at, FILE_ATTRIBUTE_NORMAL);
+            if ((f = _wfopen(at, L"wb"))) {
+                done = fwrite(text, 1, n, f) == n;
+                done = !fclose(f) && done;
+            }
+        }
+        if (!done) {
+            LOGW("graphics: %s has %s and can't be changed: the game will probably crash", path, on);
+            *failed = true;
         }
     }
-    if (found) LOGW("graphics: an earlier start failed. The game would now look for a driver for phones and crash; it starts as usual instead");
-    return found;
+    free(text);
+    return done;
+}
+
+bool graphics_forgive(void) {
+    bool failed = false, done = forgive_marker(LOCAL_DATA "vulkan-initialize-failed-pre.tag", &failed);
+    done |= forgive_marker(LOCAL_DATA "vulkan-initialize-failed.tag", &failed);
+    done |= forgive_marker(LOCAL_DATA "vulkan-initialize-failed-fallback.tag", &failed);
+    done |= forgive_driver(LOCAL_DATA "GraphicConfig.ini", &failed);
+    if (done && !failed) LOGW("graphics: an earlier start failed. The game would now look for a driver for phones and crash; it starts as usual instead");
+    return done;
 }

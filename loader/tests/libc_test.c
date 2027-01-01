@@ -297,25 +297,66 @@ static void epolls(void) {
     CHECK(WAIT(a) == 0 && !p_close(a) && !p_close(b));
 }
 
-static void failed_graphics(void) {
-    wchar_t at[2048], marker[2048];
-    char text[200] = "";
-    CHECK(vfs_translate_write("/sdcard/Android/data/com.netease.g108na/files/LocalData/GraphicConfig.ini", at, 2048, false));
-    DeleteFileW(at);
-    CHECK(!graphics_forgive());  // no such file: none is made
-    CHECK(GetFileAttributesW(at) == INVALID_FILE_ATTRIBUTES);
+static void put(const wchar_t *at, const char *text, size_t n) {
     FILE *f = _wfopen(at, L"wb");
-    fputs("[GraphicConfig]\r\nForceVulkan=0\r\nCustomDriver=1\r\n", f);
+    fwrite(text, 1, n, f);
     fclose(f);
-    CHECK(graphics_forgive() && !graphics_forgive());  // the second time there is nothing to do
-    f = _wfopen(at, L"rb");
-    fread(text, 1, sizeof text - 1, f);
-    fclose(f);
-    same_text(__LINE__, text, "[GraphicConfig]\r\nForceVulkan=0\r\nCustomDriver=0\r\n");
+}
+
+static void failed_graphics(void) {  // all through the path that the game asks for (getExternalFilesDir)
+#define AT "/storage/emulated/0/Android/data/com.netease.g108na/files/LocalData/"
+    static const char *const markers[] = { "vulkan-initialize-failed-pre.tag", "vulkan-initialize-failed.tag", "vulkan-initialize-failed-fallback.tag" };
+    static const char ini[] = "[GraphicConfig]\r\nForceVulkan=0\r\nCustomDriver=1\r\n", want[] = "[GraphicConfig]\r\nForceVulkan=0\r\nCustomDriver=0\r\n";
+    FN(int, access, const char *, int);
+    FN(int, unlink, const char *);
+    wchar_t at[2048], phone[2048];
+    static char text[9000], big[8000];
+    char dir[1300], path[300];
+    DeleteFileA((snprintf(dir, sizeof dir, "%s\\whiteouts.txt", g_opt.data_root), dir));
+    vfs_translate_write(AT "GraphicConfig.ini", at, 2048, false);
+    SetFileAttributesW(at, FILE_ATTRIBUTE_NORMAL);
     DeleteFileW(at);
-    CHECK(vfs_translate_write("/sdcard/Android/data/com.netease.g108na/files/LocalData/vulkan-initialize-failed.tag", marker, 2048, false));
-    fclose(_wfopen(marker, L"wb"));
-    CHECK(graphics_forgive() && !graphics_forgive() && GetFileAttributesW(marker) == INVALID_FILE_ATTRIBUTES);
+    CHECK(!graphics_forgive() && GetFileAttributesW(at) == INVALID_FILE_ATTRIBUTES);  // no such file: none is made
+    for (int large = 0; large < 2; large++) {  // one that is read-only, and a long one
+        memset(big, 'x', sizeof big);
+        memcpy(big + sizeof big - sizeof ini, ini, sizeof ini - 1);
+        put(at, large ? big : ini, large ? sizeof big : sizeof ini - 1);
+        if (!large) SetFileAttributesW(at, FILE_ATTRIBUTE_READONLY);
+        CHECK(graphics_forgive() && !graphics_forgive());  // the second time there is nothing to do
+        memset(text, 0, sizeof text);
+        FILE *f = _wfopen(at, L"rb");
+        size_t n = fread(text, 1, sizeof text - 1, f);
+        fclose(f);
+        CHECK(n == (large ? sizeof big : sizeof ini - 1) && strstr(text, want) && !strstr(text, "CustomDriver=1"));
+    }
+    DeleteFileW(at);
+    for (int i = 0; i < 3; i++) {
+        snprintf(path, sizeof path, AT "%s", markers[i]);
+        vfs_translate_write(path, at, 2048, false);
+        put(at, "", 0);
+        SetFileAttributesW(at, FILE_ATTRIBUTE_READONLY);
+        CHECK(!p_access(path, 0) && graphics_forgive() && !graphics_forgive() && p_access(path, 0));
+    }
+    // What came with the copy from the phone: the game doesn't see it any more, and it is still there
+    CHECK(vfs_lower_dir(AT, phone, 2048));
+    for (int i = 0; i < 4; i++) {
+        wchar_t file[2100], name[100];
+        utf8_to_w(i < 3 ? markers[i] : "GraphicConfig.ini", name, 100);
+        _snwprintf(file, 2100, L"%ls\\%ls", phone, name);
+        put(file, ini, i < 3 ? 0 : sizeof ini - 1);
+        snprintf(path, sizeof path, AT "%s", i < 3 ? markers[i] : "GraphicConfig.ini");
+        CHECK(!p_access(path, 0) && graphics_forgive() && !graphics_forgive());
+        CHECK(!p_access(path, 0) == (i == 3) && GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES);
+        if (i == 3) {
+            FILE *f = _wfopen(file, L"rb");
+            memset(text, 0, sizeof text);
+            fread(text, 1, sizeof text - 1, f);
+            fclose(f);
+            same_text(__LINE__, text, ini);
+        }
+        DeleteFileW(file);
+    }
+    p_unlink(AT "GraphicConfig.ini");
 }
 
 int main(void) {
@@ -323,6 +364,12 @@ int main(void) {
     GetTempPathA(sizeof temp, temp);
     snprintf(g_opt.data_root, sizeof g_opt.data_root, "%sdrloader_libc_test", temp);
     CreateDirectoryA(g_opt.data_root, NULL);
+    snprintf(g_opt.dump_root, sizeof g_opt.dump_root, "%s\\phone", g_opt.data_root);
+    for (char *c = (snprintf(temp, sizeof temp, "%s\\data\\com.netease.g108na\\files\\LocalData\\", g_opt.dump_root), temp) + strlen(g_opt.data_root) + 1; (c = strchr(c, '\\')); c++) {
+        *c = 0;
+        CreateDirectoryA(temp, NULL);
+        *c = '\\';
+    }
     freopen("NUL", "w", stderr);  // the loader's log
     log_init(NULL);
     ctype_shim_init();

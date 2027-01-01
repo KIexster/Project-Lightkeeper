@@ -672,10 +672,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for i in range(0, len(msg) or 1, MSS * PIECES):
             self.send_piece(msg[i:i + MSS * PIECES])
 
-    full = False  # he has not acknowledged anything for so long that nothing more is kept for him
+    unheard = False  # he has not acknowledged anything for so long that nothing more is kept for him. Not `full`: that is the enemies' health (prologue.py)
 
     def send_piece(self, msg):
-        if self.full:
+        if self.unheard:
             return
         parts = [msg[i:i + MSS] for i in range(0, len(msg), MSS)] or [b""]
         for k, p in enumerate(parts):
@@ -684,7 +684,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.snd_buf[sn] = [self.seg(PUSH, len(parts) - 1 - k, now_ms(), sn, p), None, 0, 0, 0]
             self.fresh.append(sn)
         if len(self.snd_buf) > players.UNREAD and self.guest is not players.HOST:
-            self.full = self.over = True
+            self.unheard = self.over = True
             self.snd_buf, self.fresh = {}, []
             if time.monotonic() - self.last_seen < others.SILENT:  # else only this session ends: after a break he may be back already with another one
                 self.nonsense("nothing back for too long")

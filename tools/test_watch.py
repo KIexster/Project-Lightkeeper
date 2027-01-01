@@ -82,6 +82,10 @@ class Watched(unittest.TestCase):
         for _ in range(20):
             for away in 240.0, 900.0, 900.0, 900.0, 900.0:  # a sniper rifle, and some late hits after a journey
                 one.reaches("aw10a03", (away, 0.0, 0.0))
+        one.session.arrived = False  # carried away in the middle of a burst
+        for _ in range(20):
+            one.reaches("aw10a03", (0.0, 0.0, 900.0))
+        one.session.arrived = True
         self.assertEqual(self.list(), [])
         for _ in range(5):
             one.reaches("aw10a03", (0.0, 0.0, 900.0))

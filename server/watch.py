@@ -93,7 +93,7 @@ class Watch:
 
     def reaches(self, weapon, place):
         """A bullet has hit an enemy, which is at this place as the server knows it: what the client says about the place of the hit does not count."""
-        if not self.session.position:
+        if not self.session.position or not self.session.arrived:  # on the way: these bullets are still from the old place
             return
         away = math.dist(self.session.position, place)
         if away <= (combat.weapon(weapon)[1].get("fireRange") or REACH) * SLACK + MORE:

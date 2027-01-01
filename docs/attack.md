@@ -69,3 +69,13 @@ splinters" did 268 million damage instead of 2,679. Now one blow has ten splinte
 
 Whoever is put out waits longer each time (`players.too_much`). What his other connections send a moment later belongs to the same offence: before, one of them counted
 three times and cost 30 minutes instead of 1.
+
+**A fault that the limits brought in (found by claude-2 in a real game, 2026-12-31).** The mark "nothing more is sent to him, he has not acknowledged anything for too long" was called
+`GateSession.full`, and `Prologue` keeps the health of the enemies under that name. So with the first enemy the server sent nothing more to anybody, also when playing alone, and after
+20 s the client said "Network unstable" (11250). The attacks and the games in Haven had no enemy in them and did not show it. It is called `unheard` now, and
+`test_no_name_for_two_things` (tools/test_players.py) looks for the same kind of fault. A game counts as tried only with an enemy, a whole strike and the way back to Haven.
+
+**What `odd` also left behind.** 513 of its 524 errors were one and the same: `Weapon.OnSetWeapon` kept whatever the client sent as the slot of the weapon in the hands, and the
+tick of that player then failed on it some ten times a second, with a whole traceback in the log each time. It hit nobody else. Only the slots that real games send are
+taken now, and one kind of error is written whole once, then as one line at the 10th, the 100th time and so on (`GateSession.failed`).
+`odd` played again with that and without a limit of lines: 0 failed ticks, each other kind of nonsense once in the log, and no call but the arrival took more than 0.1 s.

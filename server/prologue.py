@@ -39,6 +39,7 @@ import towers
 import training
 import unsheathed
 import walker
+import watch
 import zev
 from missions import some
 
@@ -104,6 +105,7 @@ FIST_DAMAGE, FIST_REACH = 60.0, 4.0
 DREG, WRETCH, SHANK, VANDAL, ELITE, WALKER = (
     "Common_Fallen_Dreg_Pistol_Normal", "M1_Fallen_Wretch_Spear_Normal", "Common_Fallen_Shank_Pistol_Normal",
     "Common_Fallen_Vandal_Rifle_Normal", "Common_Fallen_Vandal_Rifle_Elite", "M1_Fallen_Walker_Multi_Parent_Base")
+SLOTS = "kinetic", "energy", "emptyhand"  # what a game says that he has in his hands (seen in our games); more only if the server gave it (strikes.HAND)
 RIFLE, LAUNCHER = "aw01c01", "aw13c01"  # WeaponData: what the player finds on the way
 SWORD = "relic308"  # the same: the sword; it is in the hands only while an ability needs it
 BULLETS = {RIFLE: (37, 370), LAUNCHER: (6, 21)}  # in the magazine, in reserve
@@ -1016,13 +1018,16 @@ class Prologue:
                 self.others.moved(0.0, body)
             return
         at = gate.pb_parse(info[4][0])
-        self.position = tuple(gate.pb_float(at[i][0]) if i in at else 0.0 for i in (1, 2, 3))
+        position = tuple(gate.pb_float(at[i][0]) if i in at else 0.0 for i in (1, 2, 3))
         yaw = gate.pb_parse(info[5][0]) if 5 in info else {}
-        self.yaw = gate.pb_float(yaw[1][0]) if 1 in yaw else 0.0
+        yaw, pace = gate.pb_float(yaw[1][0]) if 1 in yaw else 0.0, gate.pb_float(info[6][0]) if 6 in info else 0.0
+        if not all(abs(one) < watch.WORLD for one in (*position, yaw, pace)):  # also nan, which is not less than anything
+            return self.watch.nowhere()
+        self.position, self.yaw = position, yaw
         if self.platforms.on:  # then it is his place on the platform
             self.position, self.yaw = self.platforms.stands(self.position), self.yaw + self.platforms.on.yaw
         self.platforms.feel()
-        self.others.moved(gate.pb_float(info[6][0]) if 6 in info else 0.0, body)
+        self.others.moved(pace, body)
         if os.environ.get("DRGATE_CONSOLE"):
             self.log(f"position {self.position} {self.yaw}")
         self.gets_somewhere()
@@ -1286,6 +1291,8 @@ class Prologue:
             slot = strikes.HAND
         elif self.others.pvp.arsenal:
             slot = "kinetic"
+        if slot not in (*SLOTS, *self.ammo):  # kept, and read at every tick
+            return
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
         self.perks.swap(slot)
@@ -1553,11 +1560,12 @@ class Prologue:
                 self.blades.spend(self.slot, self.abilities.skills.get(data.get(KEY_ID)))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot = data[KEY_SHOT]
-                self.watch.shot()
+                self.watch.shot(self.slot)
                 self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot, data)
                 same = self.volley == data.get(KEY_ID) and combat.volley(self.ammo[self.slot][1])
                 if not self.arms.free(self.ammo[self.slot][0], data) and not same:
+                    self.watch.spends(self.slot)
                     self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.volley = None if data.get(KEY_LAST) else data.get(KEY_ID)
                 self.abilities.osiris.fired()
@@ -1641,6 +1649,8 @@ class Prologue:
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
+            if not grenade:
+                self.watch.reaches(weapon, enemy.pos)
             closed = enemy.walker.closed if enemy.walker else self.crew.lead.acts.closed(monster)
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)

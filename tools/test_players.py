@@ -1,11 +1,14 @@
 """Players from other computers (server/players.py) without the game and without a network: python -I tools/test_players.py [folder with the tables].
 All names, passwords and codes in here are made up."""
+import ast
 import asyncio
 import base64
+import inspect
 import json
 import os
 import struct
 import sys
+import textwrap
 import time
 import types
 import unittest
@@ -516,13 +519,72 @@ class Characters(Case):
         one.send_raw = lambda payload: None
         for quiet, out in (0, [self.ana]), (60, []):  # after a break only the old session ends
             self.dropped.clear()
-            one.over = one.full = False
+            one.over = one.unheard = False
             one.last_seen = gate.time.monotonic() - quiet
             for _ in range(players.UNREAD + 1000):
                 gate.GateSession.send_piece(one, b"x")
             self.assertTrue(one.over)
             self.assertEqual(one.snd_buf, {})
             self.assertEqual([who for who, _ in self.dropped], out)
+
+    def test_he_hears_something_when_there_are_enemies(self):
+        """What the session keeps about them (prologue.py) has once had the same name as the mark that nothing more is sent"""
+        one = self.playing(self.ana)
+        one.send_raw = lambda payload: None
+        one.monsters, one.full = {b"enemy": 1.0}, {b"enemy": 1.0}
+        gate.GateSession.send_piece(one, b"x")
+        self.assertEqual(len(one.snd_buf), 1)
+
+    def test_one_bad_value_does_not_fill_the_log(self):
+        """What he has in his hands is kept: a dict there once made every tick fail, with a whole traceback each time"""
+        one = self.playing(self.ana)
+        one.slot, one.addr = "kinetic", types.SimpleNamespace(guest=types.SimpleNamespace(who=self.ana))
+        for odd in ({}, [], None, 5, "x" * 300, {"a": 1}):
+            one.cs_Weapon__OnSetWeapon(None, odd)
+            self.assertEqual(one.slot, "kinetic")
+        lines = []
+        one.log = lines.append
+        for n in range(1000):
+            try:
+                {}.get([])
+            except TypeError as e:
+                one.failed("tick: ", e)
+        try:
+            one.nothing_like_it
+        except AttributeError as e:
+            one.failed("tick: ", e)
+        self.assertEqual(["Traceback" in line for line in lines], [True, False, False, False, True])
+        self.assertIn("1000 times", lines[3])
+        for n in range(2 * gate.KINDS):  # he may write what he likes into the error
+            try:
+                raise ValueError(n)
+            except ValueError as e:
+                one.failed("", e)
+        self.assertLessEqual(len(one.failures), gate.KINDS + 1)
+        one.failures.clear()
+        one.log = lambda line: False  # no line left for him: it is still to be written
+        try:
+            {}.get([])
+        except TypeError as e:
+            one.failed("", e)
+        self.assertEqual(one.failures, {})
+        again = gate.GateSession(one.proto, one.addr, b"other!")  # a new session of his begins no new count
+        again.log = lines.append
+        try:
+            {}.get([])
+        except TypeError as e:
+            again.failed("", e)
+        self.assertIs(again.failures, one.failures)
+
+    def test_no_name_for_two_things(self):
+        """A session is made of many classes: a value that is there without __init__ must not be one that another of them sets"""
+        def sets(part):
+            return {node.attr for node in ast.walk(ast.parse(textwrap.dedent(inspect.getsource(part)))) if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)
+                    and isinstance(node.value, ast.Name) and node.value.id == "self"}
+        mine = {name for name, value in vars(gate.GateSession).items() if name[:2] != "__" and not callable(value) and not isinstance(value, (property, staticmethod, classmethod))}
+        self.assertIn("unheard", mine)
+        for part in gate.GateSession.__mro__[1:-1]:
+            self.assertEqual(mine & sets(part), set(), part.__name__)
 
     def test_big_messages(self):
         for n, sent in enumerate((struct.pack("<IH", players.LONGEST + 1, 5), gate.zstd.compress(bytes(50 << 20)))):

@@ -1,6 +1,7 @@
 """Issakis: check weak spots with the prepared raid level and MonsterWeakSpotData."""
 import os
 import sys
+import unittest.mock
 from types import SimpleNamespace
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -234,4 +235,30 @@ tabernacle.waves(s.acts, boss)
 for _ in range(2):
     tabernacle.clear_clock(s)  # he dies, and the step ends
 check("no line is left on their screens", nodes == [], True)
+
+# The harder form: three in a row, for him at the side and for him in the middle
+check("a jump of a second fits between two of them", tabernacle.NEXT > 1.2, True)
+for what in ("side", "middle"):
+    told, hits = [], []
+    with unittest.mock.patch.object(tabernacle, "sweep", lambda session, high: hits.append((round(now[0], 2), high))):
+        now, plan = [0.0], []
+        s.later = lambda seconds, step, act: plan.append((now[0] + seconds, act))
+        s.acts.step = {**cores[0], "row": tabernacle.ROW, "wave": tabernacle.TALL}
+        if what == "side":
+            s.acts.stage = stage = tabernacle.Stage(s.acts, "x", (0.0, 0.0, 0.0), 0.0, tabernacle.TALL, tabernacle.ROW)
+            stage.boss, stage.tell = boss, told.append
+            stage.goes_on()
+        else:
+            s.show_fight, s.fight, s.monsters[boss] = told.append, [boss], 100.0
+            tabernacle.waves(s.acts, boss)
+        while plan and now[0] < 2 * tabernacle.EVERY + 4:
+            plan.sort(key=lambda one: one[0])
+            now[0], act = plan.pop(0)
+            act()
+    first, gap = tabernacle.EVERY, tabernacle.NEXT
+    after = first + 2 * gap + tabernacle.EVERY
+    check(f"{what}: three waves, then a pause", [at for at, _ in hits][:5] == [first, first + gap, first + 2 * gap, after, after + gap], True)
+    check(f"{what}: tall ones", {high for _, high in hits} == {s.acts.step["back"][0][1] + tabernacle.TALL}, True)
+    check(f"{what}: each one is said", [text for text in told if text and "Jump" in text][:4] == [f"Arc wave {k} of 3! Jump now!" for k in (1, 2, 3, 1)], True)
+s.acts.stage = None
 done()

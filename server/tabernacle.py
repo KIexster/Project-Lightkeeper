@@ -175,6 +175,12 @@ CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
 # Ground waves in the two core phases (#360). Timing, damage and height above the checkpoint are ours.
 EVERY, WARNING, DAMAGE = 12.0, 1.25, 150.0
 JUMP = "Arc wave! Jump now!"
+# The harder form: three in a row, and tall ones from the first round on (docs/raids.md). The seconds between them are ours: a jump takes one
+ROW, NEXT, TALL = 3, 1.5, 5.0
+
+
+def warning(number, row):
+    return JUMP if row == 1 else f"Arc wave {number} of {row}! Jump now!"
 
 
 WINDOW, CLOCK = 120.0, "issakisCore"  # seconds per damage phase, local timing for solo play
@@ -190,6 +196,7 @@ def clear_clock(session):
 def waves(acts, boss):
     """While the core is exposed, warn the team before each ground hit. A jump or high ground avoids it."""
     session, step = acts.session, acts.step
+    row = step.get("row", 1)
 
     def fighting():
         return (session.acts is acts and acts.step is step and session.fight[:1] == [boss]
@@ -197,12 +204,16 @@ def waves(acts, boss):
 
     def warn():
         if fighting():
-            session.show_fight(JUMP)
-            session.later(WARNING, session.step, hit)
+            session.show_fight(warning(1, row))
+            session.later(WARNING, session.step, lambda: hit(1))
 
-    def hit():
+    def hit(number):
         if fighting():
             sweep(session, step["back"][0][1] + step["wave"])
+            if number < row:
+                session.show_fight(warning(number + 1, row))
+                session.later(NEXT, session.step, lambda: hit(number + 1))
+                return
             session.show_fight(step["fight"])
             session.later(EVERY - WARNING, session.step, warn)
 
@@ -234,8 +245,8 @@ LOOKS_OUT = "Issakis is about to land there. Get off the platform!"
 class Stage:
     """Issakis stands on a platform at the side until his circuit breakers there are broken, and sends his waves from there. Nothing hurts him meanwhile, but he shoots.
     From a video (docs/raids.md); when he lands and how often a wave comes is ours."""
-    def __init__(self, acts, prefab, spot, yaw, wave):
-        self.acts, self.session, self.prefab, self.spot, self.yaw, self.wave = acts, acts.session, prefab, spot, yaw, wave
+    def __init__(self, acts, prefab, spot, yaw, wave, row=1):
+        self.acts, self.session, self.prefab, self.spot, self.yaw, self.wave, self.row = acts, acts.session, prefab, spot, yaw, wave, row
         self.tell = Line(self.session, TOLD).tell
         self.boss, self.turn = None, 0  # turn: how many steps have had him there, or how often they began
 
@@ -268,12 +279,16 @@ class Stage:
         self.later(EVERY - WARNING, self.warn)
 
     def warn(self):
-        self.tell(JUMP)
-        self.later(WARNING, self.hit)
+        self.tell(warning(1, self.row))
+        self.later(WARNING, lambda: self.hit(1))
 
-    def hit(self):
-        self.tell(None)
+    def hit(self, number):
         sweep(self.session, self.acts.step["back"][0][1] + self.wave)
+        if number < self.row:
+            self.tell(warning(number + 1, self.row))
+            self.later(NEXT, lambda: self.hit(number + 1))
+            return
+        self.tell(None)
         self.later(EVERY - WARNING, self.warn)
 
     def leave(self):
@@ -320,7 +335,10 @@ def story(dungeon):
     def turn(number, side, *rooms):
         """One of the two rounds. side: the portal through which they go, rooms: first the one where it leads, then the other. In each a screen shows one
         weak spot, and both have to be hit. In the live game two players go in at the same time, and a long hall joins the rooms: who is alone takes it."""
-        top, high = (1.0, 2.0) if number == 1 else (HALF, 5.0)  # high: how high his waves go
+        top, high = (1.0, 2.0) if number == 1 else (HALF, TALL)  # high: how high his waves go
+        if harder:
+            high = TALL
+        row = ROW if harder else 1
         wave = "一二"[number - 1]
         c.title = OPENING
         crowd = [("M1_初始中场_第一轮左边1", DREG, DREG), ("M1_初始中场_第一轮右边1", DREG, DREG), ("M1_初始中场_第一轮左边2", VANDAL, VANDAL),
@@ -331,7 +349,7 @@ def story(dungeon):
             steps[0]["sets"] = c.sets(**{f"挑战Buff台子{side}": None for side in "左右"})
         c.title = RIOT
         for at, beside in enumerate("左右"):
-            stage = c.by[issakis]["PrefabID"], c.spot(f"BOSS脚底辐特效-{beside}边"), 1.5708 - at * 3.1416, high
+            stage = c.by[issakis]["PrefabID"], c.spot(f"BOSS脚底辐特效-{beside}边"), 1.5708 - at * 3.1416, high, row
             steps += [
                 c.fight(CANNONS, f"{beside}侧-火箭筒队长{number}", (f"M4_{beside}队长小弟1-第{wave}轮", VANDAL, SHANK), (f"M4_{beside}队长魔眼{number}", SERVITOR),
                         *eyes(f"{beside}跳监视之眼1", f"{beside}跳监视之眼2"), back=arena, stage=stage, **orbs()),
@@ -360,7 +378,7 @@ def story(dungeon):
         steps += [c.fight(WEAK, middle, take=arena, back=arena, starts=top, until=top - SPOT, weak=SPOTS, issakis=number,
                           sets=c.sets(**{screen: courses.GONE for screen, _ in SCREENS.values()}))]
         c.title = TABERNACLE
-        return [*steps, c.fight(FOCUS, middle, back=arena, starts=top - SPOT, core=CORE, issakis=number, wave=high,
+        return [*steps, c.fight(FOCUS, middle, back=arena, starts=top - SPOT, core=CORE, issakis=number, wave=high, row=row,
                                 message="gt01310", **({"until": HALF} if number == 1 else {}))]
     return [
         c.way(ALIVE, "开局之后的阶段复活点", 14, "初始复活点"),

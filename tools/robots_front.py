@@ -1,15 +1,16 @@
 """Robots fight on the Front Lines (server/frontlines.py, fronttasks.py), to find faults before a player does: one to four players who come late, leave in the
-middle of it, go far away and come back, die, hold the places and destroy what is to be destroyed. No game, no network, nothing is saved; docs/robots.md.
+middle of it, go far away and come back, die, hold the places, destroy what is to be destroyed and use the terminals. No game, no network, nothing is saved; docs/robots.md.
 
     python -I tools/robots_front.py                 a minute, always the same fights (seed 1)
     python -I tools/robots_front.py --seed 7 --only 10030104
 
 After a time nobody comes or goes any more, and those who are left fight on: then the fight has to end. In between, the screen of each has to show what the
-server knows: the same things to destroy, the same place with the same players in it, one task at most. The exit code is 1 if something was wrong."""
+server knows: the same things to destroy and lasers, the same place with the same players in it, one task at most. The exit code is 1 if something was wrong."""
 import argparse
 import collections
 import contextlib
 import io
+import math
 import os
 import random
 import sys
@@ -49,16 +50,21 @@ class Screen:
     """What the client of a player has been told."""
     def __init__(self, fight, one):
         self.fight, self.places, self.aims, self.scenery, self.tasks, self.behind = fight, {}, {}, set(), set(), 0
+        self.rays, self.panels, self.dark = {}, {}, 0
         create, tell, remove, append, pop, attr = one.create_in_space, one.set_props, one.remove_entity, one.list_append, one.list_pop, one.set_attr
 
-        def create_in_space(kind, props, *more, **others):
-            eid = create(kind, props, *more, **others)
+        def create_in_space(kind, props, *args, **others):
+            eid = create(kind, props, *args, **others)
             if kind == "OccupyPointPVE":
                 self.places[eid] = {**props, "entityIDList": list(props["entityIDList"])}
             elif kind == "Destructible":
                 self.aims[eid] = props["entityKey"]
             elif kind == "SceneModelEffect":
                 self.scenery.add(eid)
+            elif kind == "GroupingRayTrap":
+                self.rays[eid] = props["entityKey"]
+            elif kind == "InteractEntity":
+                self.panels[eid] = args[0]
             return eid
 
         def set_props(eid, props, *more, **others):
@@ -69,6 +75,8 @@ class Screen:
             self.places.pop(eid, None)
             self.aims.pop(eid, None)
             self.scenery.discard(eid)
+            self.rays.pop(eid, None)
+            self.panels.pop(eid, None)
             return remove(eid, *more)
 
         def list_append(eid, name, value):
@@ -162,6 +170,7 @@ class Fight(test_frontlines.Players):
                 counts = one.frontlines.joined and not one.combat.dead
                 if one.frontlines.hit(dice.choice([*aims])) != counts:
                     self.fault("a hit is lost" if counts else "a hit counts though he is not in the fight")
+            self.works(one, 0.05)
             self.shoot(one, 0.2)
 
     def calm(self):
@@ -170,7 +179,23 @@ class Fight(test_frontlines.Players):
             one.combat.dead, one.position = False, tuple(task.place.spot if task and task.place else self.middle)
             if (aims := self.screens[one].aims) and self.dice.random() < 0.5:
                 one.frontlines.hit(self.dice.choice([*aims]))
+            self.works(one, 0.5)
             self.shoot(one, 0.6)
+
+    def works(self, one, often):
+        """He goes to a terminal and uses it, or gets into a laser."""
+        screen = self.screens[one]
+        if screen.panels and self.dice.random() < often:
+            eid, spot = self.dice.choice([*screen.panels.items()])
+            stood, one.position = one.position, tuple(spot) if self.dice.random() < 0.8 else one.position
+            task, near = one.frontlines.task, math.dist(one.position, spot) < fronttasks.NEAR
+            counts, before = near and one.frontlines.joined and not one.combat.dead, task.used
+            one.frontlines.use(eid)
+            if task.used != (before or counts):
+                self.fault("a terminal does nothing" if counts else "a terminal counts though he can't use it")
+            one.position = stood
+        if screen.rays and self.dice.random() < often:
+            one.frontlines.touched(self.dice.choice([*screen.rays]))
 
     def shoot(self, one, often):
         """An enemy is defeated, or has gone to the place that they hold."""
@@ -192,12 +217,20 @@ class Fight(test_frontlines.Players):
             screen = self.screens[one]
             if len(screen.tasks) > 1 or len(screen.places) > 1:
                 self.fault("two tasks or places at once")
-            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks):
+            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks or screen.rays or screen.panels):
                 self.fault("something stays when the fight is over")
             # What a new step brings comes with the next tick
             screen.behind = screen.behind + 1 if sorted(screen.aims.values()) != left else 0
             if screen.behind == 3:
                 self.fault(f"other things to destroy: {len(screen.aims)} on the screen, {len(left)} left")
+            if task and sorted(screen.rays.values()) != sorted(getattr(task, "rays", ())):
+                screen.dark += 1
+                if screen.dark == 3:
+                    self.fault(f"other lasers: {len(screen.rays)} on the screen, {len(task.rays)} on")
+            else:
+                screen.dark = 0
+            if len(screen.panels) > 1:
+                self.fault("two terminals at once")
             for props in screen.places.values() if place else ():
                 status = fronttasks.CONTEST if place.blocked else contracts.NOBODY if place.since is None else contracts.OCCUPYING
                 if props["statusCode"] != status:

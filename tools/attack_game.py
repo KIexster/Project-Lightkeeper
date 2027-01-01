@@ -1,6 +1,6 @@
 """The inside half of the attack (tools/attack_door.py is the outside): an invited player with a changed client. He has a real account and a character, comes
 in through the door (server/guest.py) and then sends what a good client never would, one attack after the other, each on a login of its own, because the
-server throws him out for most of them. Beside him an honest player is in Haven, in a process of his own, and his ping goes through the game server.
+server throws him out for most of them. Beside him an honest player is in Haven with an enemy, in a process of his own, and his ping goes through the game server.
 
     python -I tools/attack_game.py [--only NAME ...] [--accounts 300]
 
@@ -483,6 +483,13 @@ if __name__ == "__main__":
         import drserver
         del sys.argv[1]
         players.PAUSES = (0,)
+        arrives = gate.GateSession.cs_Space__OnTeleportDone
+
+        def with_an_enemy(session, eid, *rest):
+            arrives(session, eid, *rest)
+            if not session.monsters:  # the server once went silent for whoever had one (docs/attack.md), and nobody here noticed
+                session.create_monster(gate.prologue.DREG, tuple(one + 5.0 for one in session.position or (0.0, 0.0, 0.0)))
+        gate.GateSession.cs_Space__OnTeleportDone = with_an_enemy
         sys.exit(asyncio.run(drserver.main()))
     if sys.argv[1:2] == ["--honest"]:
         asyncio.run(honest(int(sys.argv[2]), sys.argv[3], sys.argv[4]))

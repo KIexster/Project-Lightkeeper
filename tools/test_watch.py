@@ -7,6 +7,7 @@ from unittest import mock
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from simfight import gate  # noqa: E402
 
+import combat  # noqa: E402
 import players  # noqa: E402
 import prologue  # noqa: E402
 import watch  # noqa: E402
@@ -24,26 +25,47 @@ class Watched(unittest.TestCase):
     def list(self):
         return players.command({"do": "reports"}, players.HOST)["reports"]
 
-    def shoot(self, guest, each, seconds=25):
-        now, one = [100.0], watch.Watch(mock.Mock(guest=guest))
+    def shoot(self, guest, weapon, each, seconds=60, faster=0.0, form=None, lag=0.0):
+        """One shot after the other, `each` seconds apart. lag: they arrive together, every so many seconds."""
+        now = [100.0]
+        session = mock.Mock(guest=guest, ammo={"energy": ["W", weapon, 10, 500]})
+        session.abilities.form, session.handling.sent = form, {"incFireSpeed@add@Arms@energy": faster, "incFireSpeed@add@Arms@kinetic": 50.0, "reloadTime@add@Arms@energy": 9.0}
+        one = watch.Watch(session)
         with mock.patch.object(watch.time, "monotonic", lambda: now[0]):
-            one.since = now[0]
-            while now[0] < 100 + seconds:
-                one.shot()
-                now[0] += each
+            for n in range(int(seconds / each)):
+                at = 100 + n * each
+                now[0] = at if not lag else 100 + (at - 100) // lag * lag + lag
+                one.shot("energy")
+
+    def test_as_fast_as_the_web_says(self):
+        fury = next(k for k, row in combat.table("WeaponData").items() if row.get("itemID") == 30002103)
+        self.assertEqual(round(watch.pace(fury) * 60), 390)
+
+    def test_every_weapon_at_its_own_speed(self):
+        guns = [k for k, row in combat.table("WeaponData").items() if row.get("itemID") and combat.weapon(k)[0]]
+        self.assertGreater(len(guns), 100)
+        for weapon in guns:
+            for lag in 0.0, 8.0:
+                self.shoot(self.ana, weapon, 1 / watch.pace(weapon), lag=lag)
+            self.shoot(self.ana, weapon, 1 / watch.pace(weapon) / 2, faster=1.0)  # with perks twice as fast
+        self.assertEqual(self.list(), [])
 
     def test_fires_too_fast(self):
-        self.shoot(self.ana, 60 / 900)  # a fast automatic rifle
-        self.assertEqual(self.list(), [])
-        self.shoot(self.ana, 0.01)
+        sniper = next(k for k, row in combat.table("WeaponData").items() if row.get("gunType") == 10 and row.get("itemID"))
+        self.shoot(self.ana, sniper, 1 / watch.pace(sniper) / 5, form={})  # no Super
         row, = self.list()
         self.assertEqual((row["who"], row["account"], row["by"]), ("Nova", "Ana", "the server"))
-        self.assertIn("2 times", row["why"])
-        self.assertIn("at worst 1", row["why"])
+        self.assertIn("than the weapon can", row["why"])
+        self.assertAlmostEqual(gate.DB.data["watch"]["a"]["fire"]["worst"], watch.pace(sniper) * 60 * 5, delta=40)
+        times = gate.DB.data["watch"]["a"]["fire"]["times"]
+        self.assertTrue(1 <= times <= 20, times)  # one each time and not one for each bullet
+        gate.DB.data["watch"] = {}
+        self.shoot(self.ana, sniper, 1 / watch.pace(sniper) / 5, form={"keepEnergy": 5})
+        self.assertEqual(self.list(), [])
 
     def test_not_the_host(self):
-        self.shoot(players.HOST, 0.01)
-        self.shoot(None, 0.01)
+        self.shoot(players.HOST, "aw10a03", 0.01)
+        self.shoot(None, "aw10a03", 0.01)
         self.assertEqual(gate.DB.data["watch"], {})
 
     def test_claims(self):

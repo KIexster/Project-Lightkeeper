@@ -4,12 +4,16 @@ on his computer is looked at: only what his game says to the server. A good aim 
 Each kind is one line for each account, with how often and when last, in the list of the reports. Ours, all of it: live had an anti-cheat in the client."""
 import time
 
+import combat
 import gate
 import players
 
 FLOOD, FIRE, CLAIMS = "flood", "fire", "claims"
-KINDS = {FLOOD: "was put out, because the game has sent what no game sends", FIRE: "fires faster than any weapon", CLAIMS: "claims more hits than one shot can have"}
-WINDOW, SHOTS = 10.0, 300  # seconds, and how many shots in them: 1,800 in a minute, twice as many as the fastest automatic weapons of such games
+KINDS = {FLOOD: "was put out, because the game has sent what no game sends", FIRE: "fires faster than the weapon can, shots in a minute", CLAIMS: "claims more hits than one shot can have"}
+# A weapon may fire so much faster than its table says, and so many seconds at that rate may come at once: after a break in the line all shots of it arrive together
+SLACK, BANK = 1.5, 10.0
+FASTEST = 1000 / 60  # shots in a second of a weapon that has no number for it: the fastest in the tables
+RATE = "incFireSpeed@"  # handling.RATE, as the client is told
 SHOWN = 5  # so many of the list are ours, or they would push what players report out of it
 
 
@@ -31,18 +35,39 @@ def rows(most=SHOWN):
             for last, who, kind, one in sorted(found, key=lambda each: each[0])[-most:]]
 
 
+def pace(weapon):
+    """How many shots a second this weapon fires, by FixPerkData: bursts of semiNumber shots semiTime apart, and intervalTime until the next one. For Furies III that is
+    the 390 in a minute that https://www.destinypedia.com/Furies_III/Rising has. A bow is as fast as he can draw it at all."""
+    gun = combat.weapon(weapon)[0]
+    burst, wait = max(1, gun.get("semiNumber") or 1), gun.get("intervalTime") or gun.get("minPrepareTime")
+    return burst / (wait + (burst - 1) * (gun.get("semiTime") or 0.0)) if wait else FASTEST
+
+
 class Watch:
     """Of one session"""
     def __init__(self, session):
-        self.session, self.since, self.shots = session, time.monotonic(), 0
+        self.session = session
+        self.fires = {}  # uid of a weapon -> [how many shots he may still fire, when that was, how many he has fired, since when]
 
-    def shot(self):
-        now = time.monotonic()
-        if now - self.since > WINDOW:
-            if self.shots > SHOTS:
-                seen(self.session.guest, FIRE, self.shots)
-            self.since, self.shots = now, 0
-        self.shots += 1
+    def shot(self, slot):
+        """He has fired. As a bucket that fills up again at the rate of the weapon (token bucket): who stays below the rate never empties it, however the line
+        bunches his shots. A Super has weapons of its own, which the tables of his do not know."""
+        session, now = self.session, time.monotonic()
+        if not session.guest or session.guest is players.HOST or session.abilities.form:
+            return
+        uid, weapon, *_ = session.ammo[slot]
+        faster = sum(value for key, value in session.handling.sent.items() if key.startswith(RATE) and key.endswith("@" + slot))
+        rate = pace(weapon) * (1 + max(0.0, faster)) * SLACK
+        most = rate * BANK
+        left, when, shots, since = self.fires.get(uid, (most, now, 0, now))
+        left += (now - when) * rate
+        if left >= most:
+            left, shots, since = most, 0, now
+        left, shots = left - 1, shots + 1
+        if left < 0:
+            seen(session.guest, FIRE, round(shots * 60 / max(now - since, 1.0)))
+            left, shots, since = most, 0, now
+        self.fires[uid] = left, now, shots, since
 
     def hits(self, pellets, bursts, most_pellets, most_bursts):
         """What a CMD_HIT says about the bullets of a shotgun and the splinters of a sword (prologue.pellets, bursts)"""

@@ -1553,7 +1553,7 @@ class Prologue:
                 self.blades.spend(self.slot, self.abilities.skills.get(data.get(KEY_ID)))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot = data[KEY_SHOT]
-                self.watch.shot()
+                self.watch.shot(self.slot)
                 self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot, data)
                 same = self.volley == data.get(KEY_ID) and combat.volley(self.ammo[self.slot][1])

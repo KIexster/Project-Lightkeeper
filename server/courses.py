@@ -311,6 +311,8 @@ class Acts:
         self.code = None  # the passcode that he is to enter (codes.py)
         self.cell, self.own, self.fell = None, None, False  # the power cell; the slot of the weapon he had; he died with it in his hands
         self.laid, self.load = None, None  # where he has put it down; what it does to whoever carries it (breakin.Load)
+        self.shut = None  # the doors behind him (breakin.Shut)
+        self.clock = None  # how long they have for these steps (menace.Clock)
         self.presents, self.winter_wave, self.bonus = {}, 0, 0  # Snowball gift positions, waves completed, best tier taken
         self.snow = {}  # piles near the Snowball cannons, one refill apiece
         self.cannons, self.cannon, self.mine = {}, None, None  # entity -> (key of the script, name in ARMS); the one he has, its slot
@@ -333,6 +335,15 @@ class Acts:
         self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
         self.data = None  # the entity that says which parts of the map are there
         self.mines, self.storm = None, None  # those of the mission (mines.Mines), and its weather (storm.Storm)
+
+    def time(self, step):
+        """Before the objective of a step is told, as the clock is seen beside it."""
+        if "clock" not in step:
+            self.clock = None
+            return
+        import menace
+        self.clock = self.clock or menace.Clock(self, step["clock"])
+        self.clock.arm()
 
     def begin(self, step):
         if "ir_yut" in self.step:
@@ -380,6 +391,9 @@ class Acts:
             session.start_node(prologue.NODE_KILL_MONSTER, step.get("quest", session.quest), step["text"], killType=2, num=1, prefabIDs=[])
         if "message" in step:
             session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
+        if self.shut:  # before what this step sets: the next round closes the one in the middle again
+            self.shut.leave()
+            self.shut = None
         for key, state in step.get("sets", ()):
             self.set(key, state)
         if "mines" in step and not self.mines:
@@ -409,7 +423,7 @@ class Acts:
             self.lose()
         if self.code:
             self.code.remove()
-        self.code = codes.Code(session, *step["code"], lethal=step.get("lethal", False)) if "code" in step else None
+        self.code = codes.Code(session, *step["code"], lethal=step.get("lethal", False), nodes=step.get("nodes", 0)) if "code" in step else None
         if self.cell and "brings" not in step:
             self.put_down()
         if session.dungeon == 360001:  # Snowball practice: the cannons stay between waves
@@ -436,6 +450,9 @@ class Acts:
         if "cell" in step:
             key, cls, spot = self.kind = step["cell"]
             self.cell, self.laid = self.power_cell(spot), None
+        if "shuts" in step:
+            import breakin
+            self.shut = breakin.Shut(self, step["shuts"])
         if "burns" in step:
             import breakin
             self.load = self.load or breakin.Load(self)
@@ -1083,6 +1100,9 @@ class Acts:
             self.sheathe(who)
         if self.cell:
             self.put_down()
+        if self.shut:
+            self.shut.leave(stays=False)
+            self.shut = None
         if self.load:
             self.load.leave()
             self.load = None

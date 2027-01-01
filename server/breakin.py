@@ -11,15 +11,20 @@ MONOLITH, CAPTURE, BREAKER, BARRIER, BREAKOUT = "2931382293", "319608571", "2583
 HEAD, PREPARE, FEND, SERVITORS, CAPTAIN, KEY, CONSOLE = (
     "574994542", "3628662733", "3584128416", "76969456", "43374130", "1451786171", "3876427719")
 BRIDGE, REMAINING, DESTROY, FINAL, DEEPER = "3676501182", "2370873734", "1936035939", "3903005453", "167678055"
-DREG, WRETCH, SHANK, SNIPER, VANDAL, STRONG, OFFICER, WELDER, BLADE, HEAVY = (
+DREG, WRETCH, SHANK, SNIPER, VANDAL, STRONG, OFFICER, WELDER, BLADE = (
     "Common_Fallen_Dreg_Pistol_Normal", "Common_Fallen_Wretch_Spear_Normal", "Common_Fallen_Shank_Pistol_Normal", "Common_Fallen_Shank_Sniper_Elite",
     "Common_Fallen_Vandal_Rifle_Normal", "Common_Fallen_Vandal_Rifle_Elite", "Common_Fallen_Captain_Rifle_Elite",
-    "Common_Fallen_Captain_MoltenWelder_Elite", "Common_Fallen_Captain_Blade_Elite", "Common_Fallen_HeavyShank_Turret_Elite")
+    "Common_Fallen_Captain_MoltenWelder_Elite", "Common_Fallen_Captain_Blade_Elite")
+GREAT, DRONES = "Common_Fallen_HeavyShank_Turret_Head", "Common_Fallen_HeavyShank_Shinka_AOE"  # the large one; a Spread champion
 CLOSED, OPEN, KEYED = 1, 2, 4  # Status_state (UConst.SceneEntityStatus). A FilterDoor with 1 is not there, with 2 it is closed, else the key opens it
 ACTIVE = "gt01102"  # MessageData: the drawbridge console is activated
 CHARGED, MOST = 2216, 10  # BuffInfo "Raid1 battery": what the harder form does to who carries the battery or stands on an altar; its stacks
 LIES, LETHAL = 10, 1e9  # seconds until the battery that lies there kills a team, as in the video; more than anybody bears
 LET_GO = "Put the battery down before 10 (the round button beside its card). Take it again when the number is low."  # ours
+INSIDE, BEFORE = 190.0, 183.0  # x. The doors stand at 185 and are 3 to 5 thick: they shut when all are further than the first, and who then walks up to
+# one from inside is still inside. Who is not as far as the second is in front of them
+DOORS = "对岸中间门", "对岸左侧门（新）", "对岸右侧门（新）"  # the middle one, and those at the sides, which lead out to the altars
+SHUT = "The doors are shut until both circuit breakers are gone."  # ours
 CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
 
 
@@ -83,6 +88,41 @@ class Load:
             self.dead(who)
 
 
+class Shut:
+    """The harder form: those who are inside on the other side cannot get out before both circuit breakers are gone (the same video, 5:04). Who comes back from
+    the dead does so outside, and has to get in again: so the doors are only shut while all who stand are inside."""
+    def __init__(self, acts, doors):
+        self.acts, self.session, self.doors, self.shut = acts, acts.session, doors, False
+        self.line = tabernacle.Line(self.session, "raidShut", "Break In")
+        self.next()
+
+    def next(self):
+        self.session.later(1.0, self.session.step, self.beat)
+
+    def beat(self):
+        if self.acts.shut is not self or self.session.acts is not self.acts:
+            return
+        here = self.session.crew.standing()
+        inside = bool(here) and all(one.position and one.position[0] > (BEFORE if self.shut else INSIDE) for one in here)
+        if inside != self.shut:
+            self.turn(inside)
+        self.next()
+
+    def turn(self, shut):
+        self.shut = shut
+        for door in self.doors:
+            if shut:
+                self.acts.set(door, courses.GONE)  # it rises as soon as it has a state: a closed one is a new one
+            self.acts.set(door, None if shut else OPEN)
+        self.line.tell(SHUT if shut else None)
+
+    def leave(self, stays=True):
+        """The step is over. stays: he is still in the mission."""
+        if self.shut and stays:
+            self.turn(False)
+        self.line.tell(None)
+
+
 def story(dungeon):
     """For missions.plan."""
     c = courses.Script(dungeon, MONOLITH)
@@ -141,6 +181,10 @@ def story(dungeon):
         c.way(CONSOLE, "祭坛4复活点 (特殊)", 5, back(13), around=around(("B3针对祭坛怪物（右侧）低压", SHANK, SHANK), ("B3祭坛初始怪物（右侧）Elite", WELDER)),
               message=ACTIVE, sets=c.sets(**{"祭坛-对岸左": OPEN}))]
     outpost[-1]["paired"] = outpost[-2]["at"]
+    # Heavy Shanks: one large and two champions in the last fight (https://www.youtube.com/watch?v=R-v2oYW-b1I&t=744s). In the harder form these come in the
+    # second round (MoVkISMbXNk, 8:43 to 9:25) and nobody has to beat them there; at the end there are two large ones, and champions (KHZuWgxXDvw, 18:06).
+    # Which of them stands where is ours
+    last = [("B2中间精英2人Head", GREAT), ("B4-1-结束前卡点大怪（左）", DRONES), ("B4-1-结束前卡点勇士（右）", DRONES)]
     c.title = BREAKER
     rounds = []
     for index, core in enumerate(("能量核心01", "能量核心02", "能量核心03")):
@@ -150,12 +194,13 @@ def story(dungeon):
         if index == 2:
             rounds.extend(outpost[1:])
         both = [core, core.replace("0", "")] if harder else [core]  # two in each round, one in the middle and one beside it
-        rounds.append(c.smash(DESTROY, OFFICER, CRYSTAL, *both, back=there,
+        rounds.append(c.smash(DESTROY, OFFICER, CRYSTAL, *both, back=there, **({"shuts": [c.keys[name] for name in DOORS]} if harder else {}),
                               **({"message": ACTIVE, "sets": c.sets(**{"祭坛-对岸右": OPEN})} if index == 2 else {}),
-                              around=around("火箭筒队长（左）", "火箭筒队长（右）", ("B2中间精英2人", OFFICER, OFFICER),
+                              around=around("火箭筒队长（左）", "火箭筒队长（右）", ("B2中间精英2人", OFFICER, OFFICER), *(last if harder and index == 1 else ()),
                                             ("B2斜坡怪物（左侧）低压", VANDAL, VANDAL), ("B2斜坡怪物（右侧）低压", VANDAL, VANDAL))))
     c.title = BREAKOUT
-    end = [c.fight(FINAL, ("B4-1-结束前卡点怪（左）", STRONG, STRONG, SHANK), ("B4-1-结束前卡点怪（右）", STRONG, STRONG, SHANK), ("B4-1-结束前卡点大怪（左）", HEAVY),
-                        ("B4-1-结束前卡点大怪（右）", HEAVY), ("B4-1-结束前卡点勇士（右）", OFFICER), back=there)]
+    if harder:
+        last = [("B4-1-结束前卡点大怪（左）", GREAT), ("B4-1-结束前卡点大怪（右）", GREAT), ("B2中间精英2人", DRONES), ("B4-1-结束前卡点怪（左）", DRONES)]
+    end = [c.fight(FINAL, ("B4-1-结束前卡点怪（左）", STRONG, STRONG, SHANK), ("B4-1-结束前卡点怪（右）", STRONG, STRONG, SHANK), *last, back=there)]
     c.title = CAPTURE
     return [*guard, *rounds, *end, c.way(DEEPER, "LV1普通宝箱", 9, back(13), sets=c.sets(**{"Raid门（新）": OPEN}))]

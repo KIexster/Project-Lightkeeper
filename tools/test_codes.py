@@ -112,6 +112,10 @@ class CodeTest(unittest.TestCase):
         self.session.crew.wipe = lambda: wiped.append(1)
         self.session.entity_call = lambda *args, **more: None
         self.session.set_attr = lambda eid, path, value: lines.update({path[1]: value})
+        shows = patch.object(codes.strikes, "objective",
+                             lambda session, node, title, text, count, number, seconds=0.0: lines.update({node: (text, count, seconds)}))
+        shows.start()
+        self.addCleanup(shows.stop)
         code = self.script([(f"terminal-{k}", f"screen-{k}") for k in range(4)], halves=True, lethal=True, nodes=nodes)
         self.session.acts.code = code
         return code, wiped, lines
@@ -131,16 +135,22 @@ class CodeTest(unittest.TestCase):
                 shows = {eid: next(props for one, props in self.created if one == screen)["halfPatternFlag"] for eid, screen in code.terminals.items()}
                 first, second = [eid for _, eid, _ in code.order]
                 self.assertEqual(shows[first], codes.OUTER if outer < inner else codes.INNER)
+                before = code.node
                 self.assertFalse(code.use(first))
                 self.assertEqual(self.props[code.sign]["halfFlag"], 1 if outer < inner else 10)
+                self.assertNotEqual(code.node, before)  # the client would not show the clock in the same one
+                self.assertEqual((lines[before], lines[code.node]), (None, (codes.SECOND, 1, codes.WINDOW)))
                 self.assertTrue(code.use(second))
-                self.assertEqual((self.props[code.sign]["halfFlag"], wiped, lines), (codes.BRIGHT, [], {codes.NODE: None}))
+                self.assertEqual((self.props[code.sign]["halfFlag"], wiped, lines), (codes.BRIGHT, [], dict.fromkeys(lines)))
         self.assertEqual(len(places), 2 + 4 * 3)  # every order comes up
 
     def test_out_of_turn_or_too_late(self):
         code, wiped, lines = self.ordered(4)
         first, second = [eid for _, eid, _ in code.order]
+        before = code.node
         self.assertFalse(code.use(second))  # a right one, but not yet
+        self.assertNotEqual(code.node, before)
+        self.assertEqual(lines[code.node], (codes.ORDER, 0, 0.0))
         self.assertEqual((len(wiped), code.taken, code.right), (1, set(), {first, second}))
         code.use(second)  # it is still red: that does nothing more
         self.assertEqual(len(wiped), 1)
@@ -155,7 +165,7 @@ class CodeTest(unittest.TestCase):
         code.use(first)
         self.assertTrue(code.use(second))
         code.expire(late)  # the clock of before
-        self.assertEqual((len(wiped), code.done, lines[codes.NODE]), (3, True, None))
+        self.assertEqual((len(wiped), code.done, set(lines.values())), (3, True, {None}))
         code.remove()
 
 

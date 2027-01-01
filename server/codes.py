@@ -17,9 +17,10 @@ DARK, BRIGHT = 0, 11  # halfFlag of the big screen: which of the two parts shine
 INTERACT = 99  # InteractData: "Interact"
 NEARER = 1.0  # metres: where the level script puts it, the sign is behind the big screen; ours
 MISMATCH = "gt01206"  # MessageData: only the raid has one
-WINDOW, NODE = 30.0, "controlRoomCode"  # local interval between the two correct halves in The Menace Above
+WINDOW, NODE, NODES = 30.0, "controlRoomCode", itertools.count(1)  # local interval between the two correct halves in The Menace Above
 EACH = 2.0  # seconds from one of the nodes below the big screen to the next, in the harder form; ours. At the end the client itself waits for five more
 TITLE, ORDER = "Passcode", "Enter the two signs in the order in which they appear on the big screen."
+SECOND = "Enter the second sign before the time runs out."
 AGAIN = 3.0  # seconds until a terminal that was wrong can be used again; ours
 
 
@@ -32,7 +33,7 @@ class Code:
     A part out of turn is as bad as a wrong one, and so is waiting for too long after the first. Of the four nodes two belong to the other control room.
     Here one team goes into both rooms, one after the other, so the other side always enters its own in time."""
     def __init__(self, session, screens, terminals, halves=False, *, lethal=False, nodes=0):
-        self.timer, self.nodes, self.told = None, nodes, False
+        self.timer, self.nodes, self.node = None, nodes, None  # node: of the line on the left of the screen
         self.order = []  # the terminals, as they have to be used
         self.lethal = lethal  # the two control rooms of The Menace Above
         self.session, self.halves, self.things = session, halves, missions.script(session.dungeon)
@@ -67,11 +68,15 @@ class Code:
                     self.order.append((turns[one[2] == INNER], eid, 10 if one[2] == INNER else 1))  # the last: what of halfFlag shines then
         self.order.sort()
         if nodes:
-            self.tell()
+            self.tell(TITLE, ORDER)
 
-    def tell(self, seconds=None):
-        self.told = True
-        strikes.objective(self.session, NODE, TITLE, ORDER, len(self.taken), 2, **({"seconds": seconds} if seconds else {}))  # for all (Crew.set)
+    def tell(self, title=None, text=None, seconds=0.0):
+        """The line on the left, for all (Crew.set). Each one has a node of its own: the client does not show what changes in one that is there."""
+        if self.node:
+            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
+        self.node = f"{NODE}{next(NODES)}" if text else None
+        if text:
+            strikes.objective(self.session, self.node, title, text, len(self.taken), 2, seconds=seconds)
 
     def early(self, eid):
         """It is right, but not yet."""
@@ -106,9 +111,9 @@ class Code:
                 self.timer = object()
                 if self.nodes:
                     session.set_props(self.sign, {"halfFlag": self.order[0][2]})
-                    self.tell(WINDOW)
+                    self.tell(TITLE, SECOND, WINDOW)
                 else:
-                    strikes.objective(session, NODE, "Control room", "Match the other half before the code resets.", 1, 2, seconds=WINDOW)  # for all (Crew.set)
+                    self.tell("Control room", "Match the other half before the code resets.", WINDOW)
                 session.later(WINDOW, session.step, lambda token=self.timer: self.expire(token))
             if self.done:
                 self.stop()
@@ -134,9 +139,8 @@ class Code:
             self.session.set_props(eid, {"Status_state": IDENTIFYING})
 
     def stop(self):
-        if self.timer is not None or self.told:
-            self.timer, self.told = None, False
-            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", NODE], None)
+        self.timer = None
+        self.tell()
 
     def expire(self, token):
         """An incomplete pair has to be entered again. The teaching gate has no clock."""
@@ -155,7 +159,7 @@ class Code:
         self.taken.clear()
         if self.nodes:
             self.session.set_props(self.sign, {"halfFlag": DARK})
-            self.tell()
+            self.tell(TITLE, ORDER)
 
     def remove(self):
         self.stop()

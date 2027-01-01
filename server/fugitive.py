@@ -58,12 +58,12 @@ class Fugitive:
             theirs.remove(old)
             theirs.groups.remove(old)
         camps.Camps.over(old)
-        self.front.crowds[self.front.crowds.index(old)] = self.bring([self.prefab], spot)
+        self.front.crowds[self.front.crowds.index(old)] = self.bring([self.prefab], spot, old.props)
 
-    def bring(self, prefabs, spot):
+    def bring(self, prefabs, spot, props={}):
         """A group that is there at once, whoever else is. It belongs to one of those who fight."""
         lines = next(one for one in self.front.people if one.takes_part() and one.there())
-        group = lines.session.enemies.come(None, prefabs, spot, enemies.direction(spot, lines.session.position), None, {})
+        group = lines.session.enemies.come(None, prefabs, spot, enemies.direction(spot, lines.session.position), None, props)
         lines.session.camps.share(group, lines.field)
         return group
 

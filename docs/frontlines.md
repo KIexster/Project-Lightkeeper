@@ -113,7 +113,7 @@ is taken; only then does the next one begin.
   table names a model for that one. Ours: `s4621`, "Red Sea, puzzle, Vex Conflux node"; the devices in the same script are its "Vex Conflux" (`s4620`).
 - Seen in a real game: the first four to the end, the crystals, the beacons and the devices; a real shot destroyed a crystal and a beacon.
 - **Terminals and lasers:** the lasers (`GroupingRayTrap`) are on from the beginning. A terminal (`InteractEntity`, button "Hack") comes when the enemies of its step are defeated.
-  Each Servitor has the name of its terminal, and a beam (`LinkEffectMgrEntity`, not shown yet) between them in the script. The client says when a laser touches the player.
+  Each Servitor has the name of its terminal, and a beam (`LinkEffectMgrEntity`) between them in the script. The client says when a laser touches the player.
   Ours: which lasers belong to the last three terminals, in an order that keeps the way to the next one open, and what a laser costs (150 every half second, as in a strike).
 - **Batteries** (`server/frontbatteries.py`): three Servitors in each of the two scripts are called "drops a ball" (`掉球魔眼`); the battery (`Strike2Ball`), its socket
   (`Strike2Transmission`) and the barrier (`EffectDoor`) are those of a strike, and so is carrying it. It lies where the Servitor died; if that is behind the barrier, high up or far off,
@@ -134,6 +134,31 @@ flees to ("to the middle", "to the end") and a point before each of them named "
   where they stand.
 
 The other tasks (mines, those of the bosses) are not done yet.
+
+## The bosses: what their scripts have and we do not use yet
+
+Except for the Devil Shank (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
+the fight, "Cull the Leader" (2026-12-31), found nothing. The texts are in the order that they seem to have; the script does not say it, and never how much health
+he has left when something begins. Sorted by how much work it looks like, the least first.
+
+| Fight | Its texts | Its things that are not used | What we have for it |
+|---|---|---|---|
+| 10020307 Kiiros-6 | "Transport the Power Cell to disable the barrier and get a Scorch Cannon.", "Pick up a Scorch Cannon and defeat Kiiros-6.", "Defeat Kiiros-6.", message "The boss's shield is broken." | Shanks that leave a battery (`Strike2Ball`; the Heavy Shank three), its socket, the barrier (`罩子`, a `SceneModelEffect`), three cannons (`闪点火箭筒`) | `frontbatteries.py`, the cannons of the raids |
+| 10030261 Gur'om, the Towering | "Defeat Gur'om, the Towering." (three times), between them twice "Throw bombs to destroy the shield generator." | two bombs (`格纳库熔渣`, "Pick Up Bomb"), two generators (`护罩生成装置`) with an explosion each | `batteries.py` and `orbs.py` (carry and throw) |
+| 10030161 Urusius, Overloaded Terminus | "Defeat Urusius, Overloaded Terminus." (three times), between them twice "Pick up the Arc Cranium and use it to destroy Urusius's nodes." | four Arc Craniums (`电弧颅骨`), eight nodes (`L1vex节点`), beams | the Cranium of `trials.py`, things to destroy of `fronttasks.py` |
+| 10020161 Vathaal, Abettor | "Capture the Hive rift and destroy the ritual crystals.", "Head to the high-up spell array to conduct the ritual.", "Use the ritual sword to defeat Vathaal, Abettor.", "Defeat Vathaal, Abettor." (twice), message "The boss's shield has been destroyed." | four places to hold (left, right, middle, in the air), nine crystals in three rows, seven platforms, nine swords (`邪魔族刀剑`) | places and crystals of `fronttasks.py`, the sword of `crota.py`; the platforms are new |
+| 10030307 a Bracus | "Shoot the tank to detonate it and destroy the Cabal's device.", "Wait for the right moment, then use the device to blow the Cabal leader's shield.", "Defeat the boss." (twice), messages "Defeat the Decurion to acquire a Cabal bomb.", "The boss's shield has been destroyed." | four Decurions, four bombs, four containers with a trap each, a tank to shoot, four areas that explode after a warning | carrying a bomb; containers, tank and areas are new |
+
+All six also have four places with `赞美太阳` ("praise the sun") in their names, and five of them something hidden: "Draw the Sword..." in 10020161, "Admire the Crystal" in the
+others but 10030307. What it was for is not known.
+
+**The Devil Shank** (10020207, `server/frontboss.py`): its texts are five parts: the boss, his Servitors, the boss, his Servitors, the boss. While three Servitors live nothing
+hurts him, and a beam goes from each to him. Ours: that the Servitors come at 70 % and at 35 % of his health, numbers 1 to 3 first and then 4 to 6 (the script numbers them and
+the beams alike), that he goes to the left and then to the right meanwhile ("to the left", "to the right" in the script), and which helpers come when. Not done: the four
+guerrillas with their ways, the two skiffs, and the way for a retreat.
+
+**Beams** (`server/frontbeams.py`): a `LinkEffectMgrEntity` names two things by their keys. The client waits until both are there and takes the beam away when one of them dies
+(`LinkEffectMgrEntity.UseWaitAttachDataSet`, `_OnEntityInDeathState`), so the server only says that there is one, and gives enemies the key that they have in the script.
 
 ## Different from live
 

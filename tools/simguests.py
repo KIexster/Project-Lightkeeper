@@ -92,7 +92,7 @@ async def missions(path, count):
     import combat
     import prologue
     gate.GateSession.on_game_update_pos_info = stands(gate.GateSession.on_game_update_pos_info)
-    since, done = {}, collections.Counter()
+    since, done = weakref.WeakKeyDictionary(), collections.Counter()  # weak: this file must not keep those who have left
     while True:
         await asyncio.sleep(0.15)
         now = time.monotonic()
@@ -143,7 +143,7 @@ async def missions(path, count):
                 one.sim_first = one.space_id  # not ten times a second
                 count = min(count, number)
         with open(path, "w", encoding="ascii") as f:
-            json.dump({**done, "now": sum(bool(one.dungeon) for one in since if one in set(gate.GateUdp.here.sessions.values()))}, f)
+            json.dump({**done, "now": sum(bool(one.dungeon) for one in list(since) if one in set(gate.GateUdp.here.sessions.values()))}, f)
 
 
 async def serve(folder, fights):

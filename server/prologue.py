@@ -860,9 +860,9 @@ class Prologue:
         self.entity_call("OnKickout", "M2Done", eid=self.avatar_id)
 
     def later(self, seconds, step, what):
-        """what() after some seconds, if the story is still at that step."""
+        """what() after some seconds, if the story is still at that step, and he is still there (GateUdp.ticker)."""
         if seconds:
-            asyncio.get_running_loop().call_later(seconds, lambda: self.step == step and what())
+            asyncio.get_running_loop().call_later(seconds, lambda: self.step == step and not getattr(self, "ended", False) and what())
 
     @property
     def rides(self):

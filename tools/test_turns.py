@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import gate  # noqa: E402
 import haven  # noqa: E402
+import prologue  # noqa: E402
 
 
 class Turns(unittest.IsolatedAsyncioTestCase):
@@ -103,6 +104,18 @@ class Birds(unittest.IsolatedAsyncioTestCase):
         there.leave()
         self.assertTrue(timer.cancelled())
         self.assertFalse(there.flights)
+
+
+class Left(unittest.IsolatedAsyncioTestCase):
+    async def test_the_story_does_not_go_on_for_who_has_left(self):
+        """It made enemies for a place that he was no longer in: an error in the server's log for each."""
+        for ended, count in ((False, 1), (True, 0)):
+            did = []
+            one = types.SimpleNamespace(step=3, ended=False)
+            prologue.Prologue.later(one, 0.02, 3, lambda: did.append(1))
+            one.ended = ended
+            await asyncio.sleep(0.06)
+            self.assertEqual(len(did), count)
 
 
 if __name__ == "__main__":

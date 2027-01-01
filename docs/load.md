@@ -190,6 +190,8 @@ A fireteam whose members travel one after the other is split if the copy of the 
 ## Found by attacking it (2026-12-31, [attack.md](attack.md))
 
 - Sessions stayed in memory for ever, 6.6 MB with each login. Now they end with the player.
+- Who has left goes from memory only when Python cleans up, and with a lot in memory it does that rarely: after 85 s with 20 who came and went, 25 were still there, and a full clean-up (0.17 s) freed all but the one that the test itself was looking at. So memory goes up by a part of itself and down again. That is no leak. Until then `tools/simguests.py` itself held everybody it had ever seen: its first long run looked like a leak (41 sessions, then 343).
+- A mission's next wave came for a player who had already left, and made an error in the log. Now the story ends with him (`Prologue.later`).
 - The titles of the rankings were counted anew over all characters with every look and every login: 40 ms with 300 accounts. On an open server they are kept for 10 s.
 - `DB.avatars()` completes each character once, not with every call (0.8 ms with 300).
 - A call that takes longer than 50 ms says so in the log (`SLOW CALL`).

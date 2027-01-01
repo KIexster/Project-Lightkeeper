@@ -371,8 +371,10 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   the flight through the tunnel, and his long tentacles (`CompositeMonster`). Four tentacles of the list are missing.
 - To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
-- About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
-  same, the client stops at the loading screen.
+- About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them, and no playlist, event
+  or quest of ours names one. Only the number given at the start does, as `docs/bulwark.md` says for 3500301. With `isMatchEnter` the client then
+  stops at the loading screen (`KeyError` in `GetComGamePlayData`), so the server leaves that out for them (`strikes.NO_PAGE`): they open.
+  Compared on 2027-01-01 with the table of the running game: 93 of 676 have no page, and we can start 50 of these as a match.
 - **What makes them special is missing**: the phases of the bosses (they fight with skills of theirs, see "Fights" in `port.md`), plates,
   orbs, and the tasks of a raid that need several players. Nobody knows the rules of those from the client alone.
 

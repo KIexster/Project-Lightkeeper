@@ -47,11 +47,8 @@ each, and pictures were taken: from where the players come in, and from about 20
 | Tog'urk | 300601, 23 | yes |
 | Ta'mol's phantom | 300701, 43 | yes |
 | Ta'mol | 300701, 53 | yes, from 18 m; where one comes in, 82 m away and 24 m lower, the picture shows only his marker |
-| Ir Yût, harder form | 200607, 27 | unsure: the pictures were taken from below her |
+| Ir Yût, harder form | 200607, 27 | yes |
 | The boss of The Pit | 300301 | not in this tour: it has a course of its own (`strikes.py`) |
-
-The client knows no activity 1210701 and no 1211101, although the server has rules for both: whoever is sent there stays in the loading screen
-(`KeyError` in `GetComGamePlayData`). For 210701 use 1210702.
 
 ## Crota's End (from videos and the wiki, no recording of the traffic)
 

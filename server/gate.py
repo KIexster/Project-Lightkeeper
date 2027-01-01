@@ -1293,6 +1293,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.crew.lead.acts.touched(self)
         self.frontlines.touched(eid)
 
+    def cs_AvatarEnterWater(self, eid, *rest):
+        """He is in the baths of Gladsheim while there is water (RaidSeductionWaterBasin)."""
+        if hasattr(duel := self.crew.lead.acts.duel, "wet"):
+            duel.wet(self)
+
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
     def thrown(self, eid):
         """The orb, the slag of a mission, the bomb of a fight or the ball of a quest, with this entity id."""

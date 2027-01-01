@@ -18,6 +18,7 @@ import sys
 import time
 
 import gate
+import watch
 
 HEX = re.compile("[0-9a-f]{64}")
 NAME = re.compile("[A-Za-z0-9][A-Za-z0-9_-]{2,15}")  # no letters that only look like others
@@ -292,6 +293,7 @@ def too_much(player, text):
         times, until = paused.get(player.id, (0, 0))
         times = times + 1 if now - until < FORGOTTEN else 1
         paused[player.id] = times, now + PAUSES[min(times, len(PAUSES)) - 1] * 60
+        watch.seen(player, watch.FLOOD)
     put_out(player, text)
 
 
@@ -361,9 +363,10 @@ def command(wish, by):
     if do == "acts":
         return {"acts": gate.DB.data.get("acts", [])}
     if do == "reports":  # the launcher asks every few seconds, and what is longer than social.BIGGEST never gets to a moderator elsewhere
-        found = gate.DB.data.get("reports", [])
+        found, ours = gate.DB.data.get("reports", []), watch.rows()
+        watched = len(ours)
         return {"reports": found if by is HOST and wish.get("all") is True else
-                [{**one, "lines": [text(line) for line in one["lines"][-3:]]} for one in found[-20:]]}
+                sorted([{**one, "lines": [text(line) for line in one["lines"][-3:]]} for one in found[watched - 20:]] + ours, key=lambda one: one["time"])}
     if do == "invite":
         fresh = new_invite(wish.get("many") is True)
         return {"invite": fresh} if fresh else {"error": "There are too many open invites."}

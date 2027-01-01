@@ -1553,6 +1553,7 @@ class Prologue:
                 self.blades.spend(self.slot, self.abilities.skills.get(data.get(KEY_ID)))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot = data[KEY_SHOT]
+                self.watch.shot()
                 self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot, data)
                 same = self.volley == data.get(KEY_ID) and combat.volley(self.ammo[self.slot][1])
@@ -1565,6 +1566,7 @@ class Prologue:
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
                     self.explain(RELOAD)
             if command == CMD_HIT:
+                self.watch.hits(data.get(KEY_PELLETS), data.get(KEY_BURSTS), MOST_PELLETS, MOST_BURSTS)
                 self.abilities.osiris.bullet = data.get(KEY_ID)
                 if self.characters.role == cn_tarik.ROLE:
                     self.feats.volley = data.get(KEY_ID, self.shot)

@@ -133,6 +133,7 @@ import triumphs
 import trove
 import upgrades
 import wardrobe
+import watch
 import weaponry
 import wish
 
@@ -453,6 +454,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.crew = crew.Crew(self)
         self.camps = camps.Camps(self)
         self.over = self.mute = self.ended = False  # mute: Crew.step_out; ended: nothing comes from him any more (GateUdp.ticker)
+        self.watch = watch.Watch(self)
         self.bounties = bounties.Bounties(self)
         self.reputation = reputation.Reputation(self)
         self.frontlines = frontlines.FrontLines(self)

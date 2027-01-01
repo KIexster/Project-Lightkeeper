@@ -109,3 +109,17 @@ those that the reporter could read. `ReportClan` and `ReportClanBuilding` do not
 With `--open`, `server/keep.py` makes a copy of the save each hour if something has changed, into the launcher's list of backups, as `TIME (hourly).json`, with the key of the
 server beside it as `.key` and the friends, groups and whispers as `.social` (`runtime/social/`, a file of its own). The last 24 stay, and the last one of each of the seven days before that. Those that the player has made stay always. Restoring one in the launcher
 brings its key back too (the certificate is made again from it), so the guests' computers still know the server, and the friends of then. A backup from before December 31, 2026 has no `.social`: then the friends of now stay. **A copy is as secret as the key.**
+
+## Suspicious events (`server/watch.py`)
+
+Ours; live had an anti-cheat in the client, which the loader does not load. On an open server the host's emulator notes what a changed game does and a real one does not, one
+line for each account and kind, with how often, when last and how bad. The moderators see up to five of them in the list of the reports, as from "the server". Nobody is banned
+by it, and nothing on a player's computer is looked at. The host's own games are left out.
+
+| What | When |
+|---|---|
+| put out for flooding | `players.too_much` ([attack.md](attack.md)) |
+| fires faster than any weapon | more than 300 shots in 10 s. Ours, a guess: the fastest weapon of the game has not been measured |
+| claims more hits than one shot can have | more than 13 bullets of a shotgun or 10 splinters of a sword; they do not count anyway |
+
+Not seen by it: good aim that is not his own, hits without a shot, and who is at a place that he cannot have reached.

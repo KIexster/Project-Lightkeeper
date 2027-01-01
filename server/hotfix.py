@@ -11,6 +11,7 @@ import os
 
 import gate
 import osiris
+import antonio
 
 OPMAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "opmap.json")
 
@@ -385,7 +386,7 @@ MARKER = "/sdcard/lightkeeper-preview-role"
 
 
 def osiris_mark(text):
-    """Tells the loader where he is to be seen besides the world (own_body.c): "h113" on the character screen, "film" in a film,
+    """Tells the loader where he is to be seen besides the world (own_body.c): "h113" or "h111" on the character screen, "film" in a film,
     as the most valuable player and on the results screen, and nothing elsewhere."""
     return [("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
             *call("open", ("LOAD_CONST", MARKER), ("LOAD_CONST", "w")), *call("write", text), ("POP_TOP", 0)]
@@ -398,9 +399,9 @@ def osiris_preview_role(table):
             table, "report_preview_role", ("self", "old"),
             ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"),
             ("PRECALL", 1), ("CALL", 1), ("STORE_FAST", "result"),
-            *role, ("LOAD_CONST", "h113"), ("COMPARE_OP", "=="),
+            *role, ("STORE_FAST", "marker"), ("LOAD_FAST", "marker"), ("LOAD_CONST", (osiris.ROLE, antonio.ROLE)), ("CONTAINS_OP", 0),
             ("POP_JUMP_FORWARD_IF_FALSE", "other"),
-            ("LOAD_CONST", "h113"), ("JUMP_FORWARD", "write"),
+            ("LOAD_FAST", "marker"), ("JUMP_FORWARD", "write"),
             "other", ("LOAD_CONST", ""),
             "write", ("STORE_FAST", "marker"),
             *osiris_mark(("LOAD_FAST", "marker")), ("LOAD_FAST", "result"), ("RETURN_VALUE", 0),
@@ -767,6 +768,14 @@ BANNER, BANNER_PICTURE, BANNER_BACK, SUN = "h301", "shop_role01_yx_h301_a", "bg_
 SLOT = "h210"  # whose place among what came out of a draw he shares
 
 
+def role_items(table, items):
+    """{item: the character that it stands for}, for the list that the client makes when it starts."""
+    return function(
+        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("CharacterUtil",)), ("IMPORT_NAME", "NewGUI.GUIView.CharacterUI"),
+        ("IMPORT_FROM", "CharacterUtil"), ("LOAD_ATTR", "CONSTELLATION_ITEM_ID_TO_ROLE_ID"),
+        *call("update", ("LOAD_CONST", items)), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
 def osiris_draws(table, picture):
     """The banner and the card of a draw for him. picture: his gachaImage.
 
@@ -799,10 +808,7 @@ def osiris_draws(table, picture):
                 self[CLIPPING + ".SpriteCharacter"].updateWithFile(PLACES[self.rewardData.ssrData.roleID], cc.Rect(0, 0, 2048, 1996))"""
     old = [("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("PRECALL", 1), ("CALL", 1), ("RETURN_VALUE", 0)]
     chosen = [("LOAD_FAST", "self"), ("LOAD_ATTR", "selectedRoleID")]
-    known = function(
-        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("CharacterUtil",)), ("IMPORT_NAME", "NewGUI.GUIView.CharacterUI"),
-        ("IMPORT_FROM", "CharacterUtil"), ("LOAD_ATTR", "CONSTELLATION_ITEM_ID_TO_ROLE_ID"),
-        *call("update", ("LOAD_CONST", {osiris.SELF: osiris.ROLE, osiris.CRYSTAL: osiris.ROLE})), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+    known = role_items(table, {osiris.SELF: osiris.ROLE, osiris.CRYSTAL: osiris.ROLE})
     suffix = function(
         table, "suffix", ("self", "old"), ("RESUME", 0), *chosen, ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="),
         ("POP_JUMP_FORWARD_IF_FALSE", "other"), ("LOAD_CONST", BANNER[1:]), ("RETURN_VALUE", 0), "other", *old)
@@ -881,7 +887,11 @@ def rows(new):
         bodies.extend(osiris_preview_role(table))
         bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table), osiris_hover(table), osiris_float(table), osiris_mark_place(table),
                        *osiris_ghost(table), *texts(osiris.texts()), osiris_signature(table)))
-    if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
+    if any(key == antonio.SELF for _, key, _ in new.get("ItemData", ())):  # not by his row in RoleData, which archetypes.py sends once more
+        bodies.append(role_items(table, {antonio.SELF: antonio.ROLE, antonio.CRYSTAL: antonio.ROLE}))
+        if not osiris.on():  # with Osiris his rows have brought it, for both
+            bodies.extend(osiris_preview_role(table))
+    if any("newRoleIcon" in row for _, key, row in new.get("RoleData", ()) if key == osiris.ROLE):
         bodies.extend((osiris_small_picture(table), osiris_moving_picture(table), osiris_ring(table)))
     if new.get("GachaPoolData"):
         bodies.extend(osiris_draw_pictures(table))

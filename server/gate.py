@@ -93,6 +93,7 @@ import medley
 import missions
 import nine
 import osiris
+import antonio
 import mpack
 import others
 import mutated
@@ -727,8 +728,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if before := avatar.pop("lent", None):  # he has left the game in a mission where he had to be somebody else
                 avatar["role"] = before
             role = characters.WOLF if mission else avatar.get("role", characters.WOLF)
-            if role == osiris.ROLE and not osiris.on():
-                role = characters.WOLF  # chosen with DRGATE_OSIRIS=1: without it the client does not know him
+            if role == osiris.ROLE and not osiris.on() or role == antonio.ROLE and not antonio.on():
+                role = characters.WOLF  # chosen with DRGATE_OSIRIS=1 or DRGATE_ANTONIO=1: without it the client does not know him
             if os.environ.get("DRGATE_RELIQUARY"):
                 role = "h" + os.environ["DRGATE_RELIQUARY"]
             # Role_roleID, Role_roleData: without them Ghost -> Characters fails in
@@ -1544,6 +1545,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.entity_call("OnLogin", "local", "local", 1)
         if osiris.on():
             hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
+        if antonio.on():
+            hotfix.send(self, hotfix.rows(antonio.for_client(game_table)), self.entity_id)
         hotfix.send(self, hotfix.rows(archetypes.for_client()), self.entity_id)
         hotfix.send(self, telesto.for_client(), self.entity_id)
         if event := hardprey.opened(bounties.week()):
@@ -1870,7 +1873,7 @@ def game_table(name):
     takes a copy."""
     path = os.path.join(TABLES, name + ".json")
     try:
-        mark = os.stat(path).st_mtime_ns, osiris.on()
+        mark = os.stat(path).st_mtime_ns, (osiris.on(), antonio.on())
     except OSError:
         if name not in MISSING:
             MISSING.add(name)
@@ -1878,7 +1881,7 @@ def game_table(name):
         return {}
     if READ.get(path, ())[:2] != mark:
         with open(path, encoding="utf-8") as f:
-            READ[path] = *mark, telesto.add(name, archetypes.add(name, osiris.add(name, json.load(f))))
+            READ[path] = *mark, telesto.add(name, archetypes.add(name, antonio.add(name, osiris.add(name, json.load(f)))))
     return READ[path][2]
 
 

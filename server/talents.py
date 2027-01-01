@@ -7,6 +7,7 @@ those with a new recharge time for one, and Wolf's longer fire. Those that wait 
 
 Ours: that they multiply what the ability does otherwise."""
 import abilities
+import antonio
 import kits
 import relics
 
@@ -55,11 +56,12 @@ class Talents:
 
     @property
     def role(self):
-        return self.session.characters.role
+        return antonio.acts(self.session.characters.role)
 
     def has(self, role, talent):
         """Whether he has unlocked it: 1 to 6, a trait: -1 to -3, or the halo: 11 to 17. From what is saved, because the login asks before relics.py has filled in its levels."""
         places = [*relics.HALO][talent - 11] if talent > 10 else [*relics.TALENTS][talent - 1] if talent > 0 else [*relics.TRAITS][-talent - 1]
+        role = self.session.characters.role if role == self.role else role  # Antonio has the talents of Gwynn, but levels of his own
         return self.session.relics.saved(role).get("reliquaryData", {}).get("levelData", {}).get(str(places), 0) > 0
 
     def stronger(self, place):

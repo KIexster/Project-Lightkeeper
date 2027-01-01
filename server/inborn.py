@@ -7,6 +7,7 @@ number (cid); with that number its own part begins, too (SkillLiteComponent.Enab
 import time
 
 import abilities
+import antonio
 import cn_tarik
 import combat
 import corruption
@@ -55,12 +56,12 @@ class Inborn:
             for skill in wanted:
                 made["SkillLite_skillData"].setdefault(skill, self.record(skill))
             self.energies(made["Slot_slotData"])
-            if self.session.traits.kit.role == self.session.characters.role:
+            if self.session.traits.kit.role == antonio.acts(self.session.characters.role):
                 self.session.traits.kit.arrange(made)
 
     def energies(self, slots):
         """The slots of his passive energies (kits.ENERGIES). How much there is, is said by kits.Kit.show."""
-        role, kit = self.session.characters.role, self.session.traits.kit
+        role, kit = antonio.acts(self.session.characters.role), self.session.traits.kit
         for skill, (kind, begins) in kits.ENERGIES.get(role, {}).items():
             if skill in self.wanted:
                 full = float(abilities.number(abilities.info(skill).get("maxEnergy")))

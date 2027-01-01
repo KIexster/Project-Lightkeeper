@@ -39,28 +39,45 @@ static const uint8_t g_stage[BONES][2] = { {0, 30}, {0, 17}, {0, 10}, {0, 33}, {
     {0, 22}, {2, 12}, {0, 40}, {1, 3}, {2, 11}, {2, 2}, {0, 35}, {2, 6}, {0, 2}, {0, 16}, {1, 1}, {1, 10}, {0, 39}, {0, 14}, {1, 17}, {0, 26}, {0, 19},
     {0, 13}, {0, 27}, {1, 8}, {0, 23}, {0, 9}, {1, 20}, {0, 24}, {0, 37}, {0, 5}, {2, 9}, {0, 44}, {0, 36}, {0, 25}, {0, 43}, {1, 14}, {0, 3}, {1, 23} };
 
-static char g_path[1100], g_preview_path[1100], g_preview_data_path[1100];
+// The bodies that there can be: for whom (what the emulator says, with more behind a "-"), the file, and how he stands on the character screen.
+// The later one counts where two fit: Antonio has another body while he is in his Super (docs/antonio.md). Without that one the first stays.
+typedef struct {
+    const char *role, *file, *idle_file;
+    volatile LONG ready;
+    buffer mesh, pictures, dawnblade;
+    // Indices: all, then those of the arms, then the solid ones again from both sides. In each what is only light comes last, and before it, in
+    // the first and the third, the pieces of the helmet. In the first his sword is after all that
+    uint32_t vertices, indices, bare, solid, over, sword, arms, arms_over;
+    VkDeviceSize at_indices, at_streams[STREAMS], at_far, at_shade;
+    VkDescriptorSet set;
+    bool idle_crystal;
+    float (*idle)[BONES][12];
+    uint32_t idle_frames, idle_fps, blade_indices;
+    VkDeviceSize blade_index_offset;
+} body;
+static body g_bodies[] = {
+    { "h113", "osiris\\body.osm", "osiris\\preview.dat" },
+    { "h111", "antonio\\body.osm", "antonio\\preview.dat" },
+    { "h111-super", "antonio\\super.osm", NULL },
+};
+enum { BODIES = sizeof g_bodies / sizeof *g_bodies };
+static body *volatile g_plays, *volatile g_previewed;  // whose body is in the world, and whose on the character screen
+static _Thread_local body *t_body;  // the one that is read or drawn now: another thread may change g_plays meanwhile
+
+static char g_preview_path[1100];
 static VkDevice g_dev;
 static VkPhysicalDeviceMemoryProperties g_memory;
 static PFN_vkGetDeviceProcAddr g_gdpa;
 static bool g_blends;
-static buffer g_mesh, g_actors, g_pictures, g_dawnblade;
-// Indices: all, then those of the arms, then the solid ones again from both sides. In each what is only light comes last, and before it, in
-// the first and the third, the pieces of the helmet. In the first his sword is after all that
-static uint32_t g_vertices, g_indices, g_bare, g_solid, g_over, g_sword, g_arms, g_arms_over;
-static VkDeviceSize g_at_indices, g_at_streams[STREAMS], g_at_far, g_at_shade;
+static buffer g_actors;
 static VkShaderModule g_vert, g_frag;
 static VkDescriptorSetLayout g_set_layout;
 static VkPipelineLayout g_layout;
-static VkDescriptorSet g_set;
-static volatile LONG g_ready, g_osiris, g_bare_there, g_bare_here, g_preview_osiris, g_staged, g_frame, g_slot;
+static volatile LONG g_ready, g_bare_there, g_bare_here, g_staged, g_frame, g_slot;
 static volatile LONG g_like_him, g_like_him_now;  // how many bodies as his the last picture of a film had
 static SRWLOCK g_preview_pose_lock = SRWLOCK_INIT;
 static float g_preview_pose[BONES][12];
-static bool g_have_preview_pose, g_idle_crystal;
-static float (*g_idle)[BONES][12];
-static uint32_t g_idle_frames, g_idle_fps, g_blade_indices;
-static VkDeviceSize g_blade_index_offset;
+static bool g_have_preview_pose;
 static volatile LONG g_preview_frame;
 static ULONGLONG g_preview_started;
 static SRWLOCK g_last_lock = SRWLOCK_INIT;  // where his body was drawn last, and in which light
@@ -72,10 +89,12 @@ static float g_nearest = 1e9f, g_nearest_now = 1e9f;
 #define VKF(n) ((PFN_vk##n)g_gdpa(g_dev, "vk" #n))
 
 static BOOL CALLBACK start(PINIT_ONCE o, void *p, void **c) {
-    snprintf(g_path, sizeof g_path, "%s\\osiris\\body.osm", g_opt.data_root);
+    char path[1100];
     snprintf(g_preview_path, sizeof g_preview_path, "%s\\sdcard\\lightkeeper-preview-role", g_opt.data_root);
-    snprintf(g_preview_data_path, sizeof g_preview_data_path, "%s\\osiris\\preview.dat", g_opt.data_root);
-    *(bool *)p = GetFileAttributesA(g_path) != INVALID_FILE_ATTRIBUTES;
+    for (int i = 0; i < BODIES; i++) {
+        snprintf(path, sizeof path, "%s\\%s", g_opt.data_root, g_bodies[i].file);
+        if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) *(bool *)p = true;
+    }
     if (*(bool *)p) DeleteFileA(g_preview_path);
     return TRUE;
 }
@@ -130,18 +149,18 @@ static void smaller(uint32_t *to) {  // each level from the one before
 }
 static int16_t snorm(float f) { return (int16_t)(fmaxf(-1, fminf(1, f)) * 32767); }
 static int part_of(const vertex *v) { return v->picture & SWORD ? 3 : v->picture & OVER ? 2 : v->picture & HELMET ? 1 : 0; }
-static uint32_t solid(bool bare) { return bare ? g_bare : g_solid; }
+static uint32_t solid(bool bare) { return bare ? t_body->bare : t_body->solid; }
 static bool place(const header *h, const vertex *v, const uint32_t *index) {  // the mesh as our shader wants it, and once more as the game's fire and shadow do
     const VkDeviceSize n = h->vertices, i = (VkDeviceSize)h->indices * 4;
-    g_vertices = h->vertices; g_indices = h->indices;
-    g_at_indices = n * sizeof *v;
-    VkDeviceSize at = g_at_indices + i * 4;
+    t_body->vertices = h->vertices; t_body->indices = h->indices;
+    t_body->at_indices = n * sizeof *v;
+    VkDeviceSize at = t_body->at_indices + i * 4;
     static const uint32_t stride[STREAMS] = { 24, 16, 8 };
-    for (int s = 0; s < STREAMS; s++) { g_at_streams[s] = at; at += n * stride[s]; }
-    g_at_far = at; g_at_shade = at + n * 8;
-    if (!host_buffer(&g_mesh, at + n * 16, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) return false;
-    memcpy(g_mesh.at, v, n * sizeof *v);
-    uint32_t *o = (uint32_t *)(g_mesh.at + g_at_indices);
+    for (int s = 0; s < STREAMS; s++) { t_body->at_streams[s] = at; at += n * stride[s]; }
+    t_body->at_far = at; t_body->at_shade = at + n * 8;
+    if (!host_buffer(&t_body->mesh, at + n * 16, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) return false;
+    memcpy(t_body->mesh.at, v, n * sizeof *v);
+    uint32_t *o = (uint32_t *)(t_body->mesh.at + t_body->at_indices);
     for (int part = 0, at_ = 0, arm = 0; part < 4; part++) {  // the body, the helmet, the light, the sword
         for (uint32_t k = 0; k < h->indices; k += 3) {
             const vertex *a = &v[index[k]];
@@ -150,10 +169,10 @@ static bool place(const header *h, const vertex *v, const uint32_t *index) {  //
             // Without what glows but is solid: so near, it hides the arm
             if (part < 3 && !(a->picture & 256) && of_arm(a) && of_arm(&v[index[k + 1]]) && of_arm(&v[index[k + 2]])) { memcpy(o + h->indices + arm, index + k, 12); arm += 3; }
         }
-        if (part == 0) g_bare = at_;
-        if (part == 1) { g_solid = at_; g_arms = arm; }
-        if (part == 2) { g_over = at_ - g_solid; g_arms_over = arm - g_arms; }
-        if (part == 3) g_sword = at_ - g_solid - g_over;
+        if (part == 0) t_body->bare = at_;
+        if (part == 1) { t_body->solid = at_; t_body->arms = arm; }
+        if (part == 2) { t_body->over = at_ - t_body->solid; t_body->arms_over = arm - t_body->arms; }
+        if (part == 3) t_body->sword = at_ - t_body->solid - t_body->over;
     }
     o += 2 * (size_t)h->indices;
     for (int part = 0; part < 2; part++) for (uint32_t k = 0; k < h->indices; k += 3) if (part_of(&v[index[k]]) == part) { o[0] = o[3] = index[k]; o[1] = o[5] = index[k + 1]; o[2] = o[4] = index[k + 2]; o += 6; }
@@ -166,17 +185,20 @@ static bool place(const header *h, const vertex *v, const uint32_t *index) {  //
         uint8_t c[8], f[8], s[8];
         memcpy(c, v[k].weight, 4); memcpy(f, v[k].weight, 4); memcpy(s, v[k].weight, 4);
         for (int j = 0; j < 4; j++) { c[4 + j] = v[k].bone[j]; f[4 + j] = g_far[v[k].bone[j]]; s[4 + j] = g_shade[v[k].bone[j]]; }
-        memcpy(g_mesh.at + g_at_streams[0] + (size_t)k * 24, &a, 24);
-        memcpy(g_mesh.at + g_at_streams[1] + (size_t)k * 16, b, 16);
-        memcpy(g_mesh.at + g_at_streams[2] + (size_t)k * 8, c, 8);
-        memcpy(g_mesh.at + g_at_far + (size_t)k * 8, f, 8);
-        memcpy(g_mesh.at + g_at_shade + (size_t)k * 8, s, 8);
+        memcpy(t_body->mesh.at + t_body->at_streams[0] + (size_t)k * 24, &a, 24);
+        memcpy(t_body->mesh.at + t_body->at_streams[1] + (size_t)k * 16, b, 16);
+        memcpy(t_body->mesh.at + t_body->at_streams[2] + (size_t)k * 8, c, 8);
+        memcpy(t_body->mesh.at + t_body->at_far + (size_t)k * 8, f, 8);
+        memcpy(t_body->mesh.at + t_body->at_shade + (size_t)k * 8, s, 8);
     }
     return true;
 }
 // A local, sampled clip and a separate rigid mesh for the right hand. Neither is required to load a body.
 static bool read_preview(uint32_t pictures, uint32_t *level) {
-    FILE *f = fopen(g_preview_data_path, "rb");
+    if (!t_body->idle_file) return false;
+    char path[1100];
+    snprintf(path, sizeof path, "%s\\%s", g_opt.data_root, t_body->idle_file);
+    FILE *f = fopen(path, "rb");
     if (!f) return false;
     uint32_t h[5] = {0};
     bool ok = fread(h, sizeof h, 1, f) == 1 && (h[0] == 0x3157504f || h[0] == 0x3257504f || (h[0] == 0x3357504f && pictures <= 60)) &&
@@ -197,7 +219,7 @@ static bool read_preview(uint32_t pictures, uint32_t *level) {
             else for (int k = 0; k < SIDE * SIDE; k++) level[k] = i ? 0xc0598080 : 0xff498dd5;
             if (ok) {
                 smaller(level);
-                memcpy(g_pictures.at + (size_t)(pictures + i) * WHOLE * 4, level, (size_t)WHOLE * 4);
+                memcpy(t_body->pictures.at + (size_t)(pictures + i) * WHOLE * 4, level, (size_t)WHOLE * 4);
             }
         }
         ok = ok && fgetc(f) == EOF;
@@ -222,16 +244,16 @@ static bool read_preview(uint32_t pictures, uint32_t *level) {
     for (uint32_t i = 0; ok && i < h[4]; i++) ok = indices[i] < h[3];
     if (ok) {
         const size_t vb = (size_t)h[3] * sizeof *verts, ib = (size_t)h[4] * sizeof *indices;
-        ok = host_buffer(&g_dawnblade, vb + ib, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        ok = host_buffer(&t_body->dawnblade, vb + ib, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
         if (ok) {
-            memcpy(g_dawnblade.at, verts, vb);
-            memcpy(g_dawnblade.at + vb, indices, ib);
-            g_blade_index_offset = vb;
-            g_blade_indices = h[4];
-            g_idle_frames = h[1];
-            g_idle_fps = h[2];
-            g_idle_crystal = crystals;
-            g_idle = poses;
+            memcpy(t_body->dawnblade.at, verts, vb);
+            memcpy(t_body->dawnblade.at + vb, indices, ib);
+            t_body->blade_index_offset = vb;
+            t_body->blade_indices = h[4];
+            t_body->idle_frames = h[1];
+            t_body->idle_fps = h[2];
+            t_body->idle_crystal = crystals;
+            t_body->idle = poses;
             LOGI("own body: preview idle %u samples at %u FPS, %u triangles of what he holds", h[1], h[2], h[4] / 3);
         }
     }
@@ -241,7 +263,9 @@ static bool read_preview(uint32_t pictures, uint32_t *level) {
 }
 
 static bool read_body(void) {
-    FILE *f = fopen(g_path, "rb");
+    char path[1100];
+    snprintf(path, sizeof path, "%s\\%s", g_opt.data_root, t_body->file);
+    FILE *f = fopen(path, "rb");
     if (!f) return false;
     header h;
     vertex *v = NULL;
@@ -251,32 +275,45 @@ static bool read_body(void) {
     if (ok) {
         v = malloc((size_t)h.vertices * sizeof *v); index = malloc((size_t)h.indices * 4);
         ok = v && index && fread(v, sizeof *v, h.vertices, f) == h.vertices && fread(index, 4, h.indices, f) == h.indices && sound(&h, v, index)
-            && place(&h, v, index) && host_buffer(&g_actors, ACTORS * ACTOR, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)
-            && host_buffer(&g_pictures, (VkDeviceSize)(h.pictures + (h.pictures <= 60 ? 3 : h.pictures <= 62 ? 2 : 0)) * WHOLE * 4,
+            && place(&h, v, index) && host_buffer(&t_body->pictures, (VkDeviceSize)(h.pictures + (h.pictures <= 60 ? 3 : h.pictures <= 62 ? 2 : 0)) * WHOLE * 4,
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         for (uint32_t k = 0; ok && k < h.pictures; k++) {
             ok = fread(level, 4, SIDE * SIDE, f) == SIDE * SIDE;
-            if (ok) { smaller(level); memcpy(g_pictures.at + (size_t)k * WHOLE * 4, level, (size_t)WHOLE * 4); }
+            if (ok) { smaller(level); memcpy(t_body->pictures.at + (size_t)k * WHOLE * 4, level, (size_t)WHOLE * 4); }
         }
         ok = ok && fgetc(f) == EOF;
         if (ok && h.pictures <= 62) read_preview(h.pictures, level);
     }
     fclose(f);
     free(v); free(index); free(level);
-    if (ok) LOGI("own body: %u vertices, %u triangles (%u of the arms, %u of light, %u of the sword), %u pictures", g_vertices, g_indices / 3, g_arms / 3, g_over / 3, g_sword / 3, h.pictures);
-    else LOGW("own body: %s is not a sound body, the game's own stays", g_path);
+    if (ok) LOGI("own body of %s: %u vertices, %u triangles (%u of the arms, %u of light, %u of the sword), %u pictures", t_body->role, t_body->vertices, t_body->indices / 3, t_body->arms / 3, t_body->over / 3, t_body->sword / 3, h.pictures);
+    else LOGW("own body: %s is not a sound body, the game's own stays", path);
     return ok;
 }
 
 // ---- who plays: the emulator answers at once when it is somebody else than we think, or after some seconds ----
 int net_local_http_get(const char *url, char **body, size_t *len);
+static body *of_role(const char *role) {
+    for (int i = BODIES; i-- > 0;) {
+        const size_t n = strlen(g_bodies[i].role);
+        if (g_bodies[i].ready && !strncmp(role, g_bodies[i].role, n) && (!role[n] || role[n] == '-')) return &g_bodies[i];
+    }
+    return NULL;
+}
+static void choose(body *volatile *which, body *b) { InterlockedExchangePointer((void *volatile *)which, b); }
 static DWORD WINAPI work(void *p) {
-    if (!read_body()) return 0;
-    VkDescriptorBufferInfo b[2] = { { g_actors.b, 0, VK_WHOLE_SIZE }, { g_pictures.b, 0, VK_WHOLE_SIZE } };
-    VkWriteDescriptorSet w[2];
-    for (uint32_t i = 0; i < 2; i++) w[i] = (VkWriteDescriptorSet){ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = i, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &b[i] };
-    VKF(UpdateDescriptorSets)(g_dev, 2, w, 0, NULL);
-    InterlockedExchange(&g_ready, 1);
+    if (!host_buffer(&g_actors, ACTORS * ACTOR, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)) return 0;
+    for (int i = 0; i < BODIES; i++) {
+        t_body = &g_bodies[i];
+        if (!read_body()) continue;
+        VkDescriptorBufferInfo b[2] = { { g_actors.b, 0, VK_WHOLE_SIZE }, { t_body->pictures.b, 0, VK_WHOLE_SIZE } };
+        VkWriteDescriptorSet w[2];
+        for (uint32_t k = 0; k < 2; k++) w[k] = (VkWriteDescriptorSet){ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = t_body->set, .dstBinding = k, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &b[k] };
+        VKF(UpdateDescriptorSets)(g_dev, 2, w, 0, NULL);
+        InterlockedExchange(&t_body->ready, 1);
+        InterlockedExchange(&g_ready, 1);
+    }
+    if (!g_ready) return 0;
     char role[16] = "";
     for (;;) {
         char url[96], *body = NULL;
@@ -289,7 +326,7 @@ static DWORD WINAPI work(void *p) {
         for (char *c = now; *c; c++) if (!isalnum((unsigned char)*c) && *c != '-') *c = 0;
         if (strcmp(now, role)) LOGI("own body: the player is %s", *now ? now : "nobody");  // "h113-bare": without the helmet where he is; "-menu": on the character screen
         memcpy(role, now, sizeof role);
-        InterlockedExchange(&g_osiris, !strcmp(role, "h113") || !strncmp(role, "h113-", 5));
+        choose(&g_plays, of_role(role));
         InterlockedExchange(&g_bare_there, strstr(role, "-bare") != NULL);
         InterlockedExchange(&g_bare_here, strstr(role, "-menu") != NULL);
         if (!ok) Sleep(2000);
@@ -321,26 +358,27 @@ void own_body_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkG
     VkDescriptorSetLayoutBinding b[2] = { { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL }, { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } };
     VkDescriptorSetLayoutCreateInfo s = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 2, .pBindings = b };
     VkPipelineLayoutCreateInfo l = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &g_set_layout };
-    VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 };
-    VkDescriptorPoolCreateInfo p = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &size };
+    VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * BODIES };
+    VkDescriptorPoolCreateInfo p = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = BODIES, .poolSizeCount = 1, .pPoolSizes = &size };
     VkDescriptorPool pool = VK_NULL_HANDLE;
     bool ok = !VKF(CreateShaderModule)(dev, &v, NULL, &g_vert) && !VKF(CreateShaderModule)(dev, &f, NULL, &g_frag) && !VKF(CreateDescriptorSetLayout)(dev, &s, NULL, &g_set_layout)
         && !VKF(CreatePipelineLayout)(dev, &l, NULL, &g_layout) && !VKF(CreateDescriptorPool)(dev, &p, NULL, &pool);
     VkDescriptorSetAllocateInfo a = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = pool, .descriptorSetCount = 1, .pSetLayouts = &g_set_layout };
-    ok = ok && !VKF(AllocateDescriptorSets)(dev, &a, &g_set);
+    for (int i = 0; ok && i < BODIES; i++) ok = !VKF(AllocateDescriptorSets)(dev, &a, &g_bodies[i].set);
     HANDLE t = ok ? CreateThread(NULL, 0, work, NULL, 0, NULL) : NULL;
     if (t) CloseHandle(t);
     else { LOGW("own body: Vulkan refuses it, the game's own stays"); g_layout = VK_NULL_HANDLE; }
 }
 void own_body_frame(void) {
     if (g_ready && g_frame % 8 == 0) {
-        char role[5];
+        char role[6] = "";
         FILE *f = fopen(g_preview_path, "rb");
-        const bool four = f && fread(role, 1, sizeof role, f) == 4, selected = four && !memcmp(role, "h113", 4);
+        const bool four = f && fread(role, 1, 5, f) == 4;
         if (f) fclose(f);
         InterlockedExchange(&g_staged, four && !memcmp(role, "film", 4));  // hotfix.osiris_mark
-        if (selected && !g_preview_osiris) g_preview_started = GetTickCount64();
-        InterlockedExchange(&g_preview_osiris, selected);
+        body *selected = four ? of_role(role) : NULL;
+        if (selected && g_previewed != selected) g_preview_started = GetTickCount64();
+        choose(&g_previewed, selected);
     }
     if (!g_ready) return;
     InterlockedIncrement(&g_frame);
@@ -423,19 +461,19 @@ static void draw(VkCommandBuffer cb, const bound_now *b, uint32_t slot, uint32_t
     const VkDeviceSize zero = 0;
     ((float *)(g_actors.at + slot * ACTOR))[CLOCK] = (float)(GetTickCount64() % 20000) / 1000;  // what moves in the glass is back where it was after 20 s
     VKF(CmdBindPipeline)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.ours);
-    VKF(CmdBindDescriptorSets)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set, 0, NULL);
-    VKF(CmdBindVertexBuffers)(cb, 0, 1, &g_mesh.b, &zero);
-    VKF(CmdBindIndexBuffer)(cb, g_mesh.b, g_at_indices, VK_INDEX_TYPE_UINT32);
+    VKF(CmdBindDescriptorSets)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &t_body->set, 0, NULL);
+    VKF(CmdBindVertexBuffers)(cb, 0, 1, &t_body->mesh.b, &zero);
+    VKF(CmdBindIndexBuffer)(cb, t_body->mesh.b, t_body->at_indices, VK_INDEX_TYPE_UINT32);
     VKF(CmdDrawIndexed)(cb, n, 1, first, 0, slot);
-    if (blade && g_blade_indices) {
-        VKF(CmdBindVertexBuffers)(cb, 0, 1, &g_dawnblade.b, &zero);
-        VKF(CmdBindIndexBuffer)(cb, g_dawnblade.b, g_blade_index_offset, VK_INDEX_TYPE_UINT32);
-        VKF(CmdDrawIndexed)(cb, g_blade_indices, 1, 0, 0, slot);
+    if (blade && t_body->blade_indices) {
+        VKF(CmdBindVertexBuffers)(cb, 0, 1, &t_body->dawnblade.b, &zero);
+        VKF(CmdBindIndexBuffer)(cb, t_body->dawnblade.b, t_body->blade_index_offset, VK_INDEX_TYPE_UINT32);
+        VKF(CmdDrawIndexed)(cb, t_body->blade_indices, 1, 0, 0, slot);
     }
     if (over && b->l.over) {
         VKF(CmdBindPipeline)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.over);
-        VKF(CmdBindVertexBuffers)(cb, 0, 1, &g_mesh.b, &zero);
-        VKF(CmdBindIndexBuffer)(cb, g_mesh.b, g_at_indices, VK_INDEX_TYPE_UINT32);
+        VKF(CmdBindVertexBuffers)(cb, 0, 1, &t_body->mesh.b, &zero);
+        VKF(CmdBindIndexBuffer)(cb, t_body->mesh.b, t_body->at_indices, VK_INDEX_TYPE_UINT32);
         VKF(CmdDrawIndexed)(cb, over, 1, light, 0, slot);
     }
     put_back(cb, b);
@@ -474,7 +512,7 @@ static bool arms(const bound_now *b, uint32_t n) {
     for (int i = 0; i < 34; i++) memcpy(o + 32 + 12 * g_hand[i], t.hand[i], 48);
     for (int i = 0; i < 4; i++) memcpy(o + 32 + 12 * g_sleeve[i][0], t.sleeve[g_sleeve[i][1]], 48);
     if (!light(b, o)) return false;
-    draw(b->cb, b, slot, g_indices, g_arms, g_indices + g_arms, g_arms_over, false);
+    draw(b->cb, b, slot, t_body->indices, t_body->arms, t_body->indices + t_body->arms, t_body->arms_over, false);
     return true;
 }
 // On the two screens after an activity: he does what the game's body does there. The three pieces come in any order
@@ -504,16 +542,16 @@ static bool staged(const bound_now *b, uint32_t n) {
     memcpy(o, u + 1556, 28 * 4); memcpy(o + 28, u + 4, 3 * 4);
     for (int i = 0; i < BONES; i++) memcpy(o + 32 + 12 * i, t.bones[g_stage[i][0]][g_stage[i][1]], 48);
     remember(o);
-    draw(b->cb, b, slot, 0, solid(g_bare_there), g_solid, g_over, false);
+    draw(b->cb, b, slot, 0, solid(g_bare_there), t_body->solid, t_body->over, false);
     return true;
 }
 // With the game's own pipeline: the fire of the Super, and the shadow
 static bool with_theirs(const bound_now *b, VkDeviceSize skin, uint32_t first, uint32_t n) {
-    const VkDeviceSize at[STREAMS] = { g_at_streams[0], g_at_streams[1], skin };
+    const VkDeviceSize at[STREAMS] = { t_body->at_streams[0], t_body->at_streams[1], skin };
     if ((b->l.streams & 5) != 5 || b->l.streams >> STREAMS) return false;
     for (uint32_t i = 0; i < STREAMS; i++) if (b->l.streams >> i & 1) { if (!b->vertices[i]) return false; }
-    for (uint32_t i = 0; i < STREAMS; i++) if (b->l.streams >> i & 1) VKF(CmdBindVertexBuffers)(b->cb, i, 1, &g_mesh.b, &at[i]);
-    VKF(CmdBindIndexBuffer)(b->cb, g_mesh.b, g_at_indices, VK_INDEX_TYPE_UINT32);
+    for (uint32_t i = 0; i < STREAMS; i++) if (b->l.streams >> i & 1) VKF(CmdBindVertexBuffers)(b->cb, i, 1, &t_body->mesh.b, &at[i]);
+    VKF(CmdBindIndexBuffer)(b->cb, t_body->mesh.b, t_body->at_indices, VK_INDEX_TYPE_UINT32);
     VKF(CmdDrawIndexed)(b->cb, n, 1, first, 0, 0);
     vertices_back(b->cb, b, b->l.streams);
     return true;
@@ -524,7 +562,7 @@ static bool sword(const bound_now *b) {
     if (l->vertex != BLADE) {
         if (g_frame - g_sword_frame > 1) return false;
         if (l->fragment == OUTLINE_COLOUR) return true;
-        return ((l->vertex == FIRE && l->fragment == FIRE_COLOUR) || (l->vertex == SHADE && l->fragment == SHADE_COLOUR)) && with_theirs(b, g_at_streams[2], g_solid + g_over, g_sword);
+        return ((l->vertex == FIRE && l->fragment == FIRE_COLOUR) || (l->vertex == SHADE && l->fragment == SHADE_COLOUR)) && with_theirs(b, t_body->at_streams[2], t_body->solid + t_body->over, t_body->sword);
     }
     const float *u = l->ours ? constants(b, BLADE_CONSTANTS) : NULL;
     if (!u) return false;
@@ -537,7 +575,7 @@ static bool sword(const bound_now *b) {
     memcpy(o + LIGHT, g_last.light, sizeof g_last.light);
     ReleaseSRWLockShared(&g_last_lock);
     if (!his) return false;
-    draw(b->cb, b, slot, g_solid + g_over, g_sword, 0, 0, false);
+    draw(b->cb, b, slot, t_body->solid + t_body->over, t_body->sword, 0, 0, false);
     InterlockedExchange(&g_sword_frame, g_frame);
     return true;
 }
@@ -546,8 +584,8 @@ static bool sword(const bound_now *b) {
 static float ramp(float a, float b, float t) { t = fminf(1, fmaxf(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); }
 static void lamp(float *o, float t) {  // t: of the last twelve seconds of the idle
     float *p = o + 252 * 4, there = ramp(3.19f, 4.17f, t);
-    if (!g_idle_crystal || t < 0 || there < .001f || t >= 8.42f) { memset(p, 0, 32); return; }
-    const float *held = g_idle[g_idle_frames - 12 * g_idle_fps + (uint32_t)(7.36f * g_idle_fps)][27], *hand = o + 32 + 12 * 27, let_go = ramp(7.14f, 7.58f, t);
+    if (!t_body->idle_crystal || t < 0 || there < .001f || t >= 8.42f) { memset(p, 0, 32); return; }
+    const float *held = t_body->idle[t_body->idle_frames - 12 * t_body->idle_fps + (uint32_t)(7.36f * t_body->idle_fps)][27], *hand = o + 32 + 12 * 27, let_go = ramp(7.14f, 7.58f, t);
     const float above[3] = { -.02f * there, .118f + there * (.064f + .009f * sinf(4.1f * t)), -.025f };
     for (int i = 0; i < 3; i++) {
         float now = hand[4 * i] * -.409f + hand[4 * i + 1] * 1.121f + hand[4 * i + 2] * -.351f + hand[4 * i + 3];
@@ -561,7 +599,7 @@ static void lamp(float *o, float t) {  // t: of the last twelve seconds of the i
 // What the game's stage has behind Tan-2 there, and for Osiris as well: the light on the floor, that of the horizon, and the haze. Her
 // threads, beams and trails have the same shaders, so that it takes the count or the material to know them.
 bool own_body_backdrop(const bound_now *b, uint32_t n) {
-    if (!g_preview_osiris || !b->have_look || g_preview_frame <= 0 || g_frame - g_preview_frame > 1) return false;
+    if (!g_previewed || !b->have_look || g_preview_frame <= 0 || g_frame - g_preview_frame > 1) return false;
     const uint32_t v = b->l.vertex, f = b->l.fragment;
     if ((v == 0x4a3adc11 && f == 0xf7fa2d2c && n == 6) || (v == 0x57dc2e3e && f == 0x54c92ac5 && n == 504)) return true;
     if ((v != 0x95a6416d && v != 0xea88678f) || f != 0x92fc2a6e) return false;
@@ -572,7 +610,7 @@ bool own_body_backdrop(const bound_now *b, uint32_t n) {
 
 // The replacement only owns these effects while the Osiris overview body is being drawn.
 bool own_body_preview_effect(const bound_now *b, uint32_t n, bool indexed) {
-    if (!g_preview_osiris || !b->have_look || g_preview_frame <= 0 || g_frame - g_preview_frame > 1)
+    if (!g_previewed || !b->have_look || g_preview_frame <= 0 || g_frame - g_preview_frame > 1)
         return false;
     if (own_body_backdrop(b, n)) return false;
     const look *l = &b->l;
@@ -607,11 +645,13 @@ static bool rest(uint32_t n) { return n == 4656 || n == 17982 || n == 3360 || n 
 bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t first, int32_t base, uint32_t first_instance) {
     if (own_body_preview_effect(b, n, true)) return true;
     static volatile LONG body_frame;  // the last one with the body from nearby or from afar in it
-    if ((!g_osiris && !g_preview_osiris) || !b->have_look || instances != 1 || first || base || first_instance || !b->vertices[0] || !b->indices || !b->s[0].set) return false;
+    body *const plays = g_plays, *const previewed = g_previewed;
+    if ((!plays && !previewed) || !b->have_look || instances != 1 || first || base || first_instance || !b->vertices[0] || !b->indices || !b->s[0].set) return false;
     const look *l = &b->l;
-    if (g_staged && g_osiris && staged(b, n)) return true;
-    const bool preview_shown = g_preview_osiris && g_preview_frame > 0 && g_frame - g_preview_frame <= 1;
-    if (n == BLADE_INDICES && g_osiris && g_sword && !preview_shown) return sword(b);
+    t_body = plays;
+    if (g_staged && plays && staged(b, n)) return true;
+    const bool preview_shown = previewed && g_preview_frame > 0 && g_frame - g_preview_frame <= 1;
+    if (n == BLADE_INDICES && plays && t_body->sword && !preview_shown) return sword(b);
     if (preview_shown) {
         // Separate pieces of the stock character preview, identified by Character Lab.
         if (n == 24264 && (l->vertex == 0x241f254f || l->vertex == 0xcf8d1b62)) return true;
@@ -623,10 +663,11 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
     if (l->ours && l->vertex != BLADE) {
         const bool preview = n == 15762 || n == 17814 || n == 16899 || n == 1152;
         if (preview) {
-            if (!g_preview_osiris || l->vertex != SKIN) return false;
+            if (!previewed || l->vertex != SKIN) return false;
             const float *u = constants(b, CONSTANTS);
             if (!u) return false;
             if (n != 15762) return g_preview_frame > 0 && g_frame - g_preview_frame <= 1;
+            t_body = previewed;
             uint32_t slot;
             float *o = actor(&slot);
             if (!light(b, o)) return false;
@@ -634,21 +675,21 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
             memcpy(o + 28, u + 4, 3 * 4);
             // The menu uses a different palette layout even with the same shader.
             AcquireSRWLockShared(&g_preview_pose_lock);
-            if (g_idle) {
+            if (t_body->idle) {
                 for (int r = 16; r < 28; r += 4) { o[r] = -o[r]; o[r + 2] = -o[r + 2]; }  // the idle looks the other way than the game's bodies
                 for (int channel = 0; channel < 3; channel++) o[LIGHT + channel] += .16f;
-                uint64_t time = (GetTickCount64() - g_preview_started) * g_idle_fps;
+                uint64_t time = (GetTickCount64() - g_preview_started) * t_body->idle_fps;
                 // The feathers have waves of twelve seconds, and the crystal comes in the last twelve
-                const uint32_t turn = 12 * g_idle_fps;
-                const bool lit = g_idle_frames % turn == 0;
-                if (lit) o[31] = 1.f + (float)(time % ((uint64_t)turn * 1000)) / (1000.f * g_idle_fps);
-                uint32_t a = (uint32_t)(time / 1000 % g_idle_frames);
-                uint32_t z = (a + 1) % g_idle_frames;
+                const uint32_t turn = 12 * t_body->idle_fps;
+                const bool lit = t_body->idle_frames % turn == 0;
+                if (lit) o[31] = 1.f + (float)(time % ((uint64_t)turn * 1000)) / (1000.f * t_body->idle_fps);
+                uint32_t a = (uint32_t)(time / 1000 % t_body->idle_frames);
+                uint32_t z = (a + 1) % t_body->idle_frames;
                 float blend = (float)(time % 1000) / 1000.f;
                 for (int i = 0; i < BONES; i++)
                     for (int k = 0; k < 12; k++)
-                        o[32 + 12 * i + k] = g_idle[a][i][k] + blend * (g_idle[z][i][k] - g_idle[a][i][k]);
-                if (lit) lamp(o, a >= g_idle_frames - turn ? o[31] - 1 : -1);
+                        o[32 + 12 * i + k] = t_body->idle[a][i][k] + blend * (t_body->idle[z][i][k] - t_body->idle[a][i][k]);
+                if (lit) lamp(o, a >= t_body->idle_frames - turn ? o[31] - 1 : -1);
             } else if (g_have_preview_pose) {
                 memcpy(o + 32, g_preview_pose, sizeof g_preview_pose);
             } else {
@@ -656,11 +697,11 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
                 for (int i = 0; i < BONES; i++) memcpy(o + 32 + 12 * i, identity, sizeof identity);
             }
             ReleaseSRWLockShared(&g_preview_pose_lock);
-            draw(b->cb, b, slot, 0, solid(g_bare_here), g_solid, g_over, true);
+            draw(b->cb, b, slot, 0, solid(g_bare_here), t_body->solid, t_body->over, true);
             InterlockedExchange(&g_preview_frame, g_frame);
             return true;
         }
-        if (!g_osiris) return false;
+        if (!plays) return false;
         if (n == 17229 || n == 12024) return arms(b, n);
         const bool far_ = n == 27153;
         if (n != 39021 && !far_ && !rest(n)) return false;
@@ -674,22 +715,22 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
         memcpy(o, u + 1556, 28 * 4); memcpy(o + 28, u + 4, 3 * 4);
         for (int i = 0; i < BONES; i++) memcpy(o + 32 + 12 * i, u + 20 + 12 * (far_ ? g_far[i] : i), 48);
         remember(o);
-        if (!g_preview_osiris) {
+        if (!previewed) {
             AcquireSRWLockExclusive(&g_preview_pose_lock);
             memcpy(g_preview_pose, o + 32, sizeof g_preview_pose);
             g_have_preview_pose = true;
             ReleaseSRWLockExclusive(&g_preview_pose_lock);
         }
-        draw(b->cb, b, slot, 0, solid(g_bare_there), g_solid, g_over, false);
+        draw(b->cb, b, slot, 0, solid(g_bare_there), t_body->solid, t_body->over, false);
         return true;
     }
-    const bool shown = g_osiris && body_frame > 0 && g_frame - body_frame <= 1;
+    const bool shown = plays && body_frame > 0 && g_frame - body_frame <= 1;
     if ((shown || preview_shown) && (n == 28440 || n == 21516) && ((l->vertex == 0x3589d9b4 && l->fragment == 0x5235bc33) || (l->vertex == 0x252515b5 && l->fragment == 0xf8c24a6f))) return true;  // her braids, and those from afar
-    if (!g_osiris) return false;
+    if (!plays) return false;
     if (l->vertex == FIRE && l->fragment == FIRE_COLOUR) {
         if (!shown) return false;
-        if (n == 39021) return with_theirs(b, g_at_streams[2], 0, solid(g_bare_there));
-        if (n == 27153) return with_theirs(b, g_at_far, 0, solid(g_bare_there));
+        if (n == 39021) return with_theirs(b, t_body->at_streams[2], 0, solid(g_bare_there));
+        if (n == 27153) return with_theirs(b, t_body->at_far, 0, solid(g_bare_there));
         return rest(n);
     }
     if (l->vertex == SHADE && l->fragment == SHADE_COLOUR && !l->colors && (n == 3342 || n == 312 || n == 5976)) {
@@ -700,7 +741,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
             const float *r = u + 12 * (n == 3342 ? k ? 92 : 34 : k ? 34 : 13), s = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
             if (!(s > .9f && s < 1.03f)) return false;
         }
-        return n == 312 || with_theirs(b, g_at_shade, l->culls ? 2 * g_indices : 0, solid(g_bare_there) * (l->culls ? 2 : 1));
+        return n == 312 || with_theirs(b, t_body->at_shade, l->culls ? 2 * t_body->indices : 0, solid(g_bare_there) * (l->culls ? 2 : 1));
     }
     return false;
 }

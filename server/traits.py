@@ -10,6 +10,7 @@ import math
 import time
 
 import abilities
+import antonio
 import buffs
 import combat
 import kits
@@ -77,7 +78,8 @@ class Traits:
 
     def reset(self):
         """He comes to another place, is another character or dies."""
-        self.role = self.session.characters.role
+        self.who = self.session.characters.role  # whose levels these are
+        self.role = antonio.acts(self.who)
         self.scenery.clear()
         if getattr(self, "kit", None):
             self.kit.silence()
@@ -101,12 +103,12 @@ class Traits:
     @property
     def usable(self):
         """In Bulwark Ops everybody is the same, as with the perks. Somebody else now: nothing of the one before holds."""
-        if self.role != self.session.characters.role:
+        if self.who != self.session.characters.role:
             self.reset()
         return not self.session.beginner and not self.session.bulwark.data
 
     def level(self, place):
-        return self.session.relics.levels.get(self.role, {}).get(place, 0)
+        return self.session.relics.levels.get(self.who, {}).get(place, 0)
 
     def talent(self, role, which):
         """Whether he is this character and has it: 1 to 6. The same for the traits: 1 to 3."""
@@ -123,7 +125,7 @@ class Traits:
     @property
     def prime(self):
         """His level of Ascend."""
-        return self.session.relics.saved(self.role).get("primeLevel", 0)
+        return self.session.relics.saved(self.who).get("primeLevel", 0)
 
     def holds(self, what):
         return self.until.get(what, NEVER) > time.monotonic()

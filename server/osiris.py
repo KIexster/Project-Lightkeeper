@@ -18,6 +18,8 @@ import json
 import os
 import time
 
+import antonio
+
 ROLE, LIKE = "h113", "h104"
 CARD, ITEM = 10300, 13010300  # far from the numbers of the game
 SELF, CRYSTAL, CONDENSATE = 4300113, 4310113, 4320113  # what the draws give for him: himself, his Light Crystal, and what Ascend takes
@@ -283,14 +285,14 @@ def helmet(session):
 
 
 async def who_plays(was, wait=5):
-    """gate.who_plays for the loader (own_body.c), with helmet() behind it: "h113-bare"."""
+    """gate.who_plays for the loader (own_body.c), with helmet() behind it: "h113-bare". For Antonio antonio.body: "h111-super"."""
     import gate
     end = time.monotonic() + wait
     while True:
         role = await gate.who_plays(None, 0)
         there = [s for s in gate.GateUdp.here.sessions.values() if not s.over and getattr(s, "avatar", None) and s.characters.role == role] if role else []
         if there:
-            role += helmet(there[-1])
+            role += antonio.body(there[-1]) if role == antonio.ROLE else helmet(there[-1])
         if role != was or time.monotonic() > end:
             return role
         await asyncio.sleep(0.1)

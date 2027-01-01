@@ -8,9 +8,10 @@ from pathlib import Path
 abilities = types.ModuleType("abilities")
 abilities.info = lambda skill: {"maxEnergy": 100, "useEnergy": 10} if skill == 123 else None
 abilities.number = lambda value: float(value)
-for name in ("cn_tarik", "combat", "corruption", "kits", "osiris", "relics"):
+for name in ("antonio", "cn_tarik", "combat", "corruption", "kits", "osiris", "relics"):
     sys.modules[name] = types.ModuleType(name)
 sys.modules["abilities"] = abilities
+sys.modules["antonio"].acts = lambda role: role
 sys.modules["cn_tarik"].ROLE = "cn"
 sys.modules["combat"].table = lambda name: {}
 sys.modules["corruption"].PASSIVE = 999

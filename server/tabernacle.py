@@ -1,9 +1,11 @@
 """The last part of the raid "Gauntlet: Onslaught", "Issakis's Tabernacle" (dungeon 200301): Issakis, a Walker, and two rooms from where one sees
 what he is about to do. Read off a video like fulminator.py (docs/missions.md). Six players shared the tasks there; here one does all of them."""
+import asyncio
 import math
 
 import combat
 import courses
+import missions
 import strikes
 
 # Texts by their number, as in rescue.py
@@ -53,6 +55,113 @@ class Line:
             self.texts += 1  # the client does not show another text in the same node
             self.node = f"{self.name}{self.texts}"
             strikes.objective(self.session, self.node, "Issakis", text, 0, 1, False)
+
+
+# The harder form (200303): the Overseers cannot be hurt, but by who has taken a blue orb. The names are those of the client's BuffInfo, the seconds from
+# two videos (docs/raids.md): 10 to 15 for the orb, a minute until he can take another orb or a Scorch Cannon
+SHIELD, OSMOSIS, TIRED, EYE = 2649, 2650, 2654, "GH1_WeekOne_Fallen_SpiderEye_Default_Normal"
+LASTS, TIRES, TAKE = 15.0, 60.0, 41  # InteractData: "Take"
+ORB = "Take the blue orb: only its holder can hurt the Overseers."  # ours
+
+
+class Orbs:
+    """The blue orbs, who has one and who has had one, and the Overseers that are protected from everybody else."""
+    def __init__(self, acts):
+        self.acts, self.session = acts, acts.session
+        self.places, self.there = [], {}  # of the step: (key of the button, key of the light, place); button -> (its light, its place in the list)
+        self.holds_it, self.tired = {}, {}  # players -> the timer that ends it
+        self.eyes, self.line = [], Line(self.session, "issakisOrbs")
+
+    def lay(self, places):
+        """A step begins."""
+        if places != self.places:
+            self.clear()
+            self.places = places
+            for number in range(len(places)):
+                self.put(number)
+        self.eyes = [eid for eid in self.session.fight if (enemy := self.session.enemies.find(eid)) and enemy.prefab_id == EYE]
+        for eid in self.eyes:
+            self.session.leviathan.buff(eid, SHIELD)
+        self.line.tell(ORB if self.eyes else None)
+        if self.eyes:
+            self.session.later(1.0, self.session.step, self.watch)
+
+    def watch(self):
+        """The line goes with the last of them."""
+        if any(self.session.monsters.get(eid, 0) > 0 for eid in self.eyes):
+            self.session.later(1.0, self.session.step, self.watch)
+        else:
+            self.line.tell(None)
+
+    def put(self, number):
+        """One of the orbs is there."""
+        script, (button, light, spot) = missions.script(self.session.dungeon), self.places[number]
+        eid = self.session.create_in_space("InteractEntity", {
+            **missions.ids(script, button), "charid": script[button]["Property"]["charid"], "Interact_enable": 1, **strikes.usable(TAKE, 0, None)}, spot)
+        self.there[eid] = self.session.create_in_space("SceneEffect", {
+            **missions.ids(script, light), "sceneEffectIDStr": script[light]["Property"]["sceneEffectIDStr"]}, spot), number
+
+    def again(self, places, number):
+        """One that was taken comes back, if the team is still where it was."""
+        if self.acts.orbs is self and places is self.places and number not in [one for _, one in self.there.values()]:
+            self.put(number)
+
+    def remove(self, eid):
+        for one in (eid, self.there.pop(eid)[0]):
+            if one in self.session.guids:
+                self.session.remove_entity(one)
+
+    def clear(self):
+        for eid in list(self.there):
+            self.remove(eid)
+
+    def full(self, who):
+        """Whether he can take neither an orb nor a Scorch Cannon."""
+        return who in self.holds_it or who in self.tired
+
+    def use(self, eid, who):
+        if eid not in self.there or self.full(who) or who.combat.dead or self.acts.busy(who):
+            return
+        number = self.there[eid][1]
+        self.remove(eid)
+        who.leviathan.buff(who.avatar_id, OSMOSIS, seconds=LASTS)
+        loop = asyncio.get_running_loop()
+        self.holds_it[who] = loop.call_later(LASTS, self.spend, who)
+        loop.call_later(LASTS, self.again, self.places, number)
+
+    def spend(self, who):
+        """It is over: now he is full of ether."""
+        if timer := self.holds_it.pop(who, None):
+            timer.cancel()
+            who.leviathan.buff(who.avatar_id, OSMOSIS, 0)
+            self.tire(who)
+
+    def tire(self, who):
+        """For a minute. Not for one who is alone: in the live game others take the next one."""
+        if len(self.session.crew.members()) > 1 and who not in self.tired and who in self.session.crew.members():
+            who.leviathan.buff(who.avatar_id, TIRED, seconds=TIRES)
+            self.tired[who] = asyncio.get_running_loop().call_later(TIRES, self.rest, who)
+
+    def rest(self, who):
+        if timer := self.tired.pop(who, None):
+            timer.cancel()
+            who.leviathan.buff(who.avatar_id, TIRED, 0)
+
+    def holds(self, monster, who):
+        """Whether this hit does nothing. A bot helps whoever has the orb."""
+        return monster in self.eyes and who not in self.holds_it and (who in self.session.crew.members() or not self.holds_it)
+
+    def dead(self, who):
+        self.spend(who)
+
+    def leave(self):
+        self.clear()
+        self.line.tell(None)
+        for who in list(self.holds_it):
+            self.holds_it.pop(who).cancel()
+            who.leviathan.buff(who.avatar_id, OSMOSIS, 0)
+        for who in list(self.tired):
+            self.rest(who)
 
 
 CORE = "neck"  # his energy core
@@ -186,6 +295,21 @@ def story(dungeon):
 
     def around(*groups):
         return [enemy for group in groups for enemy in c.group(*(group if isinstance(group, tuple) else (group,)))]
+    harder = "中场挑战交互物左" in c.by
+    here = [(c.keys[f"中场挑战交互物{side}"], c.keys[f"挑战交互物特效{side}"], c.spot(f"中场挑战交互物{side}")) for side in "左右"] if harder else []
+
+    def orbs(room=None):
+        """They lie where the level script has them. In a control room there is one, too, which is ours: there the whole team comes at once, and who is alone has to
+        go through both."""
+        if not harder:
+            return {}
+        if room is None:
+            return {"orbs": here}
+        (x, y, z), yaw = c.back(f"{room}房间特殊复活区域")
+        return {"orbs": [(*here["AB".index(room)][:2], (x + 2 * math.sin(yaw), y + 1, z + 2 * math.cos(yaw)))]}
+
+    def eyes(*names):
+        return names if harder else ()
     issakis, arena = "至高监狱长", c.back("开局之后的阶段复活点")
     middle = (issakis, "BOSS脚底辐特效-中间"),  # where the level script has him himself is behind a wall: he jumps out from there
 
@@ -199,24 +323,27 @@ def story(dungeon):
                  ("M1_初始中场_第一轮右边2", VANDAL, VANDAL)] if number == 1 else [
                  ("M1_初始中场_第二轮左精英", WELDER), ("M1_初始中场_第二轮右精英", WELDER), ("M3_左dreg", DREG, DREG), ("M3_右dreg", DREG, DREG)]
         steps = [c.fight(ALIVE, *crowd, ("M2_左勇士", STRONG), ("M2_右勇士", STRONG), back=arena)]
+        if harder and number == 1:
+            steps[0]["sets"] = c.sets(**{f"挑战Buff台子{side}": None for side in "左右"})
         c.title = RIOT
         for at, beside in enumerate("左右"):
             stage = c.by[issakis]["PrefabID"], c.spot(f"BOSS脚底辐特效-{beside}边"), 1.5708 - at * 3.1416, high
             steps += [
                 c.fight(CANNONS, f"{beside}侧-火箭筒队长{number}", (f"M4_{beside}队长小弟1-第{wave}轮", VANDAL, SHANK), (f"M4_{beside}队长魔眼{number}", SERVITOR),
-                        back=arena, stage=stage),
+                        *eyes(f"{beside}跳监视之眼1", f"{beside}跳监视之眼2"), back=arena, stage=stage, **orbs()),
                 c.smash(ALIVE, STRONG, CRYSTAL, f"核心-{beside}1", f"核心-{beside}2", back=arena, stage=stage, around=around(
-                    (f"M4_{beside}填充小怪", SHANK, SHANK), (f"M4_{beside}sniper1", SNIPER), *([(f"M5_跳跃期间出怪{number}", BLADE)] if at else [])))]
+                    (f"M4_{beside}填充小怪", SHANK, SHANK), (f"M4_{beside}sniper1", SNIPER), *([(f"M5_跳跃期间出怪{number}", BLADE)] if at else [])), **orbs())]
         c.title = INFILTRATE
         steps += [
             c.fight(BRIGAND, "进化劫掠者_1", "进化劫掠者_2", ("M6_左守卫小弟", STRONG), ("M6_右守卫小弟", STRONG), ("M6_左地面手枪", VANDAL, VANDAL),
-                    ("M6_右地面手枪", VANDAL, VANDAL), back=arena),
-            c.way(BRIGAND, side, 5, "开局之后的阶段复活点")]
+                    ("M6_右地面手枪", VANDAL, VANDAL), *eyes(*[f"中场监视之眼{n}" for n in ((1, 4) if number == 1 else (2, 3, 5))]), back=arena, **orbs()),
+            c.way(BRIGAND, side, 5, "开局之后的阶段复活点", **orbs())]
         c.title = INTEL
         for room in rooms:
             there = c.back(f"{room}房间特殊复活区域")
             steps += [
-                c.fight(OVERSEERS, *(f"上场{room}房间监视眼0{n}" for n in (1, 2)), back=there, **({"take": there} if room == rooms[0] else {})),
+                c.fight(OVERSEERS, *(f"上场{room}房间监视眼0{n}" for n in (1, 2)), back=there, **orbs(room),
+                        **({"take": there} if room == rooms[0] else {})),
                 c.fight(MINIONS, f"O.W.E.L. 惩教副长_{'AB'.index(room) + 1}", (f"{room}房间常驻怪-左", VANDAL, VANDAL), (f"{room}房间常驻怪-右", VANDAL, VANDAL),
                         back=there)]
             screen, parts = SCREENS[room]

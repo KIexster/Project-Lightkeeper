@@ -1410,6 +1410,8 @@ class Routes(unittest.TestCase):
                     self.assertTrue(session.acts.own)
             elif "breaks" in step and session.dungeon in (200201, 200203, 200301, 200303):
                 self.assertTrue(session.acts.cannons)
+                if session.acts.orbs:
+                    session.acts.orbs.spend(session)
                 session.acts.use(next(iter(session.acts.cannons)))
                 self.assertTrue(session.acts.cannon)
                 for core in list(session.acts.things):
@@ -1574,6 +1576,16 @@ class Routes(unittest.TestCase):
                         self.assertEqual(session.later.call_args.args[-1], soul.expire)
                     self.charge(session, soul)
                 session.later.reset_mock()
+                orbs = session.acts.orbs
+                if orbs and orbs.eyes:  # without an orb nothing hurts them
+                    orbs.spend(session)
+                    hp = dict(session.monsters)
+                    for eye in orbs.eyes:
+                        session.damage(eye, {}, 1e9)
+                    self.assertEqual(hp, dict(session.monsters))
+                    orbs.again(orbs.places, 0)
+                    session.acts.use(next(iter(orbs.there)))
+                    self.assertIn(session, orbs.holds_it)
                 for monster in session.fight:
                     duel = session.acts.duel
                     if "weak" in step or "core" in step:
@@ -1789,6 +1801,57 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("weak" in step for step in session.story), 2)
                 self.assertEqual(sum("core" in step for step in session.story), 2)
                 asyncio.run(self.clear_course(session))
+
+    def test_blue_orb(self):
+        """Who takes one can hurt the Overseers for some seconds, and then neither take another nor a Scorch Cannon for a minute. A bot helps him."""
+        import tabernacle
+
+        async def go():
+            session = player()
+            run = session.strikes
+            run.requested = 1040301
+            run.tick(0)
+            list(run.plan)
+            run.arrive()
+            index = next(i for i, step in enumerate(session.story) if step.get("orbs"))
+            session.next_step(index)
+            orbs, other, bot = session.acts.orbs, Mock(), object()
+            other.combat.dead = False
+            self.assertEqual((len(orbs.there), len(orbs.eyes)), (2, 2))
+            eye, first = orbs.eyes[0], next(iter(orbs.there))
+            with patch.object(session.crew, "members", return_value=[session, other]):
+                self.assertEqual(session.acts.struck(eye, session.enemies.find(eye), {}, 5, bot), 0)
+                session.acts.use(first, other)
+                self.assertNotIn(first, orbs.there)
+                for who, amount in ((other, 5), (bot, 5), (session, 0)):
+                    self.assertEqual(session.acts.struck(eye, session.enemies.find(eye), {}, 5, who), amount)
+                session.acts.use(next(iter(orbs.there)), other)  # he has one
+                self.assertEqual(len(orbs.there), 1)
+                orbs.spend(other)
+                self.assertTrue(orbs.full(other))
+                session.acts.use(next(iter(orbs.there)), other)  # he is full of ether
+                self.assertEqual(len(orbs.there), 1)
+                orbs.again(orbs.places, 0)
+                self.assertEqual(len(orbs.there), 2)
+                orbs.rest(other)
+                self.assertFalse(orbs.full(other))
+                session.acts.use(next(iter(orbs.there)), other)
+                session.acts.dead(other)
+                self.assertNotIn(other, orbs.holds_it)
+            for number in (0, 1):
+                orbs.again(orbs.places, number)
+            session.acts.use(next(iter(orbs.there)))
+            orbs.spend(session)
+            self.assertFalse(orbs.full(session))  # who is alone need not wait
+            session.acts.use(next(iter(orbs.there)))
+            places = orbs.places
+            orbs.leave()
+            self.assertFalse(orbs.there or orbs.holds_it or orbs.tired)
+            session.acts.orbs = None
+            orbs.again(places, 0)
+            self.assertFalse(orbs.there)
+        self.assertEqual((tabernacle.LASTS, tabernacle.TIRES), (15.0, 60.0))
+        asyncio.run(go())
 
     def test_issakis_timeout(self):
         session = player()

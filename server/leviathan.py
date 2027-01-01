@@ -335,8 +335,8 @@ class Leviathan:
         for one in self.session.crew.members():
             one.entity_call("ShowTipsByMessageID", message, eid=one.avatar_id)
 
-    def buff(self, eid, number, stacks=1):
-        """The client shows it. 0 stacks: not any more."""
+    def buff(self, eid, number, stacks=1, seconds=-1.0):
+        """The client shows it. 0 stacks: not any more. seconds: how long it says that it lasts; taking it away is up to the caller."""
         me = self.session.avatar_id.decode()
         if eid == self.session.avatar_id:
             if not stacks and number not in self.buffs:  # the client reports an error when it has to take away what is not there
@@ -346,7 +346,8 @@ class Leviathan:
             self.session.set_attr(eid, ["BuffLite_syncBuffData", number, "stackNum"], stacks, gate.PROP_INT)
             return
         for name, value in (("syncBuffData", {"cid": number, "buffID": number, "buffLevel": 1, "stackNum": stacks, "casterID": me}),
-                            ("detailBuffData", {"cid": number, "maxStackNum": 10, "startTime": time.time(), "endTime": -1.0, "duration": -1.0,
+                            ("detailBuffData", {"cid": number, "maxStackNum": 10, "startTime": time.time(),
+                                                "endTime": time.time() + seconds if seconds > 0 else -1.0, "duration": seconds,
                                                 "effectInterval": 1.0, "targetID": eid.decode()})):
             self.session.set_attr(eid, ["BuffLite_" + name, number], value if stacks else None)
 

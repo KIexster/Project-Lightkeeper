@@ -324,6 +324,7 @@ class Acts:
         self.arena = None  # the fight in the Coliseum
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.soul = None
+        self.orbs = None  # the blue orbs of Issakis's Tabernacle
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
         self.room = None  # the one whose walls come closer
@@ -529,6 +530,13 @@ class Acts:
         if self.soul:
             self.soul.leave()
             self.soul = None
+        if "orbs" in step:
+            import tabernacle
+            self.orbs = self.orbs or tabernacle.Orbs(self)
+            self.orbs.lay(step["orbs"])
+        elif self.orbs:
+            self.orbs.leave()
+            self.orbs = None
         if "oversoul" in step:
             self.soul = crota.Oversoul(session, step["oversoul"])
         if "song" in step and not self.duel:
@@ -650,6 +658,8 @@ class Acts:
             return 0.0
         if self.duel and hit and self.duel.holds(monster):
             return 0.0
+        if self.orbs and self.orbs.holds(monster, who or self.session):
+            return 0.0
         if self.arena and monster == self.arena.beast and hit:
             return self.arena.struck(combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)), amount)
         if not self.open or monster not in self.session.fight[:1]:
@@ -758,6 +768,8 @@ class Acts:
             self.duel.use(eid, who)
         if self.soul:
             self.soul.use(eid, who)
+        if self.orbs:
+            self.orbs.use(eid, who)
         if self.key and eid == self.key:
             self.take()
             session.held()
@@ -781,13 +793,15 @@ class Acts:
                     del self.snow[eid]
                     session.remove_entity(eid)
             return
-        if eid in self.cannons and not self.cannon and not self.busy(who):  # one of them at a time; ours
+        if eid in self.cannons and not self.cannon and not self.busy(who) and not (self.orbs and self.orbs.full(who)):  # one of them at a time; ours
             key, arm = self.cannons[eid]
             self.gunner = who
             self.mine = strikes.arm(who, ARMS[arm][0], eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
                                                            "entityType": WEAPON, "entityKey": key}, loaded=True)
             if self.mine:
                 self.cannon = eid
+                if self.orbs:
+                    self.orbs.tire(who)
                 who.ammo[strikes.HAND][3] = 0  # there is nothing in reserve
                 who.show_ammo(strikes.HAND)
                 session.set_props(eid, {"visible": False, "GuideUI_visible": 0})
@@ -1044,6 +1058,9 @@ class Acts:
         if self.soul:
             self.soul.leave()
             self.soul = None
+        if self.orbs:
+            self.orbs.leave()
+            self.orbs = None
         if self.duel:
             self.duel.leave()
             self.duel = None
@@ -1067,6 +1084,8 @@ class Acts:
             self.duel.dead(who)
         if self.soul:
             self.soul.dead(who)
+        if self.orbs:
+            self.orbs.dead(who)
         if self.gun and self.gun.holder is who:
             self.gun.rise()
         if self.room and who is self.session:

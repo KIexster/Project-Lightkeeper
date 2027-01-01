@@ -354,7 +354,7 @@ class Quests:
         """Where the player is put for the current step, and where he looks: (place, direction). In front of somebody, not inside him: there he
         could not get out again."""
         spot = self.spot(quest)
-        who = spot and next((npc for npc in characters().values() if math.dist(npc["position"], spot) < INSIDE), None)
+        who = spot and next((npc for npc in characters().values() if npc["position"] and math.dist(npc["position"], spot) < INSIDE), None)
         if not who:
             return spot, 0.0
         yaw = math.radians(gate.looks(who, space))

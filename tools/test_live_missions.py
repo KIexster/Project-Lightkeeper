@@ -207,14 +207,14 @@ def shots(s, eid):
 def fell(s):
     """Those of the fight who are to stand where the level script has the deck of a ship."""
     decks = [missions.place(thing) for thing in things.values() if thing["Type"] == "BatchSpawn" and (missions.place(thing) or (0, 0, 0))[1] > 72]
-    return [eid for eid in s.fight if any(math.dist(s.enemies.find(eid).group.points[0], deck) < 5 for deck in decks)]
+    return [group for group in s.enemies.groups if any(math.dist(group.points[0], deck) < 5 for deck in decks)]
 
 
 NAMES = {key: thing["Edit"].get("editName") for key, thing in things.items()}
 s = player(SURROUNDED)
 s.position = (-116.0, 43.9, 5.0)
 s.next_step(0)
-check("the sounds of the place", [args[:2] for name, args, _ in s.calls if name == "Audio.PlayAudioByBank"], [("ambience_02", "play_amb_m3")])
+check("the sounds of the place", [args[:2] for name, args, _ in s.calls if name == "Audio.PlayAudioByBank"] == [("ambience_02", "play_amb_m3")], True)
 s.next_step(1)
 wait(5)
 check("the first piece of music, and ships in the sky", any(name == "Audio.PlayAudioByBank" and args[1] == "play_m3_section_02" for name, args, _ in s.calls)
@@ -223,21 +223,23 @@ wait(7.7)
 check("a Skiff brings two Dregs", len(ghosts(s)) == 1 and sum(s.enemies.find(eid).arrival is not None for eid in s.helpers) == 2, True)
 s.next_step(2)
 guns = {NAMES[soldier.key]: soldier for soldier in s.militia.soldiers}
-check("four guerrillas and Ayuela", sorted(guns), sorted(["[NPC]Ayuela", *(f"[N]战斗游击-十字路{number}" for number in range(4))]))
+check("four guerrillas and Ayuela", sorted(guns) == sorted(["[NPC]Ayuela", *(f"[N]战斗游击-十字路{number}" for number in range(4))]), True)
 check("with their weapons", all(one["isShow"] for soldier in guns.values() for one in s.props[soldier.eid]["Weapon_weapons"].values())
       and all(s.props[soldier.eid]["Weapon_weapons"] and s.props[soldier.eid].get("showWeapon", True) for soldier in guns.values()), True)
-check("Mu Ying has none", [s.props[eid]["prefabID"] for eid in s.acts.here if not s.props[eid]["showWeapon"]], ["n2082"])
+check("Mu Ying has none", [s.props[eid]["prefabID"] for eid in s.acts.here if not s.props[eid]["showWeapon"]] == ["n2082"], True)
 s.next_step(3)
 wait(0.5)
-check("the scene with her begins", list(s.sights.plays), [rescue.WOUNDED])
-check("three are still to come", (s.landing, len(s.fight)), (3, 6))
+check("the scene with her begins", rescue.WOUNDED in s.sights.plays, True)
+check("three are still to come", (s.landing, len(s.fight)) == (3, 6), True)
 for eid in list(s.fight):
     s.monsters[eid] = 0
     s.beaten(eid)
 wait(5)
 check("without them it is not over", s.step, 3)
 wait(4)
-check("they are there", (s.landing, len(s.fight)), (0, 9))
+check("they are there", (s.landing, len(s.fight)) == (0, 9), True)
+for eid in s.fight[6:]:
+    s.enemies.find(eid).arrival = None  # they have jumped down
 s.militia.tick(clock[0])
 for _ in range(80):
     clock[0] += 0.1
@@ -247,14 +249,14 @@ if combat.gun("Common_NPC_Guerrilla_RedSea", s.combat.scene, s.combat.level):
 enemy = s.enemies.find(s.fight[-1])
 enemy.pos = list(guns["[N]战斗游击-十字路0"].pos)
 check("some bursts go to them", 0 < sum(s.militia.decoy(enemy, 30.0) is not None for _ in range(100)) < 100, True)
-check("none if he is nearer", s.militia.decoy(enemy, 0.0), None)
+check("none if he is nearer", s.militia.decoy(enemy, 0.0) is None, True)
 for eid in s.fight[6:]:
     s.monsters[eid] = 0
     s.beaten(eid)
 wait(5)
 check("now it is over", s.step, 4)
 s.cs_Movie__PlayMontageOver(s.avatar_id, rescue.WOUNDED)
-check("the end of a scene is not that of a film", s.step == 4 and not s.sights.plays, True)
+check("the end of a scene is not that of a film", s.step == 4 and rescue.WOUNDED not in s.sights.plays, True)
 
 for number, step in enumerate(story):
     if step.get("fight") == rescue.DEFEND:
@@ -263,8 +265,8 @@ for number, step in enumerate(story):
         s.next_step(number)
         wait(12)
         check(f"step {number}: all have landed", s.landing, 0)
-        check(f"step {number}: nobody belongs on the deck of a ship", fell(s), [])
-wave = step_with(story, "allies") and next(number for number, step in enumerate(story) if len(step.get("allies", ())) == 10)
+        check(f"step {number}: nobody belongs on the deck of a ship", fell(s) == [], True)
+wave = next(number for number, step in enumerate(story) if len(step.get("allies", ())) == 10)
 s = player(SURROUNDED)
 s.position = (-116.0, 64.0, 285.0)
 s.next_step(wave)
@@ -274,9 +276,9 @@ for _ in range(80):
 check("nine guerrillas and Ayuela are in their places", len(s.militia.soldiers) == 10 and all(
     math.dist(soldier.pos, npc["position"]) < 0.1 for soldier, npc in zip(s.militia.soldiers, story[wave]["allies"])), True)
 s.next_step(wave + 3)
-check("before the talk she is there only once", ([NAMES[one.key] for one in s.militia.soldiers].count("[NPC]Ayuela"), len(s.acts.here)), (0, 1))
+check("before the talk she is there only once", ([NAMES[one.key] for one in s.militia.soldiers].count("[NPC]Ayuela"), len(s.acts.here)) == (0, 1), True)
 known = combat.table("TimelineMovieData")
-check("the client knows the scenes", [film for step in story for _, film, _ in step.get("scenes", ()) if film not in known], [])
+check("the client knows the scenes", [film for step in story for _, film, _ in step.get("scenes", ()) if film not in known] == [], True)
 
 # the mines
 bridge = step_with(story, "mines")

@@ -321,7 +321,8 @@ of the lines and goals is made up:
 
 Not on the picture: how many enemies a group has (counted, as far as one sees them, so that the sum fits `DungeonMonstersData`), which group of the
 level script it was (told by its name and place), at which spot exactly a goal was reached, and what the player did not see. The levels and the
-damage are those of our rules. Those who fight at the player's side stand there, but do not fight.
+damage are those of our rules. Those who stand at the player's side do not fight, except in
+"Surrounded" (`allies`).
 
 The video is from September 2025, and a few texts have changed since. Then the client's text of today stands there: "Check up on the guerrilla."
 instead of "Check on the wounded guerrilla.".
@@ -336,6 +337,16 @@ instead of "Check on the wounded guerrilla.".
   (`BuffAreaMachine` "M3baozhadian") on the way are not built.
 - The Vandal beside the first Captain, that in front of the station and that of the first Skiff there are elite ones, and two Servitors come with the last Captain.
 - The line `camp_ch01_M3_05` is heard right before `06`.
+- **Allies** (`allies`, `militia.py`): the guerrillas and Ayuela have their weapons, shoot at the nearest enemy within 45 m and reload. Nobody can hurt them,
+  and their bullets cost nothing. About half of the bursts of an enemy that is nearer to one of them than to the player go to him; 45 m and the half are ours.
+  Ayuela shoots with the skill of the guerrillas, because her own (`NS_Ayuela_M3_Shoot`) is not in the tables. She is `[NPC]Ayuela`, at the crossing
+  and at the station; her way over the roofs is not built. Nine guerrillas defend the station: five of them run out of it with the first wave.
+- **Ships** (`lands`): a Skiff at the start, one at the crossing and the others at the station. Those who come with one have to die, too, if it is a fight. The level script
+  puts six of the groups on the decks of the ships, 75 m and more up: there they fell, and our server put them back. Now they land where they did in the recording.
+  The live server had five of the ships as `MonsterShip`; ours are all `SpawnShip`.
+- **Scenes** (`scenes`, an entry in `Movie_sceneMontageMap`): ships over the city, the guerrilla who is carried away, Mu Ying with the wounded at the
+  crossing, the explosion before the station, the guerrillas who run out of it, and the boss who appears.
+- **Music** (`tune`, `tunes`): bank `music_m3`, `play_m3_section_02` to `12`. 05 was not in the recording. The sounds of the place: `ambience_02`, `play_amb_m3`.
 
 `tools/test_live_missions.py` checks it without the game. It was also played in the game from the first film to the return to Haven, by teleport from place to
 place, with most enemies killed from the server and the player healed by it. Seen there: the mines and their beams at the round gate, under the bridge

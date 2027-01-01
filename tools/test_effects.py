@@ -75,6 +75,29 @@ later = lost(s, M, lambda: wait(s, value("102_a1_04") + 1))
 check("102: it hurts every 0.6 s for 3 s, the burst is the first time", later / first, round(value("102_a1_04") / value("102_a1_05")) - 1, 1e-3)
 check("102: nothing is left", len(s.kit.fields), 0)
 
+# ---- Estela ----
+s = watched("h108", range(1, 7), (1, 2, 3), 5, 5)
+s.settled, s.abilities.corruption.amount = True, 100.0
+cast(s, 2212)
+wait(s, 3.0)
+summons = [props for _, props in s.sent if isinstance(props, dict) and "Summon_ownerID" in props]
+check("108: the client knows whose an Illusion is, without that it never breathes", bool(summons), 1)
+check("108: the breath", any(name == "AttackAccess" and what[0] == M.decode() for name, what in s.calls), 1)
+check("108: Ahamkara's Will around an Illusion that fights", areas(s).count(1337), 1)
+wait(s, 6.0)
+check("108: and not again before its time", areas(s).count(1337), 1)
+s.abilities.corruption.illusions.clear()
+wait(s, 0.3)
+check("108: an Illusion that ends flies at somebody", any(name == "DisplayOnDestroy" and what[0] == M.decode() for name, what in s.calls), 1)
+wait(s, 1.0)
+check("108: and is gone", any(key[0] == "illusion" for key in s.kit.scenery.all), 0)
+x, y, z = s.places[M]
+check("108: an area is on the ground, also where she has hit a body", s.kit.floor((x, y + 1.5, z)) == (x, y, z), 1)
+cast(s, 2374)
+told(s, 2374, (2.0, 0.0, 2.0))
+wait(s, 0.3)
+check("108: Ahamkara's Will with the Super", 1338 in areas(s), 1)
+
 # ---- the others with an area ----
 for role, skill, area in (("h104", 1816, {1298, 1299}),):
     s = watched(role, range(1, 7), (1, 2, 3), 5, 5)

@@ -526,6 +526,7 @@ class Vision:
         self.one, self.key = one, key
         self.again, self.strong = now + 1.0, now + 3.0  # its next attack and its next Intrusion
         self.spot = None  # where it stands
+        self.safe = NEVER  # until when Ahamkara's Will is around it
 
     @property
     def level(self):
@@ -553,6 +554,7 @@ class Estela(Kit):
         self.strikes = []  # a Vision for each Illusion of corruption.py
         self.spreads = {}  # enemy -> (how often Misfortune was handed on to him, for how long)
         self.fell = {}  # enemy -> how many Accidents he has had
+        self.areas = 0  # how many times Ahamkara's Will has been on the ground
         self.resonance, self.longer = 0.0, {}  # stacks; Ahamkara's Will (an enemy, or None: that of the Super) -> by how many seconds it is longer
 
     def has(self):
@@ -575,6 +577,18 @@ class Estela(Kit):
     def willed(self, monster):
         return self.halo() and (self.reverie > self.now or self.many("will", monster) > 0)
 
+    def will(self, spot):
+        """Ahamkara's Will on the ground, for as long as the client has it there."""
+        self.areas += 1
+        self.scenery.field(("will", self.areas), 1337, self.floor(spot), self.n("h0_01"))
+
+    def floor(self, spot):
+        """What she throws can come to rest at a body, and then a place is over the ground. OURS: as low as the nearest who stands there, if that is less than
+        3 metres."""
+        x, y, z = spot
+        low = min([self.session.position, *(one.pos for one in self.foes())], key=lambda one: math.hypot(one[0] - x, one[2] - z))[1]
+        return x, low if 0 < y - low < 3.0 else y, z
+
     @property
     def strength(self):
         """How much harder what she has summoned hits in Ahamkara's Will."""
@@ -584,6 +598,7 @@ class Estela(Kit):
     def wills(self):
         """How many of them hold, for the halo no more than two."""
         there = sum(what == "will" and until > self.now for (what, _), (_, until) in self.stacks.items()) + (self.reverie > self.now)
+        there += sum(known.safe > self.now for known in self.strikes)
         return min(2, there) if self.halo(4) else 0
 
     @property
@@ -619,6 +634,8 @@ class Estela(Kit):
         left = self.reverie - self.now
         self.eye = spot or self.before(3.0)
         self.scenery.summon("reverie", "npc108_s", self.eye, left, yaw=yaw)
+        if self.halo():
+            self.scenery.field("will", 1338, self.floor(self.eye), left)
         self.every(self.n("s1_06"), left, self.beam)
 
     def visible(self, monster):
@@ -659,8 +676,9 @@ class Estela(Kit):
             self.ray = 0
 
     # ---- Bewitched Illusions ----
-    def breathe(self, monster, amount):
-        self.minion(monster, amount * self.summons(monster) * (1 + self.strength * self.willed(monster)), self.ILLUSION, self.ILLUSION)
+    def breathe(self, monster, amount, known):
+        willed = self.willed(monster) or known.safe > self.now
+        self.minion(monster, amount * self.summons(monster) * (1 + self.strength * willed), self.ILLUSION, self.ILLUSION)
         if self.cooled("breath", 1.0):
             self.heal(self.n("a1_20"))
 
@@ -675,16 +693,20 @@ class Estela(Kit):
             target = next((m for m in targets if self.traits.marked(m)), targets[0] if targets else None)
             if not any(one is known.one for one in there):
                 self.strikes.remove(known)
-                self.scenery.gone(known.key)
-                if self.talent(2) and target:  # Sacrifice
+                if self.talent(2) and target:  # Sacrifice: it flies at him
+                    self.scenery.order(known.key, "DisplayOnDestroy", target.decode(), 0.5)
+                    self.later(0.6, lambda key=known.key: self.scenery.gone(key))
                     amount = self.n(("t3_03", "t3_04", "t3_05")[known.level - 1]) * (1 + self.strength * self.willed(target))
                     if self.halo(5):
                         self.skills.refund(self.REVERIE, (0.01, 0.02, self.n("h5_01"))[known.level - 1])  # the first two are only in the text
                     for monster in self.near(self.spot(target), self.n("t3_06")):
                         self.minion(monster, amount * self.summons(monster), self.ILLUSION, self.ILLUSION)
+                else:
+                    self.scenery.gone(known.key)
                 continue
             if known.one[0] - now > 0.3 and self.ILLUSION not in self.waits:  # until then the client may still say where it is to be
                 self.stand(known)
+                self.save(known)
             if target and now >= known.again:
                 if known.spot and math.dist(known.spot, self.spot(target)) > self.AWAY:
                     self.blink(known, self.spot(target))
@@ -694,7 +716,7 @@ class Estela(Kit):
 
     def attack(self, known, target, now):
         pause, breaths = (("a1_10", "a1_11"), ("a1_12", "a1_13"), ("a1_14", "a1_15"))[known.level - 1]
-        known.again = now + self.n(pause) / (1 + self.n("h0_05") * self.willed(target))
+        known.again = now + self.n(pause) / (1 + self.n("h0_05") * (self.willed(target) or known.safe > now))
         amounts = [self.n("a1_09")] * int(self.n(breaths))
         if known.level == 3 and now >= known.strong:  # Intrusion
             known.strong = now + self.n("a1_16")
@@ -706,7 +728,14 @@ class Estela(Kit):
     def bullet(self, known, target, amount):
         self.called += 1
         self.scenery.order(known.key, "AttackAccess", target.decode(), f"{self.session.avatar_id.decode()}_{self.called}")
-        self.breathe(target, amount)
+        self.breathe(target, amount, known)
+
+    def save(self, known):
+        """An Illusion that takes fatal damage stays, and Ahamkara's Will is around it. OURS: enemies never shoot at one here, so that it has it as soon as it
+        is there, and again as often as it may, while there is somebody to fight."""
+        if self.halo() and self.near(known.spot, self.n("a1_24")) and self.cooled(("safe", known.key), self.n("h0_03")):
+            known.safe = self.now + self.n("h0_01")
+            self.will(known.spot)
 
     def stand(self, known):
         """It comes where she has aimed, or beside her. OURS: it stays there until it goes for somebody, or until she is too far away."""
@@ -738,12 +767,15 @@ class Estela(Kit):
             self.spreads.pop(monster, None)
             self.stack("will", self.n("h0_01"), who=monster)
             self.longer.pop(monster, None)
+            spot = self.spot(monster)
+            if self.halo() and spot and self.once("will", skill):
+                self.will(spot)
             if self.trait(3):  # their Blink
                 for known in self.strikes:
                     if known.spot and self.spot(monster):
                         self.blink(known, self.spot(monster))
                     for _ in range(int(self.n("t4_02"))):
-                        self.breathe(monster, self.n("a1_09"))
+                        self.breathe(monster, self.n("a1_09"), known)
 
     def struck(self, monster, weapon, weak, amount, pellets):
         if self.halo(6) and self.willed(monster):

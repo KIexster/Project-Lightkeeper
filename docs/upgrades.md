@@ -213,15 +213,34 @@ Ours: Siorra and Wolf finish off whoever has 5 % of the health or less, but no b
 Engulf takes all its energy in the 8 seconds that the game gives it; Tariq knocks out for a second whom both blows of the scimitars hit; Jolder gets 4 Rage for a hit; and a Super that takes less
 energy lasts longer instead, as its energy runs with the time here. `tools/test_points.py` measures points of the texts that are easy to miss, and `tools/test_together.py` that each of these talents does as much beside the others as alone.
 
-**What one sees of them** (`server/scenery.py`). The client draws nothing that somebody puts up until the server creates it. There are four ways:
+**What one sees of them** (`server/scenery.py`). The client draws nothing that somebody puts up until the server creates it. There are these ways:
 
 - **Barriers, bubbles, panels, the cage:** an entity `SummonedShieldEntity` with its row of `SkillLite/SkillShieldInfo`. The client stops the bullets of enemies at it, lets those
   of the player through, and says when one has hit it. The server counts its health, and its cracks follow from that. Who it shelters is not hit until it breaks.
 - **Illusions and clones:** entities of their own. A row of `BasePrefab/NPCLogicPrefab` says of which class an Illusion is (a table that `tools/gamedata.py` now makes, too; the
   launcher brings it to those who have prepared the game before). A Clone of Ning Fei is an avatar with state 10141.
 - **Drones and Void Spirits:** the client makes them itself from the property `Summon_summoneds` of their owner.
-- **Flames, the Well, the singularity:** an effect in the world, `SFX.PlayEffectInWorldByServer`. The client cannot end one before its time: `ClearEffectByServer` and
+- **Areas on the ground** (Ahamkara's Will, the Well, the singularity and the Debris of Ikora, Sunrise, the flames of Cassian, the storm): a spell of the kind
+  `MagicFieldSpell`. The client makes it from the property `MagicField_magicfields[uid]` of the player, with `magicFieldID` -100 and the spell in `logicClassID`, and
+  brings its effects, its sounds and its size along. Without the property it is gone.
+- **Projectiles and explosions that no button starts** (Attal's Mini Missiles, Gwynn's spirits on their way back, Xuan Wei's Aftermath, Tariq's howl): event 2 of
+  `HandleTotalSkillLiteEventFromRPC`, a new spell: 11 its number in `SkillSpell`, 1 a number for this one, 7 and 6 where it begins, 21 and 22 at whom, 42 its direction,
+  50 whose it is. The client then says whom it has hit, as with those of the player. The kit has counted that already, so the server ignores it (`Scenery.made`).
+- **Lightning from one to the next:** `SFX.PlayLinkEffectsByServer`. Some of these can be seen for no more than 0.15 seconds.
+- **An effect on somebody:** `SFX.PlayEffectId`; **one that flies to the player:** `SFX.PlayFlyingEffectToPlayer`.
+- **What an Illusion does:** calls of its class in the client: `AttackAccess` (its breath), `DisplayOnDestroy` (it flies at an enemy, the Sacrifice), `DisplayOnFlash`. See
+  "What Estela summons" below.
+- **Anything else:** an effect in the world, `SFX.PlayEffectInWorldByServer`. The client cannot end one before its time: `ClearEffectByServer` and
   `ClearEffectInWorldByServer` look for it at the body of the player, where those of the world are not. So the server sends a long one in pieces of about two seconds.
+
+All of these are the client's own: which spell belongs to what is in the names of `SkillSpell` and in their sizes and times, which are the numbers of the same ability
+(`@102_a1_02`). Those that the makers have marked as given up are left out. Two of them also do something that was missing: **the Debris of Ikora's Mini Nova** hurts within
+4 metres every 0.6 seconds for 3 (`102_a1_02` to `_05`; ours: the burst is the first of these five times), and **Ahamkara's Will** lies where Misfortune's Guide has hit and
+around an Illusion that would have been destroyed. Enemies never shoot at an Illusion here, so ours: it has it as soon as it is there with somebody to fight, and again every 12 seconds (`108_h0_03`).
+An area is flat, so ours: it lies 0.35 metres over the ground, and what Estela has thrown at a body lies at the feet of whoever stands there. Where the floor is not even most of it was under it.
+The client says where a barrier is (`Traits.told`), but never for the one of Kabr (1774): that one is there as soon as its use counts.
+Seen in the game with all 22 characters: both abilities, the Super, the passive when it is full, and each of these effects in play. `tools/test_effects.py` tests what is sent. Not seen there: what a second
+player gets of it.
 
 Everything of a player has **camp 2**. The client does not know a camp 1 (`UConst.IsFriendNew` reports an error), and in any other camp a barrier is red, as that of an enemy.
 The dome of Jolder's Super also needs `Summon_ownerID`. The client sets `isDuringSuperAbility229` when the Super begins and clears it when the dome ends
@@ -273,7 +292,7 @@ has no room for; before, those were gone without giving her anything.
   whom the client says that he sees her, and those within 10 metres; it stays on one until he is dead; how high the beam begins and ends.
 - **Misfortune** is state 164 of the enemy.
 
-Tested with simulated fights (`tools/test_character_fixes.py`), not in the game yet.
+Tested with simulated fights (`tools/test_character_fixes.py`), and what Estela summons also in the game, on 0.1.3.
 
 **Speed.** Measured in the game: `incBaseSpeed`, which some texts and artifacts have, changes nothing in the client (running stays at 7 m/s). `incSprintSpeed`, `incFlexibleSpeed`
 and `incSquatSpeed` do: 0.2 makes 6.9 m/s into 8.4. `server/handling.py` sets these three instead, 0.4 at most (OURS), also for the artifacts 1594 and 1538, which did nothing before.

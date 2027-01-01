@@ -8,6 +8,7 @@ The first lock is that of the Chalice. Behind three others, in rooms, there are 
 From the level script: the Knights, the runes, the locks with three runes each, the doors, the rooms and who is in them. From videos and the wiki
 (issue 358): the order. In the live game all three Wizards have to die within ten seconds, by three players with three swords. Ours: one Wizard comes
 after the other without a clock, one player at a time has a rune or the sword, a mark shows him the lock, and a wrong rune costs nothing."""
+import itertools
 import math
 import random
 import re
@@ -150,6 +151,7 @@ class Sword:
     lose = win
 
 
+numbers = itertools.count(1)  # of the texts
 SWORDS, ALONE, KNIGHTS = 5, 2, 45.0  # the Bridge: swords for a whole team, for one player alone (ours); seconds between two Knights for the totems (ours)
 SAVE = 205  # InteractData: Interact_Save_Sword (UConst.HiveCrotaMiscEnum)
 
@@ -174,7 +176,7 @@ class Blade(Sword):
 
 class Gatekeepers:
     """The last of them on the Bridge. Whoever touches the Chalice makes the whole team Enlightened, and then everybody can take a sword."""
-    NODE = "crotaSwords"  # the line on the left of the screen
+    NODE = "crotaSwords"  # the line on the left of the screen; each text has a number behind it
 
     def __init__(self, session, cup, spot, relics, guards):
         self.session, self.script = session, missions.script(session.dungeon)
@@ -182,16 +184,22 @@ class Gatekeepers:
         self.cup.lay(spot)
         self.blades = [Blade(self, relic, tuple(missions.place(self.script[relic]))) for relic in relics[:max(1, len(session.crew.members()))]]
         self.left = {self.bring(guard) for guard in guards}
-        self.total, self.told = len(self.left), {}  # told: player -> what stands on his screen
+        self.total, self.told, self.nodes = len(self.left), {}, {}  # told: player -> what stands on his screen; nodes: -> in which node
         self.watch()
+
+    def hush(self, player):
+        """His line goes."""
+        if node := self.nodes.pop(player, None):
+            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", node], None)
 
     def watch(self):
         """Each of them sees what he can do next (ours). The light and the swords change in many places, so this looks by itself."""
         for player in self.session.crew.members():
             text, done, total = self.next(player)
             if self.told.get(player) != (text, done):
-                self.told[player] = text, done
-                strikes.objective(player, self.NODE, "The Bridge", text, done, total)
+                self.hush(player)
+                self.told[player], self.nodes[player] = (text, done), f"{self.NODE}{next(numbers)}"  # the client does not show another text in the same node
+                strikes.objective(player, self.nodes[player], "The Bridge", text, done, total)
         self.session.later(0.5, self.session.step, self.watch)
 
     def next(self, player):
@@ -241,7 +249,7 @@ class Gatekeepers:
             blade.drop()
         self.cup.leave()
         for player in self.session.crew.members():
-            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", self.NODE], None)
+            self.hush(player)
 
 
 class Crossing(Gatekeepers):
@@ -258,7 +266,7 @@ class Crossing(Gatekeepers):
         self.blades, self.coming, self.across, self.lying = [], set(), set(), []  # across: who has come over, and may walk about there
         for key in self.stands:
             session.acts.set(key, {})
-        self.told = {}  # player -> what stands on his screen
+        self.told, self.nodes = {}, {}  # player -> what stands on his screen, and in which node
         self.more()
         self.watch()
         if team > 1:

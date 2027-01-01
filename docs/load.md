@@ -85,6 +85,25 @@ one moment: a server that is killed loses that long, for everybody alike, and ne
 
 **It gets worse with every account, not only with those who play.** With some hundreds of full ones each account needs a file of its own, so that only who has changed is written. Not built.
 
+### Does hosting make his own game slower? (139a1a1f, 2026-12-31)
+
+Measured twice in one real game each, with nothing else running: Ryzen 5 5600X, RTX 5060 Ti, 1280x720, hidden, `--perf --no-vsync`; the server below normal priority, as the launcher
+starts it, and 30 simulated players with `--body 120`. They run on the same PC, which real guests do not. Where two numbers stand, they are of the two runs.
+
+| | his game | its frames, 99 % under | single frames over 40 ms | his game, server (share of one of 12 threads) | whole PC |
+|---|---|---|---|---|---|
+| alone on the Practice Range, 25 s | 60 fps | 19 ms (20 in one part) | 341 ms; 172 ms | 55 %, 1 % | 14 % |
+| there, while 30 come within 14 s | 60 fps | 19 ms | 104 ms; none | 61 and 70 %, **62 %** | 22 % |
+| there, the 30 in Haven, 25 s | 60 fps | 19 ms | 84 ms; 49 and 113 ms | 56 and 62 %, 31 % | 20 % |
+| in Haven among the 30, 30 s | 60 fps | 19 ms (29 in the first 5 s) | 47 ms; none | 92 %, 30 % | 21 % |
+| in Haven, after they have gone | 60 fps | 19 ms | none | 59 and 64 %, 4 % | 16 % |
+
+So no: 30 guests cost a third of one thread and no frames. The single long frames are not theirs, the two longest came while he was alone. His own ping stayed at 17 ms (34 and 50 ms while
+all of them came, 167 ms at worst), that of the simulated ones was 9 ms, one in twenty over 43 ms; nothing had to be sent again, nobody was lost.
+
+**Not known:** how many frames would be possible, since his game holds itself at 60 here; missions with 30 guests; real guests, whose packets also go through the door's encryption
+(the simulated ones come in without it); and his internet line, which needs some 5 Mbit/s of upload for 30.
+
 ## When the server stands still
 
 Everything in the gate runs in one thread. While it reads tables from a slow disk (the first time after a start, or when games read from the same disk) it

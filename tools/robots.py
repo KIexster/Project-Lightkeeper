@@ -41,6 +41,8 @@ import simfight  # noqa: E402
 from simfight import clock  # noqa: E402
 import abilities  # noqa: E402
 import combat  # noqa: E402
+import crota  # noqa: E402
+import deathsingers  # noqa: E402
 import gate  # noqa: E402
 import kits  # noqa: E402
 import missions  # noqa: E402
@@ -58,7 +60,7 @@ SPELLS = sorted({spell for name in os.listdir(simfight.SERVER) if name.startswit
                  for spell in map(int, re.findall(r"(?<![\w.])(\d{3,4})(?![\w.])", open(os.path.join(simfight.SERVER, name), encoding="utf-8").read()))})
 HEARD = {"OnTeleportIn": "loads", "Dungeon.Succeed": "won", "Dungeon.Failed": "lost", "OnKickout": "won"}  # the first mission ends with a new login
 PVP = 5, 9, 10, 11  # DungeonData.dungeonType of the maps for player fights
-STANDS, GIVES_UP, ENDS = 90.0, 300.0, 2400.0  # seconds in one step until it is skipped, without steps until we stop, and of a course at most
+STANDS, GIVES_UP, ENDS = 90.0, 400.0, 2400.0  # seconds in one step until it is skipped, without steps until we stop, and of a course at most
 
 
 class Loop(asyncio.SelectorEventLoop):
@@ -218,7 +220,7 @@ class Robot:
         """He goes where the mission wants him, and shoots at the enemies."""
         dice, lead = self.dice, session.crew.lead
         alive = [eid for eid, hp in lead.monsters.items() if hp > 0 and eid in lead.places]
-        spot = aim(lead)
+        spot = self.raid(session, lead, alive) or aim(lead)
         if alive and (spot is None or dice.random() < 0.3):
             x, y, z = lead.places[dice.choice(alive)]
             spot = x + dice.uniform(-5, 5), y, z + dice.uniform(-5, 5)
@@ -248,6 +250,8 @@ class Robot:
                     hit, shield = {combat.KEY_HIT_POS: [*lead.places[eid]]}, lead.shields.shinkas.get(eid)
                     if shield and shield.now > 0 and shield.spots:  # only these can be hurt
                         hit[combat.KEY_HIT_PART] = dice.choice([name for name, left in shield.spots.items() if left > 0] or [*shield.spots])
+                    if lead.acts.open and eid in lead.fight[:1]:
+                        hit[combat.KEY_HIT_PART] = lead.acts.open
                     session.damage(eid, hit, lead.full.get(eid, 100.0) * dice.choice((0.05, 0.3, 0.7)), dice.random() < 0.3, how=how)
         if acts.things and dice.random() < 0.2:
             acts.hit(dice.choice([*acts.things]), dice.choice((None, lambda kind: 500.0)), session)
@@ -256,6 +260,52 @@ class Robot:
         if not wanted.calm and dice.random() < 0.01:
             session.combat.wound(None, dice.choice((20.0, 100.0, 1e9)), None)
 
+
+    # ---- the raids and the train ----
+    def uses(self, thing, often=0.1):
+        if thing and self.dice.random() < often:
+            self.says("cs_Interact__OnInteractEnd", 0, about=thing)
+
+    def raid(self, session, lead, alive):
+        """What is to be done with the Chalice, the runes, the relic, the totems and the gun (crota.py, deathsingers.py, guns.py). Returns where he wants
+        to be for that, or None."""
+        acts, dice, me = lead.acts, self.dice, session
+        if acts.gun:
+            self.uses(acts.gun.eid)
+            if acts.gun.holder is me and acts.gun.own and dice.random() < 0.1:
+                self.says("cs_OnHitGP2SpaceShip", about=acts.gun.eid)
+        duel, cup = acts.duel, acts.altar or acts.soul or acts.duel and acts.duel.cup
+        if cup and (not cup.light or cup.who is not me and dice.random() < 0.1):  # he takes it, or it is handed to him
+            self.uses(cup.eid)
+        if acts.altar and acts.altar.shots and (me not in acts.altar.lit or len(lead.crew.members()) == 1 or dice.random() < 0.05) and dice.random() < 0.1:
+            acts.hit(dice.choice([eid for eid, (_, right) in acts.altar.shots.items() if right or dice.random() < 0.1] or [*acts.altar.shots]), None, me)
+        if acts.totems and acts.totems.left:
+            spots = [spot for spot, _ in acts.totems.left.values()]
+            return spots[self.number % len(spots)]
+        if not duel:
+            return None
+        self.uses(duel.sword)
+        if isinstance(duel, deathsingers.Song):
+            self.uses(duel.rune)
+            if duel.holding and dice.random() < 0.1:
+                acts.hit(next((eid for eid, rune in duel.shots.items() if rune == duel.index or dice.random() < 0.2), None), None, me)
+        if duel.own and duel.holder is me:
+            foe = next((eid for eid in alive if duel.holds(eid)), None) or next(iter(alive), None)
+            if foe and dice.random() < 0.2:
+                blow = self.new()
+                self.skill(prologue.CMD_START, id=blow, skill=dice.choice([*crota.BLOWS]))
+                self.skill(prologue.CMD_HIT, id=blow, hits=self.hits(lead, [foe]))
+            if getattr(duel, "clash", 0) and dice.random() < 0.05:
+                self.says(dice.choice(("cs_CrotaQTESuccess", "cs_CrotaQTESuccess", "cs_CrotaQTEFail")))
+            if portal := getattr(duel, "portal", None):
+                if me in portal.inside and portal.right:
+                    return portal.spots[portal.right if dice.random() < 0.9 else dice.choice(portal.doors)]
+                return lead.places.get(duel.boss)
+        elif (portal := getattr(duel, "portal", None)) and me in duel.cup.lit and not duel.own and me not in portal.inside:
+            return portal.spots[crota.OUTER]
+        elif portal and me in portal.inside:
+            return next((lead.places[eid] for eid in portal.there if eid in alive), portal.spots[portal.right] if portal.right else None)
+        return None
 
     # ---- what the client says about shots and abilities (prologue.py, cs_SkillLite__HandleTotalSkillLiteEventFromRPC) ----
     def skill(self, command, **data):
@@ -273,6 +323,9 @@ class Robot:
         for eid in those:
             if eid in lead.places:
                 hit = {prologue.KEY_TARGET_ID: eid.decode(), combat.KEY_HIT_POS: [*lead.places[eid]]}
+                if lead.acts.open and eid in lead.fight[:1] and self.dice.random() < 0.8:  # the weak spot that is open
+                    found.append({**hit, combat.KEY_HIT_PART: lead.acts.open})
+                    continue
                 spots = combat.weak_spots(lead.enemies.find(eid).prefab_id) if lead.enemies.find(eid) else {}
                 if spots and self.dice.random() < 0.4:
                     hit[combat.KEY_HIT_PART] = self.dice.choice([*spots])
@@ -391,7 +444,7 @@ class Course:
                 last, since = at, clock[0]
             elif all(one.away or not one.session or one.session.crew.lead is not lead for one in self.in_it):
                 since = clock[0]  # nobody is there
-            elif clock[0] > since + STANDS and lead is self.lead() and 0 <= lead.step < len(lead.story):
+            elif clock[0] > since + STANDS * (4 if lead.story[lead.step:] and lead.story[lead.step].keys() & {"song", "swords"} else 1) and lead is self.lead() and 0 <= lead.step < len(lead.story):
                 self.stood.append((lead.step, *sorted(lead.story[lead.step].keys() - {"at", "range", "floor", "land", "quest", "back"})))
                 faults.guarded(lead.next_step)
                 since = clock[0]

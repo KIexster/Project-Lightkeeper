@@ -94,7 +94,25 @@ the antenna platform", "Defeat the remaining Cabal soldiers".
   comes, the client asks for the quest by itself (`Task.SetSpecialTopTask(22, False)`, seen in a real game): that is left out for two seconds.
 - The speed (100 in 6.7 s) is that of a recording of Shifting Gates. Whether it was the same here is not known.
 
-The other tasks (crystals, beacons, lasers, barriers, chases, those of the bosses) are not done yet.
+**Step by step** (`fronttasks.PLANS`): some fights are a list of steps. A step is over when its enemies are defeated, what has to break is broken and its place
+is taken; only then does the next one begin.
+
+| Fight | Steps |
+|---|---|
+| 10030104 "Beacon Sabotage" | three times: defeat the Vex, destroy a beacon. Then the Minotaur. Groups (`刷怪笼1-…`, `2-…`, `3-…`) and beacons have the same numbers |
+| 10030103 "Conflux Shutdown" | the guards, two Conflux devices to take with two waves each, the beacon, the Minotaur |
+| 10020102 "Teleportation Ritual" | Hive and a Shrieker, again with the other two, three rows of crystals, the Ogres |
+| 10020106 "Summoning Ritual" | the Hive there and three rows of crystals, then the Hexguard |
+
+- Every enemy and every thing to destroy in these scripts is used exactly once (a test looks at that).
+- What is broken is broken for everybody, and does not come back for one who comes later.
+- The beacons are a `Destructible` without a model in the script, and then only the marker shows. What destroys them is called "Vex Sphinx beacon destroyed", but no
+  table names a model for that one. Ours: `s4621`, "Red Sea, puzzle, Vex Conflux node"; the devices in the same script are its "Vex Conflux" (`s4620`).
+- Seen in a real game: all four to the end, the crystals, the beacons and the devices; a real shot destroyed a crystal and a beacon.
+- Ours: which Shrieker, Sphinx and wave comes in which step, that the rows of crystals come one after the other, and that one hit is enough. The text "Defeat the
+  Hexguard conducting the ritual." of 10020106 is not used: when it was shown is not known.
+
+The other tasks (lasers, barriers, chases, those of the bosses) are not done yet.
 
 ## Different from live
 
@@ -103,7 +121,7 @@ The other tasks (crystals, beacons, lasers, barriers, chases, those of the bosse
 | who is in a group without a prefab: three common soldiers of its race | not known |
 | the race of such a group: what its name says, else that of everybody who is named in the fight if they are all of one, else that of the place | six fights of the Red Sea Rift with only Vex and two of the Icefield with only Hive follow from that; the texts that name a race agree ("Defeat Vex in the region.") |
 | the next wave comes when two are left, at most nine at a time, at most twelve in a wave | not known |
-| orbs, doors, mines and bombs are left out: except for the four with a place to hold, a fight is won when its enemies are defeated | nearly every fight had a task, see "The tasks" |
+| orbs, doors, mines and bombs are left out: except for the fights in "The tasks", a fight is won when its enemies are defeated | nearly every fight had a task, see "The tasks" |
 | the boss is there at the beginning, and the waves come to his help; he dies, and it is over | not known |
 | the reward of a small fight of the Red Sea Rift comes at once, its script has no chest | not known |
 | the next small fight begins after 5 seconds | not known |

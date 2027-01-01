@@ -145,6 +145,7 @@ LOOKS = {
     ("JarenQuest0[23]_2", "升降台装置|开门机关"): "s5328",  # "JarenQuest - steam valve of the Cabal (destructible)"
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
     ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
+    ("RedSea_Frontline_human_0[34]", "^可破坏物"): "s4621",  # OURS: "Red Sea, puzzle, Vex Conflux node". The devices beside it are the "Vex Conflux" of that puzzle
 }
 SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customShowEffect",
          "customShowEffectForbidOnBroken", "customDestroyEffect",

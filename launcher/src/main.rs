@@ -489,6 +489,7 @@ mod tests {
     #[test]
     fn the_root_is_found_from_a_folder_below() {
         let root = env::temp_dir().join(format!("lightkeeper-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root); // of an older run with the same number
         let deep = root.join("launcher/target/release");
         for d in ["launcher/target/release", "server", "loader"] {
             fs::create_dir_all(root.join(d)).unwrap();

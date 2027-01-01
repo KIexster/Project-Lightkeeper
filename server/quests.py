@@ -2,7 +2,6 @@
 what each one waits for and which one follows. The client shows the step that the server starts, and tells when the
 player has done it. The scripts are read from the user's own copy (runtime/tables/taskData_<id>.json, tools/livetable.py);
 without them there are no quests."""
-import asyncio
 import functools
 import math
 import time
@@ -29,6 +28,7 @@ import seen
 import rides  # noqa: F401: it adds itself to steps.KINDS
 import sequences  # noqa: F401  (puts itself into steps.OWN)
 import steps
+import timers
 import wayside
 import strikes
 import trackers
@@ -598,7 +598,7 @@ class Quests:
         self.call("Task.StartTaskNodeFromServer", quest, saved["node"], {"customData": self.custom(quest, recover)}, recover, first)
         session.log(f"quest {quest}: {node['Type']} {saved['node']}")
         for wait, line in () if recover or not self.runs(quest) else seen.LINES.get(saved["node"], ()):
-            asyncio.get_running_loop().call_later(wait, self.remark, quest, saved["node"], line)
+            timers.later(self.session, wait, functools.partial(self.remark, quest, saved["node"], line))
         if node["Type"] == "TaskNewbie":
             self.train(quest, node)
         elif node["Type"] == "TaskTeleport":

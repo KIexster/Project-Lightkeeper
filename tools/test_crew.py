@@ -24,6 +24,8 @@ import gate  # noqa: E402
 import legacy  # noqa: E402
 import leviathan  # noqa: E402
 import others  # noqa: E402
+import steps  # noqa: E402
+import timers  # noqa: E402
 import strikes  # noqa: E402
 import prologue  # noqa: E402
 
@@ -1226,6 +1228,45 @@ class Gone(Players):
         self.assertEqual((gone in self.proto.sessions.values(), stop.call_count, gone.platforms.timer, gone.platforms.all), (False, 1, None, {}))
         self.assertTrue(gone.over)  # with that Emotes.again ends
         self.assertTrue(here in self.proto.sessions.values() and here.platforms.timer and not here.over)
+
+    def test_who_has_gone_waits_for_nothing(self):
+        """A step of ten minutes would hold him for ten minutes, and one of a quest that looks again every second for ever."""
+        self.arrive()
+        here, gone, told = self.b, self.c, []
+
+        class Far(steps.Step):
+            def __init__(self, session):
+                self.quests, self.session, self.quest, self.looked = types.SimpleNamespace(work={7: self}), session, 7, 0
+
+            def ready(self):
+                self.looked += 1
+                return False
+
+        async def begin():
+            waits = [Far(one) for one in (here, gone)]
+            for one, step in zip((here, gone), waits):
+                one.later(600, one.step, lambda: told.append("held"))
+                step.wait()
+                one.guids[b"birds"] = 1
+                one.haven.play(b"birds", {"randomMin": 1, "randomMax": 2}, one.space_id)  # comes again and again as long as he is in Haven
+            return waits
+        waits = asyncio.run(begin())
+        mine = [*gone.timers]
+        self.assertEqual((len(mine), len(here.timers)), (3, 3))
+        for one, other in ((here, gone), (gone, here)):
+            one.others.shown, one.others.walked = {other.avatar_id: other}, {other: 1.0}
+        gone.last_seen = crew.time.monotonic() - 500
+        self.real_ticker()
+        self.assertEqual((gone.others.shown, gone.others.walked), ({}, {}))  # he holds nobody else either
+        self.assertEqual(([one.cancelled() for one in mine], [one.cancelled() for one in here.timers]), ([True] * 3, [False] * 3))
+
+        async def once_more():  # nothing new begins for him either; for the other one it goes on
+            timers.later(here, 0, lambda: told.append("here"))
+            timers.later(gone, 0, lambda: told.append("gone"))
+            waits[1].wait()
+            await asyncio.sleep(0.01)
+        asyncio.run(once_more())
+        self.assertEqual((told, gone.timers, len(here.timers), waits[1].looked), (["here"], None, 3, 2))
 
     def test_an_error_in_the_mission_or_at_the_end(self):
         self.arrive()

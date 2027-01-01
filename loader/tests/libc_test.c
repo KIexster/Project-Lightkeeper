@@ -297,6 +297,27 @@ static void epolls(void) {
     CHECK(WAIT(a) == 0 && !p_close(a) && !p_close(b));
 }
 
+static void failed_graphics(void) {
+    wchar_t at[2048], marker[2048];
+    char text[200] = "";
+    CHECK(vfs_translate_write("/sdcard/Android/data/com.netease.g108na/files/LocalData/GraphicConfig.ini", at, 2048, false));
+    DeleteFileW(at);
+    CHECK(!graphics_forgive());  // no such file: none is made
+    CHECK(GetFileAttributesW(at) == INVALID_FILE_ATTRIBUTES);
+    FILE *f = _wfopen(at, L"wb");
+    fputs("[GraphicConfig]\r\nForceVulkan=0\r\nCustomDriver=1\r\n", f);
+    fclose(f);
+    CHECK(graphics_forgive() && !graphics_forgive());  // the second time there is nothing to do
+    f = _wfopen(at, L"rb");
+    fread(text, 1, sizeof text - 1, f);
+    fclose(f);
+    same_text(__LINE__, text, "[GraphicConfig]\r\nForceVulkan=0\r\nCustomDriver=0\r\n");
+    DeleteFileW(at);
+    CHECK(vfs_translate_write("/sdcard/Android/data/com.netease.g108na/files/LocalData/vulkan-initialize-failed.tag", marker, 2048, false));
+    fclose(_wfopen(marker, L"wb"));
+    CHECK(graphics_forgive() && !graphics_forgive() && GetFileAttributesW(marker) == INVALID_FILE_ATTRIBUTES);
+}
+
 int main(void) {
     char temp[MAX_PATH];
     GetTempPathA(sizeof temp, temp);
@@ -316,6 +337,7 @@ int main(void) {
     streams();
     files();
     epolls();
+    failed_graphics();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed != 0;
 }

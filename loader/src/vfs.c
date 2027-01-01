@@ -402,3 +402,41 @@ char *vfs_synthetic(const char *path, size_t *len) {
     }
     return NULL;
 }
+
+// When Vulkan fails once, the game leaves a marker. At the next start it then writes CustomDriver=1 into GraphicConfig.ini and brings a graphics
+// driver of its own, for phones. Here that one is NULL, and every start from then on crashes (libGame.so+0x5add571). Both can also come with the
+// copy from a phone. See docs/driver_guard.md. Returns whether there was anything to do.
+bool graphics_forgive(void) {
+    static const char on[] = "CustomDriver=1", *const markers[] = {"vulkan-initialize-failed-pre.tag", "vulkan-initialize-failed.tag"};
+    char path[300], text[4096];
+    wchar_t at[2048];
+    bool found = false;
+#define LOCAL_DATA "/sdcard/Android/data/com.netease.g108na/files/LocalData/"
+    for (int i = 0; i < 2; i++) {
+        snprintf(path, sizeof path, LOCAL_DATA "%s", markers[i]);
+        if (!vfs_translate(path, at, 2048) || !exists_w(at)) continue;
+        found = true;
+        wchar_t lower[2048];
+        map_paths(path, at, lower, 2048);
+        DeleteFileW(at);
+        if (lower[0] && exists_w(lower)) vfs_whiteout(path);
+    }
+    snprintf(path, sizeof path, LOCAL_DATA "GraphicConfig.ini");
+    FILE *f = vfs_translate(path, at, 2048) ? _wfopen(at, L"rb") : NULL;
+    if (f) {
+        size_t n = fread(text, 1, sizeof text - 1, f);
+        fclose(f);
+        text[n] = 0;
+        char *set = strstr(text, on);
+        if (set) {
+            found = true;
+            set[sizeof on - 2] = '0';
+            if (vfs_translate_write(path, at, 2048, false) && (f = _wfopen(at, L"wb"))) {
+                fwrite(text, 1, n, f);
+                fclose(f);
+            } else LOGW("graphics: %s has %s and can't be changed: the game will crash", path, on);
+        }
+    }
+    if (found) LOGW("graphics: an earlier start failed. The game would now look for a driver for phones and crash; it starts as usual instead");
+    return found;
+}

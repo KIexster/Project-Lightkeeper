@@ -17,6 +17,7 @@ extern int g_log_level;
 void log_init(const char *path);
 void log_msg(int level, const char *tag, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 void log_raw(const char *s, size_t n);
+long long memory_left(void);  // MB that Windows can still give (RAM and page file), or -1
 #define LOGE(...) log_msg(LOG_ERR, "loader", __VA_ARGS__)
 #define LOGW(...) log_msg(LOG_WARN, "loader", __VA_ARGS__)
 #define LOGI(...) log_msg(LOG_INFO, "loader", __VA_ARGS__)
@@ -92,6 +93,7 @@ bool vfs_lower_dir(const char *android_path, wchar_t *out, size_t out_chars);
 const char *vfs_cwd(void);
 int vfs_chdir(const char *path);
 void vfs_init(void);
+bool graphics_forgive(void);  // vfs.c
 // Synthetic files (/proc/cpuinfo…). Returns malloc'd content or NULL.
 char *vfs_synthetic(const char *android_path, size_t *len);
 

@@ -13,6 +13,7 @@ import strikes
 
 CONTEST, DISABLED = 2, 0  # UConst.OccupyStatus: enemies are there as well; Status_enabled
 FLASH = 22  # TaskTypeEnum.FlashEventTask: in the open world the client shows an objective of the Front Lines only with this type, while Task_specialTopTask is the same
+AWHILE = 2.0  # seconds
 GUARDS, TASK, DONE = range(3)
 # What the texts of a fight are, as the keys of its nodes. guards: first those who are there; without it the place can be taken at once. task: to hold it.
 # after: the others only come when he has it, and last: the last of them. Without these two they come while he takes it
@@ -47,6 +48,13 @@ class Place(contracts.Point):
     def screens(self):
         return [(one, eid) for one, (eid, space) in self.trove.made.items() if one.space_id == space]
 
+    def now(self):
+        """What somebody who comes later has to know: who holds it at this moment, and whether it goes on. Otherwise the next one to leave is
+        taken out of a list that his client does not have."""
+        status = CONTEST if self.blocked else contracts.NOBODY if self.since is None else contracts.OCCUPYING
+        return {"entityIDList": [one.avatar_id.decode() for one in self.listed], "statusCode": status,
+                "CProgress_rate": 100.0 / self.seconds if status == contracts.OCCUPYING else 0.0}
+
     def tick(self, now, foes=()):
         there = [one for one in self.crew.standing() if one.position and math.dist(one.position, self.spot) < self.radius]
         blocked = bool(there) and any(math.dist(place, self.spot) < self.radius for place in foes) and self.done(now) < self.seconds
@@ -76,6 +84,7 @@ class Hold:
         self.texts = HOLDS[script]
         self.state = GUARDS if "guards" in self.texts else TASK
         self.made, self.told = {}, {}  # session -> (the entity of the place, in which space); session -> (the node with the text, which text)
+        self.changed = {}  # session -> when his text was changed
         self.asked = set()  # whose screen was asked to show the task in place of his quest
         self.place = None
 
@@ -124,7 +133,7 @@ class Hold:
                 **known, "entityKey": self.key, "instanceID": self.key, "belongEtsName": self.script,
                 "rotation": [x, missions.turn(steps.level(self.script), self.thing), z], "scale": self.thing["Edit"].get("localScale") or 1.0,
                 "unitType": 3, "Interact_num": 1, "Interact_cfgs": [], "prefabShaderDataList": [], "Status_state": 2, "Status_enabled": 1,
-                "CProgress_refreshTime": time.time(), "CProgress_point": done, "GuideUI_template": "Occupation",
+                "CProgress_refreshTime": time.time(), "CProgress_point": done, **self.place.now(), "GuideUI_template": "Occupation",
                 "GuideUI_avatars": [one.avatar_id.decode()], "GuideUI_offset": [0, 1.0, 0], "GuideUI_style": -1, "GuideUI_visible": 1,
                 "GuideUI_stamp": time.time()}, spot)
             self.made[one] = eid, one.space_id
@@ -141,11 +150,18 @@ class Hold:
             if one not in self.told:
                 node = f"frontline{next(numbers)}"
                 self.told[one] = node, key
+                self.changed[one] = time.monotonic()
                 if one not in self.asked:  # only once: he may choose his quest again
                     self.asked.add(one)
                     follow(one, True)
                 title, text = (f"TID_ETS_{self.script}_NOD.{key}.Data.{name}" for name in ("nodeTitle", "bbList.0.0.nodeDesc"))
                 strikes.objective(one, node, title, text, 0, 1, False, kind=FLASH)
+
+    def choose(self, one, on):
+        """He wants to see the task or his quest. The client also says "the quest" by itself when one text goes and the next one comes: that is not
+        his wish."""
+        if one in self.told and (on or time.monotonic() - self.changed.get(one, -math.inf) > AWHILE):
+            follow(one, on)
 
     def close(self, one):
         node, _ = self.told.pop(one)

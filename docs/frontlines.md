@@ -90,7 +90,8 @@ the antenna platform", "Defeat the remaining Cabal soldiers".
 - While enemies stand in it nobody gets on (`statusCode` 2). That live did so is concluded from a text of 10030302: "Defeat the combatants near the capture point."
 - The fight is not won before the place is taken.
 - The text stands on the left of the screen with the type `FlashEventTask` (22), and `Task_specialTopTask` has to be 22 too: otherwise the client goes on showing
-  his quest (seen in a real game). With it the client adds the progress of the area by itself ("Front Lines Progress 0/3" and the boss). The server sets it once in a fight; if the player goes back to his quest, it stays so.
+  his quest (seen in a real game). With it the client adds the progress of the area by itself ("Front Lines Progress 0/3" and the boss). The server sets it once in a fight; if the player goes back to his quest, it stays so. When one text goes and the next one
+  comes, the client asks for the quest by itself (`Task.SetSpecialTopTask(22, False)`, seen in a real game): that is left out for two seconds.
 - The speed (100 in 6.7 s) is that of a recording of Shifting Gates. Whether it was the same here is not known.
 
 The other tasks (crystals, beacons, lasers, barriers, chases, those of the bosses) are not done yet.

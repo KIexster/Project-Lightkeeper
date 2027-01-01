@@ -564,8 +564,10 @@ class Handlers:
         if kind != fronttasks.FLASH:
             return super().cs_Task__SetSpecialTopTask(eid, kind, on, *rest)  # publicevents.py
         front = self.frontlines.front
-        if not on or front and front.task and self in front.task.told:
-            fronttasks.follow(self, on)
+        if front.task:
+            front.task.choose(self, on)
+        elif not on:
+            fronttasks.follow(self, False)
 
     def cs_SetFEReward(self, eid, kind, *rest):
         self.frontlines.choose(eid, kind)

@@ -560,6 +560,9 @@ class Tasks(Alone):
         self.assertEqual(self.follows, fronttasks.FLASH)
         self.session.frontlines = self.mine
         choose = frontlines.Handlers.cs_Task__SetSpecialTopTask
+        choose(self.session, b"", fronttasks.FLASH, False)  # the client says so by itself when a text changes
+        self.assertEqual(self.follows, fronttasks.FLASH)
+        self.wait(3)
         choose(self.session, b"", fronttasks.FLASH, False)
         self.kill()
         self.wait(1)  # the next text does not bring it back
@@ -712,7 +715,7 @@ class Together(Players):
         self.assertEqual(a.monsters[hurt], b.monsters[hurt])
 
     def test_a_device_together(self):
-        ana, ben = self.player("1"), self.player("2")
+        ana = self.player("1")
         ana.frontlines.open(10020204)
         self.go(ana)
         self.tick()
@@ -720,15 +723,40 @@ class Together(Players):
             ana.monsters[eid] = 0
         self.tick()
         self.tick(3.0)
-        self.go(ben)  # he comes later and finds it half taken
+        ben = self.player("2")
+        bens, make, pop, append = {}, ben.create_in_space, ben.list_pop, ben.list_append  # what his client has of it
+
+        def create_in_space(cls, props, position, eid=None):
+            if cls == "OccupyPointPVE":
+                bens.update(props, entityIDList=list(props["entityIDList"]))
+            return make(cls, props, position, eid)
+
+        def list_pop(eid, name, index):
+            if name == "entityIDList":
+                del bens[name][index]
+            pop(eid, name, index)
+
+        def list_append(eid, name, value):
+            if name == "entityIDList":
+                bens[name].append(value)
+            append(eid, name, value)
+        ben.create_in_space, ben.list_pop, ben.list_append = create_in_space, list_pop, list_append
+        x, y, z = frontlines.event(ana.frontlines.front.number)["position"]
+        ben.position = x + 20, y, z  # he comes later and finds it half taken by the other one
         self.tick()
         self.tick()
+        self.assertEqual((bens["entityIDList"], bens["statusCode"]), ([ana.avatar_id.decode()], 1))
+        self.assertGreater(bens["CProgress_rate"], 0)
+        self.go(ben)
+        self.tick()
+        self.assertEqual(bens["entityIDList"], [ana.avatar_id.decode(), ben.avatar_id.decode()])
         task = ana.frontlines.front.task
         self.assertEqual(set(task.made), {ana, ben})
         self.assertEqual(task.place.listed, [ana, ben])
         self.go_away(ana)
         self.tick()
         self.assertEqual(task.place.listed, [ben])
+        self.assertEqual(bens["entityIDList"], [ben.avatar_id.decode()])
         self.tick(5.0)
         self.assertTrue(task.full)
         self.win(ben)

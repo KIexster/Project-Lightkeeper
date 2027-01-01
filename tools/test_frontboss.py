@@ -12,6 +12,7 @@ import frontboss  # noqa: E402
 import frontlines  # noqa: E402
 import prologue  # noqa: E402
 import steps  # noqa: E402
+import strikes  # noqa: E402
 
 SERVITOR = "Common_Fallen_Servitor_Default_Elite"
 
@@ -247,7 +248,7 @@ class Urusius(Lent):
             eid = self.take(ben)
             self.assertEqual(tuple(self.spots[eid]), tuple(fallen.pos))
             self.assertEqual(ben.ammo[ben.slot][1], "o1031")
-            ben.ammo[ben.slot][2] = 0  # empty: it lies there again, and is full
+            ben.ammo[ben.slot][2:] = 0, 0  # empty: it lies there again, and is full
             self.wait()
             self.assertEqual(self.task.cannons.held, {})
             self.take(ben)
@@ -264,6 +265,21 @@ class Urusius(Lent):
         self.strike()
         self.assertIsNone(self.ana.frontlines.front.task)
 
+
+    def test_a_cranium_is_reloaded(self):
+        """Only the magazine is empty. It stays in his hands until there is nothing in reserve, either."""
+        self.strike()
+        self.ana.damage(self.minotaurs()[0].eid, {}, 1e9)
+        self.wait()
+        self.take(self.ana)
+        self.ana.ammo[strikes.HAND][2] = 0
+        self.wait()
+        self.assertIn(self.ana, self.task.cannons.held)
+        self.ana.cs_Weapon__OnReloadEnd(self.ana.avatar_id, strikes.HAND)
+        self.assertEqual(self.ana.ammo[strikes.HAND][2:], [100, 100])
+        self.ana.ammo[strikes.HAND][2:] = 0, 0
+        self.wait()
+        self.assertEqual(self.task.cannons.held, {})
 
     def test_his_minotaurs_come_once_more(self):
         """Whoever has the enemies leaves while the other one is still loading. All four Minotaurs are alike, and two and two come at one place: each stays who he is."""

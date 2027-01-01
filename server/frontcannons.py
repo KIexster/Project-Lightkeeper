@@ -73,7 +73,7 @@ class Cannons:
         things = steps.level(self.plan.script)
         for lines in self.plan.front.people:
             one = lines.session
-            if one in self.held and (one.combat.dead or self.held[one][0] != one.space_id or one.ammo.get(strikes.HAND, (0, 0, 0))[2] <= 0):  # empty: it is full when he takes it again
+            if one in self.held and (one.combat.dead or self.held[one][0] != one.space_id or sum(one.ammo.get(strikes.HAND, (0, 0, 0, 0))[2:]) <= 0):  # empty: it is full when he takes it again
                 self.drop(one)
             if lines.there() and self.there.get(one, (None,))[0] != one.space_id:
                 self.there[one] = one.space_id, {one.create_in_space("InteractWeaponEntity", {

@@ -328,7 +328,6 @@ class Acts:
         self.shock = {}  # player -> when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
-        self.soul = None
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
@@ -552,9 +551,6 @@ class Acts:
                 if self.duel:
                     self.duel.leave()
                 self.duel = what(session, **step[kind])
-        if self.soul:
-            self.soul.leave()
-            self.soul = None
         if "orbs" in step:
             import tabernacle
             self.orbs = self.orbs or tabernacle.Orbs(self)
@@ -562,8 +558,6 @@ class Acts:
         elif self.orbs:
             self.orbs.leave()
             self.orbs = None
-        if "oversoul" in step:
-            self.soul = crota.Oversoul(session, step["oversoul"])
         if "song" in step and not self.duel:
             self.duel = deathsingers.Song(session, step["song"])
         if "swords" in step:
@@ -679,7 +673,7 @@ class Acts:
             amount *= 1 + self.gift_bonus("damageRatio")
         if self.stage and hit and monster == self.stage.boss:
             return 0.0
-        if self.soul and monster == self.soul.boss and (who or self.session) not in self.soul.lit:
+        if (soul := getattr(self.duel, "soul", None)) and soul.shuts(monster, who or self.session):
             return 0.0
         if self.duel and hit and self.duel.holds(monster):
             return 0.0
@@ -791,8 +785,6 @@ class Acts:
             self.altar.use(eid, who)
         if self.duel:
             self.duel.use(eid, who)
-        if self.soul:
-            self.soul.use(eid, who)
         if self.orbs:
             self.orbs.use(eid, who)
         if self.key and eid == self.key:
@@ -1110,9 +1102,6 @@ class Acts:
         if self.altar:
             self.altar.leave()
             self.altar = None
-        if self.soul:
-            self.soul.leave()
-            self.soul = None
         if self.orbs:
             self.orbs.leave()
             self.orbs = None
@@ -1137,8 +1126,6 @@ class Acts:
             self.altar.dead(who)
         if self.duel:
             self.duel.dead(who)
-        if self.soul:
-            self.soul.dead(who)
         if self.orbs:
             self.orbs.dead(who)
         if self.gun and self.gun.holder is who:

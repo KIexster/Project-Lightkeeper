@@ -107,15 +107,23 @@ played in the game on 2026-12-30: the Chalice, the swords and the blows with rea
   of the rune (84), as the client has no number for it. After half an hour it goes on without the choir.
 
 ## Crota (200604)
-- **The order**: his guards in the hall, Crota, the Oversoul, then the inner arena, and Crota once more. The
+- **The order**: his guards in the hall, Crota with the Oversoul, then the inner arena, and Crota once more. The
   general plan had him last, but in the hall. The chest is in the inner arena, and the level script has eight respawn points on the way there (six in
   the harder form), so the end must be there.
-- **Ours**: that he goes at half of his health and comes back with it, and that the player is put into the inner arena.
+- **When he goes**: with 15 % of his bar left. Measured in the small preview pictures of three videos of the live game, all between 15 and 16.5 %:
+  [5_eodwoVrUU](https://www.youtube.com/watch?v=5_eodwoVrUU&t=971s), [r_6nHJKGqe8](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=1026s) and
+  [ikcYHWmbN-Q](https://www.youtube.com/watch?v=ikcYHWmbN-Q&t=3058s). In the last fight he has 22 to 35 % again: he has eaten some of the Thralls. It was half before, a guess.
+- **Ours**: that the player is put into the inner arena.
 - **The way inside is not done.** Of the eight points at least three have no ground ((-87,203,249), (-77,207,324) and (-84,206,340), measured in the
   game): what one walks on there, or what carries one across, is not there yet. So the player is put at the last one, beside the arena.
-- The Oversoul gets its own phase after the first duel. Take the Chalice again and charge it.
-  Only Enlightened players can hurt the Oversoul. If it survives for 60 seconds (our estimate),
-  the standing team falls and can try again from the checkpoint. Dying costs the player their light.
+- **The Oversoul** (`server/oversoul.py`) comes behind him while he can be hurt, with the client's own line "The Oversoul has appeared."
+  Only the Enlightened can hurt it. If it is still there at the end, the team dies ([16:45](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=1005s)).
+  If he flees before that, it does not matter ([15:44](https://www.youtube.com/watch?v=5_eodwoVrUU&t=944s)).
+  - **From the preview pictures** (one each 10 seconds): the line counts down. It says 20 and then 10 in two videos, and 23 is the highest seen. Ten seconds
+    before the "20" it is not there. So it takes 23 to 29 seconds, and it comes within some 10 seconds after the shield has broken.
+  - **Ours**: 5 seconds until it comes and 25 until it kills. One player alone has 60: his light is gone with the sword, so he has to fill the Chalice first.
+    Crota's shield stays down until he has killed it, and then the 30 seconds to hurt him begin again.
+    The line on the left, which says whether one can hurt it, and for how long it is still there.
 
 ### His shield and the swords (`crota.Duel`)
 What we have are two videos of the live game, read by their automatic subtitles (2026-12-29), and a fan
@@ -188,7 +196,7 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
   There are still no pillars to light or jumps on the way. The marker replaces those outside who see the rune.
 - **The end** (`crota.meal`). Four Thralls float around him. Every 10 seconds, from 30 seconds on, he eats one that is still alive, which gives him 5 % of his
   health. The Thralls and their places are from the level script, that he heals himself from them is from the videos, and the numbers are ours. He has no shield there.
-- **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul follows the duel instead of overlapping it.
+- **Not as in the live game, yet:** nobody can help in a clash.
 
 ## Passing the Chalice
 

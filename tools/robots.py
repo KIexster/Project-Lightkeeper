@@ -274,7 +274,7 @@ class Robot:
             self.uses(acts.gun.eid)
             if acts.gun.holder is me and acts.gun.own and dice.random() < 0.1:
                 self.says("cs_OnHitGP2SpaceShip", about=acts.gun.eid)
-        duel, cup = acts.duel, acts.altar or acts.soul or acts.duel and acts.duel.cup
+        duel, cup = acts.duel, acts.altar or acts.duel and acts.duel.cup
         if cup and (not cup.light or cup.who is not me and dice.random() < 0.1):  # he takes it, or it is handed to him
             self.uses(cup.eid)
         if acts.altar and acts.altar.shots and (me not in acts.altar.lit or len(lead.crew.members()) == 1 or dice.random() < 0.05) and dice.random() < 0.1:

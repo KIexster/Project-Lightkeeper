@@ -1556,29 +1556,6 @@ class Routes(unittest.TestCase):
                     self.assertIn("Dungeon.Failed", [c.args[0] for c in session.entity_call.call_args_list])
                     session.rewards.give.assert_not_called()
                     return
-                if "oversoul" in step:
-                    soul = session.acts.soul
-                    self.assertIsNone(session.acts.duel)
-                    self.assertIn(soul.eid, session.in_space)
-                    session.acts.use(soul.eid)
-                    grow = session.later.call_args.args[-1]
-                    session.acts.dead()
-                    grow()
-                    self.assertEqual(soul.light, 0)
-                    hp = session.monsters[soul.boss]
-                    session.damage(soul.boss, {}, 1e9)
-                    self.assertEqual(session.monsters[soul.boss], hp)
-                    self.charge(session, soul)
-                    self.assertEqual(session.acts.struck(soul.boss, None, {}, 1, object()), 0)
-                    session.acts.dead()
-                    self.assertFalse(soul.lit)
-                    self.charge(session, soul)
-                    with patch.object(session.crew, "wipe") as wipe:
-                        soul.expire()
-                        wipe.assert_called_once()
-                        self.assertFalse(soul.lit)
-                        self.assertEqual(session.later.call_args.args[-1], soul.expire)
-                    self.charge(session, soul)
                 session.later.reset_mock()
                 orbs = session.acts.orbs
                 if orbs and orbs.eyes:  # without an orb nothing hurts them
@@ -1617,7 +1594,9 @@ class Routes(unittest.TestCase):
                         session.damage(monster, {}, 1e9)
                     elif "swords" in step and duel.holds(monster):
                         self.clashes(session, duel, monster)
+                        self.oversoul(session, duel)
                         session.damage(monster, {}, 1e9)
+                        self.assertIsNotNone(duel.soul.eid)
                     elif duel and duel.holds(monster):
                         duel.strike(monster, {}, 2101, session)
                         duel.strike(monster, {}, 2101, session)
@@ -1626,11 +1605,6 @@ class Routes(unittest.TestCase):
                 # A skiff can schedule drops after the phase transition.
                 self.assertEqual(sum(call.args[1:] == (index, session.held) for call in session.later.call_args_list), 1)
                 session.held()
-                if "oversoul" in step:
-                    self.assertIsNone(soul.eid)
-                    with patch.object(session.crew, "wipe") as wipe:
-                        soul.expire()
-                        wipe.assert_not_called()
         self.assertEqual(session.step, len(session.story))
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
@@ -2189,7 +2163,35 @@ class Routes(unittest.TestCase):
             session.later.call_args.args[-1]()
         self.assertIn(session, cup.lit)
 
-    def clashes(self, session, duel, boss):
+    def oversoul(self, session, duel):
+        """It comes while he can be hurt. Only the light hurts it, it kills the team at the end, and when Crota goes, it is there no more."""
+        soul, health = duel.soul, session.monsters[duel.boss]
+        for last in (False, True):
+            soul.come()
+            eid, hp = soul.eid, session.monsters[soul.eid]
+            session.damage(eid, {}, 1e9)
+            self.assertEqual(session.monsters[eid], hp)
+            if last:
+                break
+            with patch.object(session.crew, "wipe") as wipe:
+                simfight.clock[0] += 61
+                soul.watch(eid)
+                wipe.assert_called_once()
+            self.assertIsNone(soul.eid)
+            self.assertNotIn(eid, session.in_space)
+            self.assertTrue(duel.holds(duel.boss))  # his shield is up again
+            self.clashes(session, duel, duel.boss, 1)
+        self.charge(session, duel.cup)
+        window = duel.window
+        duel.close(window - 1)
+        self.assertFalse(duel.holds(duel.boss))  # alone: it stays down meanwhile
+        session.damage(eid, {}, 1e9)
+        self.assertIsNone(soul.eid)
+        self.assertEqual(duel.window, window + 1)
+        soul.come()
+        self.assertEqual(session.monsters[duel.boss], health)
+
+    def clashes(self, session, duel, boss, before=0):
         import crota
         portal = duel.portal
         for remaining in (1, 0):
@@ -2213,7 +2215,7 @@ class Routes(unittest.TestCase):
             duel.wake(duel.clashes)
             self.assertEqual(duel.left, remaining)
             self.assertEqual(session.triumphs.count(12802), 1)
-            self.assertEqual(session.triumphs.count(12804), int(not remaining))
+            self.assertEqual(session.triumphs.count(12804), int(before or not remaining))
 
     def test_crota(self):
         self.addCleanup(simfight.clock.__setitem__, 0, simfight.clock[0])
@@ -2226,9 +2228,7 @@ class Routes(unittest.TestCase):
                 list(run.plan)
                 run.arrive()
                 self.assertEqual(sum("swords" in step for step in session.story), 1)
-                self.assertEqual(sum("oversoul" in step for step in session.story), 1)
                 asyncio.run(self.clear_course(session))
-                self.assertIsNone(session.acts.soul)
                 self.assertEqual(session.triumphs.count(17031), 1)
 
     def choir(self, session):

@@ -583,14 +583,13 @@ for dungeon in crota.CROTA:
     final = missions.plan(dungeon)
     who = collections.Counter(enemy[0] for step in final for enemy in step.get("enemies", ()))
     want = collections.Counter(missions.listed(dungeon))
-    who += collections.Counter(enemy[0] for step in final for enemy in step.get("beyond", {}).get("crew", ()))
+    who += collections.Counter(enemy[0] for step in final if "beyond" in step for enemy in (*step["beyond"]["crew"], step["beyond"]["soul"]))
     check("Crota: everybody of the game's list but the four Thralls, which float at the end, and he a second time",
           who - want == collections.Counter([crota.BOSS]) and list((want - who).values()) == [4], True)
     first, last = [at for at, step in enumerate(final) if any(enemy[0] == crota.BOSS for enemy in step.get("enemies", ()))]
-    soul = next(at for at, step in enumerate(final) if any(enemy[0] == crota.SOUL for enemy in step.get("enemies", ())))
     chest = next(crota.missions.place(thing) for thing in missions.script(dungeon).values() if thing["Type"] == "UniversalTreasureBox")
     put = [at for at, step in enumerate(final) if "take" in step]
-    check("Crota, the Oversoul, the inner arena, Crota again at the end", first < soul < put[0] < last == len(final) - 1 and len(put) == 1, True)
+    check("Crota with the Oversoul, the inner arena, Crota again at the end", final[first]["beyond"]["soul"][0] == crota.SOUL and first < put[0] < last == len(final) - 1 and len(put) == 1, True)
     check("he comes back with the health he had", final[first]["until"] == final[last]["starts"], True)
     check("he is put beside the arena, where there is ground", crota.math.dist(final[put[0]]["take"][0], chest) < 45, True)
     check("the last fight is where the chest is", crota.math.dist(final[last]["enemies"][0][1], chest) < 10, True)

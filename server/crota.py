@@ -14,6 +14,7 @@ import combat
 import crew
 import lines
 import missions
+import oversoul
 import prologue
 import shields
 import strikes
@@ -27,6 +28,7 @@ THRALL = re.compile("Thrall_Default")
 DEEP = -500.0  # metres: the abyss is below that
 NEAR = 12.0  # metres
 BOSS, SOUL, HALF = "CE_Hive_Knight_Cleaver_Boss", "CE_Hive_Default_Oversoul_Boss", 0.5
+FLEES = 0.15  # so much of his bar is left when Crota goes, in three videos of the live game (docs/crota.md)
 DARK, LIT = 8192, 12288  # Status_state: CHARGING and CHARGE_END, HiveLamp.RefreshStateMaterial
 # His shield and the swords. From the client: the sword's form (SkillLiteTransformData 10040, the weapon o1040), its light and its heavy blow
 # (SkillInfo 2100 and 2101), where swords lie, and how large the shield is (initMaxShieldRatio of CE_Crota). Ours: all of the next five lines
@@ -107,8 +109,8 @@ def spot_of(things, label):
 
 
 def crota(plan, things):
-    """Outside first: his guards, Crota himself, the Oversoul. Then the inner arena, where he stands once more: the
-    chest is there. The general plan had him last, but outside. Ours: at what health he goes."""
+    """Outside first: his guards, then Crota himself, with the Oversoul while he can be hurt (oversoul.py). Then the inner arena, where he stands
+    once more: the chest is there. The general plan had him last, but outside."""
     fights = [step for step in plan if "enemies" in step]
     boss = next(step for step in fights if step["enemies"][0][0] == BOSS)
     soul = next(step for step in fights if step["enemies"][0][0] == SOUL)
@@ -121,17 +123,15 @@ def crota(plan, things):
         spot = step["enemies"][0][1]
         steps += [{"go": missions.GO, "at": spot, "range": NEAR, "back": back, "floor": spot[1] - 60}, step]
     steps += [{"go": missions.GO, "at": stand, "range": NEAR, "back": back, "floor": stand[1] - 60},
-              {**boss, "until": HALF, "swords": next(key for key, thing in things.items() if name(thing) == INSIDE)},
-              {**soul, "oversoul": next(key for key, thing in things.items() if thing["Type"] == CUP),
-               "fight": f"Charge the Chalice and destroy the Oversoul ({DEADLINE}s)"}]
+              {**boss, "until": FLEES, "swords": next(key for key, thing in things.items() if name(thing) == INSIDE)}]
     points = {name(thing): tuple(missions.place(thing)) for thing in things.values() if re.match(r"内场复活点\d", name(thing))}
     spot, arena = points[max(points)], spot_of(things, "负剑者")  # the last one: on the way there, three of them have no ground
     back = spot, math.atan2(arena[0] - spot[0], arena[2] - spot[2])
     steps.append({"go": missions.GO, "at": spot, "range": NEAR, "back": back, "floor": spot[1] - 60, "take": back})
-    last = {**boss, "starts": HALF, "enemies": [(BOSS, arena, 180.0), *boss["enemies"][1:]]}
+    last = {**boss, "starts": FLEES, "enemies": [(BOSS, arena, 180.0), *boss["enemies"][1:]]}
     # those who are inside come each time that he fetches a sword (Portal); the four Thralls belong to the end
     crew = [enemy for step in inside for enemy in step["enemies"] if not THRALL.search(enemy[0])]
-    next(step for step in steps if "swords" in step)["beyond"] = {"to": back, "crew": sorted(crew, key=lambda enemy: enemy[0] == BEARER)}
+    next(step for step in steps if "swords" in step)["beyond"] = {"to": back, "crew": sorted(crew, key=lambda enemy: enemy[0] == BEARER), "soul": soul["enemies"][0]}
     last["eats"] = [(thing["PrefabID"], tuple(missions.place(thing)), missions.turn(things, thing)) for thing in things.values() if SERF.match(name(thing))]
     return [*steps, last]
 
@@ -553,30 +553,6 @@ class Chalice:
             self.dim(who)
 
 
-DEADLINE = 60  # local estimate, includes time to charge the Chalice
-
-
-class Oversoul(Chalice):
-    """After the first duel. Anyone can take the Chalice, but only the Enlightened can damage the Oversoul."""
-    def __init__(self, session, key):
-        super().__init__(session, key)
-        self.boss = session.fight[0]
-        self.lay()
-        self.arm()
-
-    def arm(self):
-        self.session.later(DEADLINE, self.session.step, self.expire)
-
-    def expire(self):
-        session = self.session
-        if session.acts.soul is self and session.monsters.get(self.boss, 0) > 0:
-            self.back()
-            for player in self.lit:
-                self.dim(player)
-            session.crew.wipe()
-            self.arm()
-
-
 RUNE_MODEL = "s3127"
 
 
@@ -666,7 +642,7 @@ class Altar(Chalice):
 
 class Duel:
     """Crota's shield, which only a sword breaks, for the team of a session. One at a time has a sword. key: that of the sword in the level script. It lies where the Knight behind
-    the portal dies. beyond: see Portal."""
+    the portal dies. beyond: see Portal; its "soul" is the Oversoul."""
     def __init__(self, session, key, beyond):
         self.session, self.key, self.beyond = session, key, beyond
         self.cup = Chalice(session, next(key for key, thing in missions.script(session.dungeon).items() if thing["Type"] == CUP))
@@ -677,6 +653,8 @@ class Duel:
         self.clashes = 0
         self.free = 0.0  # when the client has closed the screen of the last clash
         self.full = 0.0  # what the client shows of it
+        self.soul = oversoul.Oversoul(self, beyond["soul"])
+        self.window = 0  # the number of the time in which he can be hurt: an old timer does nothing
         self.portal = None  # the way to the sword
         self.sword = self.own = None  # the sword that is there, and the slot of his own weapon while he carries it
         self.holder = session  # the session of the player who has it, or had it last
@@ -703,6 +681,16 @@ class Duel:
         if not self.portal:
             self.portal = Portal(session, self, self.beyond)
 
+    def open(self, seconds=None):
+        """His shield is up again after so many seconds from now, whatever was said before. None: until this is called again."""
+        self.window += 1
+        if seconds is not None:
+            self.session.later(seconds, self.session.step, functools.partial(self.close, self.window))
+
+    def close(self, window):
+        if window == self.window:
+            self.rise()
+
     def ward(self, on):
         """The client shows that nothing else hurts him. He goes on fighting, so he is not `immune` (strikes.protect)."""
         self.session.set_map(self.boss, "protectedParts", dict.fromkeys(("all", "body", *combat.weak_spots(BOSS)), int(on)))
@@ -716,6 +704,7 @@ class Duel:
 
     def gone(self, enemy):
         """An enemy is dead."""
+        self.soul.gone(enemy.eid)
         if enemy.prefab_id == BEARER and not self.sword:
             self.lay(tuple(enemy.pos))
 
@@ -795,6 +784,7 @@ class Duel:
 
     def leave(self):
         self.drop()
+        self.soul.leave()
         self.cup.leave()
         if self.portal:
             self.portal, portal = None, self.portal
@@ -821,7 +811,9 @@ class Duel:
         self.holder.triumphs.happened("CustomEnumTrigger", crotaBeakShield=1)
         session.entity_call("Behavior.RpcNotifyShieldExplode", True, 1.0, self.holder.avatar_id.decode(), eid=self.boss)
         self.ward(False)
-        session.later(OPEN + max(0.0, self.free - time.monotonic()), session.step, self.rise)
+        wait = max(0.0, self.free - time.monotonic())
+        self.soul.after(wait)
+        self.open(OPEN + wait)
 
     def end(self, clash):
         """Nobody has said how it ended."""

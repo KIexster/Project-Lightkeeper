@@ -83,6 +83,7 @@ play strikes in threes (enemies, shots, rewards), some come and go, and who find
 | **100**, 60 of them in strikes | **95 %** | **1.6 s** | 45 s | | 1,000 MB |
 
 **So 40 are comfortable, 60 the limit, and 100 too many.** So 40 is what the server takes if the host does not choose (`--most`, the launcher's *Players at most*); he can go up to 60 there. Who comes after that waits in the line.
+Tried with 52 for 40 places: 40 in, 12 in the line, nobody lost. With 48 of whom six left every ten seconds: 20 waited 18 s in the middle, 39 s at most, and all of them got in.
 
 **These are simulated players, one run for each row.** A real game sends more than they do; their shots are put in at the server, so the way of those through the door is not in it; and how much the upload of a
 home takes is not measured, only what the server sends (the column above, at least that much).

@@ -137,9 +137,10 @@ def choices(picks):
     return {key: pick for key, pick in picks.items() if not (rules.ONLINE and pick.get("itemID") == ITEM)}
 
 
-def peaceful(weapon):
-    """On an open server it does nothing to other players until its numbers are balanced (Klex). Enemies do not know the difference."""
-    return rules.ONLINE and weapon == WEAPON
+def peaceful(session, number):
+    """On an open server it does nothing to other players until its numbers are balanced (Klex). Enemies do not know the difference. number: that of the
+    hit. What it has fired is still its own when he has another weapon in his hands by then."""
+    return rules.ONLINE and (session.ammo.get(session.slot, (None, ""))[1] == WEAPON or number in session.abilities.blasts or number in session.exotics.bonds.fired)
 
 
 def for_client():

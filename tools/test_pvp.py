@@ -72,6 +72,27 @@ class Players(unittest.TestCase):
                     self.assertEqual(self.lost(self.b) > before, hurts)
             self.assertEqual(told.count("ShowTips"), 0 if hurts else 1)
 
+    def test_telesto_and_another_weapon_in_between(self):
+        """What it has fired does nothing either when he has a rocket launcher in his hands by then."""
+        import rules
+        import telesto
+        slot = self.a.slot
+        target = {prologue.KEY_TARGET_ID: self.b.avatar_id.decode(), combat.KEY_HIT_POS: [0.0, 1.0, 0.0]}
+
+        def rpc(command, data):
+            self.a.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.a.avatar_id, [[self.a.avatar_id.decode(), command, data]])
+        for online in False, True:
+            self.a.ammo[slot][1] = telesto.WEAPON
+            self.b.combat.recover(self.b.characters.role) if self.b.combat.dead else None
+            with patch.object(rules, "ONLINE", online):
+                self.a.abilities.spell({combat.KEY_ID: 900 + online, telesto.KEY_SPELL: telesto.BLAST})
+                self.a.exotics.bonds.flies({combat.KEY_ID: 910 + online, telesto.KEY_BULLET: telesto.BULLET, telesto.KEY_SOURCE: 920})
+                self.a.ammo[slot][1] = "pvp1003"
+                for number in 900 + online, 910 + online:
+                    self.b.combat.hurt, self.b.combat.life, self.b.combat.dead = 0.0, dict(self.b.combat.full), False
+                    rpc(prologue.CMD_HIT, {combat.KEY_ID: number, 0: [target]})
+                    self.assertEqual(self.lost(self.b) > 0, not online, (online, number))
+
     def lost(self, one):
         return sum(one.combat.full.values()) - sum(one.combat.life.values())
 

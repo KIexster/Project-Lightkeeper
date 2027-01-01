@@ -117,8 +117,8 @@ class Pvp:
             return None
         return who if who.space_id == me.space_id else None
 
-    def hit(self, eid, hit, explosion, spell):
-        """A shot has hit something, or an effect of an ability (spell: its number). Returns whether that was a player: then it is nobody else's business, whatever it did to him."""
+    def hit(self, eid, hit, explosion, spell, number=None):
+        """A shot has hit something, or an effect of an ability (spell: its number; number: that of whatever it was). Returns whether that was a player: then it is nobody else's business, whatever it did to him."""
         me = self.session
         if eid not in me.others.shown:
             return False
@@ -126,7 +126,7 @@ class Pvp:
         if not who or me.combat.dead or not me.arrived or not who.arrived:
             return True
         alive, weak, how = not who.combat.dead, False, None
-        if spell is None and telesto.peaceful(me.ammo.get(me.slot, (None, ""))[1]):  # also when it goes off: that is no spell of his here
+        if spell is None and telesto.peaceful(me, number):
             if not self.told:
                 self.told = True
                 me.entity_call("ShowTips", PEACEFUL, {}, eid=me.avatar_id)

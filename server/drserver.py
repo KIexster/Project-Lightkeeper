@@ -452,6 +452,7 @@ async def main():
         log(f"voice: the node is at {voice.NODE.address}")
     if a.open:
         players.MOST, gate.DB.calm = a.most, True
+        rules.release()  # now: later the files may be newer than what runs
         if rules.LEFT_OUT:
             log("not on an open server: " + ", ".join(rules.LEFT_OUT))
         address, _, port = a.open.rpartition(":") if a.open.count(":") == 1 or "]:" in a.open else (a.open, "", "")

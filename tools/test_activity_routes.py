@@ -14,6 +14,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight
 import activities
 import breakin
+import courses
 import crota
 import matches
 import menace
@@ -2007,6 +2008,26 @@ class Routes(unittest.TestCase):
                 self.assertTrue(acts.brings(acts.step, session))
                 beats(11)
                 session.combat.wound.assert_called_once()
+                session.landed, session.took_off, session.position = False, (1.0, 2.0, 3.0), (5.0, -40.0, 3.0)  # he jumps beside an edge
+                with patch.object(session, "later") as later:
+                    acts.lets_go(session)
+                    self.assertEqual(acts.laid, (1.0, 2.0, 3.0))
+                    self.assertEqual(later.call_args.args[0], courses.RETURNS)
+                    back = later.call_args.args[2]
+                    first = acts.cell
+                    back()  # nobody has taken it
+                    self.assertEqual((acts.laid, later.call_count), (tuple(acts.kind[2]), 1))
+                    self.assertNotIn(first, session.guids)
+                    acts.use(acts.cell)
+                    self.assertTrue(acts.own)
+                    session.landed = True
+                    acts.lets_go(session)
+                    there = acts.laid
+                    back()  # that was the time of the one before
+                    self.assertEqual(acts.laid, there)
+                    acts.use(acts.cell)
+                    later.call_args.args[2]()  # he has it in his hands
+                    self.assertTrue(acts.own)
                 other = Mock()
                 other.combat.dead, other.position = False, (0.0, 0.0, 0.0)
                 with patch.object(session.crew, "members", return_value=[session, other]), patch.object(
@@ -2022,9 +2043,10 @@ class Routes(unittest.TestCase):
                     session.next_step(index)  # from the start: it is there again, and his teammate takes it from where he dies
                     acts.use(acts.cell)
                     session.next_step(index + 1)
-                    session.combat.dead = True
+                    session.combat.dead, session.combat.ghost = True, (7.0, 8.0, 9.0)
+                    session.position = 7.0, -90.0, 9.0  # he has fallen
                     acts.dead(session)
-                    self.assertTrue(acts.cell and acts.laid and not acts.fell)
+                    self.assertEqual((acts.laid, acts.fell, bool(acts.cell)), ((7.0, 8.0, 9.0), False, True))
                     session.combat.dead = False
                     session.next_step(next(i for i, step in enumerate(session.story) if "paired" in step))
                     other.position = acts.step["paired"]

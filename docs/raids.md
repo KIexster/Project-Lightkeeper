@@ -28,6 +28,8 @@ altar of this side is charged, too. In each round there are two circuit breakers
   (5:04) is missing. When he who carries it dies, it lies there for the others.
 - **Putting things down**: the client shows that button only if `InteractAvatar_transformID` is set, and then says `InteractAvatar.ExitTransform`. Before, nobody
   could put down a battery, also not in The Menace Above and in Lift Chase, and it was seen twice, in his hands and above its base.
+  Who is in the air leaves it on the last ground that he had, who has died where his Ghost is. If nobody takes it for 90 seconds (ours), it is at its
+  base again, so nobody can lose it for good.
 
 **The blue orb of Issakis's Tabernacle, harder form** (`tabernacle.Orbs`, from [this video](https://www.youtube.com/watch?v=MoVkISMbXNk) 26:12-29:30 and
 [this one](https://www.youtube.com/watch?v=KHZuWgxXDvw) 29:05-32:25). Two orbs lie in the arena from the first Scorch Cannons on. Who takes one has "Ether

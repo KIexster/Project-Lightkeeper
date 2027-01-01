@@ -90,6 +90,7 @@ PILLAR = "DynamicPillar"  # the client shows it only if it has seen it closed fi
 LOOKS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "customDestroyEffect", "destroyWhenBroken",
          "ignoredByMonster", "canBeExplode", "materialIDOnDestroy")
 CARRY = "10008"  # SkillLiteTransformData: he carries a power cell with a shield
+RETURNS = 90.0  # seconds that it lies where somebody has put it down; the time of the sword in Crota's hall (crota.RETURN_SECONDS)
 CELL = "Raid1BarrierBattery"  # SunshinePrefabData, as the level script says
 ACCESS, GRAB = 1000028, 41  # BuffLiteData: he has the Access Key; InteractData: "Take", the client itself asks for it at a RaidHopeKey
 SHAPE = ("translation", "position", "rotation", "direction")  # what create_in_space says
@@ -938,11 +939,18 @@ class Acts:
             **strikes.usable(84, 200045, (), pickUpLiteTransformID=int(CARRY)), **more}, spot)
 
     def lets_go(self, who):
-        """He puts the power cell down where he stands: the round button beside its card. Everybody can take it from there."""
+        """He puts the power cell down where he stands: the round button beside its card. Everybody can take it from there. Not in the air, where nobody
+        would get to it: on the last ground that he had under his feet, and where his Ghost is if he has died."""
         if self.own and self.carrier is who:
-            self.put_down()
-            self.laid = tuple(who.position or self.kind[2])
-            self.cell = self.power_cell(self.laid, GuideUI_visible=1, GuideUI_style=1, GuideUI_offset=[0, 1.0, 0])
+            self.lay_cell(who.combat.ghost if who.combat.dead else who.position if who.landed else who.took_off or who.position)
+
+    def lay_cell(self, spot):
+        """It lies there. If nobody takes it for a long time, perhaps nobody can, and it is at its base again."""
+        self.put_down()
+        self.laid = tuple(spot or self.kind[2])
+        cell = self.cell = self.power_cell(self.laid, GuideUI_visible=1, GuideUI_style=1, GuideUI_offset=[0, 1.0, 0])
+        if self.laid != tuple(self.kind[2]):
+            self.session.later(RETURNS, self.session.step, lambda: self.session.acts is self and self.laid and self.cell == cell and self.lay_cell(self.kind[2]))
 
     def put_down(self):
         """It is where it belongs, or lost."""

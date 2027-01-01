@@ -1,5 +1,5 @@
 """Robots fight on the Front Lines (server/frontlines.py, fronttasks.py), to find faults before a player does: one to four players who come late, leave in the
-middle of it, go far away and come back, die, hold the places, destroy what is to be destroyed, use the terminals and carry batteries. No game, no network, nothing is saved; docs/robots.md.
+middle of it, go far away and come back, die, hold the places, destroy what is to be destroyed, use the terminals, shoot mines and carry batteries. No game, no network, nothing is saved; docs/robots.md.
 
     python -I tools/robots_front.py                 a minute, always the same fights (seed 1)
     python -I tools/robots_front.py --seed 7 --only 10030104
@@ -29,6 +29,7 @@ import test_frontlines  # noqa: E402
 import contracts  # noqa: E402
 import frontbatteries  # noqa: E402
 import frontlines  # noqa: E402
+import frontmines  # noqa: E402
 import fronttasks  # noqa: E402
 import strikes  # noqa: E402
 
@@ -55,6 +56,7 @@ class Screen:
     def __init__(self, fight, one):
         self.fight, self.places, self.aims, self.scenery, self.tasks, self.behind = fight, {}, {}, set(), set(), 0
         self.rays, self.panels, self.dark = {}, {}, 0
+        self.mines, self.unlike = {}, 0  # those that are whole, and for how long they have been others than there are
         self.links, self.wait = set(), 0  # beams between two things, and for how long they have been wrong
         self.batteries, self.doors, self.sockets, self.wrong = {}, {}, {}, 0  # what the client knows of each
         self.barrier = ("InteractWeaponEntity", self.batteries), ("EffectDoor", self.doors), ("InteractSubmitorEntity", self.sockets)
@@ -74,6 +76,8 @@ class Screen:
                 self.links.add(eid)
             elif kind == "InteractEntity":
                 self.panels[eid] = args[0]
+            elif kind in frontmines.LOOKS:
+                self.mines[eid] = props["entityKey"]
             for name, there in self.barrier:
                 if kind == name:
                     there[eid] = dict(props)
@@ -81,6 +85,8 @@ class Screen:
 
         def set_props(eid, props, *more, **others):
             self.places.get(eid, {}).update(props)
+            if props.get("Status_state") == frontmines.BROKEN:
+                self.mines.pop(eid, None)
             if eid == one.avatar_id and "InteractAvatar_carryEntityID" in props:
                 self.fight.hands[one] = props["InteractAvatar_carryEntityID"]
             for _, there in self.barrier:
@@ -94,6 +100,7 @@ class Screen:
             self.links.discard(eid)
             self.rays.pop(eid, None)
             self.panels.pop(eid, None)
+            self.mines.pop(eid, None)
             for _, there in self.barrier:
                 there.pop(eid, None)
             return remove(eid, *more)
@@ -216,6 +223,11 @@ class Fight(test_frontlines.Players):
             if task.used != (before or counts):
                 self.fault("a terminal does nothing" if counts else "a terminal counts though he can't use it")
             one.position = stood
+        if screen.mines and self.dice.random() < often:
+            eid = self.dice.choice([*screen.mines])
+            counts = one.frontlines.joined and not one.combat.dead
+            if one.frontlines.hit(eid) != counts or (eid in screen.mines) == counts:
+                self.fault("a shot at a mine is lost" if counts else "a shot at a mine counts though he is not in the fight")
         if screen.rays and self.dice.random() < often:
             one.frontlines.touched(self.dice.choice([*screen.rays]))
 
@@ -280,7 +292,7 @@ class Fight(test_frontlines.Players):
             screen = self.screens[one]
             if len(screen.tasks) > 1 or len(screen.places) > 1:
                 self.fault("two tasks or places at once")
-            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks or screen.rays or screen.links or screen.panels or screen.batteries or screen.doors or screen.sockets):
+            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks or screen.rays or screen.links or screen.panels or screen.batteries or screen.doors or screen.sockets or screen.mines):
                 self.fault("something stays when the fight is over")
             # What a new step brings comes with the next tick
             screen.behind = screen.behind + 1 if sorted(screen.aims.values()) != left else 0
@@ -292,6 +304,10 @@ class Fight(test_frontlines.Players):
                     self.fault(f"other lasers: {len(screen.rays)} on the screen, {len(task.rays)} on")
             else:
                 screen.dark = 0
+            if field := getattr(task, "mines", None):
+                screen.unlike = screen.unlike + 1 if sorted(screen.mines.values()) != sorted(field.live) else 0
+                if screen.unlike == 3:
+                    self.fault(f"other mines: {len(screen.mines)} on the screen, {len(field.live)} there")
             if things := getattr(task, "batteries", None):
                 want = ([things.holder is None] if things.spot else [], [strikes.SHUT if things.left else strikes.OPEN])
                 seen = [battery["visible"] for battery in screen.batteries.values()], [door["Status_state"] for door in screen.doors.values()]

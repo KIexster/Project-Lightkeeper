@@ -25,18 +25,38 @@ FLEES = 0.6  # of his health is left when he flees from the device
 NEAR = 20.0  # metres from these points, or half of that from him. The first one is 17 from where he stands, on the platform above him
 
 
-class Transport(Plan):
-    def __init__(self, front, race):
-        self.things = {fights.name(thing): thing for thing in steps.level(SCRIPT).values()}
+class Chase(Plan):
+    """A fight with a Captain who flees (fugitive.py), for this one and for "Trap Removal" (fronttraps.py)."""
+    def __init__(self, front, script, race, plan):
+        self.things = {fights.name(thing): thing for thing in steps.level(script).values()}
         self.captain = fugitive.Fugitive(front, CAPTAIN)
         self.at = None  # where he has fled to
-        super().__init__(front, SCRIPT, race, STEPS)
+        super().__init__(front, script, race, plan)
 
     def points(self, name):
         return [list(each["Property"]["node"]) for each in self.things[name]["Property"]["nodeList"]]
 
     def spot(self, name):
         return tuple(missions.place(self.things[name]))
+
+    def go_on(self):
+        """Those of a step who have not come yet come with the next one: he does not wait for them."""
+        late = [group for wave in self.front.waiting for group in wave] if self.number >= 0 else []
+        super().go_on()
+        if late and not self.full:
+            self.front.waiting = [[*(self.front.waiting or [[]])[0], *late]]
+        self.front.coming = self.number > 0 and bool(self.front.waiting)  # as soon as there is room, however many of the others live
+
+    def over(self):
+        """He is dead, and the others flee."""
+        self.front.people[0].remove()
+        self.clear()
+        self.number = len(self.steps)
+
+
+class Transport(Chase):
+    def __init__(self, front, race):
+        super().__init__(front, SCRIPT, race, STEPS)
 
     @property
     def goal(self):
@@ -46,12 +66,7 @@ class Transport(Plan):
         return self.spot("前线队长") if self.number < CHASE else tuple(self.points(END)[0])
 
     def go_on(self):
-        """Those of a step who have not come yet come with the next one: he does not wait for them."""
-        late = [group for wave in self.front.waiting for group in wave] if self.number >= 0 else []
         super().go_on()
-        if late and not self.full:
-            self.front.waiting = [[*(self.front.waiting or [[]])[0], *late]]
-        self.front.coming = self.number > 0 and bool(self.front.waiting)  # as soon as there is room, however many of the others live
         if self.number == SHANKS:  # the text names them, so they come at once
             wave, = self.front.waiting
             self.front.crowds += [self.captain.bring(*group) for group in wave if SHANK in group[0]]
@@ -61,10 +76,8 @@ class Transport(Plan):
         self.show()
         if self.captain.look(alive, FLEES if self.number < SHANKS else 0.0, self.number in (CHASE, SHANKS)):
             self.follow(alive)
-        elif not self.captain.coming():  # he is dead, and the others flee
-            self.front.people[0].remove()
-            self.clear()
-            self.number = len(self.steps)
+        elif not self.captain.coming():
+            self.over()
         if not self.full:
             self.tell(self.steps[self.number].text)
         return True

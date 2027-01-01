@@ -15,6 +15,7 @@ import diaries  # noqa: E402
 import enemies  # noqa: E402
 import fights  # noqa: E402
 import frontlines  # noqa: E402
+import frontmines  # noqa: E402
 import frontbatteries  # noqa: E402
 import fronttasks  # noqa: E402
 import hotfix  # noqa: E402
@@ -682,6 +683,58 @@ class Tasks(Alone):
             things.last = last
             self.assertEqual(things.falls(), want)
 
+    def test_mines(self):
+        """Who touches a beam or comes near a mine sets it off, who shoots from far away is not hurt, and it is gone for everybody."""
+        self.addCleanup(patch.stopall)
+        patch.object(fronttasks, "of", lambda *args: None).start()  # without the Captain: test_fronttraps.py has him
+        self.session.spaceno = 100202
+        self.start(10020201)
+        self.wait()
+        hurt = []
+        self.session.combat.wound = lambda who, amount, *rest: hurt.append(amount)
+        self.session.combat.full = {"hp": 250.0, "shield": 500.0}
+        field = frontmines.Mines(self.mine.front, "JSM_Frontline_station_01")
+        field.lay("陷阱初始组", 19.6)
+        wires = [key for key, mine in field.live.items() if mine[0] == frontmines.WIRE]
+        ground = [key for key, mine in field.live.items() if mine[0] == frontmines.GROUND]
+        self.assertEqual((len(wires), len(ground)), (4, 4))
+        for key in wires:
+            _, place, end = field.live[key]
+            self.assertTrue(1.0 <= math.dist(place, end) <= frontmines.LONGEST and end[1] >= 19.5, (place, end))
+        self.session.position = (-380.0, 20.0, 260.0)
+        now = simfight.clock[0]
+        field.tick(now)
+        there = field.shown[self.session][1]
+        self.assertEqual((len(there), len(field.live)), (8, 8))
+        far = next(eid for eid, key in there.items() if key == ground[0])
+        self.assertTrue(field.hit(self.session, far))
+        self.assertFalse(field.hit(self.session, far))
+        self.assertEqual((hurt, self.world[far]["Status_state"], far in self.gone), ([], frontmines.BROKEN, False))
+        simfight.clock[0] += 2
+        field.tick(simfight.clock[0])
+        self.assertIn(far, self.gone)
+        # near one in the ground: it warns, and who stays is hurt
+        alone = max(ground[1:], key=lambda key: min(math.dist(field.live[key][1], field.live[other][1]) for other in field.live if other != key))
+        eid = next(eid for eid, key in there.items() if key == alone)
+        self.session.position = field.live[alone][1]
+        field.tick(simfight.clock[0])
+        self.assertEqual((self.world[eid]["Status_state"], alone in field.live), (frontmines.PRE_ACTIVE, True))
+        before = len(hurt)
+        simfight.clock[0] += frontmines.WARNS + 0.1
+        field.tick(simfight.clock[0])
+        self.assertFalse(alone in field.live)
+        self.assertGreater(len(hurt), before)
+        # the middle of a beam
+        wire = next(key for key in wires if key in field.live)
+        _, place, end = field.live[wire]
+        x, y, z = [(a + b) / 2 for a, b in zip(place, end)]
+        self.session.position = (x, y - 1.0, z)
+        field.tick(simfight.clock[0])
+        self.assertNotIn(wire, field.live)
+        made = [eid for eid in self.made if eid.startswith((b"TripMine", b"DeadBombMine"))]
+        field.end()
+        self.assertEqual([eid for eid in made if eid not in self.gone], [])
+
     def test_taken_once(self):
         """A device that is taken stays so, however long the enemies there still live."""
         self.session.spaceno = 100301
@@ -827,6 +880,7 @@ class Players(unittest.TestCase):
         one.position, one.arrived, one.last_seen = (5000.0, 0.0, 0.0), True, simfight.clock[0]
         one.conditions.unlocked = lambda number: True
         one.combat.wound = lambda *args, **more: None
+        one.combat.full = {"hp": 250.0, "shield": 500.0}
         self.proto.sessions[aid] = one
         one.enemies.arrive()
         one.frontlines.opening = opening
@@ -1010,7 +1064,8 @@ class Together(Players):
 
     def next_wave(self, *who):
         """The wave is dead, and the first of them gets the next one. The others have not looked since."""
-        who[0].frontlines.open(10020201)  # one that is only a fight
+        patch.object(fronttasks, "of", lambda *args: None).start()  # only a fight
+        who[0].frontlines.open(10020201)
         self.go(*who)
         self.tick()
         self.tick()

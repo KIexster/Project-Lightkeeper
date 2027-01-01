@@ -122,6 +122,7 @@ Without the game: `tools/test_clips.py`, `tools/test_roaming.py` and `loader/tes
 | `field` | `seconds` | `radius`, `every`, `damage`, `heal`, the shares of `boost` for everybody in it, and `lingers`: so many seconds longer for who has left it |
 | `bubble` | `seconds`, `life` | |
 | `throw` | `damage` | `delay` (seconds until it leaves the hand), `speed`, `range`, `width`: only for a `cast`. `look` flies to the first enemy on the line that he looks along, and the rules for `hit` follow |
+| `thread` | `seconds` | `damage`, `heal`, `every` (0.3), `range` (25), `angle` (60, the whole cone), `most` (3), `repair` (5), `stacks` (5): only for a `cast`. `look` joins his right hand to the nearest enemies and allies in front of him. Every `every` seconds an enemy takes `damage`, and an ally gets one more stack of `heal` a second, which last for `repair` seconds. Who plays alone mends himself while an enemy is on a thread |
 | `ricochet` | `damage` | `bounces`, `radius`, `speed` (metres a second), `overshield` and its `seconds`: from who was hit on to the nearest one not hit yet, once for each use. `look` is what flies |
 
   Every rule can have `near` (metres: only if an enemy is so near him), `at` (`self`, `target`, `ahead`), `look` (an effect of the game, a row of BaseModel) and `again` (seconds until it works again).

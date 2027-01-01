@@ -10,7 +10,8 @@ begins as Wolf.
 | What | Live | Here | Why |
 |---|---|---|---|
 | Antonio | not in the game | a character like the others, from the first login | Ours |
-| His abilities, talents and passive | never published | those of Gwynn (h103) | borrowed: also a Void Warlock |
+| His first ability | never published (2513) | Ecological Shaping: threads of nanites to enemies and allies in front of him (`thread`) | what it does from the names in his scripts, the numbers Ours |
+| His second ability, talents and passive | never published | those of Gwynn (h103) | borrowed: also a Void Warlock |
 | His Super | never published (520) | Nova Warp: he goes where he likes, gathers blasts and blinks (`roam`) | Ours |
 | How he moves, his pictures | none | those of Tan-2 (h104) | `own_body.c` knows how to draw another body over hers |
 | His weapons | none | auto rifle `aw01c02`, machine gun `aw16c01` | what his own unfinished row in the client begins with |
@@ -59,11 +60,38 @@ On 2027-01-01, with touch controls and without a window, on a copy of a save, in
   client fails in `_OnWorldPhysicsReady` and there is no player at all.
 - The only script error (ImpressionData 48018) is there without him, too. A run without the emulator reaches the first frame.
 
-Not seen: a blast that is held, enemies, other players, the seven tests of `test_roster.py` that need Python 3.11.
+Not seen: a blast that is held, other players, the seven tests of `test_roster.py` that need Python 3.11.
+
+## Ecological Shaping
+
+The client has the name of his first ability (2513) and effects that were meant for him (`e111a1_*` in BaseModel, all pictures of other characters, some with a red
+`temporaryRGB`), but no row in SkillInfo. The names in his scripts tell what it did: threads of nanites from his right hand to whoever is in a cone of 25 m in front
+of him, enemies and allies apart, every 0.3 seconds, and Nano Repair for allies: 5 seconds, up to 5 times. This is `thread`, a rule of docs/new-characters.md:
+
+- It is a `blank` ability. Two rules of the same kind: one hurts and heals with the red thread `e111a1_line`, the other only shows the violet `e102s1_line` beside it.
+- The client draws them with `SFX.PlayLinkEffectByServer` (`Scenery.link`): an effect between a bone of his and one of somebody else, that follows both.
+  It refuses the whole call if an offset is None (`ConvertError`, "need tuple"), and the context has to be a list; nine arguments are enough.
+- OURS: 60 damage a time to three enemies at most, 12 health a second for each stack, 3 seconds, a cooldown of 25, the cone of 60 degrees, and that who plays
+  alone mends himself. Live it used the energy of his passive, which is not there yet.
+- `first.dat` is made from Nova Warp, like those of his Super: the charge, and the end of the blast.
+
+Seen in the game on 2027-01-01, in space 100201, with three enemies that the console put 9 m ahead: both threads go from his hand to each of them for 3 seconds,
+magenta where they lie over each other, and each gets ten hits (743 at level 120 of the save). No script error. Other effects that work there: `e105a2_link` and its like, in the
+blue of Arc. Not seen: an ally who is healed, a strike.
+
+## Standing still in the Super, and his hands
+
+`super-hold.dat` was one still pose. Now it is the player's own loop of 6 seconds (180 pictures; the file's last one is its first again and is left out): he
+goes up and down by 3 cm and breathes. The loader had room for it already: it plays the stance again and again, goes over to `super-move*.dat` while he moves
+and back when he stands. In the game it is small, as it was made, and goes round without a jump.
+
+Both hands were bent inwards, for two reasons. The joint of the wrist had been put 1.2 cm (`body.osm`) and 2 cm (`super.osm`) too near the palm, seen by comparing
+slices of the hand with those of the Osiris body: 10 degrees in every movement, those of the game too. And the movements themselves bend the wrist by up to
+58 degrees; that is taken back to nearly straight in all clips of his. A wrist that bends the other way is left as it is.
 
 ## Open
 
-- His own skills: 2513, 2705/2708, the passive 2565 and the Super 520 with 584. They need rows, and a module for what they do.
+- His own skills: 2705/2708, the passive 2565 and the Super 520 with 584. They need rows, and a module for what they do.
 - The client asks for voice lines of his own (`char_antonio_combat_super_0060`). Whether its packs have any has not been looked at.
 - His effects (Void and SIVA), pictures of his own and a switch in the launcher.
 - The film of the most valuable player and the results screen.

@@ -36,6 +36,10 @@ DO = {
     # field, shares: for who is in it, and so many seconds longer once he has left it
     "throw": {"damage": DAMAGE, "speed": (5.0, 100.0, 30.0), "range": (2.0, 60.0, 25.0), "width": (0.2, 5.0, 1.5), "delay": (0.0, 2.0, 0.2)},
     # after so many seconds something flies out of his hand, to the first one on the line that he looks along, or as far as it goes. The rules for "hit" follow
+    "thread": {"damage": HEALTH, "heal": HEALTH, "seconds": SECONDS, "every": (0.2, 5.0, 0.3), "range": (2.0, 60.0, 25.0), "angle": (5.0, 180.0, 60.0),
+               "most": (1.0, 8.0, 3.0), "repair": (1.0, 30.0, 5.0), "stacks": (1.0, 10.0, 5.0)},
+    # "look" joins his right hand to whoever is in front of him, enemies and allies apart (most of each, angle: the whole cone), and again and again something goes
+    # along it: damage for an enemy; for an ally one more "stack" of healing each second, for "repair" seconds from the last one
     "ricochet": {"bounces": (1.0, 8.0, 3.0), "radius": (1.0, 30.0, 12.0), "damage": DAMAGE, "speed": (5.0, 100.0, 25.0), "overshield": HEALTH,
                  "seconds": (0.1, 60.0, 6.0)},  # from who was hit on to the next one, each of them once; overshield: for him, for each hit, the first one too
     "reload": {"share": (0.0, 1.0, 1.0)},  # bullets go from the reserve into the weapon in his hand: this share of its magazine
@@ -60,8 +64,8 @@ def check(rules, name, moments=WHEN):
                 "of": rule.get("of", "first" if name == PASSIVE else name), "again": rule.get("again", 0.0)}
         if done["at"] not in AT or done["at"] == "target" and rule["when"] == "cast":
             raise ValueError(f"{where}: at has to be one of {', '.join(AT)}, and a cast has no target")
-        if done["do"] == "throw" and rule["when"] != "cast":
-            raise ValueError(f"{where}: a throw begins with a cast")
+        if done["do"] in ("throw", "thread") and rule["when"] != "cast":
+            raise ValueError(f"{where}: a {done['do']} begins with a cast")
         if done["do"] == "ricochet" and rule["when"] == "cast":
             raise ValueError(f"{where}: a ricochet begins at somebody who was hit")
         if done["look"] is not None and not isinstance(done["look"], str) or done["of"] not in PLACES:
@@ -193,7 +197,7 @@ class Made:
                     self.ricochet(rule, monster, skill)
                     continue
                 getattr(self, "do_" + rule["do"])(rule, tuple(spot), skill, (place, n))
-                if rule["look"] and rule["do"] not in ("field", "bubble", "throw"):
+                if rule["look"] and rule["do"] not in ("field", "bubble", "throw", "thread"):
                     self.scenery.flash(rule["look"], spot, size=rule.get("visualScale", 1.0))
 
     def grown(self, amount, skill):
@@ -305,6 +309,67 @@ class Made:
             self.every(rule["every"], rule["seconds"], works)
         if rule["look"]:
             self.scenery.effect(key, rule["look"], spot, rule["seconds"])
+
+    def cone(self, rule, all_of):
+        """Who of them, [(who, where)], is in front of him, the nearest first. He looks along the ground, so how high they are only counts for how far."""
+        here, yaw, found = self.session.position, self.session.yaw, []
+        for who, spot in all_of:
+            x, z = spot[0] - here[0], spot[2] - here[2]
+            aside = abs((math.atan2(x, z) - yaw + math.pi) % (2 * math.pi) - math.pi) if x or z else 0.0
+            if (away := math.dist(here, spot)) <= rule["range"] and aside <= math.radians(rule["angle"]) / 2:
+                found.append((away, who))
+        return [who for _, who in sorted(found, key=lambda one: one[0])[:int(rule["most"])]]
+
+    def do_thread(self, rule, spot, skill, key):
+        until, space, tied, mending = self.now + rule["seconds"], self.session.spaceno, {}, {}
+        for one in [one for one in self.fields if getattr(one[3], "key", None) == key]:  # the next one takes the place of the last
+            self.fields.remove(one)
+            getattr(one[3], "over", lambda: None)()
+
+        def gone():
+            return self.fight.dead or self.session.spaceno != space or self.traits.kit is not self
+
+        def untie(whom=None):
+            for who in list(tied) if whom is None else [who for who in whom if who in tied]:
+                if tied.pop(who):
+                    self.scenery.link(f"{key[0]}_{key[1]}_{who.decode()}", "", who, 0.0)
+
+        def pulse():
+            if gone() or self.now >= until - 0.01:
+                untie()
+                return
+            enemies = self.cone(rule, [(enemy.eid, enemy.pos) for enemy in self.foes()])
+            allies = self.allies(rule["range"])
+            friends = self.cone(rule, [(one, one.session.position) for one in allies])
+            if rule["heal"] and not self.allies(math.inf):  # OURS: who plays alone mends himself, if there is an enemy to draw on
+                mended = [self.traits] if enemies else []
+            else:
+                mended = friends if rule["heal"] else []
+            now = [*enemies, *[one.session.avatar_id for one in friends if rule["heal"]]]
+            untie([who for who in tied if who not in now])
+            for who in now:
+                if who not in tied:
+                    tied[who] = bool(rule["look"])
+                    if rule["look"]:
+                        self.scenery.link(f"{key[0]}_{key[1]}_{who.decode()}", rule["look"], who, until - self.now)
+            for who in enemies if rule["damage"] else ():
+                self.strike(who, self.grown(rule["damage"], skill), skill, skill)
+            for one in mended:
+                count, last = mending.get(one.session.avatar_id, (0, 0.0))[:2]
+                mending[one.session.avatar_id] = (min(int(rule["stacks"]), (count if last > self.now else 0) + 1), self.now + rule["repair"], one)
+
+        def mend():
+            for who, (count, last, one) in list(mending.items()):
+                if last + 0.01 < self.now or self.session.spaceno != space or one.session.combat.dead:
+                    del mending[who]
+                else:
+                    one.session.combat.heal(self.grown(rule["heal"], skill) * count)
+        pulse.key = mend.key = key
+        pulse.over = untie
+        pulse()
+        self.every(rule["every"], rule["seconds"] + rule["every"], pulse)  # once more at the end, to untie everybody
+        if rule["heal"]:
+            self.every(1.0, rule["seconds"] + rule["repair"], mend)
 
     def do_bubble(self, rule, spot, skill, key):
         self.barrier(key, 1, spot, rule["seconds"], self.grown(rule["life"], skill), "e07327")

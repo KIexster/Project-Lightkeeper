@@ -406,6 +406,56 @@ class RosterTests(unittest.TestCase):
             self.assertEqual({what for what, _ in was}, {"knife"})
             self.assertGreaterEqual(was[-1][1], 19)
 
+    def test_thread(self):
+        """Whom it joins, how often it hurts, when it lets go, and who is mended."""
+        done, links, clock = [], [], [100.0]
+        rule = {"when": "cast", "do": "thread", "seconds": 3, "damage": 60, "heal": 10, "look": "line", "most": 2}
+        said = roster.check({**GOOD, "kit": {"like": "h103", "first": {"blank": True, "rules": [rule]}}}, "h901")
+        for wrong in {"when": "hit"}, {"angle": 200}, {"most": 0}:
+            with self.assertRaises(ValueError):
+                roster.check({**GOOD, "kit": {"like": "h103", "first": {"rules": [{**rule, **wrong}]}}}, "h901")
+        spots = {b"A": (0.0, 0.0, 12.0), b"B": (1.0, 0.0, 6.0), b"C": (0.0, 0.0, -3.0), b"D": (0.0, 0.0, 30.0), b"E": (9.0, 0.0, 3.0), b"F": (0.0, 0.0, 20.0)}
+
+        def player(name, spot):
+            combat = types.SimpleNamespace(dead=False, heal=lambda amount: done.append((name, amount)))
+            return types.SimpleNamespace(session=types.SimpleNamespace(position=spot, yaw=0.0, avatar_id=name, combat=combat, spaceno=1, relics=types.SimpleNamespace(
+                level=lambda skill: 1), abilities=types.SimpleNamespace(place={11: "activeSkill_1"}.get)), role="h103", owner="h901", weak=False)
+        me, friends = player(b"me", (0.0, 0.0, 0.0)), []
+        me.scenery = types.SimpleNamespace(link=lambda key, look, target, seconds: links.append((target, look)))
+        with mock.patch.dict(kits.KITS, {"h103": type("Base", (kits.Kit,), {"show": lambda me: None})}), \
+                mock.patch.object(kits.Kit, "notify", lambda me: None), mock.patch.object(kits, "time", types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0])):
+            his = me.kit = roster_kit.of(me, said["parts"])
+            his.foes = lambda: [types.SimpleNamespace(pos=at, eid=who) for who, at in spots.items()]
+            his.allies = lambda radius, center=None: friends
+            his.strike = lambda monster, amount, skill, place=None: done.append((monster, amount))
+            his.second = lambda: None
+
+            def after(seconds):
+                for _ in range(round(seconds / 0.1)):
+                    clock[0] += 0.1
+                    his.tick(clock[0])
+                was, done[:] = list(done), []
+                return was
+            his.cast(11, "activeSkill_1")  # alone
+            self.assertEqual(links, [(b"B", "line"), (b"A", "line")])
+            was = after(12)
+            self.assertEqual((was.count((b"A", 60.0)), was.count((b"B", 60.0))), (10, 10))
+            self.assertEqual({who for who, _ in was}, {b"A", b"B", b"me"})
+            healed = [amount for who, amount in was if who == b"me"]
+            self.assertEqual((max(healed), healed[-1]), (50.0, 50.0))
+            self.assertIn(len(healed), (7, 8))
+            self.assertEqual(sorted(links[2:]), [(b"A", ""), (b"B", "")])
+            links.clear()
+            friends.append(player(b"friend", (0.0, 0.0, 5.0)))
+            his.cast(11, "activeSkill_1")
+            del spots[b"B"]  # it falls: its thread goes, and the next one gets one
+            was = after(1.2)
+            self.assertEqual(links, [(b"B", "line"), (b"A", "line"), (b"friend", "line"), (b"B", ""), (b"F", "line")])
+            self.assertEqual({who for who, _ in was}, {b"A", b"B", b"F", b"friend"})
+            me.session.combat.dead = True
+            self.assertEqual([one for one in after(1) if one[0] != b"friend"], [])
+            self.assertEqual({who for who, look in links[5:]}, {b"A", b"F", b"friend"})
+
     def test_other_button(self):
         """An ability that the game has on another button gets a number of its own; the rules of its owner still know it."""
         skills = {str(n): {"SkillID": n, "FireType": 50 + n % 2, "buttonEnum": 9 + n % 2, "maxEnergy": 100, "SkillName": "theirs", "tipDesc": "x"}

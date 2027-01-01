@@ -199,6 +199,15 @@ class Scenery:
         for who in self.everybody():
             who.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), *event] for event in events], eid=me)
 
+    def link(self, key, look, target, seconds, hand="b_r_hand", body="b_pelvis"):
+        """An effect from the player to somebody else, for as long as both are there. look: a row of BaseModel; "" takes the one with this key away.
+        SFX.PlayLinkEffectByServer: key, effect, bone, offset, whom, bone, offset, seconds, whether it follows him. Three more can follow (context, effect slots),
+        but the client refuses the whole call if an offset or the context is None."""
+        me = self.session.avatar_id
+        for who in self.everybody():
+            who.entity_call("SFX.PlayLinkEffectByServer", f"link_{me.decode()}_{key}", look, hand, [0.0, 0.0, 0.0], target.decode(), body, [0.0, 0.0, 0.0],
+                            float(seconds), True, eid=me)
+
     # ---- states ----
     def mark(self, session, who, cid, state, seconds, count, most):
         now = time.time()

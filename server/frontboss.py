@@ -38,7 +38,7 @@ GUROM = Part(Step("VP9i7GiU6FsbojX3rqs9mf", ("巨塔 格尔'奥姆", "刷怪笼1
 KIIROS = Part(Step("UesyWFaFdnR3TsyNB6uBNZ", ("基瑞奥斯-6", "0-.", "狙击手")), cell="侦察机掉球[13]"), Part(
     Step("tMGRD4Ksr8K8xpZuCDbixG", ("1-.",)), cannon=True), Part(
     Step("QCTbpymA3PN33Fu6DWLN52", ("重型侦察机掉球.*", "2-.", "3-.")))
-BROKEN = "The boss's shield is broken."  # as the script's own message; its key in the client's texts is not known
+BROKEN = "TID_ETS_JSM_Frontline_campus_Boss_01_NOD.DEV4X68pjCzqpoABoURaBb.Data.content"  # "The boss's shield is broken."
 BOSSES = {"JSM_Frontline_campus_Boss_01": ("Destination_FlashPoint_Fallen_PrimeServitor_Default_Boss", KIIROS),
           "RedSea_Frontline_cabal_Boss_01": ("Destination_FlashPoint_Cabal_Colossus_SlugLauncher_Boss", GUROM),
           "JSM_Frontline_station_Boss_01": ("Destination_FlashPoint_Fallen_HeavyShank_Turret_Boss", DEVIL)}

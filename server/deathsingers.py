@@ -138,77 +138,226 @@ class Sword:
         if own:
             self.cup.dim(self.holder)
 
+    def bring(self, enemy):
+        """Somebody comes. Returns who."""
+        before = set(self.session.helpers)
+        self.session.reinforce([enemy])
+        return next((one for one in self.session.helpers if one not in before), None)
+
     def win(self, who):
         """There is no clash here."""
 
     lose = win
 
 
-class Crossing(Sword):
-    """The Bridge. Bring the sword from the near bank to the Knight on the other side."""
-    def __init__(self, session, cup, relic, far):
-        self.session, self.script, self.relic, self.far = session, missions.script(session.dungeon), relic, far
-        self.cup = crota.Chalice(session, cup)
-        self.sword = self.own = None
-        self.holder = session
-        self.place(tuple(missions.place(self.script[cup])))
+SWORDS, ALONE, KNIGHTS = 5, 2, 45.0  # the Bridge: swords for a whole team, for one player alone (ours); seconds between two Knights for the totems (ours)
+SAVE = 205  # InteractData: Interact_Save_Sword (UConst.HiveCrotaMiscEnum)
 
-    def place(self, spot):
-        self.spot = spot
-        self.cup.lay(spot)
-        x, y, z = spot
-        self.lay((x - 1, y, z))
 
-    def use(self, eid, who):
-        if self.own and self.holder is who:
-            return
-        if eid == self.sword:
-            if self.take(who) and "crossing" in self.session.acts.step:
-                self.session.held()
-        else:
-            self.cup.use(eid, who)
+class Blade(Sword):
+    """One of the swords of the Bridge."""
+    def __init__(self, bridge, relic, spot):
+        self.session, self.script, self.cup, self.relic, self.home = bridge.session, bridge.script, bridge.cup, relic, spot
+        self.sword = self.own = self.guard = None  # guard: the Gatekeeper that came for it
+        self.holder, self.ready = bridge.session, False  # ready: he is dead, and it can go to a pedestal
+        self.lay(spot)
 
     def holds(self, monster):
         enemy = self.session.enemies.find(monster)
-        return enemy and enemy.prefab_id == crota.BEARER + "_WithShield"
+        return enemy and enemy.prefab_id == crota.GATEKEEPER
+
+    def back(self):
+        """Who had it is dead: it lies where it came from."""
+        self.drop()
+        self.lay(self.home)
+
+
+class Gatekeepers:
+    """The last of them on the Bridge. Whoever touches the Chalice makes the whole team Enlightened, and then everybody can take a sword."""
+    NODE = "crotaSwords"  # the line on the left of the screen
+
+    def __init__(self, session, cup, spot, relics, guards):
+        self.session, self.script = session, missions.script(session.dungeon)
+        self.cup = crota.Chalice(session, cup)
+        self.cup.lay(spot)
+        self.blades = [Blade(self, relic, tuple(missions.place(self.script[relic]))) for relic in relics[:max(1, len(session.crew.members()))]]
+        self.left = {self.bring(guard) for guard in guards}
+        self.total, self.told = len(self.left), {}  # told: player -> what stands on his screen
+        self.watch()
+
+    def watch(self):
+        """Each of them sees what he can do next (ours). The light and the swords change in many places, so this looks by itself."""
+        for player in self.session.crew.members():
+            text, done, total = self.next(player)
+            if self.told.get(player) != (text, done):
+                self.told[player] = text, done
+                strikes.objective(player, self.NODE, "The Bridge", text, done, total)
+        self.session.later(0.5, self.session.step, self.watch)
+
+    def next(self, player):
+        text = ("Kill the last Gatekeepers. Only a sword hurts them." if self.held_by(player) else "Take a sword from a pedestal." if player in self.cup.lit else
+                "Touch the Chalice. It gives its light to the whole team.")
+        return text, self.total - len(self.left), self.total
+
+    bring = Sword.bring
+    win = lose = Sword.win
+
+    def held_by(self, who):
+        return next((blade for blade in self.blades if blade.own and blade.holder is who), None)
+
+    def use(self, eid, who):
+        if self.held_by(who) or who.combat.dead:
+            return
+        if eid == self.cup.eid:  # nobody carries this one
+            for one in self.session.crew.standing():
+                if one not in self.cup.lit:
+                    self.cup.lit.append(one)
+                    one.leviathan.buff(one.avatar_id, crota.LIGHT)
+        for blade in self.blades:
+            if eid == blade.sword:
+                blade.take(who)
+
+    def holds(self, monster):
+        return self.blades[0].holds(monster) if self.blades else False
+
+    def strike(self, monster, hit, skill, who):
+        if blade := self.held_by(who):
+            blade.strike(monster, hit, skill, who)
 
     def gone(self, enemy):
-        if enemy.prefab_id == crota.BEARER + "_WithShield":
-            self.leave()
+        if enemy.eid in self.left:
+            self.left.discard(enemy.eid)
+            if not self.left:
+                self.session.held()
+
+    def dead(self, who):
+        if blade := self.held_by(who):
+            blade.back()
+        elif who in self.cup.lit:
+            self.cup.dim(who)
+
+    def leave(self):
+        for blade in self.blades:
+            blade.drop()
+        self.cup.leave()
+        for player in self.session.crew.members():
+            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", self.NODE], None)
+
+
+class Crossing(Gatekeepers):
+    """The Bridge. A bearer leaves a sword when he dies. An Enlightened player carries it across. Only it hurts the Gatekeeper that comes for it over
+    there, and then it goes on a pedestal, in this form on any. So often until all swords are there."""
+    def __init__(self, session, cup, relics, far, bearers, knights, guards, stands):
+        self.session, self.script, self.relics, self.far = session, missions.script(session.dungeon), relics, far
+        self.bearers, self.knights, self.guards, self.stands = bearers, knights, guards, list(stands)
+        self.cup = crota.Chalice(session, cup)
+        self.cup.lay()
+        team = len(session.crew.members())
+        self.count = ALONE if team < 2 else min(SWORDS, team)
+        self.came = self.placed = 0
+        self.blades, self.coming, self.across, self.lying = [], set(), set(), []  # across: who has come over, and may walk about there
+        for key in self.stands:
+            session.acts.set(key, {})
+        self.told = {}  # player -> what stands on his screen
+        self.more()
+        self.watch()
+        if team > 1:
+            self.knight()
+
+    def next(self, player):
+        if blade := self.held_by(player):
+            text = ("Place the sword on the marked pedestal." if blade.ready else "Kill the Gatekeeper. Only the sword hurts him." if blade.guard else
+                    "Carry the sword across the bridge.")
+        elif any(blade.sword and not blade.own for blade in self.blades):
+            text = "Take the sword." if player in self.cup.lit else "Lift the Chalice, wait for its light, then take the sword."
+        else:
+            text = "Kill the Knight who carries a sword." if self.coming else "Keep the Knights away from the totems."
+        return text, self.placed, self.count
+
+    def more(self):
+        """As many swords at once as there are players who can carry one. Alone, a Knight for the totems comes with each: nobody else could stop him."""
+        players = self.session.crew.standing()
+        while self.came < self.count and len(self.coming) + len(self.blades) < max(1, len(players)):
+            self.coming.add(self.bring(self.bearers[self.came % len(self.bearers)]))
+            if len(self.session.crew.members()) < 2:
+                self.bring(self.knights[self.came % len(self.knights)])
+            self.came += 1
+
+    def knight(self):
+        """One more goes to the totems."""
+        self.bring(random.choice(self.knights))
+        self.session.later(KNIGHTS, self.session.step, self.knight)
+
+    def use(self, eid, who):
+        if blade := self.held_by(who):
+            if blade.ready and eid == self.session.acts.scene.get(self.stands[0]):
+                self.place(blade)
+            return
+        for blade in self.blades:
+            if eid == blade.sword:
+                blade.take(who)
+                return
+        self.cup.use(eid, who)
+
+    def place(self, blade):
+        """It stays there."""
+        session, key = self.session, self.stands.pop(0)
+        self.blades.remove(blade)
+        blade.drop()
+        session.acts.set(key, crota.GONE)  # a button that the player sees already stays on his screen until its thing is gone
+        session.acts.set(key, {})
+        self.lying.append(session.create_in_space("InteractWeaponEntity", {
+            **missions.ids(self.script, blade.relic), "sunshinePrefabID": crota.RELIC}, missions.place(self.script[key])))
+        self.placed += 1
+        if self.placed == self.count:
+            session.held()
+            return
+        self.offer()
+        self.more()
+
+    def offer(self):
+        """The next pedestal has its button from when one of the swords can go there."""
+        if any(blade.ready for blade in self.blades):
+            self.session.acts.set(self.stands[0], {**MARK, **strikes.usable(SAVE, 0, None)})
+
+    def gone(self, enemy):
+        if enemy.eid in self.coming:
+            self.coming.discard(enemy.eid)
+            self.blades.append(Blade(self, self.relics[len(self.blades) % len(self.relics)], tuple(enemy.pos)))
+        for blade in self.blades:
+            if blade.guard == enemy.eid:
+                blade.ready = True
+                self.offer()
 
     def dead(self, who):
         if self.cup.who is who:
             self.cup.back()
-        if self.own and self.holder is who:
-            self.drop()
-            self.lay(self.spot)
-        elif who in self.cup.lit:
-            self.cup.dim(who)
+        self.across.discard(who)
+        super().dead(who)
+        self.more()
 
     def turned_back(self, who, back):
-        """Until the sword reaches the checkpoint, check each player entering the far half of the bridge."""
-        if (who.combat.dead or not who.arrived or self.own and self.holder is who
-                or who in self.cup.lit or self.cup.light and self.cup.who is who):
+        """Who comes to the far half needs the sword, the Chalice or its light, until he has been over there."""
+        if who.combat.dead or not who.arrived:
             return False
         if math.dist(who.position, self.far) >= math.dist(who.position, back[0]):
+            self.across.discard(who)
             return False
-        who.combat.fall(*back)
-        return True
-
-    def across(self):
-        """An attempt after a death starts beside the new checkpoint."""
-        if self.spot != self.far:
-            self.cup.leave()
-            self.spot = self.far
-            if not self.own:
-                self.drop()
-                self.place(self.far)
-            else:
-                self.cup.lay(self.far)
+        blade = self.held_by(who)
+        if who not in self.across and not blade and who not in self.cup.lit and not (self.cup.light and self.cup.who is who):
+            who.combat.fall(*back)
+            return True
+        if math.dist(who.position, self.far) < crota.NEAR:
+            self.across.add(who)
+            if blade and not blade.guard:
+                blade.guard = self.bring(self.guards[self.placed % len(self.guards)])
+        return False
 
     def leave(self):
-        self.drop()
-        self.cup.leave()
+        super().leave()
+        for eid in self.lying:
+            if eid in self.session.guids:
+                self.session.remove_entity(eid)
 
 
 class Song(Sword):
@@ -231,12 +380,6 @@ class Song(Sword):
         self.call()
 
     # ---- the rune ----
-    def bring(self, enemy):
-        """Somebody comes. Returns who."""
-        before = set(self.session.helpers)
-        self.session.reinforce([enemy])
-        return next((one for one in self.session.helpers if one not in before), None)
-
     def call(self):
         """The next Knight with a rune."""
         self.index = random.choice(crota.RUNES)

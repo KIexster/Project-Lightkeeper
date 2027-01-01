@@ -679,6 +679,8 @@ class Tasks(Alone):
 
     def test_mines(self):
         """Who touches a beam or comes near a mine sets it off, who shoots from far away is not hurt, and it is gone for everybody."""
+        self.addCleanup(patch.stopall)
+        patch.object(fronttasks, "of", lambda *args: None).start()  # without the Captain: test_fronttraps.py has him
         self.session.spaceno = 100202
         self.start(10020201)
         self.wait()
@@ -872,6 +874,7 @@ class Players(unittest.TestCase):
         one.position, one.arrived, one.last_seen = (5000.0, 0.0, 0.0), True, simfight.clock[0]
         one.conditions.unlocked = lambda number: True
         one.combat.wound = lambda *args, **more: None
+        one.combat.full = {"hp": 250.0, "shield": 500.0}
         self.proto.sessions[aid] = one
         one.enemies.arrive()
         one.frontlines.opening = opening
@@ -1055,7 +1058,8 @@ class Together(Players):
 
     def next_wave(self, *who):
         """The wave is dead, and the first of them gets the next one. The others have not looked since."""
-        who[0].frontlines.open(10020201)  # one that is only a fight
+        patch.object(fronttasks, "of", lambda *args: None).start()  # only a fight
+        who[0].frontlines.open(10020201)
         self.go(*who)
         self.tick()
         self.tick()

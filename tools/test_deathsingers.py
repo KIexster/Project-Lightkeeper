@@ -130,6 +130,9 @@ for turn in range(deathsingers.ROOMS):
     die(there(crota.BEARER))
     song.use(song.sword, session)
     check("without the light he cannot take the sword", song.own is None, True)
+    lay = song.sword
+    next(what for seconds, what in reversed(waits) if seconds == deathsingers.LIES)()
+    check("nobody takes it for a while: it lies where the script has the bearer", song.sword != lay and made[-1][3] in {tuple(one[1]) for one in crew[crota.BEARER]}, True)
     song.cup.lit = [session]
     song.use(song.sword, session)
     if turn == 1:

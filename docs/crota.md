@@ -44,6 +44,7 @@ Code: `crota.crossing` (the steps), `crota.Totems`, `deathsingers.Crossing` and 
 4. **The totems** (4:48). An Annihilator Knight walks to the nearest totem. When he is there, its clock runs for 12 seconds (`countdown` in the script), and
    then the whole team dies, unless somebody has killed him before. The client shows the clock, the ring and the warning by itself (`HiveAnnihilationTotems`: ACTIVE, `enterTimestamp`,
    `leaveTimestamp`, `leftTime`). With a team one comes every 45 seconds; alone one comes with each bearer, and no other, as nobody could stop him from over there (ours).
+   A sword lies where its bearer fell. If nobody takes it for 90 seconds it lies where the script has the bearer, as he may have died where nobody gets to (ours).
    At the far totems only those stop who come from there; the script has places for more.
 5. **The last Gatekeepers** (7:31). The Chalice stands at the back. Who touches it makes the whole team Enlightened, everybody can take a sword from a pedestal, and two
    Gatekeepers have to die by them. Then the way goes on to the end of the far bank.

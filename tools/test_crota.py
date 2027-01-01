@@ -106,7 +106,14 @@ def cross(dungeon, plan, at, size):
     hero.dungeon, hero.strikes.data, hero.mission, hero.step, hero.arrived = dungeon, b"data", dungeon, at + 1, True
     timers, held, damage, foes, fell = [], [], [], {}, []
     made = iter(range(1, 9999))
-    hero.create_in_space = lambda kind, props, spot, *args: str(next(made)).encode()
+    spots = {}
+
+    def create(kind, props, spot, *args):
+        eid = str(next(made)).encode()
+        spots[eid] = spot
+        return eid
+
+    hero.create_in_space = create
     hero.later = lambda seconds, step, call: timers.append((seconds, call))
     hero.held = lambda: held.append(True)
     hero.damage = lambda eid, hit, amount, **how: damage.append(amount)
@@ -172,6 +179,10 @@ def cross(dungeon, plan, at, size):
             relics.append(blade.relic)
             duel.use(blade.sword, who)
             check("he needs light", not blade.own, True)
+            waits = [call for seconds, call in timers if seconds == deathsingers.LIES]
+            lay, script = blade.sword, {tuple(guard[1]) for guard in over["crossing"]["bearers"]}
+            waits[-1]()
+            check("nobody takes it for a while: it lies where the script has the bearer", blade.sword != lay and blade.home in script and spots[blade.sword] == blade.home, True)
             who.position = far
             check("without it nobody gets across", duel.turned_back(who, over["back"]) and fell.pop() == over["back"], True)
             who.position = home
@@ -199,6 +210,9 @@ def cross(dungeon, plan, at, size):
                 check("who dies loses it, it lies where it was", not blade.own and bool(blade.sword) and who not in duel.cup.lit, True)
                 duel.cup.lit.append(who)
                 duel.use(blade.sword, who)
+                lay = blade.sword
+                waits[-1]()
+                check("not while he has it, and not the old one", blade.sword == lay and bool(blade.own), True)
                 who.position = far
                 duel.turned_back(who, over["back"])
                 check("no second Gatekeeper", len(of(crota.GATEKEEPER)), 1)

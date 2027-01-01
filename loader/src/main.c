@@ -166,6 +166,7 @@ int main(int argc, char **argv) {
     system_shim_init();
     env_init();
     vfs_init();
+    if (run_app) graphics_forgive();
     void prefetch_start(void);
     if (run_app) prefetch_start();
     if (g_opt.apk_path[0] && !apk_open(g_opt.apk_path)) return 1;

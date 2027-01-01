@@ -114,7 +114,7 @@ def story(plan, things):
     def fights(at, text, **more):
         """The puppet in the arena. at: the first time or the second."""
         groups = SOLDIERS[:4] if at == 0 else SOLDIERS[4:]
-        return {**fight, **arena, "text": text, "enemies": [one("尼奥伦的傀儡")], "wards": [
+        return {**fight, **arena, "fight": text, "enemies": [one("尼奥伦的傀儡")], "wards": [
             (share, crowd[name], line and "camp_ch03_M13_" + line) for share, name, line in zip(SHARES[at], groups, TAUNTS[at]) if crowd[name]], **more}
 
     way = [step for step in plan if step.get("movie") not in (*FILMS, GRAB, OUTRO)]

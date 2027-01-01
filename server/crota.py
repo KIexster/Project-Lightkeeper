@@ -229,6 +229,7 @@ def crossing(plan, things):
             yield fight
 
     look = math.degrees(yaw)
+    import swordsigns
     relics = sorted((key for key, thing in things.items() if thing.get("PrefabID") == RELIC and re.fullmatch(r"邪魔族刀剑\d", name(thing))),
                     key=lambda key: name(things[key]))
     cup = next(key for key, thing in things.items() if thing["Type"] == CUP and name(thing) == "圣杯")
@@ -238,7 +239,7 @@ def crossing(plan, things):
     swords = {
         "cup": cup, "relics": relics, "far": far, "bearers": [(BEARER, spot, look) for spot in bearers], "knights": [(ANNIHILATOR, spot, look) for spot in sides],
         "guards": [(GATEKEEPER, spot, look + 180) for spot in spots("刷怪笼-守门人-[左右]")],
-        "stands": sorted((key for key, thing in things.items() if re.fullmatch(r"存储交互物\d", name(thing))), key=lambda key: name(things[key]))}
+        "stands": sorted((key for key, thing in things.items() if re.fullmatch(r"存储交互物\d", name(thing))), key=lambda key: name(things[key])), **swordsigns.found(things)}
     last = {"relics": relics, "guards": [(GATEKEEPER, spot, look + 180) for spot in spots("刷怪笼-守门人-终波[左右]")],
             "cup": cup, "spot": next(tuple(missions.place(thing)) for thing in things.values() if name(thing) == "圣杯底座-对岸")}
     floor = home[1] - missions.FALL

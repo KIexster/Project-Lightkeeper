@@ -80,6 +80,7 @@ import prologue
 import seen
 import storm
 import strikes
+import swordsigns
 import walker
 
 READY = 2  # Status_state of a place to capture
@@ -529,7 +530,7 @@ class Acts:
             if self.totems:
                 self.totems.clear()
             self.totems = crota.Totems(self, step["totems"]) if "totems" in step else None
-        for kind, what in (("crossing", deathsingers.Crossing), ("gatekeepers", deathsingers.Gatekeepers)):
+        for kind, what in (("crossing", swordsigns.Signs if "altars" in step.get("crossing", ()) else deathsingers.Crossing), ("gatekeepers", deathsingers.Gatekeepers)):
             if kind in step:
                 if self.duel:
                     self.duel.leave()

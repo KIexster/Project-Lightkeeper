@@ -1503,7 +1503,8 @@ class Routes(unittest.TestCase):
                     session.gets_somewhere()
                     for monster in [*duel.coming, *(e.eid for e in session.enemies.alive() if e.prefab_id == crota.ANNIHILATOR)]:
                         session.damage(monster, {}, 1e9)
-                    blade, = duel.blades
+                    blade, = [one for one in duel.blades if not one.false]  # harder form: both Knights of a pair leave one, and one of them kills
+                    self.assertEqual(len(duel.blades), 2 if n and session.dungeon == 200606 else 1)
                     self.charge(session, duel.cup)
                     session.acts.use(blade.sword)
                     self.assertTrue(blade.own)

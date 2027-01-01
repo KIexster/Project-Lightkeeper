@@ -52,8 +52,17 @@ Code: `crota.crossing` (the steps), `crota.Totems`, `deathsingers.Crossing` and 
 
 Who dies with a sword loses it: it lies again where the script has the bearer, and its Gatekeeper waits. After 30 minutes it goes on without the swords, so that nobody is stuck (ours).
 
-**Not there yet**: that somebody has to keep the plate, and the harder form (200606), which plays the same here but in the
-live game has a symbol on each sword, two bearers at once, and kills who carries the wrong one. Its script says nothing of the Knights for the totems; they come where the bearers come.
+**The harder form (200606): a symbol on each sword** (`server/swordsigns.py`), after [this guide](https://www.youtube.com/watch?v=dVvSBWIhogE&t=807s) (13:27 to
+17:42). A bearer has a symbol over his head, and it goes when he dies. His sword belongs on the pedestal over there with the same symbol. First one
+bearer comes, then two at a time, and only one of the two has the symbol of a pedestal. Who carries the sword of the other one dies when he crosses the bridge.
+
+- **From the level script**: one bearer and then four pairs (`负剑者2-1` and `2-2` to `5-2`), the symbol of each (`HiveCollectRune`), and five pedestals (`HiveSwordAltar`).
+- **From the client**: a symbol with `onlyCanSeeOnMonster` and the bearer as `carryOwnerID` hangs over his head. A pedestal shows its `runeIndex` from 60 metres, so
+  nobody on the near side can see it, and it has the button itself, from 3 metres (the buttons of the normal form, `存储交互物`, reach 2).
+- **Ours**: only as many pedestals have a symbol as there are swords to come. The next round begins when the sword is in its place, and then the other bearer and
+  his sword go. Nobody gets stuck: who has died with the wrong sword finds only the right bearer there. Alone one has two rounds, so one pair.
+
+**Not there yet**: that somebody has to keep the plate. The script of the harder form says nothing of the Knights for the totems; they come where the bearers come.
 
 SpaceData starts over 1100 metres below the near plate, and on hard the general course visits the far bank first: both have a course of their own.
 

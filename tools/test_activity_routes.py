@@ -17,6 +17,7 @@ import breakin
 import crota
 import matches
 import menace
+import tabernacle
 import missions
 import lasting
 import nine
@@ -1430,7 +1431,7 @@ class Routes(unittest.TestCase):
                 self.assertFalse(session.acts.things)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
-            elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT, "Ride the elevator to the top."):
+            elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT, tabernacle.READ, "Ride the elevator to the top."):
                 session.held()
             elif "cannon" in step:
                 gun = session.acts.gun
@@ -1520,7 +1521,6 @@ class Routes(unittest.TestCase):
                 self.assertTrue(session.fight)
                 self.assertEqual(len(session.fight), len(step["enemies"]))
                 if miss_cores and "wave" in step:
-                    import tabernacle
                     boss = session.fight[0]
                     close = next(c.args[-1] for c in session.later.call_args_list
                                  if c.args[:2] == (tabernacle.WINDOW, index))
@@ -1569,14 +1569,15 @@ class Routes(unittest.TestCase):
                     if "weak" in step or "core" in step:
                         if session.dungeon == 200301:
                             if "weak" in step:
-                                self.assertIn(session.acts.intel, step["weak"])
-                                self.assertEqual(session.acts.intel, session.acts.open)
+                                self.assertEqual(list(session.acts.intel.values()), list(session.acts.bears))
+                                self.assertEqual(len(session.acts.bears), 2)
                             else:
-                                self.assertIsNone(session.acts.intel)
+                                self.assertFalse(session.acts.intel)
                         import combat
                         enemy = session.enemies.find(monster)
-                        spot = combat.weak_spots(enemy.prefab_id)[session.acts.open]
-                        session.damage(monster, {combat.KEY_HIT_PART: spot["activeBoneList"][0]}, 1e9)
+                        for _ in range(len(session.acts.bears) or 1):
+                            spot = combat.weak_spots(enemy.prefab_id)[session.acts.open]
+                            session.damage(monster, {combat.KEY_HIT_PART: spot["activeBoneList"][0]}, 1e9)
                     elif monster == session.fight[0] and (session.acts.wards or session.acts.guards):
                         for guard in list(session.acts.guards):  # a wave may already protect him at full health
                             session.damage(guard, {}, 1e9)

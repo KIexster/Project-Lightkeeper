@@ -15,19 +15,44 @@ DREG, SHANK, SNIPER, VANDAL, STRONG, WELDER, SERVITOR, BLADE = (
     "Common_Fallen_Vandal_Rifle_Elite", "Common_Fallen_Captain_MoltenWelder_Elite", "Common_Fallen_Servitor_Default_Elite",
     "Common_Fallen_Captain_Blade_Elite")
 HALF = 0.44  # so much of the bar of Issakis was left after his first weakness
-SPOT = 0.05  # so much of it is the hit on his weak spot
+SPOT = 0.05  # so much of it are the hits on his weak spots
+# The screen of each control room is a picture of him from the front, and draws only the half that is on its side: {spot: its number in `partStates` of the
+# RaidHopeScreen}. Found by trying all numbers in the game (docs/raids.md)
+SCREENS = {"A": ("Raid显示屏-左边", {"RC": 1, "RT": 2, "RF": 5, "RM": 6, "RB": 7, "TOP": 11}),
+           "B": ("Raid显示屏-右边", {"LT": 3, "LC": 4, "LF": 8, "LM": 9, "LB": 10, "TOP": 11})}
+SHOWN = 1  # what its part is set to (UConst.Raid3BossWeakStateEnum)
+HALL, READ, READS = "Go through the hall to the other control room.", "Remember what the screen shows.", 4.0  # ours
 SPOTS = "LF", "LM", "LB", "RF", "RM", "RB", "LC", "RC", "TOP", "LT", "RT"  # MonsterWeakSpotData: those of his legs and his body
-POSITIONS = dict(zip(SPOTS, ("left front leg", "left middle leg", "left rear leg", "right front leg", "right middle leg",
-                             "right rear leg", "left side", "right side", "top", "upper left", "upper right")))
+POSITIONS = dict(zip(SPOTS, ("right front leg", "right middle leg", "right rear leg", "left front leg", "left middle leg", "left rear leg",
+                             "right arm", "left arm", "back", "tail on the right", "tail on the left")))  # as one sees him from the front: the keys are from his side
 NODE = "issakisIntel"
 
 
-def intel(session, target):
-    """Relay the control room reading to everyone: the guests have each line of the host (Crew.set). Keep the clue through the return trip."""
-    if target:
-        strikes.objective(session, NODE, "Issakis", f"Locate the weak spot on the {POSITIONS[target]} ({target}).", 0, 1, False)
-    else:
-        session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", NODE], None)
+def reading(spots):
+    """What is told when a screen is free. Ours, in place of the ping of the live game"""
+    first, *second = [POSITIONS[spot] for spot in spots]
+    return f"Seen from the front: {first} and {second[0]}." if second else f"Seen from the front: {first}. Go through the hall to the other screen."
+
+
+def targets(spots):
+    """What is told in the arena."""
+    spots = [POSITIONS[spot] for spot in spots]
+    return f"Hit both weak spots: {spots[0]} and {spots[1]}." if spots[1:] else f"Hit the weak spot: {spots[0]}."
+
+
+class Line:
+    """A line on the left of the screen whose text changes. For the whole team: the guests have each line of the host (Crew.set)."""
+    def __init__(self, session, name):
+        self.session, self.name, self.node, self.texts = session, name, None, 0
+
+    def tell(self, text):
+        if self.node:  # the client reports an error for a line that is not there
+            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
+        self.node = None
+        if text:
+            self.texts += 1  # the client does not show another text in the same node
+            self.node = f"{self.name}{self.texts}"
+            strikes.objective(self.session, self.node, "Issakis", text, 0, 1, False)
 
 
 CORE = "neck"  # his energy core
@@ -98,7 +123,7 @@ class Stage:
     From a video (docs/raids.md); when he lands and how often a wave comes is ours."""
     def __init__(self, acts, prefab, spot, yaw, wave):
         self.acts, self.session, self.prefab, self.spot, self.yaw, self.wave = acts, acts.session, prefab, spot, yaw, wave
-        self.told, self.texts = None, 0  # the node of the line on the left of the screen
+        self.tell = Line(self.session, TOLD).tell
         self.boss, self.turn = None, 0  # turn: how many steps have had him there, or how often they began
 
     def goes_on(self):
@@ -114,16 +139,6 @@ class Stage:
     def later(self, seconds, what):
         turn = self.turn
         self.session.later(seconds, self.session.step, lambda: self.session.acts is self.acts and self.acts.stage is self and self.turn == turn and what())
-
-    def tell(self, text):
-        """For all of them: the guests have each line of the host (Crew.set)."""
-        if self.told:  # the client reports an error for a line that is not there
-            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.told], None)
-        self.told = None
-        if text:
-            self.texts += 1  # the client does not show another text in the same node
-            self.told = f"{TOLD}{self.texts}"
-            strikes.objective(self.session, self.told, "Issakis", text, 0, 1, False)
 
     def land(self):
         self.tell(None)
@@ -171,11 +186,13 @@ def story(dungeon):
     def around(*groups):
         return [enemy for group in groups for enemy in c.group(*(group if isinstance(group, tuple) else (group,)))]
     issakis, arena = "至高监狱长", c.back("开局之后的阶段复活点")
+    middle = (issakis, "BOSS脚底辐特效-中间"),  # where the level script has him himself is behind a wall: he jumps out from there
 
-    def turn(number, side, room, brigand, boss):
-        """One of the two rounds. side: the portal, room: where it leads"""
+    def turn(number, side, *rooms):
+        """One of the two rounds. side: the portal through which they go, rooms: first the one where it leads, then the other. In each a screen shows one
+        weak spot, and both have to be hit. In the live game two players go in at the same time, and a long hall joins the rooms: who is alone takes it."""
         top, high = (1.0, 2.0) if number == 1 else (HALF, 5.0)  # high: how high his waves go
-        there, wave = c.back(f"{room}房间特殊复活区域"), "一二"[number - 1]
+        wave = "一二"[number - 1]
         c.title = OPENING
         crowd = [("M1_初始中场_第一轮左边1", DREG, DREG), ("M1_初始中场_第一轮右边1", DREG, DREG), ("M1_初始中场_第一轮左边2", VANDAL, VANDAL),
                  ("M1_初始中场_第一轮右边2", VANDAL, VANDAL)] if number == 1 else [
@@ -191,22 +208,28 @@ def story(dungeon):
                     (f"M4_{beside}填充小怪", SHANK, SHANK), (f"M4_{beside}sniper1", SNIPER), *([(f"M5_跳跃期间出怪{number}", BLADE)] if at else [])))]
         c.title = INFILTRATE
         steps += [
-            c.fight(BRIGAND, brigand, ("M6_左守卫小弟", STRONG, STRONG) if number == 1 else ("M6_右守卫小弟", STRONG, STRONG), ("M6_左地面手枪", VANDAL, VANDAL),
+            c.fight(BRIGAND, "进化劫掠者_1", "进化劫掠者_2", ("M6_左守卫小弟", STRONG), ("M6_右守卫小弟", STRONG), ("M6_左地面手枪", VANDAL, VANDAL),
                     ("M6_右地面手枪", VANDAL, VANDAL), back=arena),
             c.way(BRIGAND, side, 5, "开局之后的阶段复活点")]
         c.title = INTEL
-        steps += [
-            c.fight(OVERSEERS, *(f"上场{room}房间监视眼0{n}" for n in (1, 2)), take=there, back=there),
-            c.fight(MINIONS, boss, (f"{room}房间常驻怪-左", VANDAL, VANDAL), (f"{room}房间常驻怪-右", VANDAL, VANDAL), back=there)]
+        for room in rooms:
+            there = c.back(f"{room}房间特殊复活区域")
+            steps += [
+                c.fight(OVERSEERS, *(f"上场{room}房间监视眼0{n}" for n in (1, 2)), back=there, **({"take": there} if room == rooms[0] else {})),
+                c.fight(MINIONS, f"O.W.E.L. 惩教副长_{'AB'.index(room) + 1}", (f"{room}房间常驻怪-左", VANDAL, VANDAL), (f"{room}房间常驻怪-右", VANDAL, VANDAL),
+                        back=there)]
+            screen, parts = SCREENS[room]
+            reads = {"intel": (room, c.keys[screen], parts), "sets": c.sets(**{screen: courses.THERE}), "back": there}
+            steps += [
+                c.way(HALL, f"{rooms[1]}房间特殊复活区域", 14, **reads) if room == rooms[0] else
+                c.stay(READ, f"{room}房间特殊复活区域", READS, **reads)]
         c.crossing(steps, 6, side, "左-传送台特效" if number == 1 else "右-传送台特效", radius=5)
-        monitor = "Raid显示屏-左边" if number == 1 else "Raid显示屏-右边"
-        steps[-1].update(intel=SPOTS, sets=c.sets(**{monitor: courses.THERE}))
         c.title = DISCERN
-        steps += [c.fight(WEAK, issakis, take=arena, back=arena, starts=top, until=top - SPOT, weak=SPOTS, issakis=number,
-                          sets=c.sets(**{monitor: courses.GONE}))]
+        steps += [c.fight(WEAK, middle, take=arena, back=arena, starts=top, until=top - SPOT, weak=SPOTS, issakis=number,
+                          sets=c.sets(**{screen: courses.GONE for screen, _ in SCREENS.values()}))]
         c.title = TABERNACLE
-        return [*steps, c.fight(FOCUS, issakis, back=arena, starts=top - SPOT, core=CORE, issakis=number, wave=high,
+        return [*steps, c.fight(FOCUS, middle, back=arena, starts=top - SPOT, core=CORE, issakis=number, wave=high,
                                 message="gt01310", **({"until": HALF} if number == 1 else {}))]
     return [
         c.way(ALIVE, "开局之后的阶段复活点", 14, "初始复活点"),
-        *turn(1, "外场传送台-左", "A", "进化劫掠者_1", "O.W.E.L. 惩教副长_1"), *turn(2, "外场传送台-右", "B", "进化劫掠者_2", "O.W.E.L. 惩教副长_2")]
+        *turn(1, "外场传送台-左", "A", "B"), *turn(2, "外场传送台-右", "B", "A")]

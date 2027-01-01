@@ -56,35 +56,72 @@ guest.arrived, guest.position = True, (1, 2, 3)
 s.crew.guests = [guest]
 s.combat.fall = lambda *back: falls.append(("host", back))
 guest.combat.fall = lambda *back: falls.append(("guest", back))
-rounds = [step for step in tabernacle.story(200301) if "weak" in step]
+plan = tabernacle.story(200301)
+rounds = [(i, step) for i, step in enumerate(plan) if "weak" in step]
 check("two weak phases", len(rounds), 2)
-for step in rounds:
+check("both rooms in each round, not in the same order", [step["intel"][0] for step in plan if "intel" in step] == ["A", "B", "B", "A"], True)
+lines = {}
+for i, step in rounds:
+    s.acts.begin({})
+    check("he stands in the arena, not behind its wall", all(-15 < next(iter(one["enemies"]))[1][2] < -8 for one in plan[i:i + 2]), True)
     falls.clear()
-    notes, orders = [], []
-    s.show_fight = orders.append
-    s.set_attr = lambda eid, path, value, *args: notes.append((path, value))
+    lines.clear()  # node -> what it says. Taking away one that is not there is an error of the client, and of this test
+
+    def set_attr(eid, path, value, *args):
+        if path[0] == "Task_taskUIControlNodes":
+            if value is None:
+                del lines[path[1]]
+            else:
+                lines[path[1]] = value["startDataJs"]["bbList"][0]["nodeDesc"]
+        else:
+            states.append((path[1], value))
+    s.set_attr = set_attr
     guest.set_attr = None  # the guests have each line of the host (Crew.set): one of their own would be there twice
-    s.acts.begin({"intel": tabernacle.SPOTS})
-    clue = s.acts.intel
-    check("the team sees the control room target, once", len(notes) == 1 and all(clue in value["startDataJs"]["bbList"][0]["nodeDesc"]
-                                                                         for path, value in notes), True)
+    for read in plan[i - 6:i]:
+        for _ in range(2 if "intel" in read else 1):  # once more begun, it shows the same
+            s.acts.begin({key: read[key] for key in ("intel",) if key in read})
+    first, second = s.acts.intel.values()
+    check("each screen shows one of its own half", all(spot in tabernacle.SCREENS[room][1] for room, spot in s.acts.intel.items()), True)
+    names = [tabernacle.POSITIONS[spot] for spot in (first, second)]
+    check("two rooms show two different spots, and one line says both", first != second and list(lines.values()) == [
+        f"Seen from the front: {names[0]} and {names[1]}."], True)
     s.back = step["back"]
     s.acts.begin(step)
-    right = s.acts.open
-    check("the same spot lights in the arena", right == clue, True)
-    wrong = next(name for name in tabernacle.SPOTS if name != right)
+    check("only these two are open in the arena", s.acts.closed(boss) == set(spots) - {first, second}, True)
+    wrong = next(name for name in tabernacle.SPOTS if name not in (first, second))
+    s.monsters[boss] = step["starts"] * s.full[boss]
     hit(wrong, 10)
+    states.clear()
     pending.pop()()
-    check("the combat objective repeats the clue", len(orders) == 1 and right in orders[0], True)
+    check("both glow", states == [(first, walker.OPEN), (second, walker.OPEN)], True)
+    check("they are told what to hit", list(lines.values()) == [f"Hit both weak spots: {names[0]} and {names[1]}."], True)
     hit(tabernacle.CORE, 10)
     hit(wrong, 0)
     s.acts.struck(boss, enemy, {combat.KEY_HIT_PART: "unknown"}, 10)
     check("no penalty before reveal or for unrelated hits", len(falls), 0)
     check("wrong target cannot hurt the boss", hit(wrong, 10), 0)
     check("both players fall at the arena", falls == [("host", tuple(s.back)), ("guest", tuple(s.back))], True)
-    hit(right, 10000)
+    s.monsters[boss] -= hit(second, 10000)  # in any order
+    check("after one of them he is not open yet", step["until"] * s.full[boss] < s.monsters[boss] < step["starts"] * s.full[boss], True)
+    check("now only the other one is to be hit", list(lines.values()) == [f"Hit the weak spot: {names[0]}."], True)
+    check("nothing more comes from the same spot", hit(second, 10000), 0)
+    check("and it is no mistake", len(falls), 2)
+    s.monsters[boss] -= hit(first, 10000)
+    check("with the second he is", abs(s.monsters[boss] - step["until"] * s.full[boss]) < 1e-6, True)
     hit(wrong, 10)
     check("late hit after the break is harmless", len(falls), 2)
+    s.acts.begin(plan[i + 1])
+    check("no line is left, and the next round has new ones", list(lines) == [tabernacle.CLOCK] and not s.acts.intel, True)
+    pending.clear()
+s.set_map = lambda eid, name, value: states.append((eid, name, value))
+s.acts.scene, s.guids[b"screen"] = {"key": b"screen"}, 2
+states.clear()
+s.acts.begin({"intel": ("A", "key", {"RF": 5})})
+check("the screen marks it", states == [(b"screen", "partStates", {5: tabernacle.SHOWN})], True)
+check("after one room they are told where to go", "hall" in lines[s.acts.clue.node], True)
+s.acts.forget()  # they leave the mission
+s.acts.forget()
+check("only the line that is there is taken away", not any("Intel" in node for node in lines), True)
 cores = [step for step in tabernacle.story(200301) if "core" in step]
 warnings, wounds = [], []
 s.show_fight = warnings.append

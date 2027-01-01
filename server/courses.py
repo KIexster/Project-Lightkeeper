@@ -295,10 +295,11 @@ class Acts:
         self.spots = {}  # and where it is
         self.intel = None
         self.materials = None
+        self.intel, self.clue = {}, None  # Issakis: which weak spot the screen in each room has shown, {room: spot}; and the line about them (tabernacle.Line)
         self.issakis_extra = 0.0
         self.issakis_clock = False  # whether his clock is on the screen
         self.stage = None  # Issakis while he stands at the side (tabernacle.Stage)
-        self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
+        self.open, self.bears = None, {}  # the weak spot of the boss that is open, or the next of several, and how much more each takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
         self.cell, self.own, self.fell = None, None, False  # the power cell; the slot of the weapon he had; he died with it in his hands
@@ -531,24 +532,31 @@ class Acts:
             if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
                 self.duel.face(session.fight[0])
         self.revealed = False
-        if "intel" in step or self.intel and "weak" not in step:
+        if "intel" in step and step["intel"][0] not in self.intel:
             import tabernacle
-            self.intel = random.choice(step["intel"]) if "intel" in step else None
-            tabernacle.intel(session, self.intel)
-        self.open = step.get("core")
+            room, screen, spots = step["intel"]
+            self.intel[room] = random.choice([one for one in spots if one not in self.intel.values()])
+            if self.scene.get(screen) in session.guids:
+                session.set_map(self.scene[screen], "partStates", {spots[self.intel[room]]: tabernacle.SHOWN})
+            self.clue = self.clue or tabernacle.Line(session, tabernacle.NODE)
+            self.clue.tell(tabernacle.reading(self.intel.values()))
+        self.open, self.bears = step.get("core"), {}
+        if "core" in step:
+            self.forget()
         if "weak" in step:
-            self.open = self.intel if self.intel in step["weak"] else random.choice(step["weak"])
+            self.open = next(iter(self.intel.values()), None) or random.choice(step["weak"])
         if self.open and session.fight:
             boss = session.fight[0]
-            self.bears = combat.weak_spots(session.enemies.find(boss).prefab_id)[self.open]["healthRate"] * session.full[boss]
+            if "weak" in step:
+                spots = combat.weak_spots(session.enemies.find(boss).prefab_id)
+                self.bears = {spot: spots[spot]["healthRate"] * session.full[boss] for spot in self.intel.values() or [self.open]}
 
             def reveal():
-                if boss in session.guids and self.step is step and ("core" in step or self.bears > 0):
+                if boss in session.guids and self.step is step and ("core" in step or self.bears):
                     self.revealed = True
-                    if self.intel:
-                        import tabernacle
-                        session.show_fight(f"Hit the glowing weak spot on the {tabernacle.POSITIONS[self.intel]} ({self.intel}).")
-                    session.set_attr(boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN)
+                    for spot in list(self.bears) or [self.open]:
+                        session.set_attr(boss, ["WeakSpot_weakSpotData", spot, "state"], walker.OPEN)
+                    self.hint()
 
             session.later(2.0, session.step, reveal)
             if "wave" in step:
@@ -624,7 +632,7 @@ class Acts:
         if not self.open or monster not in self.session.fight[:1]:
             enemy = self.session.enemies.find(monster)
             return combat.shut(enemy.prefab_id) if enemy else ()
-        return combat.weak_spots(self.session.enemies.find(monster).prefab_id).keys() - {self.open}
+        return combat.weak_spots(self.session.enemies.find(monster).prefab_id).keys() - {self.open, *self.bears}
 
     def struck(self, monster, enemy, hit, amount, who=None):
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
@@ -644,16 +652,38 @@ class Acts:
                 return amount * (1 + combat.weak_spots(enemy.prefab_id)[eye]["hitRatio"])
             return amount
         spot = combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) if hit else None
-        here = not hit or spot == self.open
         if "core" in self.step:
-            return amount * (1 + combat.weak_spots(enemy.prefab_id)[self.open]["hitRatio"]) if here and hit else amount
-        if self.revealed and self.bears > 0 and amount > 0 and not here and spot in self.step["weak"]:
+            return amount * (1 + combat.weak_spots(enemy.prefab_id)[self.open]["hitRatio"]) if hit and spot == self.open else amount
+        if self.revealed and self.bears and amount > 0 and hit and spot in self.step["weak"] and spot not in (self.open, *self.intel.values()):
             self.session.crew.wipe()
-        self.bears -= amount if here else 0.0
-        if self.bears > 0 or not here:
-            return 0.0
-        self.session.set_attr(monster, ["WeakSpot_weakSpotData", self.open, "state"], walker.BROKEN)
-        return self.session.monsters[monster] - self.step["until"] * self.session.full[monster]
+        cost, ends = 0.0, self.step["until"]
+        for one in [spot] if hit else list(self.bears):
+            if one in self.bears:
+                self.bears[one] -= amount
+                if self.bears[one] <= 0:
+                    self.broken(monster, one)
+                    left = ends + (self.step.get("starts", 1.0) - ends) * len(self.bears) / max(1, len(self.intel))
+                    cost = self.session.monsters[monster] - left * self.session.full[monster]
+        return cost
+
+    def broken(self, monster, spot):
+        """One of his weak spots is done, in any order."""
+        del self.bears[spot]
+        self.open = next(iter(self.bears), self.open)
+        self.session.set_attr(monster, ["WeakSpot_weakSpotData", spot, "state"], walker.BROKEN)
+        self.hint()
+
+    def hint(self):
+        """Which of them are to be hit. The client shows only the newest line, and that of the step is newer than what the screens have said."""
+        if self.clue:
+            import tabernacle
+            self.clue.tell(tabernacle.targets(self.bears) if self.bears else None)
+
+    def forget(self):
+        """What the screens have shown is over."""
+        if self.clue:
+            self.clue.tell(None)
+        self.intel, self.clue = {}, None
 
     def busy(self, who):
         """Whether one of the players has something in his hands."""
@@ -988,10 +1018,7 @@ class Acts:
             tabernacle.clear_clock(self.session)
         if self.code:
             self.code.stop()
-        if self.intel:
-            import tabernacle
-            tabernacle.intel(self.session, None)
-            self.intel = None
+        self.forget()
         if self.darkness:
             self.darkness.clear()
             self.darkness = None

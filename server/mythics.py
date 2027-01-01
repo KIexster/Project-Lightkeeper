@@ -280,8 +280,8 @@ class Mythics:
             self.hold(uid, "382", p["buffDuration"])
         load["m quick"] = 0  # 803
         ratio = (data or {}).get(118)  # KEY_PREPARE_RATIO
-        gun = combat.weapon(self.session.weapons[uid]["weaponID"])[0]
         if "803" in known and ratio is not None:  # OURS: 1.1 seconds more, as its passive in the client makes it (perfectTime)
+            gun = combat.weapon(ammo[1])[0]  # not by uid: a cannon that he has found is not in the backpack
             load["m perfect"] = int(1.0 <= ratio <= 1.0 + (gun.get("perfectTime", 0.5) + 1.1) / max(0.1, gun.get("prepareTime", 1.0)))
         load["m fed"] = 0
         for other, theirs in magazine.all:

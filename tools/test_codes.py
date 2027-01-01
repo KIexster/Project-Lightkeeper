@@ -48,7 +48,7 @@ class CodeTest(unittest.TestCase):
         self.session.guids[eid] = object()
         return eid
 
-    def script(self, terminals, halves=False):
+    def script(self, terminals, halves=False, **more):
         by_name = {}
         things = {}
         screen_names = []
@@ -71,7 +71,7 @@ class CodeTest(unittest.TestCase):
         missions.ids = lambda things, key: {}
         original_nearer = codes.Code.nearer
         with patch.object(codes.Code, "nearer", return_value=(0.0, 0.0, 0.0)):
-            code = codes.Code(self.session, (back, front), terminals, halves=halves)
+            code = codes.Code(self.session, (back, front), terminals, halves=halves, **more)
         return code
 
     def test_order_of_correct_halves_is_not_required(self):
@@ -106,6 +106,57 @@ class CodeTest(unittest.TestCase):
         code.expire(token)
         self.assertIsNone(code.timer)
         self.assertEqual(code.right, taken)
+
+    def ordered(self, nodes):
+        wiped, lines = [], {}
+        self.session.crew.wipe = lambda: wiped.append(1)
+        self.session.entity_call = lambda *args, **more: None
+        self.session.set_attr = lambda eid, path, value: lines.update({path[1]: value})
+        code = self.script([(f"terminal-{k}", f"screen-{k}") for k in range(4)], halves=True, lethal=True, nodes=nodes)
+        self.session.acts.code = code
+        return code, wiped, lines
+
+    def test_in_the_order_of_the_nodes(self):
+        """The harder form: what the client needs to show the two parts one after the other, and only that order is right."""
+        places = set()
+        for nodes in (2, 4):
+            for _ in range(60):
+                self.setUp()
+                code, wiped, lines = self.ordered(nodes)
+                sign = next(props for eid, props in self.created if eid == code.sign)
+                outer, inner, each = sign["randomGraphicTagIdx"], sign["randomGraphicPointTagIdx"], sign["loopShowDt"]
+                places.add((nodes, outer, inner))
+                self.assertEqual((sign["inHardMode"], sign["teachScreen"]), (True, nodes == 2))
+                self.assertAlmostEqual(sign["graphicTagShowTime"] - outer * each, sign["graphicPointTagShowTime"] - inner * each)  # one clock
+                shows = {eid: next(props for one, props in self.created if one == screen)["halfPatternFlag"] for eid, screen in code.terminals.items()}
+                first, second = [eid for _, eid, _ in code.order]
+                self.assertEqual(shows[first], codes.OUTER if outer < inner else codes.INNER)
+                self.assertFalse(code.use(first))
+                self.assertEqual(self.props[code.sign]["halfFlag"], 1 if outer < inner else 10)
+                self.assertTrue(code.use(second))
+                self.assertEqual((self.props[code.sign]["halfFlag"], wiped, lines), (codes.BRIGHT, [], {codes.NODE: None}))
+        self.assertEqual(len(places), 2 + 4 * 3)  # every order comes up
+
+    def test_out_of_turn_or_too_late(self):
+        code, wiped, lines = self.ordered(4)
+        first, second = [eid for _, eid, _ in code.order]
+        self.assertFalse(code.use(second))  # a right one, but not yet
+        self.assertEqual((len(wiped), code.taken, code.right), (1, set(), {first, second}))
+        code.use(second)  # it is still red: that does nothing more
+        self.assertEqual(len(wiped), 1)
+        code.clear(second, code.terminals[second])
+        code.use(first)
+        code.use(next(eid for eid in code.terminals if eid not in (first, second)))  # a wrong one after the first: from the start
+        self.assertEqual((len(wiped), code.taken, self.props[code.sign]["halfFlag"]), (2, set(), codes.DARK))
+        code.use(first)
+        late = code.timer
+        code.expire(late)
+        self.assertEqual((len(wiped), code.taken), (3, set()))
+        code.use(first)
+        self.assertTrue(code.use(second))
+        code.expire(late)  # the clock of before
+        self.assertEqual((len(wiped), code.done, lines[codes.NODE]), (3, True, None))
+        code.remove()
 
 
 if __name__ == "__main__":

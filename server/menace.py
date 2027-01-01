@@ -52,7 +52,7 @@ def story(dungeon):
                 c.fight(SURVEILLANT, f"{r}囚室魔眼", (f"{r}4房精英", WELDER), (f"{r}2左侧中央", SHANK, SHANK), (f"{r}2右侧中央", SHANK, SHANK), back=cell)]
         c.title = OBSERVE
         steps += [c.enter(CORRECT, [f"{r}房图案-背景", f"{r}房图案-图案"], [(f"{r}囚室交互装置{n}", f"{r}囚室交互屏{n}") for n in (1, 2, 3, 4)], True,
-                          back=cell, message="gt01219", lethal=True)]
+                          back=cell, message="gt01219", lethal=True, **({"nodes": 4} if dungeon == HARDER else {}))]
         if number > 1:
             steps[-1]["take"] = cell  # a new passcode in the same room
         else:
@@ -95,7 +95,8 @@ def story(dungeon):
             (f"Z4-{r}囚室抱电池阻挠怪1-第{turn}轮", VANDAL, VANDAL), (f"Z4-{r}囚室抱电池阻挠怪2-第{turn}轮", BLADE, WRETCH), ("初始塞球区域怪", DREG, DREG)))]
     start = [
         c.way(PASSCODE, back(1), 9, back(0)),
-        c.enter(PASSCODE, ["教学图案-背景", "教学图案-图案"], [(f"教学交互装置{n}", f"教学交互屏{n}") for n in (1, 2, 3, 4)], True, back=c.back(back(1)))]
+        c.enter(PASSCODE, ["教学图案-背景", "教学图案-图案"], [(f"教学交互装置{n}", f"教学交互屏{n}") for n in (1, 2, 3, 4)], True, back=c.back(back(1)),
+                **({"nodes": 2, "lethal": True} if dungeon == HARDER else {}))]
     c.title = CHARGE
     start += [
         c.fetch(LINES, "教学电池1", back(1), message="gt01205", sets=c.sets(教学电网=LIVE)),

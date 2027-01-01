@@ -14,8 +14,18 @@ way for one player, which should help less the more players there are. How the p
 
 **The harder form (200103, 200203, 200303)** runs on the same three files. Its level scripts are of the same places and have other names for some
 things (`courses.Script.called`). Before, its steps were worked out by `missions.py` alone: no portals, no screens, and Issakis behind a wall.
-**Missing there** ([guide](https://www.youtube.com/watch?v=MoVkISMbXNk)): codes that the two sides enter in turn, dot by dot (15:13); three shock waves in a
+**Missing there** ([guide](https://www.youtube.com/watch?v=MoVkISMbXNk)): three shock waves in a
 row (24:33).
+
+**The passcodes of The Menace Above, harder form** (`codes.py`, `nodes`). The client has all of it (`RaidHopePortalScreen`: `inHardMode`, `graphicTagShowTime`,
+`randomGraphicTagIdx`, `loopShowDt`): the two parts of a sign appear one after the other, each on its own node below the big screen, two nodes at the gate
+(`teachScreen`) and four in a control room, where the other two belong to the other room ([this video](https://www.youtube.com/watch?v=MoVkISMbXNk)
+12:49-15:37). They have to be entered in that order; a right one too early, a wrong one or too long a wait after the first drops the team, also at the gate
+([this one](https://www.youtube.com/watch?v=KHZuWgxXDvw) 19:07-20:54).
+
+- Ours: two seconds from node to node, 30 seconds for the second part, and that the other room always enters its own in time, since here one team goes into both
+  rooms, one after the other. So who is alone only has to keep to the order of his own two.
+- Missing: the second code, that those outside enter at the eight terminals in the middle (14:33-15:37), and the 180 seconds from the portal on (12:29).
 
 **The battery of Break In, harder form** (`breakin.Load`, from [this video](https://www.youtube.com/watch?v=MoVkISMbXNk) 1:33-5:44). After the bridge is
 there somebody takes the battery in front of it across and puts it into the door in the middle of the other side, which then opens. Each second with it

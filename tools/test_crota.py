@@ -86,7 +86,8 @@ def bridge(dungeon):
     check("bearers on this side, Gatekeepers on that one", all(near(e[1], home, far) for kind in ("bearers", "knights") for e in swords[kind])
           and all(near(e[1], far, home) for e in (*swords["guards"], *after["gatekeepers"]["guards"])), True)
     for size in (1, 2, 6):
-        cross(dungeon, plan, at, size)
+        (signs if "altars" in swords else cross)(dungeon, plan, at, size)
+    check("symbols only in the harder form", "altars" in swords, dungeon == 200606)
 
 
 def team_of(size):
@@ -250,6 +251,89 @@ def cross(dungeon, plan, at, size):
         check("then it goes on", len(held), 1)
         hero.acts.begin({"totems": over["totems"]})
         check("the swords go with that", hero.acts.duel is None, True)
+
+
+def signs(dungeon, plan, at, size):
+    """The harder form: each sword belongs to the pedestal with its symbol, and that of the second bearer kills."""
+    over = plan[at + 1]
+    home, far = over["back"][0], over["crossing"]["far"]
+    hero, team = team_of(size)
+    hero.dungeon, hero.strikes.data, hero.mission, hero.step, hero.arrived = dungeon, b"data", dungeon, at + 1, True
+    held, foes, fell, things = [], {}, [], {}
+    made = iter(range(1, 9999))
+
+    def create(kind, props, spot, *args):
+        things[eid := str(next(made)).encode()] = {"Type": kind, **props}
+        return eid
+
+    def comes(enemies):
+        for prefab, spot, *_ in enemies:
+            eid = b"foe%d" % next(made)
+            foes[eid] = SimpleNamespace(eid=eid, prefab_id=prefab, pos=list(spot), arrival=None, post=None, stands=False, wait=0.0)
+            hero.full[eid] = 100
+            hero.helpers.append(eid)
+
+    def dies(eid):
+        hero.acts.gone(eid)
+        foes.pop(eid, None)
+
+    def of(kind):
+        return [eid for eid, foe in foes.items() if foe.prefab_id == kind]
+
+    hero.guids, hero.create_in_space, hero.remove_entity = things, create, lambda eid, *more: things.pop(eid)
+    hero.set_props = lambda eid, props, *more: things.get(eid, {}).update(props)
+    hero.later, hero.held, hero.reinforce = lambda *args: None, lambda: held.append(True), comes
+    hero.crew.members = hero.crew.standing = lambda: team
+    hero.enemies.find, hero.enemies.alive = foes.get, lambda *names: list(foes.values())
+    hero.enemies.walk, hero.enemies.vanish = lambda *args: None, lambda enemy: foes.pop(enemy.eid)
+    for one in team:
+        one.position, one.combat.fall, one.crew.waiting = home, lambda *back: fell.append(back), None
+    with patch.object(crota.strikes, "arm", return_value="kinetic"), patch.object(crota.strikes, "disarm"):
+        hero.acts.begin(over)
+        duel = hero.acts.duel
+        count = {1: 2, 2: 2, 6: 5}[size]
+
+        def shown():
+            return {things[hero.acts.scene[key]]["runeIndex"]: key for key in duel.altars if things.get(hero.acts.scene.get(key), {}).get("runeIndex")}
+
+        for n in range(count):
+            who = team[n % size]
+            heads = {thing["carryOwnerID"].encode(): thing["runeIndex"] for thing in things.values() if thing["Type"] == deathsingers.RUNE}
+            check("one bearer, then two at a time, each with a symbol", sorted(heads) == sorted(of(crota.BEARER)) and len(heads) == min(n, 1) + 1, True)
+            check("a pedestal for each sword that is still to come", len(shown()), count - n)
+            right = [eid for eid, rune in heads.items() if rune in shown()]
+            check("one of them has the symbol of a pedestal", len(right), 1)
+            check("they stand apart", len({tuple(foes[eid].pos) for eid in heads}), len(heads))
+            altar = shown()[heads[right[0]]]
+            if n == 1:  # he takes the wrong one first
+                false, = set(heads) - set(right)
+                dies(false)
+                check("his symbol goes with him", sum(thing["Type"] == deathsingers.RUNE for thing in things.values()), 1)
+                duel.cup.lit.append(who)
+                duel.use(duel.blades[0].sword, who)
+                check("still on his side", duel.turned_back(who, over["back"]), False)
+                who.position = far
+                check("the wrong sword kills", duel.turned_back(who, over["back"]) and fell.pop() == over["back"], True)
+                check("and is gone", not duel.blades and who not in duel.cup.lit and not of(crota.GATEKEEPER), True)
+                who.position = home
+            dies(right[0])
+            blade, = duel.blades
+            duel.cup.lit.append(who)
+            duel.use(blade.sword, who)
+            who.position = far
+            check("the right one crosses", duel.turned_back(who, over["back"]), False)
+            guard, = of(crota.GATEKEEPER)
+            dies(guard)
+            button = hero.acts.scene[duel.stands[0]]
+            check("its pedestal is the one with the symbol", duel.stands[0] == altar, True)
+            check("it has a button, and nothing marks it", (bool(things[button].get("Interact_cfgs")), things[button].get("GuideUI_visible")) == (True, None), True)
+            duel.use(button, who)
+            check("the sword is there, nobody of this round is left", (duel.placed, len(duel.blades), len(duel.coming)) == (n + 1, 0, 0 if n + 1 == count else 2), True)
+            check("on once all are there", len(held), int(n + 1 == count))
+            who.position = home
+            duel.turned_back(who, over["back"])
+        duel.leave()
+        check("no symbol stays", not shown() and not any(thing["Type"] == deathsingers.RUNE for thing in things.values()), True)
 
 
 def totems(dungeon):

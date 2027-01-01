@@ -174,6 +174,7 @@ class Blade(Sword):
     def __init__(self, bridge, relic, spot, safe=None):
         self.session, self.script, self.cup, self.relic, self.home = bridge.session, bridge.script, bridge.cup, relic, safe or spot
         self.sword = self.own = self.guard = None  # guard: the Gatekeeper that came for it
+        self.false = False  # it kills who carries it across (swordsigns.Signs)
         self.holder, self.ready = bridge.session, False  # ready: he is dead, and it can go to a pedestal
         self.lay(spot, safe)
 
@@ -369,11 +370,15 @@ class Crossing(Gatekeepers):
         super().dead(who)
         self.more()
 
+    def beyond(self, who, back):
+        """Whether he is on the far half."""
+        return math.dist(who.position, self.far) < math.dist(who.position, back[0])
+
     def turned_back(self, who, back):
         """Who comes to the far half needs the sword, the Chalice or its light, until he has been over there."""
         if who.combat.dead or not who.arrived:
             return False
-        if math.dist(who.position, self.far) >= math.dist(who.position, back[0]):
+        if not self.beyond(who, back):
             self.across.discard(who)
             return False
         blade = self.held_by(who)

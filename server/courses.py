@@ -106,7 +106,7 @@ ARMS = {SNOW_CANNON: ("102", SNOW_CANNON, 41, {"GuideUI_style": 1, "GuideUI_offs
 SPIN = [0.0, 0.0, 45.0]  # degrees a second: the beams in the tunnel of the Nexus, as in the video
 GONE = -1  # for the key `sets`: it is not there any more
 VOLTAGE, EVERY = 150.0, 0.5  # what a high-voltage line costs him, how often (seconds); ours, like the lid of The Pit
-HOT, WARNING, WIDE = 110.0, 1.5, 10.0  # what hot ground costs him every time (100 to 130 in the video), seconds until then, metres
+HOT, WARNING, WIDE = 110.0, 1.5, 6.0  # what hot ground costs him every time (100 to 130 in the video), seconds until then, metres around a spot
 LONG = 240  # seconds, then he goes on although some of it is still there
 HIDE, SHOW = 1, 2  # UConst.SceneLevelShowType
 STANDS, MOVES = 0, 1  # MovingEnt_state
@@ -223,7 +223,7 @@ class Script:
                 (thing["Edit"].get("editName") or "").startswith(words) and math.dist(missions.place(thing), self.spot(name)) < near]
 
     def bursts(self, **names):
-        """For the key `bursts`. names: {thing: (effect,) or (warning, hot ground)}."""
+        """For the key `bursts`. names: {thing: (effect,) or (warning, hot ground, its spots, ...)}."""
         return {self.keys[name]: tuple(self.keys[one] for one in shows) for name, shows in names.items()}
 
     def pick(self, text, name, since, **more):
@@ -1000,13 +1000,15 @@ class Acts:
             self.shock[who] = now + EVERY
             who.combat.wound(None, VOLTAGE, None)
 
-    def heat(self, warning, shows):
-        """The ground gets hot there."""
+    def heat(self, warning, shows, *spots):
+        """The ground gets hot there. spots: the areas of the level script, besides where one sees it."""
         if self.session.acts is self:
             self.set(warning, GONE)
             self.set(shows, None)
-            self.hot.append(missions.place(missions.script(self.session.dungeon)[shows]))
-            if len(self.hot) == 1:
+            things, first = missions.script(self.session.dungeon), not self.hot
+            height = missions.place(things[shows])[1]  # some of the areas lie deep under the floor
+            self.hot += [(x, height, z) for x, _, z in (missions.place(things[spot]) for spot in (shows, *spots))]
+            if first:
                 self.scorch()
 
     def scorch(self):

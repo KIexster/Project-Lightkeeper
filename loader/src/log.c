@@ -21,6 +21,11 @@ void log_raw(const char *s, size_t n) {
     ReleaseSRWLockExclusive(&g_log_lock);
 }
 
+long long memory_left(void) {
+    MEMORYSTATUSEX ms = { .dwLength = sizeof ms };
+    return GlobalMemoryStatusEx(&ms) ? (long long)(ms.ullAvailPageFile >> 20) : -1;
+}
+
 void log_msg(int level, const char *tag, const char *fmt, ...) {
     static const char lv[] = "EWIDT";
     char buf[4096];

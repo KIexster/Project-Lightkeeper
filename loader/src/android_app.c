@@ -320,17 +320,7 @@ bool window_open(int w, int h, bool fullscreen);
 bool window_closed(void);
 bool window_take_resize(void);
 
-// The engine marks Vulkan as failed when a run ends during Vulkan start-up and then falls back to
-// OpenGL ES for a while. There is no GLES path on PC, so the marker is cleared before each start.
-static void clear_vulkan_fallback_marker(void) {
-    const char *p = EXTERNAL_DIR "/files/LocalData/vulkan-initialize-failed-fallback.tag";
-    wchar_t w[2048];
-    if (vfs_translate_write(p, w, 2048, false) && DeleteFileW(w))
-        LOGI("cleared the engine's Vulkan-failed fallback marker (no GLES backend on PC)");
-}
-
 int android_run(struct elf_lib *game, int seconds, int width, int height, bool fullscreen) {
-    clear_vulkan_fallback_marker();
     jni_init();
     void cclive_register(struct elf_lib *game);
     cclive_register(game);

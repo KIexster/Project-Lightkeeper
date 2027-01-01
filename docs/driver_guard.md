@@ -41,3 +41,20 @@ The log says which compiler the driver has taken: `vulkan: driver "AMD proprieta
 - 2026-12-30, on an RX 5700 XT with the same driver: this card takes the older compiler by itself, and `AMD_ENABLE_LLPC` = 1 gives it LLPC. The fault did **not** come there, with either
   compiler and without the guard. So it is not known whether 1 changes anything on an RX 7600 or 9060 XT.
 - `loader/tests/driver_guard_test.c`, with a stand-in for the driver: `cmake --build build/loader --target driver_guard_test`. It covers 4, which has not been needed in a game yet.
+
+## When the graphics fail once (2026-12-31)
+
+Found by accident, in a trial with too little memory: `vkCreateDevice` failed once, and from then on **every** start crashed after two seconds, at `libGame.so+0x5add571`
+(read address 0), with enough memory as well and with any loader.
+
+- While the graphics start, a marker lies in `LocalData` (`vulkan-initialize-failed-pre.tag`, `vulkan-initialize-failed.tag`, with a number that counts up). If it is still there
+  at the next start, the game writes `CustomDriver=1` into `LocalData/GraphicConfig.ini`. On phones it then loads a graphics driver of its own. Here there is none.
+- Cross-check, offline: a healthy folder with `CustomDriver=1` crashes, with `CustomDriver=0` or without the file it starts. A folder with the marker crashes, the same one without it starts.
+- These files can come with the copy from the phone, if the game had switched there. They are then hidden from the game, under the path that it asks for (`/storage/emulated/0/...`).
+- A third marker (`vulkan-initialize-failed-fallback.tag`) makes the game go on with OpenGL ES, which we don't have either. It is taken away in the same place.
+- The loader takes the markers away and sets it back to 0 before the game starts (`graphics_forgive` in `vfs.c`) and says so in the log. `dump/` is not touched, the changed file goes to the writable folder.
+  Whoever is stuck already gets out of it by this.
+
+**Memory:** where Windows refuses memory, much of the game's code writes to address 0 a little later, and that looks like a fault of the game. The log now says
+`out of memory: ...` (once a second at most), and every crash report says how much Windows had left. A limit for one process alone (job object) shows up as
+"out of memory" although Windows has plenty left.

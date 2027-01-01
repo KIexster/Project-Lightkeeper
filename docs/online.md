@@ -63,7 +63,10 @@ nothing of it counts: custom things, unfinished characters and switches are fine
 
 **What is still different from live**
 
-- Everybody has all characters from the start. On live one begins with Wolf and gets the others from the draws.
+- **Everybody has all characters from the start.** On live one begins with Wolf and gets the others from a draw, or for 40 Elemental Condensate of that character or of the
+  universal kind, and new ones for free in an event of their season ([The Game Post](https://thegamepost.com/destiny-rising-season-4-removes-pinnacle-energy-gacha-character-unlocks/),
+  [Inkl](https://www.inkl.com/news/destiny-rising-elemental-condensate-guide-how-to-get-any-character-for-free)). Not changed, because it is for Klex to decide: a draw of a
+  character is worth less here, but nobody has to wait for the one he likes, and no quest is stuck for want of one.
 - In one quest the player has to draw a card. Who cannot pay for it gets what it costs, or he would be stuck. Searched the web for how live did it, found nothing.
 - `DRGATE_LIMITS` (levels and conditions of the activities, `server/locks.py`) is off as long as the host does not turn it on: a mission that does not work would lock the rest.
 - A changed client can show its player what it likes. The server only decides what counts.

@@ -480,6 +480,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     @property
     def patience(self):
+        if self in TURNS.waiting:  # his client says nothing while it waits for his turn
+            return 120
         return SILENT_NEW if (self.avatar_id is None or self.over) and getattr(self.addr, "guest", None) else SILENT
 
     def log(self, msg):
@@ -877,8 +879,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.log(f"character {uid} is somebody else's")
             self.entity_call("OnLoginAvatarResult", 1, int(uid), "")
             return
-        self.entity_call("OnLoginAvatarResult", 0, int(uid), "")
-        self.avatar_login(int(uid))
+        if DB.calm and self.guest is not players.HOST:  # with guests, one after the other; not the host's own game
+            return TURNS.take(self, lambda: self.lets_in(int(uid)))
+        self.lets_in(int(uid))
+
+    def lets_in(self, uid):
+        self.entity_call("OnLoginAvatarResult", 0, uid, "")
+        self.avatar_login(uid)
 
     def avatar_login(self, roleid, there=None):
         """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off. there: the id of the entity if his client has it
@@ -2164,6 +2171,35 @@ class GateDb(saving.Saving):
 
 DB = GateDb(os.environ.get("DRGATE_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                                                      "runtime", "gate_db.json")))
+
+
+class Turns:
+    """Who comes in costs some 0.3 s in which nobody else gets an answer. When many come at once, as after a restart, there is a pause after each one, in which
+    those who play already get theirs. Both numbers are ours."""
+    PAUSE = 0.5  # seconds from one to the next
+    LONGEST = 20  # seconds that the last one waits, about: with very many the pauses get shorter
+
+    def __init__(self):
+        self.free, self.waiting = 0.0, set()  # when the next one may come, and the sessions that wait
+
+    def take(self, session, come):
+        now = time.monotonic()
+        if session in self.waiting:  # he asks again
+            return
+        at = max(now, self.free)
+        self.free = at + min(self.PAUSE, self.LONGEST / (len(self.waiting) + 1))
+        if at == now:
+            return come()
+        self.waiting.add(session)
+        asyncio.get_running_loop().call_later(at - now, self.next, session, come)
+
+    def next(self, session, come):
+        self.waiting.discard(session)
+        if not session.over and not getattr(session, "ended", False):
+            come()
+
+
+TURNS = Turns()
 
 
 def saves():

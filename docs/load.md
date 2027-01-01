@@ -68,6 +68,29 @@ So 20 and 30 in one place are fine. **60 are not**: most pings are good, but som
 
 The launcher lets 20 in as long as the host does not choose otherwise. One player in a full Haven is about 0.2 Mbit/s of the host's upload; in a mission it is far less (not measured).
 
+## Through the real door (2027-01-01, `online-night`)
+
+`tools/simguests.py` is the same with everything that lies between: each simulated guest has an account, an address of his own, TLS, the encrypted datagrams and the signs of life. Some of them
+play strikes in threes (enemies, shots, rewards), some come and go, and who finds no place waits in the line. Ryzen 5 5600X, one thread of it is 100 %, the guests on the same PC, no game beside it.
+
+| Guests | processor | middle ping | one ping in twenty is over | to all of them | memory |
+|---|---|---|---|---|---|
+| 20 in Haven | 14 % | 3 ms | 24 ms | 2.9 Mbit/s | 360 MB |
+| 40 in Haven | 38 % | 6 ms | 62 ms | 6.7 Mbit/s | 505 MB |
+| 40, 30 of them in strikes (before the pauses) | 48 % | 20 ms | | 4.4 Mbit/s | 555 MB |
+| 60 in Haven | 71 % | 69 ms | 512 ms | 11 Mbit/s | 657 MB |
+| 60, 45 of them in strikes (before the pauses) | 64 % | 37 ms | | 4.8 Mbit/s | 706 MB |
+| **100**, 60 of them in strikes | **95 %** | **1.6 s** | 45 s | | 1,000 MB |
+
+**So 40 are comfortable, 60 the limit, and 100 too many.** `--most` is 60 without a choice, 20 in the launcher. One run each; shots are put in at the server, so their way through the door is not in it.
+
+Two things came out of it:
+
+- **Many at once.** A login costs some 0.3 s in which nobody else gets an answer. When 40 came within six seconds, those who were in waited 370 ms for each answer, and up to 3 s. Now there is half a
+  second from one to the next (`gate.Turns`; ours): 22 ms, 194 at worst. The last of 40 waits 13 s instead of 3, the last of 60 21 s instead of 11. The host's own game never waits.
+- **Who had left stayed in memory** until the birds of Haven flew by again (up to two minutes), 7 MB each. With people who come and go that was 560 MB after a minute with eight; now it stays level
+  (355 to 368 MB over 75 logins of twenty who come and go).
+
 ## The save
 
 All accounts are in one file, which is written whole, and while that happens nobody gets an answer. Measured with copies of a real character (12 KB) and made-up artifacts:

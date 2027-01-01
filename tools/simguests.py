@@ -424,6 +424,9 @@ def report(folder, lines, since, a, short=False):
             print("  missions:", f.read(), flush=True)
     if short:
         return True
+    before = [ping for one in lines if one["at"] < since for ping in one["pings"]]
+    if before:
+        print(f"ping while they came: {middle(before):.0f} ms, one in twenty {middle(before, 0.95):.0f}, worst {max(before):.0f}")
     last = {one["part"]: one for one in those}
     first = {}
     for one in those:

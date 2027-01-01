@@ -125,15 +125,6 @@ impl Paths {
         (modes, known("--draw-size"), known("--frame-generation"), known("--no-vsync"), known("has not the pictures of OPT6"))
     }
 
-    /// Whether there can be voice chat: the loader knows the microphone, and the voice engine is in this copy of the game.
-    fn has_voice(&self) -> bool {
-        let program = fs::read(&self.loader).unwrap_or_default();
-        let option = b"--voice-mic";
-        let known = program.windows(option.len()).any(|part| part == option);
-        let parts = ["Common", "WebRTC", "MNN", "Processing", "CCReName", "Core", "Engine"];
-        known && parts.iter().all(|part| self.dump.join(format!(r"apk\lib\x86_64\libAudio{part}.so")).is_file())
-    }
-
     /// What is missing, in words for the player.
     fn missing(&self) -> Vec<String> {
         let mut list = Vec::new();
@@ -232,9 +223,9 @@ impl Log {
     }
 }
 
-/// Of the game's options, those that the server needs, too: a game with voice and a server without it, or the other way round, do not go together.
+/// Of the game's options, those that the server needs, too: without voice chat in the game, the server need not have it either.
 fn server_options(game: &[String]) -> Vec<String> {
-    game.iter().filter(|a| *a == "--voice").take(1).cloned().collect()
+    game.iter().filter(|a| *a == "--no-voice").take(1).cloned().collect()
 }
 
 fn game_command(paths: &Paths, port: u16, extra: &[String]) -> Command {
@@ -328,7 +319,6 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         settings.save.clear();
     }
     let (upscalers, draw_size, frame_generation, no_vsync, bodies) = paths.known();
-    let voice = paths.has_voice();
     if !options.play {
         // The server keeps the save in its memory and writes it again: no changes to the files while it runs
         let port = options.port.unwrap_or(DEFAULT_PORT);
@@ -339,7 +329,6 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
             draw_size,
             frame_generation,
             no_vsync,
-            voice,
             bodies,
             refresh: window::refresh(),
             preparer: python.as_ref().map(|p| Preparer::new(p, &paths.root, &paths.runtime, &paths.loader, &paths.dump)),
@@ -367,10 +356,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     let job = win::Job::new().map_err(|e| format!("No job object: {e}"))?;
     let game = {
         let monitor = draw_size.then(window::monitor);
-        let mut given = options.game.clone();
-        if settings.voice && voice && !given.iter().any(|a| a.starts_with("--voice")) {
-            given.extend(["--voice".into(), "--voice-mic".into()]);
-        }
+        let given = options.game.clone();
         settings.game_options(&given, options.touch, &upscalers, monitor, frame_generation, no_vsync)
     };
     let mut command = Command::new(&python);
@@ -471,9 +457,9 @@ mod tests {
     }
 
     #[test]
-    fn the_server_has_voice_if_the_game_has() {
+    fn without_voice_in_the_game_the_server_has_none() {
         let list = |given: &[&str]| server_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>());
-        assert_eq!(list(&["--mouse", "--voice", "--voice-mic"]), ["--voice"]);
+        assert_eq!(list(&["--mouse", "--no-voice"]), ["--no-voice"]);
         assert!(list(&["--mouse"]).is_empty());
     }
 

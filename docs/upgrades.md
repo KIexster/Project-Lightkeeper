@@ -248,6 +248,33 @@ level 18. Phantom Touch taunts: any hit of a weapon on that enemy counts as prec
 know which parts are the torso, that behind somebody is anywhere in the half behind him, and that Phantom Strike arrives within 1.5 seconds. `osiris_fight.py` had written the energy of Osiris
 into the ability buttons of everybody at each change of the place: Phantom Strike had no charge after it.
 
+**When an ability counts** (`Abilities.phase`). `CMD_START` only says that the button went down. How far the use is, comes in key 57 of a `CMD_SKILL` (`SkillEventEnum`): 1 it gets
+ready, 2 he lets go, 3 it happens (`RealFire`), 5 it is over; 6, 7 and 8 mean that he has taken it back, and then there was no 3. The energy goes with
+`SkillInfo.costType`: 1 at the 3, 2 at the end, 3 at the 2, 0 in a way of its own. Until 0.1.2 the server took everything at `CMD_START`, so an ability that is held
+could not be taken back. And as the client takes one use off by itself at the 3, a second use that we had already counted went, too: both of Jaren's Emergency Evasion. Now a use
+counts at the 3, or as soon as something of it hits. Ours: a Super that lasts begins at the 2, and those of costType 2 count at the 3, too, because what they put up has to be there by then.
+Tariq and Osiris have their own way. Seen in our own logs of the game: `1`, 57: 1 at once, 57: 2 and 57: 3 after 0.4 s, 57: 5 after 1.5 s, `15`.
+
+**Uses that come back.** Wolf's Strike is ready again after a kill with it, after Infernal Claws has finished somebody off, and with all of Lupine Nature, which is there from the start.
+That is as in live ([Destinypedia](https://www.destinypedia.com/Wolf/Rising)). It also came back when it hit a body or a thing that is no enemy; that was a mistake.
+
+**Void Spirits.** Half of the pellets of a shot on one enemy give one ([Destinypedia](https://www.destinypedia.com/Gwynn/Rising)), wherever they hit him: the server had counted those of each part of the body
+alone, so near an enemy, where they spread over him, there was none. A shotgun has `scatterLevel` * 4 + `needCenter` pellets, 13, and a slug is one (`combat.pellets`). The client picks a
+Spirit up within 6 metres after half a second (`customArgs` of `npc103`), but only while state 1955 has fewer than 6 of them. So the server shows that state, and leaves on the ground what she
+has no room for; before, those were gone without giving her anything.
+
+**What Estela summons** does nothing by itself in the client: the server has to tell it (`SummonedDisasterSource`, `SummonedViolentFantasy`, `kits_warlocks.py`).
+
+- The HUD takes the time that is left from `Summon_startTime`, `_duration`, `_overTime` and the owner; with a `Summon_keepTime` above 0 the clock stands still.
+- An **Illusion** attacks with skill 2328 (level 1) or 3116; its bullet leaves after 0.6 s (`AttackAccess`, target and a name for the bullet) and hurts then. `DisplayOnFlash` moves it.
+  It comes where she has aimed (effect 1547). Ours: it stands beside whoever it attacks if he is more than 12 metres away, and comes back to her beyond the range of 46.
+- **Violent Reverie** comes where she has aimed (effect 1652). `Summon.FireEventToGraph` with `ToFire` or `ToIdle` gives its movement and its sounds, `targetID` turns it. The beam is laser spell 1771 of the
+  player, which `UpdateLaserDirectionInfo` (command 22) leads from one point to another. Its 70 metres are those of the game, but it had hit through walls. Ours: it hits
+  whom the client says that he sees her, and those within 10 metres; it stays on one until he is dead; how high the beam begins and ends.
+- **Misfortune** is state 164 of the enemy.
+
+Tested with simulated fights (`tools/test_character_fixes.py`), not in the game yet.
+
 **Speed.** Measured in the game: `incBaseSpeed`, which some texts and artifacts have, changes nothing in the client (running stays at 7 m/s). `incSprintSpeed`, `incFlexibleSpeed`
 and `incSquatSpeed` do: 0.2 makes 6.9 m/s into 8.4. `server/handling.py` sets these three instead, 0.4 at most (OURS), also for the artifacts 1594 and 1538, which did nothing before.
 A reload that is twice as fast takes 0.72 s instead of 1.45. A sword swings faster with `SwingSpeedUpRatio@add@Kit@<slot>` (0.5: a slash takes 0.35 s instead of 0.52), not with `swordSpeed`.
@@ -682,6 +709,53 @@ in: with another perk in its record (`WeaponData.switchFireModePerk`), or with a
 
 Ours, because no text and no table has a number: see the constants at the top of `arms.py`, each marked OURS.
 Tested with simulated fights; 05s01, 03s01, 03s02, 03s04, 04s02, 10s02, 13s02 and 16s01 also in the game, on 0.1.1.
+
+**Telesto (04s01)**, an exotic fusion rifle that live never gave out (`server/telesto.py`, tested by `tools/test_telesto.py`). The game has all of it (model,
+animations, sounds, icons, `BulletData` 1304, `FixPerkData`, its perk Unplanned Reprieve and the name in every language) except the two rows that make a
+weapon out of it, in `WeaponData` and `ItemData`. `Client/BeforeCullData` still has them, and the server adds them to its own tables and, at the login, to those
+of the client (`hotfix.rows`), which then has to make its list of which item is which weapon again (`ItemUtil.InitAllWeaponData`).
+
+Its perk is a `WeaponPassive`, skill 542, and nothing in the client starts those of weapons. The server gives it to the player while he has the rifle in his
+hands, in the same way as the passive skills of a character. The skill makes what he fires stick: 0.3 s after it has hit an enemy it begins spell 356, which
+hurts within 5 m. On a wall or the ground it waits for up to 8 s for somebody within 3 m. Each of the seven projectiles does 4.56 by itself and 177.84 with
+its explosion (`FixPerkData`; against players 2.75 and 107.25). A hit of that spell counts as an explosion of the weapon.
+
+| Different from live | |
+|---|---|
+| Nobody could get it | It is in the same engrams and drops as Jotunn (04s02), as often. The client's preview of what an engram may hold does not name it |
+| It was not published and has no story | published; the description is that of its perk. The story is ours, in the five languages that one can choose (`hotfix.texts`), seen in the game in all five (weapon page, Preview Mode, the button with the book). It is not that of Destiny 2, which belongs to Bungie |
+| Its catalyst (`ctaw04s01`) is not in the game but for one number (`ParamReviseData`, `ctaw04s01_a1`) | one of ours, see below |
+
+Gwynn, Xuan Wei and Tariq can carry it, as they can have fusion rifles. Tested in the game with Gwynn, in the Training Ground: the inventory and the pages of the
+weapon, aiming, reloading, what it fires on an enemy and on a wall, and changing weapons. Not tested there: Xuan Wei and Tariq, other players, and the drops.
+Without `runtime/opmap.json` the client cannot be told about it, and then the server does not have it either.
+
+**The catalyst of the Telesto** is ours: its perks, numbers, texts and rows, which are like those of Jotunn's. It is made in Synthesis like the others (90 Legendary
+coins, team level 65, once), and its nodes cost and need what those of every catalyst do. Tested in the game with Gwynn, in Spanish and English: the page Exotic
+Refinement with all ten nodes, making the item, unlocking the first three, and in the Training Ground what these three do. Not looked at there: the other seven
+unlocked, the other three languages, Xuan Wei and Tariq, a reserve that is not endless, and other players.
+
+| Node | What it does |
+|---|---|
+| Full Grip | when all seven projectiles of a volley stick to the same enemy, its bullet comes back to the magazine, not from the reserve, and the last of the explosions hurts 50 % more (not against players) |
+| second | who is killed with the rifle goes off: the damage of one projectile within 5 m |
+| third | that reaches 7 m and hurts 50 % more, and whoever dies of it goes off as well |
+| the other seven | handling, stability, range, charge time and the damage of explosions (48 % with all of them), with the entries of Jotunn's nodes |
+
+The client says which volley a projectile belongs to when it flies (key 3 of its `CMD_EFFECT`), the hit has the number of the projectile, and so has the spell 356
+with which it goes off (key 3 again; `telesto.Bonds`). At short range the first ones go off before the last ones have landed, so the last explosion is the seventh of
+the volley, not the seventh after all of them stick. The client shows the damage of the explosions of the dead, but no explosion. The number that is left (30 for the size of the magazine) is not used:
+no weapon has these yet. The game has no pictures for the catalyst either: the nodes have that of the
+rifle's perk, and the item has ours, `loader/assets/telesto_icon.png`. The server gives the item the name of a picture that nothing in the game shows
+(`icon_estriction_gift01`), and the loader puts the icon into it (`loader/src/portrait.c`), without a change to the game's files. After a change to the picture
+run `python -I tools/telesto_icon.py loader/assets/telesto_icon.png loader/assets/telesto_icon.bin` (needs Pillow and numpy) and build. A player can have an icon
+of his own: without the second path the tool writes `runtime/telesto/icon.dat`, which goes before ours. With a copy of the game made from a phone, whose
+textures are in ASTC, the item shows the unused picture itself, a chest.
+The chest with a catalyst to choose (5200286) does not have it, so the item only names Synthesis as its source.
+
+**What a volley costs.** All that one pull of the trigger fires is one bullet of the magazine where `FixPerkData` says `decBulletOnecePerTime`: that is so for
+every fusion rifle, 05a02, 15s01 and 15s03. The client counts like that. The server used to take one for each projectile, so that one volley of the Telesto left
+3 of 10. The projectiles of a volley have the same number (key 1 of their `CMD_SKILL`), and the last one has key 247.
 
 **Not there yet:** how one gets a catalyst (the wish list, the kills that
 its task counts): they come from Synthesis and from rewards that have them.

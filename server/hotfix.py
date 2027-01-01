@@ -595,13 +595,17 @@ def osiris_mark_place(table):
                     ("LOAD_NAME", "middle"), ("LOAD_NAME", "buffs"), ("STORE_ATTR", "random"), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
 
 
-def osiris_texts(table):
-    """His texts in each language of the mod. The client has a way to correct its texts (LocalizeManager.SetHotFixData), which also holds when the
-    player changes the language. It looks for a text by what stands in the table: for him that is the English one, so that is its name here."""
+def texts(said):
+    """Texts of our own in the languages of the game: {number of the language: {what stands in the table: how it is there}}. The client has a way to
+    correct its texts (LocalizeManager.SetHotFixData), which also holds when the player changes the language. It looks for a text by what stands in
+    the table: for ours that is the English one, so that is its name here."""
+    table = opnames()
+    if not table or preparing():
+        return []
     return [function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("LocalizeManager",)), ("IMPORT_NAME", "Public.Localize"),
                      ("IMPORT_FROM", "LocalizeManager"), ("STORE_NAME", "manager"), ("POP_TOP", 0),
                      ("LOAD_NAME", "manager"), *call("Instance"), *call("SetHotFixData", ("LOAD_CONST", {language: known})), ("POP_TOP", 0),
-                     ("LOAD_CONST", None), ("RETURN_VALUE", 0)) for language, known in osiris.texts().items()]
+                     ("LOAD_CONST", None), ("RETURN_VALUE", 0)) for language, known in said.items()]
 
 
 def osiris_small_picture(table):
@@ -876,7 +880,7 @@ def rows(new):
     if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
         bodies.extend(osiris_preview_role(table))
         bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table), osiris_hover(table), osiris_float(table), osiris_mark_place(table),
-                       *osiris_ghost(table), *osiris_texts(table), osiris_signature(table)))
+                       *osiris_ghost(table), *texts(osiris.texts()), osiris_signature(table)))
     if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
         bodies.extend((osiris_small_picture(table), osiris_moving_picture(table), osiris_ring(table)))
     if new.get("GachaPoolData"):
@@ -884,6 +888,15 @@ def rows(new):
         bodies.extend(osiris_draws(table, osiris.PICTURES["gachaImage"] if osiris.has_pictures() else "gacha_yx_" + osiris.LIKE))
     return bodies
 
+
+def weapons_again():
+    """The client finds the weapon of an item in a list that it has made at the start (ItemUtil.InitAllWeaponData): once more, after new weapons."""
+    table = opnames()
+    if not table or preparing():
+        return []
+    return [function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("ItemUtil",)), ("IMPORT_NAME", "Public.Utils"),
+                     ("IMPORT_FROM", "ItemUtil"), *call("InitAllWeaponData"), ("POP_TOP", 0), ("POP_TOP", 0), ("LOAD_CONST", None),
+                     ("RETURN_VALUE", 0))]
 
 
 def load(module):

@@ -44,6 +44,7 @@ import arms
 import artifacts
 import battlepass
 import blades
+import bonfire
 import bonuses
 import bounties
 import buffs
@@ -119,6 +120,7 @@ import sparrow
 import strikes
 import synthesis
 import talents
+import telesto
 import traits
 import training
 import den
@@ -400,6 +402,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.training = training.Training(self)
         self.upgrades = upgrades.Upgrades(self)  # before the perks, too
         self.den = den.Den(self)
+        self.bonfire = bonfire.Bonfire(self)
         self.goals, self.banner = goals.Goals(self), banner.Banner(self)
         self.buffs, self.blades = buffs.Buffs(self), blades.Blades(self)
         self.exotics = exotics.Exotics(self)  # before the perks, which reset it
@@ -756,7 +759,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
             props["AvatarLogin_step"] = step
             if mission:  # as a later change, its listeners fail: there is no space yet
-                props["Dungeon_dgNo"] = PROLOGUE_M1
+                props["Dungeon_dgNo"] = self.has_number = PROLOGUE_M1
                 props.update(prologue.skills(later=[prologue.FLAMES_SKILL]), **prologue.HEALTH)
                 # the weapons he finds on the way are in the backpack already, in no slot (Prologue.give_weapon)
                 found = loadout(roleid, int(role[1:]), [prologue.RIFLE, prologue.LAUNCHER, prologue.SWORD])
@@ -856,6 +859,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.trove.leave()
         self.training.leave()
         self.den.leave()
+        self.bonfire.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
@@ -1541,6 +1545,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if osiris.on():
             hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
         hotfix.send(self, hotfix.rows(archetypes.for_client()), self.entity_id)
+        hotfix.send(self, telesto.for_client(), self.entity_id)
         if event := hardprey.opened(bounties.week()):
             hotfix.send(self, hotfix.rows(event), self.entity_id)
         if os.environ.get("DRGATE_LEVELS") == "1":
@@ -1862,7 +1867,7 @@ def game_table(name):
         return {}
     if READ.get(path, ())[:2] != mark:
         with open(path, encoding="utf-8") as f:
-            READ[path] = *mark, archetypes.add(name, osiris.add(name, json.load(f)))
+            READ[path] = *mark, telesto.add(name, archetypes.add(name, osiris.add(name, json.load(f))))
     return READ[path][2]
 
 
@@ -2130,6 +2135,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.clan.tick(time.monotonic())
+                    s.bonfire.tick()
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())

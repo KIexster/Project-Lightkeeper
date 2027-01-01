@@ -250,6 +250,9 @@ class Kit:
         show(None, yaw)."""
         self.waits[skill] = [self.now + seconds, show]
 
+    def pressed(self, skill):
+        """The button of a skill goes down. cast comes later, when its use counts (Abilities.phase)."""
+
     def let_go(self, skill):
         """The client says that the use of a skill is over."""
 

@@ -4,17 +4,47 @@ Voice in the fireteam and in one's side of a match goes through the game's **own
 (`libAudioCommon`, `libAudioWebRTC`, `libAudioMNN`, `libAudioProcessing`, `libAudioCCReName`, `libAudioCore`, `libAudioEngine`). The loader starts them from the user's own copy, and our server
 has the node that they talk to. Nothing of them is in this repository.
 
-**Off by default.** Both sides need it: `drserver.py --voice` and `drloader --voice`. A server with it and a game without it do not go together: the server
-says "CC", the client's script calls the engine that is not there, and the game crashes.
+Everything is done **in the game**; there is no switch outside of it. `--no-voice` turns it off, for both sides: `drserver.py --no-voice` and `drloader --no-voice`.
+If a server has it and a game cannot load the engine, the game gets a stand-in that does nothing (`voice_stand_in`). Without one it crashed.
 
-**The easy way:** the launcher, Settings, "Talk with your fireteam". It passes `--voice` to both and `--voice-mic` to the game.
+## What the player has in the game
 
-**The microphone** is open only with `drloader --voice --voice-mic`, and then only while the voice button of the game is on: the engine asks for sound (`WebRtcAudioRecord.startRecording`) when one
-presses it, and stops at "Off", when one leaves the room and when the connection is lost. The log says "the microphone is open" and "closed" each time. The sound goes to the engine and from there to the
-node; nothing writes it anywhere (`audio_in.c`). Without `--voice-mic` one hears the others and says nothing. A hidden window (`--hidden`) never opens it.
+| | |
+|---|---|
+| Speaker button (key `open_voice`) | whom he hears: off, fireteam, side |
+| Microphone button (key `open_mic`) | who hears him. Off at each start. Needs the speaker on: "please open listen first" is the client's own rule |
+| Settings, Audio & Graphics, Audio | "Voice Chat Volume" (the others, `AUDIO_VOICE_VOLUME`), "Mic Volume" (he, `AUDIO_MIC_VOLUME`), "Lower Volume on Mic Activation" (the game, `OPEN_MIC_REDUCE_VOICE`) |
+| Press on a portrait | mute one player |
 
-For tests there is a sound in its place: `--voice-file FILE.wav` (48000 Hz, 16 bits, one channel, again and again) or `--voice-tone 140`, like a voice of that pitch. When the game asks whether it may record
-(`MessiahNativeActivity.queryPermission("RECORD")`), the answer is yes with one of these three.
+The buttons are there as soon as he is in a room with somebody. The client has **no list of microphones**, on no platform: a phone uses the one that the system has chosen, a headset
+when it is plugged in. Searched the web and YouTube for the voice settings of Destiny: Rising: found nothing but the switch for all chat
+([Game8](https://game8.co/games/Destiny-Rising/archives/547158): Settings, Privacy). What stands here was read from the client's scripts (`MainBtnMicUI`, `ChatTools`, `UserSetting`).
+
+**Which microphone:** the one that Windows has as default for communication, also when the player chooses another one in Windows while he speaks, or plugs one in or out (`audio_in.c`). With none at
+all he is silent and hears the others. The speakers follow Windows in the same way.
+
+**May the game use it?** As on Android. The first time that he turns the microphone on, the game asks him (`ChatTools.CheckMicPermission`); after his yes it calls `requestPermission("RECORD")`, and the answer goes to
+`Platform.OnRequestPermissionsResult(permission, flag)`: 0 is yes, -999 no (-1 on iOS). It asks only once and keeps that in `LocalData/UserCustom`; the loader keeps `LocalData/MicrophoneAllowed`
+beside it. If Windows does not allow programs to use the microphone (Settings, Privacy & security), the answer is no, and the game says so each time, until it is allowed there.
+
+**The microphone is open** only while that button is on: the engine asks for sound (`WebRtcAudioRecord.startRecording`) when one presses it, and stops at "Off", when one leaves the room and when the connection is lost.
+The log says "the microphone is open" and "closed" each time. The sound goes to the engine and from there to the node; nothing writes it anywhere. A hidden window (`--hidden`) never opens it.
+
+For tests there is a sound in its place: `--voice-file FILE.wav` (48000 Hz, 16 bits, one channel, again and again) or `--voice-tone 140`, like a voice of that pitch. The game asks for the permission
+all the same. `loader/tests/audio_in_test.c` has made-up microphones: another one is chosen, unplugged, none, not allowed.
+
+## Other systems (iOS, Android)
+
+The server and the client's scripts are the same everywhere; nothing in `server/voice.py` or `server/chat.py` knows Windows. Only the loader stands between the engine and the system:
+
+| | here | on Android |
+|---|---|---|
+| the engine | `voice.c` loads the libraries of the APK | the game does it by itself, also for ARM |
+| microphone and speaker | `voice_device.c`, `audio_in.c`, `audio_out.c` in the place of the Java classes | the engine's own Java classes |
+| the permission | `voice_device.c` | the system's own question (`RECORD_AUDIO`) |
+
+So a phone needs only the address of the node: `nodes` in the answer to 237 is `127.0.0.1` now, and the node listens only there (`voice.py`). A game on another device needs that opened, like the rest of the
+server; not decided yet. Not tried on any phone. iOS has another build of the engine in its own copy of the game; we have not looked at one.
 
 ## Why the game's own engine
 
@@ -75,7 +105,7 @@ The engine also knows UDP (0x8008 tells it where, 0x8009, 0x800a, 0x801d), mutin
 
 ## The loader
 
-`voice.c` loads the libraries when the game asks for them, `voice_device.c` stands in for the Java classes of the sound device (`org.webrtc.voiceengine`; their methods are known from the
+`voice.c` loads the libraries when the game asks for them (`dlopen`), `voice_device.c` stands in for the Java classes of the sound device (`org.webrtc.voiceengine`; their methods are known from the
 open WebRTC): playback goes to WASAPI. `--voice-probe FILE` talks to the engine without the game, one JSON command per line. Every two seconds the log says how loud
 what was said and heard is, and for how much of the time.
 
@@ -90,7 +120,11 @@ Without the game (`--voice-probe`) the engine's filters are set differently and 
 In Iron Bar, both on one side: both games are in two rooms at once. The middle choice (the client writes "Fireteam") opens both rooms, the right one with the green player only that of the fireteam,
 and "Off" shuts both. In a match the client shows no portraits, so no wave either.
 
+Again on 2026-12-31 with everything in the game: both microphones are shut at the start. The question comes at the first press; ✕ leaves the microphone shut, "Confirm" opens it, and the other
+player hears him and sees the wave. After "Off" and "On", and in the next game, it does not ask again. With "Mic Volume" at 1 the other hears nothing (257 of 30,000), with "Voice Chat Volume" at 0 neither. A game
+with `--no-voice` in the same fireteam has no voice buttons and goes on. A hidden window is refused. In `files/ccmini` the engine keeps small databases and texts (400 KB), no sound.
+
 ## Not there yet
 
-- A real microphone tried in the game: so far only the sound file went this way, with everything but `audio_in.c`.
+- A real microphone tried in the game: so far only the sound file went this way, with everything but `audio_in.c`, and that only with made-up microphones.
 - Three players at once in the game, and an opponent in a match. Without the game (four engines at the node): two who talk at the same time are both heard by the third, and the one in another room hears nothing.

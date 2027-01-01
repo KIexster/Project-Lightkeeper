@@ -85,8 +85,10 @@ def spread(s):
 def stepped(s):
     s.combat.life["hp"] = 100.0
     s.abilities.cast(217, 1)
+    s.abilities.happens(1)
     clock[0] += 1.0
     s.abilities.cast(217, 1)
+    s.abilities.happens(1)
     return s.combat.life["hp"]
 
 

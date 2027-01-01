@@ -53,6 +53,7 @@ KEY_ITEM_TYPE = 24  # in a CMD_START of a skill that picks something up or puts 
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
 KEY_PHASE, LANDS, OVER = 57, 3, (5, 6)  # in a CMD_SKILL: how far a skill has got; it does what it is for (each blow of a sword), and it has ended
+KEY_LAST = 247  # and there, too: it is the last one of its volley
 KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
 KEY_BURSTS = 48  # in a CMD_HIT (KEY_MULTI_EXPLODE_INFO_DICT): several explosions, see bursts
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
@@ -368,6 +369,8 @@ def pellets(targets):
             part = more[0] if isinstance(more[0], str) else more[1]
             hit = parts.setdefault(part, {KEY_TARGET_ID: who, KEY_HIT_POS: place, combat.KEY_HIT_PART: part, combat.PELLETS: 0})
             hit[combat.PELLETS] += 1
+        for hit in parts.values():
+            hit[combat.WHOLE] = len(landed)
         yield from parts.values()
 
 
@@ -408,6 +411,8 @@ def target(position, reach):
 
 class Prologue:
     """Part of GateSession. Its state is made by prologue_init."""
+
+    has_number = None  # the Dungeon_dgNo that the client got with the player at the login
 
     def prologue_init(self):
         self.monsters = {}  # enemies: entity id -> hp
@@ -450,6 +455,7 @@ class Prologue:
         self.shells = {}  # slot -> how many bullets were left when he began to put in one cartridge after the other
         self.weapons = {}  # those the player owns: uid -> record
         self.shot = 0  # the number of the player's last shot
+        self.volley = None  # the number of the volley that is not over yet
         self.equipped = {}  # slot -> (uid, weapon)
 
     @property
@@ -466,7 +472,8 @@ class Prologue:
         self.practice = missions.practice(dungeon) if dungeon and dungeon == self.next_practice else None
         self.next_practice = None
         before, self.mission, self.step = self.mission, dungeon if self.practice or story_of(dungeon) else None, -1
-        if self.mission or before and not dungeon:  # else the client goes on showing the quest, not the objectives of the mission
+        has, self.has_number = self.has_number, None  # it came with the player himself: a second time, before there is a space, is an error of the client
+        if (self.mission or before and not dungeon) and has != (self.mission or 0):  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
         self.end_node()  # he can leave in the middle. A step of the next mission with the same number would not be shown
         self.taking = self.back = None
@@ -1508,7 +1515,11 @@ class Prologue:
                 elif reached and (barrier := scenery.shelter(self, reached)):
                     self.combat.hit(data.get(KEY_ID), barrier)
                 continue
+            if isinstance(data, dict) and command != CMD_START:
+                self.abilities.phase(command, data)
             if command == CMD_NEWS and isinstance(data, dict):
+                if isinstance(source := data.get(64), list) and source and isinstance(about := data.get(205), dict) and (about.get(9) or about.get(13)):
+                    self.abilities.happens(source[0])
                 self.traits.told(data)
             if command == CMD_START and data.get(KEY_SKILL) == FLAMES_SKILL:
                 self.unfreeze()
@@ -1538,8 +1549,10 @@ class Prologue:
                 self.shot = data[KEY_SHOT]
                 self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot, data)
-                if not self.arms.free(self.ammo[self.slot][0], data):
+                same = self.volley == data.get(KEY_ID) and combat.volley(self.ammo[self.slot][1])
+                if not self.arms.free(self.ammo[self.slot][0], data) and not same:
                     self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                self.volley = None if data.get(KEY_LAST) else data.get(KEY_ID)
                 self.abilities.osiris.fired()
                 self.show_ammo(self.slot)
                 self.crew.lead.acts.fired(self)
@@ -1556,7 +1569,7 @@ class Prologue:
                     monster = hit[KEY_TARGET_ID].encode()
                     if burst := combat.BURST in hit:
                         self.splinter(data.get(KEY_ID), hit)
-                    grenade = burst or data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
+                    grenade = burst or data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1 or data.get(KEY_ID) in self.abilities.blasts
                     if self.others.pvp.hit(monster, hit, grenade, data.get(KEY_ID) if data.get(KEY_ID) in self.abilities.spells else None):
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if armed else None):
@@ -1636,7 +1649,7 @@ class Prologue:
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
             self.abilities.osiris.shot(monster, hit, weak, amount, combat.table("WeaponData").get(weapon, {}).get("gunType") == LINEAR)
             self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0)
-                               * share * hit.get(combat.PELLETS, 1), weapon, weak, amount, hit.get(combat.PELLETS, 1))
+                               * share * hit.get(combat.PELLETS, 1), weapon, weak, amount, hit.get(combat.WHOLE, 1))
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than

@@ -489,10 +489,12 @@ class Finnala(Walls):
         if skill == self.WALL:
             self.wall(skill, 0.0, self.n("a1_02"), shield=49, end="e207a1_shield_end")
             self.repeat(skill, self.retract)
-        if skill == self.SLASH:
-            self.charge = 0.0
         if place == SUPER:
             self.stack("spin", 20.0)
+
+    def pressed(self, skill):
+        if skill == self.SLASH:
+            self.charge = 0.0
 
     def charged(self, skill, seconds):
         if skill == self.SLASH:

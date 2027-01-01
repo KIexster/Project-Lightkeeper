@@ -30,6 +30,7 @@ def hurt(s, health=1.0, shield=0.0):
 # the client takes the energy off once more when the use is over: what the server gave back before is said again
 s = seen("h204")
 s.abilities.cast(228, 7)
+s.abilities.happens(7)
 heard = []
 s.abilities.set = lambda *path, value: heard.append(value) if path[-1] == "curEnergy" else None
 s.abilities.refund(228, 0.5)
@@ -236,6 +237,7 @@ check("115: another use is whole again", lost(s, M, lambda: hit(s, 1414, 754)) /
 s = seen("h206")
 usual = s.abilities.known["Slot_slotData"][50]["rateData"]["base"]["rate"]
 s.abilities.cast(1638, 9)
+s.abilities.happens(9)
 check("206: the barrier takes a hit", s.traits.absorb(100.0), 0.0)
 wait(s, 2.0)
 check("206: two of its eight seconds are gone", energy(s, 1638), 75.0, 3.0)
@@ -243,6 +245,7 @@ s.abilities.ended(9)
 check("206: let go it is over", s.traits.absorb(100.0), 100.0)
 check("206: and the energy comes back", s.abilities.known["Slot_slotData"][50]["rateData"]["base"]["rate"], usual)
 s.abilities.cast(1638, 10)
+s.abilities.happens(10)
 wait(s, 9.0)
 check("206: without energy it is over, too", s.traits.absorb(100.0), 100.0)
 
@@ -339,5 +342,6 @@ for role in kits.KITS:
             check(f"{role}: {name}", len(inspect.signature(getattr(mine, name)).parameters), len(inspect.signature(how).parameters))
     for number, skill in enumerate(fighters.abilities.of(role)):
         s.abilities.cast(skill, 50 + number)
+        s.abilities.happens(50 + number)
         s.abilities.ended(50 + number)
 done()

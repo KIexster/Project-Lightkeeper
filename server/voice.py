@@ -157,4 +157,4 @@ class Node:
                 writer.write(packet)
 
 
-NODE = Node()  # drserver.py --voice starts it; without that nobody is told of any voice
+NODE = Node()  # drserver.py starts it; with --no-voice nobody is told of any voice

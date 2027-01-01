@@ -62,6 +62,7 @@ def lost(s, monster, do):
 
 def cast(s, skill):
     s.abilities.cast(skill, 1)
+    s.abilities.happens(1)  # what the client says when he lets go
 
 
 def hit(s, skill, spell, monster=M):

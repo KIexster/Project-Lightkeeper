@@ -217,6 +217,8 @@ from the start (`isStartEntity`), so in the live game something must have switch
   `lastsafepos`: when he dies in the air, his Ghost waits there (`AvatarBehavior.UpdateSafePos`).
 - LAUNCH: the quest's line says "Open Screen", which opens the page of the mission, or there is an entrance in the world.
   Both end in `Interact.ClientTeleportEntrance` with the name of the page, for example `M3`.
+  "Surrounded" (10153) and 10181 have their entrance on the World Map instead (`tempEntrance_type` 4). Its page starts the mission with
+  `Task.TryTeleport(quest, step)` (`RadarMapComponent.TryStartDestMission`), the same call that elsewhere brings the player to a step.
 - The door on the right of the screen: `Dungeon.OnPlayerExitDungeon` and `Gameplay.TryExitDungeon`.
 
 ### Things to use that the worked out courses leave out

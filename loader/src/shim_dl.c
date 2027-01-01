@@ -32,8 +32,8 @@ static SYSV void *sh_dlopen(const char *name, int flags) {
     b = b ? b + 1 : name;
     elf_lib *l = elf_find_by_name(b);
     if (l) { LOGD("dlopen(%s) -> loaded ELF", name); return l; }
-    elf_lib *voice_library(const char *name);
-    if ((l = voice_library(b))) return l;
+    void *voice_library(const char *name), *voice = voice_library(b);
+    if (voice) return voice;
     for (size_t i = 0; i < sizeof g_virtual_names / sizeof *g_virtual_names; i++)
         if (!strcmp(b, g_virtual_names[i])) { LOGD("dlopen(%s) -> virtual", name); return VIRTUAL_HANDLE; }
     if (!strcmp(b, "libvulkan.so") || !strcmp(b, "libvulkan.so.1")) {
@@ -60,6 +60,8 @@ static SYSV void *sh_dlsym(void *h, const char *sym) {
         if (!p) set_err("undefined symbol: %s", sym);
         return p;
     }
+    void *voice_stand_in(void *library, const char *symbol);
+    if ((p = voice_stand_in(h, sym))) return p;
     if (h && h != VIRTUAL_HANDLE && h != (void *)-1 /* RTLD_NEXT */) {
         p = elf_sym((elf_lib *)h, sym);
     } else {

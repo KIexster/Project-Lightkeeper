@@ -728,7 +728,9 @@ s = hero('h103')
 got = []
 s.feats.cast = lambda place, moves=False: got.append((place, moves))
 s.abilities.cast(218, 5)
+s.abilities.happens(5)
 s.abilities.cast(219, 6)
+s.abilities.happens(6)
 check('the skill says whether it moves him', float(got == [('activeSkill_2', True), ('activeSkill_1', False)]), 1)
 # ---- what makes hits hurt less, and what follows from it ----
 s = wear(1610)

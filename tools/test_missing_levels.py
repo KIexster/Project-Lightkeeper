@@ -12,6 +12,7 @@ import combat  # noqa: E402
 import fishing  # noqa: E402
 import gate  # noqa: E402
 import missions  # noqa: E402
+import quests  # noqa: E402
 import trove  # noqa: E402
 
 MATCH = next(int(key) for key, rule in combat.table("ActivityRuleData").items() if 490101 in (rule.get("dungeonList") or []))
@@ -54,6 +55,21 @@ class Missing(unittest.TestCase):
             with patch.object(s.quests, "finish"), patch.object(s.quests, "active", return_value={"10153": {"node": "x"}}):
                 s.quests.pass_mission(10153, SURROUNDED)
             self.assertNotIn("ShowTips", [call.args[0] for call in s.entity_call.call_args_list])
+
+
+class WorldMap(unittest.TestCase):
+    def test_the_page_on_the_map_starts_the_mission(self):
+        """RadarMapComponent.TryStartDestMission: Task.TryTeleport, and no trip to Haven."""
+        for quest, dungeon in ((10153, 601301), (10181, None)):
+            s = simfight.session()
+            node = next(key for key, one in quests.script(quest)["NodeData"].items() if one["Type"] == "TaskGamePlaySuccess")
+            s.avatar["quests"] = {str(quest): {"node": node, "done": []}}
+            dungeon = dungeon or s.quests.dungeon_of(s.quests.node(quest)["Param"])
+            with self.subTest(quest), patch.object(s, "enter_dungeon") as enter, patch.object(s, "enter_space") as space:
+                self.assertTrue(dungeon)
+                s.cs_Task__TryTeleport(s.avatar_id, quest, node)
+                enter.assert_called_once_with(dungeon)
+                space.assert_not_called()
 
 
 class Ponds(unittest.TestCase):

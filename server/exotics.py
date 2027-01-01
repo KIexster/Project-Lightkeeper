@@ -8,6 +8,7 @@ import time
 import combat
 import handling
 import perks
+import telesto
 
 NEVER = perks.NEVER
 SPINNING = 0.5  # OURS: with a longer pause between two shots the barrel has stopped
@@ -41,6 +42,7 @@ class Exotics:
         self.curse = {}  # uid -> [stacks of Cursed Thrall (aw02s02), until when]
         self.lender = None  # the weapon from which a heavy one has got its Vivid
         self.dues = {}  # (uid, PAID or SETTLED) -> [hits, until when]
+        self.bonds = telesto.Bonds()
         self.faster = {}  # uid -> how much faster it fires until the next reload
 
     def known(self, weapon):

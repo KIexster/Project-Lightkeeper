@@ -1,7 +1,9 @@
 """The second part of the raid "Gauntlet: Onslaught", "The Menace Above" (dungeon 200201): power cells for the elevator, out of two control rooms.
 Read off a video like fulminator.py (docs/missions.md). There six players shared the tasks; here one does all of them, one after the other."""
 import math
+import time
 
+import codes
 import courses
 
 # Texts by their number, as in rescue.py
@@ -19,7 +21,39 @@ DREG, WRETCH, SHANK, EXPLODER, SNIPER, VANDAL, STRONG, OFFICER, WELDER, BLADE, H
     "Common_Fallen_Captain_MoltenWelder_Elite", "Common_Fallen_Captain_Blade_Elite", "Common_Fallen_HeavyShank_Turret_Elite")
 DEAD, LIVE = 1, 2  # Status_state (UConst.SceneEntityStatus) of the high-voltage lines
 HARDER = 200203  # the form of the mission that opens last: the same place, with other names for some of it
+LIMIT = 180.0  # seconds
 CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
+
+
+class Clock:
+    """The harder form: from the portal on there are 180 seconds until the circuit breakers of the control room have to be gone, else the team dies
+    (https://www.youtube.com/watch?v=MoVkISMbXNk 12:29, https://www.youtube.com/watch?v=KHZuWgxXDvw 25:09). It goes on over several steps, those with `clock`,
+    and is seen beside the objective. Ours: who is alone has twice as long, and after that it begins again with the step where they are."""
+    def __init__(self, acts, seconds):
+        self.acts, self.session, self.seconds, self.turn = acts, acts.session, seconds, 0
+        self.again()
+
+    def again(self):
+        self.end = time.monotonic() + self.seconds * (1 if self.session.crew.members()[1:] else codes.LONGER)
+
+    @property
+    def left(self):
+        return max(1.0, self.end - time.monotonic())
+
+    def arm(self):
+        """A step begins: the timers belong to it."""
+        self.turn += 1
+        self.session.later(self.left, self.session.step, lambda turn=self.turn: self.over(turn))
+
+    def over(self, turn):
+        if turn != self.turn or self.acts.clock is not self or self.session.acts is not self.acts:
+            return
+        self.session.crew.wipe()
+        self.again()
+        self.arm()
+        self.session.tell_again()
+        if self.acts.code:
+            self.acts.code.again()
 
 
 def story(dungeon):
@@ -61,6 +95,9 @@ def story(dungeon):
                               message={"A": "gt01203", "B": "gt01204"}[r])]
             c.title = BREAKER
             steps += [c.smash(OPEN, STRONG, CRYSTAL, *(f"{r}1{side}-能量核心{n}" for side in "左右" for n in (1, 2)), back=cell)]
+        if dungeon == HARDER:
+            for step in steps[1:]:
+                step["clock"] = LIMIT
         c.title = COLLECT
         steps += [c.fetch(CELL, f"{r}囚室电池", f"{r}囚室电池罩复活点", message="gt01208",
                           sets=c.sets(**{f"{r}房间电网{side}{n}": LIVE for side in "左右" for n in (1, 2, 3)}, **{f"{r}房间关底电网": LIVE}))]

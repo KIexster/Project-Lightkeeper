@@ -1925,6 +1925,59 @@ class Routes(unittest.TestCase):
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.own)
 
+    def test_time_of_a_control_room(self):
+        """The harder form: 180 seconds from the portal until the circuit breakers are gone, over several steps, and seen beside each objective."""
+        async def go():
+            session = player()
+            session.strikes.requested = 1040201
+            session.strikes.tick(0)
+            list(session.strikes.plan)
+            session.strikes.arrive()
+            story, runs = session.story, []
+            for k, step in enumerate(story):
+                if "clock" in step and "clock" not in story[k - 1]:
+                    runs.append([k])
+                elif "clock" in step:
+                    runs[-1].append(k)
+            self.assertEqual([len(run) for run in runs], [5, 5, 1, 1, 1, 1])
+            self.assertTrue(all("UniversalPortal" == missions.script(200203)[story[run[0] - 1]["sets"][0][0]]["Type"] for run in runs))
+            self.assertTrue(all("breaks" in story[run[-1]] for run in runs[:2]) and all("code" in story[run[-1]] for run in runs[2:]))
+            now, timers, nodes = [1000.0], [], []
+            session.entity_call = lambda name, *args, **more: nodes.append(args[2].get("timeLimit")) if name == "Task.StartEtsTaskNode" else None
+            session.later = lambda seconds, step, what: timers.append((seconds, what))
+            with patch.object(menace.time, "monotonic", lambda: now[0]), patch.object(session.crew, "wipe") as wipe:
+                session.next_step(runs[0][0] - 1)
+                self.assertEqual((session.acts.clock, nodes[-1]), (None, None))
+                session.next_step()
+                alone = menace.LIMIT * menace.codes.LONGER
+                clock = session.acts.clock
+                self.assertEqual((clock.left, nodes[-1]), (alone, alone))
+                old = [what for seconds, what in timers if seconds == alone][-1]
+                now[0] += 100
+                session.next_step()  # the same clock goes on
+                self.assertEqual((session.acts.clock, nodes[-1]), (clock, alone - 100))
+                old()  # that of the step before
+                wipe.assert_not_called()
+                now[0] += alone - 100
+                [what for seconds, what in timers if seconds == alone - 100][-1]()
+                wipe.assert_called_once()
+                self.assertEqual((session.step, clock.left, nodes[-1]), (runs[0][1], alone, alone))  # again, with the step where they are
+                session.next_step(runs[0][2])  # the passcode: what they had entered is gone with it
+                code = session.acts.code
+                code.use(code.order[0][1])
+                self.assertEqual(len(code.taken), 1)
+                now[0] += alone
+                clock.over(clock.turn)
+                self.assertEqual((wipe.call_count, len(code.taken), session.acts.code), (2, 0, code))
+                session.next_step(runs[0][-1] + 1)
+                self.assertEqual((session.acts.clock, nodes[-1]), (None, None))
+                clock.over(clock.turn)
+                self.assertEqual(wipe.call_count, 2)
+                with patch.object(session.crew, "members", return_value=[session, Mock()]):
+                    session.next_step(runs[1][0])
+                    self.assertEqual(session.acts.clock.left, menace.LIMIT)
+        asyncio.run(go())
+
     def test_console_team(self):
         session, guest = player(), player()
         session.begin_mission(200101)

@@ -83,6 +83,9 @@ class Code:
         if self.node:
             self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
         self.node = f"{NODE}{next(NODES)}" if text else None
+        clock = self.session.acts.clock  # that of the control room (menace.Clock). This line covers the one that it is beside
+        if text and clock:
+            seconds = min(seconds or clock.left, clock.left)
         if text:
             strikes.objective(self.session, self.node, title, text, len(self.taken), len(self.parts), seconds=seconds)
 

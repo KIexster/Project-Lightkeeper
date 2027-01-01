@@ -134,6 +134,9 @@ Admins and the host can give items (`give`): a letter in the game to each charac
 Of what is made one by one (weapons, artifacts, engrams ...) 20 fit into a letter, of what is only a number 100,000 (`rewards.most_in_a_letter`): 2,000 weapons at once had
 stopped the server for 4.9 s. The characters need no gift: everybody has all of them (`server/characters.py`).
 
+Tried in Edge against a real server with invented accounts: list, ban, unban, reset, invite, gifts and their limits, HTML in names and chat lines stays text, and a server that stops.
+Once a reset showed nothing; 19 later ones all worked within 0.1 s, so the cause is not known. Not tried: an admin on another computer, and a gift taken out of its letter in the game.
+
 ## The Discord bot (`tools/discord_bot.py`)
 
 Ours. It runs beside the server, connects out to Discord and posts new reports and suspicious events into one private channel. Commands: `/online`, `/reports`, `/kick`, `/mute`,

@@ -58,6 +58,7 @@ async function ask(wish) {
 }
 const say = (text, bad) => { $("said").textContent = text; $("said").className = bad ? "off" : ""; };
 async function act(wish, done) {
+  say("Working…");
   try {
     const a = await ask(wish);
     say(a.error || (a.recovery ? `New recovery code for ${wish.who}: ${a.recovery}  It is shown only now. Give it to this player and nobody else.` : a["invite text"] ? `Invite: ${a["invite text"]}` : a.invite ? `Code: ${a.invite}. The door is not open, so this is no whole invite.` : done), a.error);

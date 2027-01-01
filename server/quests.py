@@ -61,6 +61,7 @@ UNRELEASED = (20207, 20211)  # local follow-ups to 10164, see docs/quests.md
 # Jaren's and Maru's wait for, the newest of the others. Radegast's call about the weekly Crota comes after the quest that opens Season 3
 GIVEN = {20820: "10191:35", 10302: "10301:9"}
 SWITCHES = {"View_X _off": 1, "PQ_Gate_Off": 1}  # those of a new player, as recorded: Xûr and the gate to the Realm of the IX come with 10164
+INSIDE, BEFORE = 0.3, 1.8  # metres: so near to somebody he would be stuck, and so far in front of him he is put instead; ours
 SILENT = "TaskActivate", "TaskDelay"  # steps that are the server's own: nothing for the player to do
 BY_CLIENT = "TaskTargetPos", "TaskTargetListen", "TaskGuideComplete", "TaskItemNum"  # those that the client reports as done
 
@@ -349,6 +350,16 @@ class Quests:
                 return found
             at = next(iter(nodes[at]["Output"].get("__out__") or []), None)
 
+    def stand(self, quest, space):
+        """Where the player is put for the current step, and where he looks: (place, direction). In front of somebody, not inside him: there he
+        could not get out again."""
+        spot = self.spot(quest)
+        who = spot and next((npc for npc in characters().values() if npc["position"] and math.dist(npc["position"], spot) < INSIDE), None)
+        if not who:
+            return spot, 0.0
+        yaw = math.radians(gate.looks(who, space))
+        return [spot[0] + BEFORE * math.sin(yaw), spot[1], spot[2] + BEFORE * math.cos(yaw)], math.remainder(yaw + math.pi, math.tau)
+
     def go(self, space, position, yaw=0.0):
         """The player gets to a place of the scripts (place_of)."""
         if str(space) in combat.table("DungeonData"):
@@ -373,7 +384,7 @@ class Quests:
                 self.over or region(self.here()) in MAPS) or self.node(quest)["Type"] == "TaskTeleport":
             return False
         self.session.log(f"quest {quest}: on to {place}")
-        self.go(place, self.spot(quest))
+        self.go(place, *self.stand(quest, place))
         return True
 
     # ---- the state the client has of a quest ----
@@ -1142,7 +1153,7 @@ class Quests:
         elif self.node(quest)["Type"] == "TaskGamePlaySuccess" and self.node(quest)["Param"].get("tempEntrance_type") == ON_MAP:
             self.launch(panel_of(self.node(quest)["Param"]))  # not a way there: the mission begins
         elif self.place(quest):
-            self.go(self.place(quest), self.spot(quest))  # right there: beside it there may be no ground
+            self.go(self.place(quest), *self.stand(quest, self.place(quest)))
 
 
 class Handlers:

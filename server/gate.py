@@ -916,11 +916,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if prefab is None:
             return None
         x, y, z = npc["position"]
-        yaw = npc.get("yaw", NPC_YAW.get(npc["entityKey"], NPC_YAW.get(npc["prefabID"])))
-        if yaw is None:  # towards the nearest pin
-            pins = [p["Position"] for p in places.values() if p.get("transportSpace") == self.spaceno]
-            to = min(pins, key=lambda p: math.dist((x, z), (p[0], p[2])), default=(x, y, z + 1))
-            yaw = math.degrees(math.atan2(to[0] - x, to[2] - z))
+        yaw = looks(npc, self.spaceno)
         choices = []
         if not quest:
             choices = NPC_CHOICES.get(npc["prefabID"], [])
@@ -1770,6 +1766,17 @@ NPC_MOVES = {"n2050": "drifter_stand", "n2060": "eris_stand", "n2070": "skorri_s
              "n2133": "speaker_stand", "n2135": "bazinet_stand", "n2146": "daria26_stand", "n2147": "mishra_stand",
              "n2175": "child_stand", "n2197": "thintank_stand", "n2198": "xander_stand", "n2217": "donovan_stand",
              "n2333": "shara_stand"}
+
+
+def looks(npc, space):
+    """Where a character (NpcEtsExportData) in this place looks, in degrees."""
+    x, y, z = npc["position"]
+    yaw = npc.get("yaw", NPC_YAW.get(npc["entityKey"], NPC_YAW.get(npc["prefabID"])))
+    if yaw is None:  # towards the nearest pin
+        pins = [p["Position"] for p in combat.table("DestinationMapData").values() if p.get("transportSpace") == space]
+        to = min(pins, key=lambda p: math.dist((x, z), (p[0], p[2])), default=(x, y, z + 1))
+        yaw = math.degrees(math.atan2(to[0] - x, to[2] - z))
+    return yaw
 
 
 def npc_moves(prefab_id, idle):

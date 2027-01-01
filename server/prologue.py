@@ -105,6 +105,7 @@ FIST_DAMAGE, FIST_REACH = 60.0, 4.0
 DREG, WRETCH, SHANK, VANDAL, ELITE, WALKER = (
     "Common_Fallen_Dreg_Pistol_Normal", "M1_Fallen_Wretch_Spear_Normal", "Common_Fallen_Shank_Pistol_Normal",
     "Common_Fallen_Vandal_Rifle_Normal", "Common_Fallen_Vandal_Rifle_Elite", "M1_Fallen_Walker_Multi_Parent_Base")
+SLOTS = "kinetic", "energy", "emptyhand"  # what a game says that he has in his hands (seen in our games); more only if the server gave it (strikes.HAND)
 RIFLE, LAUNCHER = "aw01c01", "aw13c01"  # WeaponData: what the player finds on the way
 SWORD = "relic308"  # the same: the sword; it is in the hands only while an ability needs it
 BULLETS = {RIFLE: (37, 370), LAUNCHER: (6, 21)}  # in the magazine, in reserve
@@ -1290,6 +1291,8 @@ class Prologue:
             slot = strikes.HAND
         elif self.others.pvp.arsenal:
             slot = "kinetic"
+        if slot not in (*SLOTS, *self.ammo):  # kept, and read at every tick
+            return
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
         self.perks.swap(slot)

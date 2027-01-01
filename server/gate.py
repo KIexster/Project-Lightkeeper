@@ -489,6 +489,20 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 return
         LOGF(f"[gate {self.name}] {msg}")
 
+    def failed(self, where, e):
+        """An error of ours in the log: whole at the first time, then one line at the 10th, the 100th and so on. One bad value can fail at every tick."""
+        if self.failures is None:
+            guest = getattr(self.addr, "guest", None)
+            self.failures = share(guest).failures if guest else collections.Counter()  # his, whatever session it is
+        *_, (place, line) = traceback.walk_tb(e.__traceback__)
+        key = where, type(e).__name__, place.f_code.co_filename, line
+        self.failures[key] += 1
+        times = self.failures[key]
+        if times == 1:
+            self.log(f"{where}error {type(e).__name__}: {e}\n{''.join(traceback.format_exception(e))}")
+        elif str(times).strip("0") == "1":
+            self.log(f"{where}error {type(e).__name__} in {os.path.basename(place.f_code.co_filename)}:{line}, {times} times now")
+
     def send_raw(self, payload):
         self.last_tx = time.monotonic()
         self.proto.transport.sendto(self.prefix + payload, self.addr)
@@ -672,6 +686,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for i in range(0, len(msg) or 1, MSS * PIECES):
             self.send_piece(msg[i:i + MSS * PIECES])
 
+    failures = None  # what went wrong in here -> how often (failed)
     unheard = False  # he has not acknowledged anything for so long that nothing more is kept for him. Not `full`: that is the enemies' health (prologue.py)
 
     def send_piece(self, msg):
@@ -2220,6 +2235,7 @@ class Share:
     def __init__(self):
         self.opened = collections.deque(maxlen=OPENS)
         self.lines, self.since = LINES, time.monotonic()
+        self.failures = collections.Counter()
 
     def line(self):
         now = time.monotonic()
@@ -2287,7 +2303,7 @@ class GateUdp(asyncio.DatagramProtocol):
         try:
             s.datagram(payload)
         except Exception as e:  # keep the emulator running
-            s.log(f"error {type(e).__name__}: {e}\n{traceback.format_exc()}")
+            s.failed("", e)
 
     def room(self, guest):
         """Whether he may have one more session: a guest chooses the six bytes that make a new one, and each takes memory and time of the ticker."""
@@ -2377,4 +2393,4 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.sparrow.tick(time.monotonic())
                     s.others.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
-                    s.log(f"tick: error {type(e).__name__}: {e}\n{traceback.format_exc()}")
+                    s.failed("tick: ", e)

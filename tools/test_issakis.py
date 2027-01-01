@@ -123,7 +123,7 @@ check("two breakers at each side", [len(step["breaks"]) for step in steps if "br
 sides = [step["stage"][1] for step in steps]
 check("the same place for both steps of a side", sides[::2] == sides[1::2] and sides[0] != sides[2], True)
 check("his waves are higher in the second round", [step["stage"][3] for step in steps] == [2.0] * 4 + [5.0] * 4, True)
-timers, made, gone, shown = [], [], [], {}
+timers, made, gone, shown, nodes = [], [], [], {}, []
 s.later = lambda seconds, step, what: timers.append((seconds, what))
 s.show_fight = lambda text: None
 s.set_map = lambda *args: None
@@ -143,7 +143,13 @@ def passes(seconds):
 
 
 def says(who):
-    return lambda eid, path, value, *args: shown.__setitem__(who, value and value["startDataJs"]["bbList"][0]["nodeDesc"])
+    def told(eid, path, value, *args):
+        if value is None:
+            nodes.remove((who, path[-1]))  # the client reports an error for one that is not there
+        else:
+            nodes.append((who, path[-1]))
+        shown[who] = value and value["startDataJs"]["bbList"][0]["nodeDesc"]
+    return told
 
 
 s.reinforce, s.helpers, s.set_attr, guest.set_attr = reinforce, [], says("host"), says("guest")
@@ -180,4 +186,5 @@ passes(tabernacle.LANDS)
 last = s.acts.stage.boss
 s.acts.stand({})
 check("and is gone from there when he goes to the middle", gone == [boss, last] and s.acts.stage is None, True)
+check("no line is left on their screens", nodes == [], True)
 done()

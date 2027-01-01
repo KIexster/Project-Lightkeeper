@@ -97,6 +97,7 @@ class Stage:
     From a video (docs/raids.md); when he lands and how often a wave comes is ours."""
     def __init__(self, acts, prefab, spot, yaw, wave):
         self.acts, self.session, self.prefab, self.spot, self.yaw, self.wave = acts, acts.session, prefab, spot, yaw, wave
+        self.told, self.texts = {}, 0  # player -> the node of the line on the left of his screen
         self.boss, self.turn = None, 0  # turn: how many steps have had him there, or how often they began
 
     def goes_on(self):
@@ -113,11 +114,14 @@ class Stage:
         self.session.later(seconds, self.session.step, lambda: self.session.acts is self.acts and self.acts.stage is self and self.turn == turn and what())
 
     def tell(self, text):
-        for player in self.session.crew.members():
-            if text:
-                strikes.objective(player, TOLD, "Issakis", text, 0, 1, False)
-            else:
-                player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", TOLD], None)
+        for player, node in self.told.items():  # only those who have it: the client reports an error for a line that is not there
+            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", node], None)
+        self.told = {}
+        if text:
+            self.texts += 1  # the client does not show another text in the same node
+            for player in self.session.crew.members():
+                self.told[player] = f"{TOLD}{self.texts}"
+                strikes.objective(player, self.told[player], "Issakis", text, 0, 1, False)
 
     def land(self):
         self.tell(None)

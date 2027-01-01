@@ -16,7 +16,18 @@ way for one player, which should help less the more players there are. How the p
 things (`courses.Script.called`). Before, its steps were worked out by `missions.py` alone: no portals, no screens, and Issakis behind a wall.
 **Missing there** ([guide](https://www.youtube.com/watch?v=MoVkISMbXNk)): a battery instead of the key (1:40), and whoever carries it or stands on a
 platform dies after about ten seconds, so they take turns (2:14); codes that the two sides enter in turn, dot by dot (15:13); three shock waves in a
-row (24:33); the blue orb without which nobody can hurt the Overseers (26:12).
+row (24:33).
+
+**The blue orb of Issakis's Tabernacle, harder form** (`tabernacle.Orbs`, from [this video](https://www.youtube.com/watch?v=MoVkISMbXNk) 26:12-29:30 and
+[this one](https://www.youtube.com/watch?v=KHZuWgxXDvw) 29:05-32:25). Two orbs lie in the arena from the first Scorch Cannons on. Who takes one has "Ether
+Osmosis" (BuffInfo 2650) and can hurt the Overseers, which are protected from everybody else (2649). Then he is full of ether (2654) and can take neither
+another orb nor a Scorch Cannon, and who has taken a cannon cannot take an orb either. The orb comes back. The level script has the places of the orbs, their
+pedestals, and the Overseers: two at the side where the boss jumps to, five in the middle, two in each control room.
+
+- From the videos: "10 or 15 seconds" for the orb (we take 15), a minute for what comes after. The client's table has no time for either.
+- Ours: of the five in the middle two come in the first round and three in the second; the orb comes back after the 15 seconds; there is one in each control
+  room, too, since our team goes there together and somebody alone has to go through both; who is alone never is full of ether; a bot can hurt the Overseers
+  while somebody has the orb. The end of the work in a control room takes away what is left of the minute.
 
 ## Is each boss where one can see him?
 

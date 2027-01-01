@@ -1,5 +1,5 @@
 """What the texts of the abilities say and nothing else of the server did (server/kits.py), in simulated fights: python -I tools/test_ability_texts.py
-Corrupt, Suppression, the second press of a button, and the barriers that the client draws by itself."""
+Corrupt, Suppression, the second press of a button, the barriers that the client draws by itself, and what the whole halo gives."""
 import os
 import sys
 
@@ -7,6 +7,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here
 from fighters import M, N, cast, hero, hit, lost, seen, shoot, told, value, wait  # noqa: E402
 from simfight import check, done  # noqa: E402
 import kits  # noqa: E402
+import relics  # noqa: E402
 import scenery  # noqa: E402
 import traits  # noqa: E402
 
@@ -227,4 +228,18 @@ for talent in (), (1, 6):
     check(f"202: one number for both, talents {talent}", all(known[n]["servercid"] == known[n]["cid"] for n in s.abilities.inborn.cids), True)
     check(f"202: the beam goes on, talents {talent}", sent.get(("SkillTrait_spellActivateInfo",)) == {12: 1}, bool(talent))
 
+# ---- the whole halo: wings and the other portrait ----
+for role in "h103", "h104", "h108", "h303", "h305", "h204":
+    s, told_of = hero(role, range(1, 7)), {}
+    s.set_props = lambda who, props, told_of=told_of: told_of.update(props)
+    s.set_attr = lambda who, path, what, *kind, told_of=told_of: told_of.update({path[-1]: what})
+    places = [place for place in relics.HALO if relics.abilities(role, place)]
+    for place in places[:-1]:
+        s.relics.levels[role][place] = 1
+    check(f"{role}: nothing before the last step", s.relics.wings(role), 0)
+    if places:
+        s.rewards.spend = lambda cost: True
+        s.relics.halo(role, len(places) - 1)
+        check(f"{role}: wings with the last one", (told_of.get("haloEffectLevel"), told_of.get("Dress_haloEffectLevel")) == (2, 2), 1)
+check("Jolder has no halo", any(relics.abilities("h204", place) for place in relics.HALO), 0)
 done()

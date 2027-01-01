@@ -126,7 +126,9 @@ class Relics:
         for role, data in props["Role_roleData"].items():
             data["maxScore"] = self.saved(role).get("maxScore", 0)  # 0 without the tables
             data["dynamicIcon"] = self.number(role, TALENTS) == len(TALENTS)  # the portrait moves
+            data["haloEffectLevel"] = self.wings(role)
         return {"Role_starRoleList": list(self.session.avatar.get("stars", [])),
+                "Dress_haloEffectLevel": self.wings(self.session.characters.role),
                 "Reliquary_nowReliquaryDataDict": {"skillActiveLevelData": self.active(self.session.characters.role)},
                 "Reliquary_specialityItemDict": {role: self.crystals(role) for role in characters.everybody() if self.crystals(role)}}
 
@@ -215,7 +217,17 @@ class Relics:
         if role in self.levels and number in range(len(places)) and number == self.number(role, places) and (
                 self.number(role, TALENTS) == len(TALENTS)) and self.session.rewards.spend({crystal(role): int(number > 0)}):
             self.set(role, {places[number]: 1})
+            if level := self.wings(role):
+                self.session.set_attr(self.session.avatar_id, ["Role_roleData", role, "haloEffectLevel"], level)
+                if role == self.session.characters.role:
+                    self.session.set_props(self.session.avatar_id, {"Dress_haloEffectLevel": level})
             self.answer("RoleHaloUnlock", role, number)
+
+    def wings(self, role):
+        """What he gets for the whole halo (CharacterUtil): from 1 on wings (haloWingEffectID of RoleData), from 2 on another moving portrait, too.
+        OURS: both with the last step."""
+        places = [place for place in HALO if abilities(role, place)]
+        return 2 * (len(places) > 0 and self.number(role, places) == len(places))
 
     def ascend(self, role, common):
         """Ascend, for the condensate of this character. common: where that is not enough, the universal one takes its place."""

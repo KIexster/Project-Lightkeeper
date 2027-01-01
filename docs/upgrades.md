@@ -222,6 +222,10 @@ damage from everybody, and gets no health back (`Kit.corrupt`, `Traits.frail`): 
 Mini Nova, 621 is the second Voidstep of Umeko, 836 another dodge of Efrideet, 2739 more of Attal's missiles. When Jolder has her shield again the client reports `SkillEvent` 259 (`Kit.event`). Only
 then she is faster and gets Rage; if the 6 seconds run out, she gets only the Overshield.
 
+**With the whole halo** a character has wings and another moving portrait: `haloEffectLevel` of `Role_roleData[role]`, and `Dress_haloEffectLevel` for what others see of him (`Relics.wings`). From 1 on the
+client shows the wings (`haloWingEffectID` of `RoleData`: Gwynn, Estela and Ning Fei have their own; Tan-2 and Jaren get the default of `CharacterUtil`, in Solar as they are), from 2 on the portrait.
+Ours: both come with the last step.
+
 **What one sees of them** (`server/scenery.py`). The client draws nothing that somebody puts up until the server creates it. There are these ways:
 
 - **Barriers, bubbles, panels, the cage:** each has its row of `SkillLite/SkillShieldInfo`. Most rows name a class of the client (`ClientType`) that it makes itself, from `Summon_summoneds` as the drones

@@ -295,7 +295,7 @@ class Abilities:
         alive, self.part = self.session.monsters.get(enemy, 0) > 0, hit.get(combat.KEY_HIT_PART)
         if spell in HURTS:
             self.happens(effect)
-        self.wield(effect)
+        part = self.wield(effect)
         if self.skills.get(effect) in osiris_fight.SKILLS:
             self.osiris.hit(effect, enemy, hit)
             return 0.0
@@ -316,7 +316,7 @@ class Abilities:
         if self.session.characters.role == cn_tarik.ROLE and cn_tarik.contact(self, effect, enemy, hit):
             return 0.0
         if skill.get("clsName") == "SkillSword":
-            return self.blow if skill["FireType"] == HEAVY else 1.0
+            return part
         cost = self.number(HURTS.get(spell)) or prologue.FIST_DAMAGE
         if spell in GROWS:
             more, most, seconds = map(self.number, GROWS[spell])

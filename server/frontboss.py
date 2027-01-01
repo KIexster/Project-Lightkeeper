@@ -10,6 +10,7 @@ import fights
 import frontbeams
 import frontbombs
 import frontcannons
+import frontcharges
 import fugitive
 import missions
 import steps
@@ -24,6 +25,7 @@ class Part(typing.NamedTuple):
     cell: str = ""  # or who leaves the Power Cell for the dome: the part is over when that is open
     cannon: typing.Any = None  # or his shield, until a weapon of this kind hits him (frontcannons.Kind)
     cranium: str = ""  # or who leaves the Arc Cranium for the nodes (step.shoot): the part is over when those are broken
+    charges: str = ""  # or who leaves the bombs for the devices that break his shield (frontcharges.py): the part is over when one of them has
     at: str = ""  # where those come who have something for this part, if not where the script has them
     to: tuple = ()  # the points (MonsterAIPath, MonsterBubbleBox) over which he goes meanwhile
 
@@ -52,11 +54,19 @@ VATHAAL = Part(Step("YM6xm2EzdDdmrB4uxMyD5U", ("凡塔尔 煽动者", "巫师初
     Step("VpddeicK6X8XD5kGEA6JUo", ("护卫占点[左右]",), hold="邪魔族占领点空中", look=CLIMB)), Part(
     Step("TE8rmsa5Fs3L8NGJDg7oJk"), cannon=frontcannons.SWORD), Part(
     Step("jhVWUgeT3QKBHsCDfujzxD", ("护卫最终[左右中]",)))
+BRACUS = Part(Step("YM6xm2EzdDdmrB4uxMyD5U", ("方阵长，戈尔图格", "刷怪笼1?")), until=0.7), Part(
+    Step("RhLfjNLkyvZeek68TJB6j2", ("刷怪笼[23]",), shoot=("卡巴尔炸药桶",), look="装置")), Part(
+    Step("MxqXbHAHHCjdtBP6mnU6tE"), until=0.35), Part(
+    Step("VpddeicK6X8XD5kGEA6JUo", ("掉球[1-4]",), look="交球陷阱[1-4]"), charges="十夫长[1-4]"), Part(
+    Step("MxqXbHAHHCjdtBP6mnU6tE"))
+DECURIONS = "DB5WdASJJ6GcyCe2ySVpwB"  # the node with "Defeat the Decurion to acquire a Cabal bomb."
 RAYS = 8  # so many hits of the ray break a node, as with the lenses of a strike (courses.ARMS). Ours
-BROKEN = {"JSM_Frontline_campus_Boss_01": "DEV4X68pjCzqpoABoURaBb", "JSM_Frontline_icefield_Boss_01": "uVfrT5Vv6jPK3FZQARv8mT"}  # the nodes with "The boss's shield is broken."
+BROKEN = {"JSM_Frontline_campus_Boss_01": "DEV4X68pjCzqpoABoURaBb", "JSM_Frontline_icefield_Boss_01": "uVfrT5Vv6jPK3FZQARv8mT",
+          "RedSea_Frontline_curse_Boss_new": "3kMJ3TfVDVVxVoFugHHdK9"}  # the nodes with "The boss's shield is broken."
 BOSSES = {"JSM_Frontline_campus_Boss_01": ("Destination_FlashPoint_Fallen_PrimeServitor_Default_Boss", KIIROS),
           "JSM_Frontline_icefield_Boss_01": ("Destination_FlashPoint_Hive_Knight_Boomer_Boss", VATHAAL),
           "RedSea_Frontline_human_Boss_01": ("Destination_FlashPoint_Vex_Minotaur_SlapRifle_Boss", URUSIUS),
+          "RedSea_Frontline_curse_Boss_new": ("Destination_FlashPoint_Cabal_Colossus_SlugLauncher_Boss_2", BRACUS),
           "RedSea_Frontline_cabal_Boss_01": ("Destination_FlashPoint_Cabal_Colossus_SlugLauncher_Boss", GUROM),
           "JSM_Frontline_station_Boss_01": ("Destination_FlashPoint_Fallen_HeavyShank_Turret_Boss", DEVIL)}
 
@@ -69,6 +79,7 @@ class Boss(Plan):
         self.came = {}  # the same key -> (prefab, where he came)
         self.fallen = set()  # the keys of those of them who are dead
         self.bombs, self.there = None, False  # there: whether he is where he goes in this part
+        self.charges = None
         self.cannons, self.struck = None, False  # struck: one of them has hit him
         self.burnt = collections.Counter()  # key of a node -> how often the ray has hit it
         super().__init__(front, script, race, [part.step for part in self.parts])
@@ -107,7 +118,9 @@ class Boss(Plan):
 
     def help(self):
         """Those who protect him in this part come, or who has what it needs. In the first part they come after him."""
-        if who := self.part.guards or self.part.bomb or self.part.cell or self.part.cranium:
+        if who := self.part.guards or self.part.bomb or self.part.cell or self.part.cranium or self.part.charges:
+            if self.part.charges:
+                self.say(DECURIONS)
             import frontlines
             self.guards = {key: tuple(self.point(self.part.at)) if self.part.at else frontlines.spot(self.script, thing) for key, thing in steps.level(self.script).items()
                            if thing["Type"] == "Monster" and re.fullmatch(who, fights.name(thing))}
@@ -148,6 +161,14 @@ class Boss(Plan):
         for key, enemy in there.items():
             self.guards[key] = tuple(enemy.pos or self.guards[key])
         dead = [] if coming else [key for key in self.guards if key not in there]
+        if self.part.charges:
+            self.show()
+            self.charges = self.charges or frontcharges.Charges(self)
+            for key in dead:
+                self.charges.lies(key, self.came[key][1])
+            self.charges.tick(self.now)
+            self.charges.walk(self.captain)
+            return not self.struck
         if self.part.cell:
             if dead and not self.batteries.home and self.batteries.left:
                 import frontlines
@@ -170,7 +191,7 @@ class Boss(Plan):
 
     def tick(self, now, alive, waiting, coming=False):
         part, self.now = self.part, now
-        helpers = bool(part.guards or part.bomb or part.cell or part.cranium)
+        helpers = bool(part.guards or part.bomb or part.cell or part.cranium or part.charges)
         guarded = bool(helpers or part.cannon or part.step.hold or part.step.shoot)
         if self.batteries:
             self.batteries.tick()
@@ -196,10 +217,7 @@ class Boss(Plan):
     def hit(self, session, eid):
         """A shot does nothing to a generator, but it is ours. One of a Scorch Cannon breaks his shield, and hurts him from then on."""
         if not self.full and self.part.cannon and not self.struck and self.cannons and self.cannons.fires(session) and session.parts.get(eid, (eid,))[0] == self.captain.eid:
-            self.struck = True
-            for lines in self.front.people:
-                if lines.takes_part() and lines.there():
-                    lines.session.entity_call("ShowTips", f"TID_ETS_{self.script}_NOD.{BROKEN[self.script]}.Data.content", {}, eid=lines.session.avatar_id)
+            self.breaks()
         if session.space_id != self.targets.get(session, (None,))[0] or eid not in self.targets[session][1]:
             return False
         if not self.part.cranium and not self.part.bomb:
@@ -211,23 +229,35 @@ class Boss(Plan):
                 super().hit(session, eid)
         return True
 
+    def breaks(self):
+        """His shield."""
+        self.struck = True
+        self.say(BROKEN[self.script])
+
+    def say(self, node):
+        """A message of the script, for all who take part."""
+        for lines in self.front.people:
+            if lines.takes_part() and lines.there():
+                lines.session.entity_call("ShowTips", f"TID_ETS_{self.script}_NOD.{node}.Data.content", {}, eid=lines.session.avatar_id)
+
     def blast(self, session, eid):
         """His bomb has hit something. Whether it was the generator."""
         return super().hit(session, eid)
 
     def use(self, session, eid):
-        for things in self.bombs, self.batteries, self.cannons:
+        for things in self.bombs, self.batteries, self.cannons, self.charges:
             if things:
                 things.use(session, eid)
 
     def leaves(self, session):
-        for things in self.bombs, self.batteries, self.cannons:
+        for things in self.bombs, self.batteries, self.cannons, self.charges:
             if things:
                 things.leaves(session)
 
     def puts_down(self, session):
-        if self.cannons:
-            self.cannons.drop(session)
+        for things in self.cannons, self.charges:
+            if things:
+                things.drop(session)
 
     def end(self):
         super().end()
@@ -236,6 +266,9 @@ class Boss(Plan):
 
     def clear(self):
         super().clear()
+        if self.charges:
+            self.charges.end()
+            self.charges = None
         if self.bombs:
             self.bombs.end()
             self.bombs = None

@@ -1,5 +1,5 @@
 """Robots fight on the Front Lines (server/frontlines.py, fronttasks.py), to find faults before a player does: one to four players who come late, leave in the
-middle of it, go far away and come back, die, hold the places, destroy what is to be destroyed, use the terminals, shoot mines, carry batteries, throw bombs and take cannons. No game, no network, nothing is saved; docs/robots.md.
+middle of it, go far away and come back, die, hold the places, destroy what is to be destroyed, use the terminals, shoot mines, carry batteries, throw bombs, take cannons and set off devices. No game, no network, nothing is saved; docs/robots.md.
 
     python -I tools/robots_front.py                 a minute, always the same fights (seed 1)
     python -I tools/robots_front.py --seed 7 --only 10030104
@@ -31,6 +31,7 @@ import frontbatteries  # noqa: E402
 import frontbombs  # noqa: E402
 import frontboss  # noqa: E402
 import frontcannons  # noqa: E402
+import frontcharges  # noqa: E402
 import frontlines  # noqa: E402
 import frontmines  # noqa: E402
 import fronttasks  # noqa: E402
@@ -59,6 +60,7 @@ class Screen:
     def __init__(self, fight, one):
         self.fight, self.places, self.aims, self.scenery, self.tasks, self.behind = fight, {}, {}, set(), set(), 0
         self.rays, self.panels, self.dark = {}, {}, 0
+        self.areas, self.odd = set(), 0  # the explosions he sees, and for how long the bombs and devices have been others than there should be
         self.guns, self.few = {}, 0  # the Scorch Cannons he sees, and for how long they have been others than there should be
         self.bombs, self.short = set(), 0  # the bombs he sees, and for how long there has been none or more than one
         self.mines, self.unlike = {}, 0  # those that are whole, and for how long they have been others than there are
@@ -81,6 +83,8 @@ class Screen:
                 self.bombs.add(eid)
             elif kind == "LinkEffectMgrEntity":
                 self.links.add(eid)
+            elif kind == "ExplodeArea":
+                self.areas.add(eid)
             elif kind == "InteractEntity":
                 self.panels[eid] = args[0]
             elif kind in frontmines.LOOKS:
@@ -109,6 +113,7 @@ class Screen:
             self.links.discard(eid)
             self.bombs.discard(eid)
             self.guns.pop(eid, None)
+            self.areas.discard(eid)
             self.rays.pop(eid, None)
             self.panels.pop(eid, None)
             self.mines.pop(eid, None)
@@ -212,6 +217,7 @@ class Fight(test_frontlines.Players):
             self.carries(one, 0.1)
             self.throws(one, 0.1)
             self.cannon(one, 0.1)
+            self.charge(one, 0.1)
             self.shoot(one, 0.2)
 
     def calm(self):
@@ -224,6 +230,7 @@ class Fight(test_frontlines.Players):
             self.carries(one, 0.7)
             self.throws(one, 0.7)
             self.cannon(one, 0.7)
+            self.charge(one, 0.7)
             self.shoot(one, 0.6)
 
     def works(self, one, often):
@@ -266,6 +273,31 @@ class Fight(test_frontlines.Players):
             if self.dice.random() < 0.5:  # the other one comes later
                 break
         one.position = stood
+
+    def charge(self, one, often):
+        """He takes a bomb, carries it into a container, or puts it down."""
+        charges = getattr(one.frontlines.task, "charges", None)
+        if not charges or self.dice.random() >= often:
+            return
+        able, stood = one.frontlines.joined and not one.combat.dead, one.position
+        _, bombs, containers = charges.there.get(one, (None, {}, {}))
+        if one not in charges.held and bombs:
+            eid = self.dice.choice([*bombs])
+            one.position = charges.spots[bombs[eid]] if self.dice.random() < 0.8 else one.position
+            near = math.dist(one.position, charges.spots[bombs[eid]]) <= frontcharges.NEAR
+            one.frontlines.use(eid)
+            if (one in charges.held) != bool(able and near):
+                self.fault("he has a bomb that he should not have, or none")
+        elif containers:
+            eid = self.dice.choice([*containers])
+            number, held, lit = containers[eid], one in charges.held, set(charges.lit)
+            one.position = tuple(charges.spot(number))
+            one.frontlines.use(eid)
+            if (set(charges.lit) != lit) != (able and held and number not in lit):
+                self.fault("a device is lit without a bomb, or not with one")
+        one.position = stood
+        if self.dice.random() < 0.1:
+            one.frontlines.puts_down()
 
     def cannon(self, one, often):
         """He takes a Scorch Cannon, shoots at the boss with it or with his own weapon, or puts it down."""
@@ -359,6 +391,7 @@ class Fight(test_frontlines.Players):
         place = task.place if task and task.place and not (plan.taken if plan else task.state == fronttasks.DONE) else None
         self.flees(getattr(task, "captain", None))
         bombs, cannons = getattr(task, "bombs", None), getattr(task, "cannons", None)
+        charges = getattr(task, "charges", None)
         for one in self.there:
             screen = self.screens[one]
             held = bool(cannons) and one in cannons.held
@@ -372,7 +405,7 @@ class Fight(test_frontlines.Players):
                 self.fault("a player who is not in the fight has a cannon")
             if len(screen.tasks) > 1 or len(screen.places) > 1:
                 self.fault("two tasks or places at once")
-            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks or screen.rays or screen.links or screen.bombs or screen.panels or screen.batteries or screen.doors or screen.sockets or screen.mines):
+            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks or screen.rays or screen.links or screen.bombs or screen.panels or screen.batteries or screen.doors or screen.sockets or screen.mines or screen.areas):
                 self.fault("something stays when the fight is over")
             # What a new step brings comes with the next tick
             screen.behind = screen.behind + 1 if sorted(screen.aims.values()) != left else 0
@@ -413,6 +446,17 @@ class Fight(test_frontlines.Players):
             elif cannons:
                 if any(bool(self.hands.get(other)) != (other in cannons.held) for other in self.there):
                     self.fault("another one has the weapon in his hands")
+            elif charges:
+                if any(bool(self.hands.get(other)) != (other in charges.held) for other in self.there):
+                    self.fault("another one has the bomb in his hands")
+                if any(other.combat.dead for other in charges.held):
+                    self.fault("a dead player has a bomb")
+                seen = sorted(bomb["visible"] for bomb in ({"visible": True, **bomb} for bomb in screen.batteries.values())), len(screen.sockets), len(screen.areas)
+                hidden = one in charges.held
+                want = [False] * hidden + [True] * (len(charges.spots) - hidden), 4, len([areas for areas in (*(areas for _, areas in charges.lit.values()), *(areas for _, areas in charges.smoke)) if areas.get(one, (None,))[0] == one.space_id])
+                screen.odd = screen.odd + 1 if seen != want else 0
+                if screen.odd == 3:
+                    self.fault(f"other bombs, containers or explosions: {seen} on the screen, {want} there")
             elif any(self.hands.values()):
                 self.fault("still has a battery or a bomb in his hands")
             if bombs:

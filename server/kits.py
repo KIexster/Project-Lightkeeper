@@ -685,6 +685,22 @@ class Kit:
         """What of a hit gets past something that catches it."""
         return damage
 
+    def draws_fire(self, key):
+        """Whether enemies go for this thing of his (lures.py)."""
+        return False
+
+    def taunts(self, key):
+        """How many enemies must go for it, and from how many metres on."""
+        return 0, 0.0
+
+    def resists(self, key):
+        """The share of a hit that it does not take."""
+        return 0.0
+
+    def felled(self, key):
+        """It has no health left. Whether it stays all the same."""
+        return False
+
     def blocked(self, key, enemy, damage, skill, session):
         """A bullet has hit a barrier of his. session: that of the player at whom somebody shot. The health of the barrier is in scenery.py."""
 

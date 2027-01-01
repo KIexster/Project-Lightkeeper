@@ -438,4 +438,22 @@ s.position = s.kit.clones[0][0]
 check("305: faster beside it", s.traits.hands()["incBaseSpeed@add@Kit@entity"], value("305_a1_09"))
 wait(s, value("305_a1_04") + 0.1)
 check("305: and gone", len(s.traits.scenery.all), 0)
+# and the lock on a weak spot, while she aims
+s = seen("h309", mastery=4)
+
+
+def locks():
+    return [what[0][0][2].get(11) for name, what in s.sent if name == "SkillLite.HandleTotalSkillLiteEventFromRPC"].count(s.kit.LOCK)
+
+
+s.kit.stack("salvo", 10.0)
+wait(s, 0.2)
+check("309: no lock from the hip", s.kit.locks, False)
+s.perks.aims = clock[0]
+wait(s, 0.2)
+check("309: a lock in her sights", locks(), 1)
+s.perks.aims = None
+wait(s, 0.2)
+check("309: over", s.kit.locks, False)
+
 done()

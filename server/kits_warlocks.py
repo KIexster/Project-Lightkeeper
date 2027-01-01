@@ -567,6 +567,8 @@ class Vision:
         self.one, self.key = one, key
         self.again, self.strong = now + 1.0, now + 3.0  # its next attack and its next Intrusion
         self.spot = None  # where it stands
+        self.safe = self.saved = NEVER  # until when nothing hurts it, and until when it cannot be saved once more
+        self.slain, self.burning = False, False  # whether enemies have destroyed it, and whether it flies at one of them all the same
 
     @property
     def level(self):
@@ -584,6 +586,7 @@ class Estela(Kit):
     NEXT, AWAY = 3.0, 12.0  # OURS: metres from whom it appears beside, and from how many on it goes there
     LASER = 1771  # SkillSpell: the beam of Violent Reverie. It is an effect of the player, and the server says where it goes
     MUZZLE, BODY = 2.5, 1.0  # OURS: metres above the ground where it begins and ends
+    WILL = 6.0  # metres around the middle of Ahamkara's Will (Radius of SkillSpell 1337 and 1338)
     NEAR = 10.0  # OURS: so near it finds an enemy that does not see her
 
     def begin(self):
@@ -667,6 +670,49 @@ class Estela(Kit):
     def aim(self, spot, yaw):
         self.aimed = spot
 
+    # ---- what enemies do to them ----
+    def draws_fire(self, key):
+        return key == "reverie" or key[0] == "illusion"
+
+    def sheltered(self, spot):
+        """Whether a place is in Ahamkara's Will."""
+        return any(math.dist(one.spot, spot) <= self.WILL for key, one in self.scenery.all.items() if key == "will" or key[0] == "will")
+
+    def vision(self, key):
+        return next((known for known in self.strikes if known.key == key), None)
+
+    def resists(self, key):
+        known = self.vision(key)
+        if known and known.safe > self.now:
+            return 1.0
+        return self.n("h1_01") * (self.halo(1) and self.sheltered(self.scenery.all[key].spot))
+
+    def felled(self, key):
+        """With the halo an Illusion stays with 1 health, is safe for a moment, recovers, and there is Ahamkara's Will around it. OURS: that the 12 of
+        h0_03, which no text names, are the seconds until that can happen to it again."""
+        known, sight = self.vision(key), self.scenery.all[key]
+        if not known:
+            self.reverie = self.skills.corruption.reverie = min(self.reverie, self.now)
+            self.scenery.gone("will")
+            return False
+        if known.slain:
+            return known.burning
+        if self.halo() and self.now >= known.saved:
+            known.safe, known.saved = self.now + self.n("h0_02"), self.now + self.n("h0_03")
+            self.scenery.wear(key, 1.0)
+            self.every(0.5, self.n("h0_02"), lambda: self.scenery.mend(key, 0.5 / self.n("h0_02")))
+            self.will(sight.spot)
+            return True
+        known.slain, known.one[0] = True, self.now
+        known.burning = bool(self.halo(5) and self.talent(2) and self.sheltered(sight.spot))
+        return known.burning
+
+    def battle(self, key, monster, amount):
+        """The first talent: what one of them does to somebody with Misfortune gives it health."""
+        sight = self.scenery.all.get(key)
+        if self.talent(1) and sight and sight.most and self.traits.marked(monster):
+            self.scenery.mend(key, self.n("t1_02") * amount / sight.most)
+
     # ---- Violent Reverie ----
     def arrive(self, spot, yaw):
         """It comes where she has aimed."""
@@ -684,12 +730,15 @@ class Estela(Kit):
             getattr(enemy, "eyes", {}).get(None if lead is self.session else self.session, 0) & enemies.IN_SIGHT))
 
     def beam(self):
+        if self.reverie <= self.now:
+            return
         found = [one for one in self.near(self.eye, self.n("s1_05")) if self.visible(one)]
         target = self.gazes if self.gazes in found else found[0] if found else None  # OURS: it stays on whom it has begun with
         self.gaze(target)
         for monster in self.near(self.spot(target), self.n("s1_09")) if target else ():
             more = (1 + self.n("t4_03" if self.talent(4) else "a2_05") * self.traits.marked(monster)) * (1 + self.strength * self.willed(monster))
             self.minion(monster, self.n("s1_07") * more, self.REVERIE, self.REVERIE)
+            self.battle("reverie", monster, self.n("s1_07"))
 
     def gaze(self, target):
         """What is seen of it: it turns to him, fires, and there is a beam."""
@@ -717,6 +766,7 @@ class Estela(Kit):
     # ---- Bewitched Illusions ----
     def breathe(self, monster, amount, known):
         self.minion(monster, amount * self.summons(monster) * (1 + self.strength * self.willed(monster)), self.ILLUSION, self.ILLUSION)
+        self.battle(known.key, monster, amount)
         if self.cooled("breath", 1.0):
             self.heal(self.n("a1_20"))
 
@@ -731,7 +781,7 @@ class Estela(Kit):
             target = next((m for m in targets if self.traits.marked(m)), targets[0] if targets else None)
             if not any(one is known.one for one in there):
                 self.strikes.remove(known)
-                if self.talent(2) and target:  # Sacrifice: it flies at him
+                if self.talent(2) and target and (known.burning or not known.slain):  # Sacrifice: it flies at him
                     self.scenery.order(known.key, "DisplayOnDestroy", target.decode(), 0.5)
                     self.later(0.6, lambda key=known.key: self.scenery.gone(key))
                     amount = self.n(("t3_03", "t3_04", "t3_05")[known.level - 1]) * (1 + self.strength * self.willed(target))

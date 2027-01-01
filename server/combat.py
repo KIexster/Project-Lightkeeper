@@ -595,7 +595,8 @@ class Combat:
             return
         number = self.show_shot(enemy, gun, self.session.enemies.target(enemy).avatar_id.decode(), enemy.warns)
         self.loose(number, enemy, gun.damage, gun.skill)
-        self.session.crew.bots.shot_at(enemy, gun.damage)
+        if not self.session.lures.shot_at(enemy, gun.damage, gun.skill, number):
+            self.session.crew.bots.shot_at(enemy, gun.damage)
 
     def loose(self, number, enemy, damage, skill):
         """A shot is on its way. Everybody who has this enemy can be hit by it."""
@@ -679,7 +680,8 @@ class Combat:
                 enemy.strike.append((start + frame["duration"], "Skill.RpcSkillTimelineAction", {**call, "isEnd": True}))
             if what == GOES and to:
                 enemy.strike.append((start + frame["duration"], self.session.enemies.put, enemy, above["targetPos"]))
-        self.session.crew.bots.struck(enemy, blow)
+        if not self.session.lures.struck(enemy, skill, blow):
+            self.session.crew.bots.struck(enemy, blow)
         for begin, frame in blow.areas:
             if blow.damage.get(frame["frameId"]):
                 enemy.strike.append((now + begin, self.around, enemy, skill, frame))
@@ -692,9 +694,10 @@ class Combat:
         live server's. How fast it flies and how far it reaches is from the table; that it lands where the player is now is ours."""
         whom = self.session.enemies.target(enemy)
         number, player = next(self.numbers), whom.avatar_id.decode()
-        if thrown or skill not in extras(enemy.prefab_id) or stamps(skill):
+        counts = thrown or skill not in extras(enemy.prefab_id) or stamps(skill)
+        if counts:
             self.loose(number, enemy, damage, skill)
-        if not thrown:
+        if not thrown and not self.session.lures.shot_at(enemy, damage, skill, number if counts else None):
             self.session.crew.bots.shot_at(enemy, damage)
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
             **call, "cidList": [{KEY_ID: number}], "maxCount": 1, "curCount": 1, "isWarnFire": False, "entityIDList": [player],
@@ -712,6 +715,7 @@ class Combat:
             one.combat.shaken(bullet, spot, data)
         if bullet:
             self.session.crew.bots.near(enemy, lambda at: bullet[1] * shake(data, math.dist(spot, at)))
+            self.session.lures.near(enemy, lambda at: bullet[1] * shake(data, math.dist(spot, at)))
 
     def shaken(self, bullet, spot, data):
         enemy, damage, skill = bullet
@@ -770,6 +774,7 @@ class Combat:
             if (cost := costs(one.position)) and enemy.sees_him(one, self.session):
                 one.combat.wound(enemy, cost, enemy.bursts)
         self.session.crew.bots.near(enemy, costs)
+        self.session.lures.near(enemy, costs)
 
     def around(self, enemy, skill, frame):
         """A blow that hurts whoever stands around the enemy, or before it (shape 2). No recording shows one: that it has to see him is ours."""
@@ -777,6 +782,7 @@ class Combat:
             if one.position and (frame.get("throws") or enemy.sees_him(one, self.session)):
                 one.combat.beside(enemy, skill, frame)
         self.session.crew.bots.near(enemy, lambda at: enemy.blows[skill].damage[frame["frameId"]] * reaches(enemy, frame, at))
+        self.session.lures.near(enemy, lambda at: enemy.blows[skill].damage[frame["frameId"]] * reaches(enemy, frame, at))
 
     def beside(self, enemy, skill, frame):
         """That blow, for one of them."""

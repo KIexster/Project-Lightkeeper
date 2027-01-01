@@ -50,6 +50,7 @@ class Sight:
         self.end = None  # the effect with which it breaks
         self.look, self.again = None, math.inf  # of an effect: what it is, and when its next piece is due
         self.seen = []  # the sessions that have it
+        self.lure = False  # whether enemies go for it (lures.py)
         self.summon = False  # whether it is a Summon of his. OURS: all that have a body of their own
 
 
@@ -168,9 +169,24 @@ class Scenery:
         row = gate.game_table("BasePrefab/NPCLogicPrefab").get(prefab)
         if not row:
             return self.summoned(key, lambda: self.put(key, "nothing", None, spot, seconds))
-        return self.summoned(key, lambda: self.entity(key, row["Type"], {
-            "prefabID": prefab, "charid": row["Property"]["charid"], "scale": row["Property"]["scale"], "name": "", "level": level, "hp": 1000.0,
-            "maxhp": 1000.0, "finalValue": {"maxHP": 1000.0}}, spot, seconds, yaw))
+        life = self.lasting(prefab) or 1000.0
+        one = self.summoned(key, lambda: self.entity(key, row["Type"], {
+            "prefabID": prefab, "charid": row["Property"]["charid"], "scale": row["Property"]["scale"], "name": "", "level": level, "hp": life,
+            "maxhp": life, "finalValue": {"maxHP": life}}, spot, seconds, yaw))
+        return self.exposed(key, one, prefab)
+
+    def lasting(self, prefab):
+        """The health of something that is summoned."""
+        life = gate.game_table("BasePrefab/NPCLogicPrefab").get(prefab, {}).get("Property", {}).get("maxhp", 0)
+        return float(self.session.abilities.number(life) if isinstance(life, str) else life)
+
+    def exposed(self, key, one, prefab):
+        """Enemies can go for it, if its kit says so and its row does not say that they ignore it."""
+        row = gate.game_table("BasePrefab/NPCLogicPrefab").get(prefab, {})
+        if self.session.traits.kit.draws_fire(key) and not row.get("ignoredByMonster", True):
+            one.life = one.most = self.lasting(prefab)
+            one.lure = one.life > 0
+        return one
 
     def local(self, key, prefab, spot, seconds, level=1, yaw=0.0):
         """The same for those that the client makes by itself."""
@@ -189,12 +205,12 @@ class Scenery:
         """Somebody who looks as he does, made of Arc."""
         import enemies  # it needs gate
         one = self.summoned(key, lambda: self.put(key, "entity", None, spot, seconds))
-        cid = 11900000 + 2 * next(self.session.combat.numbers)
+        cid, life = 11900000 + 2 * next(self.session.combat.numbers), {"hp": self.lasting("npc305"), "maxhp": self.lasting("npc305")}
         for who in one.seen:
-            one.name = who.create_in_space("Avatar", {**copy.deepcopy(self.session.others.public), "name": "", "uid": 1}, list(one.spot), one.name)
+            one.name = who.create_in_space("Avatar", {**copy.deepcopy(self.session.others.public), "name": "", "uid": 1, **life}, list(one.spot), one.name)
             who.call("update_aoi_info", gate.pb_field(1, enemies.position_info(who.guids[one.name], list(one.spot), yaw, 0.0)), quiet=True)
             self.mark(who, one.name, cid, CLONE, -1.0, 1, 1)
-        return one
+        return self.exposed(key, one, "npc305")
 
     # ---- what a summon does ----
     def order(self, key, method, *args):
@@ -324,10 +340,13 @@ class Scenery:
         if not one:
             return
         damage *= session.combat.harder(enemy)
+        if one.lure:
+            damage *= 1 - self.session.traits.kit.resists(key)
         one.life -= damage
         self.tell(one)
-        one.caught(enemy, damage, skill, session)
-        if one.life <= 0 and self.all.get(key) is one:
+        if one.caught:
+            one.caught(enemy, damage, skill, session)
+        if one.life <= 0 and self.all.get(key) is one and not (one.lure and self.session.traits.kit.felled(key)):
             self.gone(key, True)
 
     def move(self, key, spot, yaw, speed):
@@ -412,6 +431,6 @@ def shelter(session, reached):
     """The barrier, his own or of another player, whose id is among those that a bullet has reached."""
     for owner in [session, *session.others.seen()]:
         for key, one in owner.traits.scenery.all.items():
-            if one.caught and (one.name in reached or one.way == "local" and one.name.encode() in reached):
+            if (one.caught or one.lure) and (one.name in reached or one.way == "local" and one.name.encode() in reached):
                 return Shelter(session, owner.traits.scenery, key)
     return None

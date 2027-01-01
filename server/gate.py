@@ -127,6 +127,7 @@ import training
 import den
 import banner
 import glances
+import lures
 import goals
 import triumphs
 import trove
@@ -414,6 +415,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
         self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
         self.glances = glances.Glances(self)
+        self.lures = lures.Lures(self)
         self.playercard = playercard.PlayerCard(self)
         self.mentor = mentor.Mentor(self)
         self.clan, self.hunt, self.wish = clan.Clan(self), hunt.Hunt(self), wish.Wish(self)

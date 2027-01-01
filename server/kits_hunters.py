@@ -394,6 +394,26 @@ class Ning(Kit):
                 shown.until = one[1]
         self.ring(one)
 
+    # ---- what enemies do to them ----
+    def double_of(self, key):
+        return next((one for one in self.clones if one[4] == key), None)
+
+    def draws_fire(self, key):
+        return key[0] == "clone"
+
+    def taunts(self, key):
+        one = self.double_of(key)
+        return (int(self.n("h5_02" if self.halo(5) else "h0_02")), self.n("a1_08")) if one and one[3] else (0, 0.0)
+
+    def resists(self, key):
+        one = self.double_of(key)
+        return self.n("h5_01" if self.halo(5) else "h0_01") if one and one[3] else 0.0
+
+    def felled(self, key):
+        if one := self.double_of(key):
+            one[1] = self.now
+        return False
+
     def gone(self, one):
         self.scenery.gone(("ring", one[4]))
         if one[3] and self.halo(2):
@@ -656,8 +676,10 @@ class Helhest(Kit):
     """Drones, Salvo and Data Fragments."""
     BOOST, HEAL, SALVO, STORM, DATA, ANALYSIS = 1055, 1060, 2805, 233, 230, 2079
     ROCKET = {107, 1972}
+    LOCK = 552  # SkillSpell: finds the weak spot that is nearest to her sights, and her shots go there
 
     def begin(self):
+        self.locks = False  # whether the client does that now
         self.drones = {}  # skill -> [level, until when, when it fires again, where it is]
         self.storm = [NEVER, 0.0]  # until when her Super Drone is there, and when it fires again
         self.aim = None
@@ -834,6 +856,10 @@ class Helhest(Kit):
             self.session.rewards.lay(rewards.HEAVY_AMMO, self.session.position)
 
     def tick(self, now):
+        locks = bool(self.step and self.overclocked and self.session.perks.aims is not None and not self.session.combat.dead)
+        if locks != self.locks:  # Overclocked Shot, while she aims. OURS: with every weapon, as the text names none
+            self.locks = locks
+            self.skills.aim(locks, self.LOCK)
         slot = (self.skills.known.get("Slot_slotData") or {}).get(abilities.info(self.BOOST).get("FireType"))
         if slot and self.skills.energy(slot["fireType"]) >= slot["maxEnergy"]:
             self.stack("full", 0.3)

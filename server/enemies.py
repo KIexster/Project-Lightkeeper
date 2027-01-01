@@ -557,8 +557,8 @@ class Enemies:
                     self.choose(enemy, group)
 
     def target(self, enemy):
-        """The session of the player that it goes for, or a bot."""
-        return self.session.crew.bots.bait(enemy) or enemy.whom or self.session
+        """The session of the player that it goes for, or a bot, or what somebody has summoned (lures.py)."""
+        return self.session.lures.bait(enemy) or self.session.crew.bots.bait(enemy) or enemy.whom or self.session
 
     def fly(self, ship, start, end):
         """A ship that is flying (below) sets off as soon as the client has it."""
@@ -637,6 +637,7 @@ class Enemies:
             self.session.combat.go_on(e, now)
         self.learn(player, now)
         self.flown(now)
+        self.session.lures.tick(now)
         moved += self.session.zev.tick(player, STEP)
         moved += self.session.militia.tick(now)
         for work in list(self.session.quests.work.values()):

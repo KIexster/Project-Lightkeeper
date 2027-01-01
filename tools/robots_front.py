@@ -29,6 +29,7 @@ import test_frontlines  # noqa: E402
 import contracts  # noqa: E402
 import frontbatteries  # noqa: E402
 import frontbombs  # noqa: E402
+import frontboss  # noqa: E402
 import frontcannons  # noqa: E402
 import frontlines  # noqa: E402
 import frontmines  # noqa: E402
@@ -87,7 +88,7 @@ class Screen:
             for name, there in self.barrier:
                 if kind == name:
                     there[eid] = dict(props)
-            if props.get("sunshinePrefabID") == frontcannons.LOOKS:
+            if props.get("sunshinePrefabID") in (frontcannons.SCORCH.looks, frontcannons.CRANIUM.looks):
                 self.guns[eid] = {"visible": True, **self.batteries.pop(eid)}
             return eid
 
@@ -282,7 +283,15 @@ class Fight(test_frontlines.Players):
             one.position = stood
             if (one in cannons.held) != bool(able and near):
                 self.fault("he has a cannon that he should not have, or none")
-        if able and task.captain.enemy and not task.struck and self.dice.random() < 0.7:
+        aims = self.screens[one].aims
+        if able and aims and self.dice.random() < 0.7:
+            eid, often = self.dice.choice([*aims]), self.dice.choice((3, frontboss.RAYS))
+            for _ in range(often):
+                if eid in aims:
+                    one.frontlines.hit(eid)
+            if eid in aims and one in cannons.held and often == frontboss.RAYS or eid not in aims and one not in cannons.held:
+                self.fault("the ray does not break a node, or something else does")
+        if able and cannons.kind == frontcannons.SCORCH and task.captain.enemy and not task.struck and self.dice.random() < 0.7:
             one.frontlines.hit(task.captain.eid)
             if task.struck != (one in cannons.held):
                 self.fault("his shield breaks without a cannon, or not with one")
@@ -353,7 +362,7 @@ class Fight(test_frontlines.Players):
         for one in self.there:
             screen = self.screens[one]
             held = bool(cannons) and one in cannons.held
-            wrong = sorted(gun["visible"] for gun in screen.guns.values()) != ([False] * held + [True] * (3 - held) if cannons else [])
+            wrong = sorted(gun["visible"] for gun in screen.guns.values()) != ([False] * held + [True] * (len(cannons.keys) - held) if cannons else [])
             screen.few = screen.few + 1 if wrong else 0
             if screen.few == 3:
                 self.fault(f"{len(screen.guns)} cannons on the screen, {held} in his hands")

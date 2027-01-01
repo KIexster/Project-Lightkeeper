@@ -64,10 +64,11 @@ class Boss(test_frontlines.Players):
         self.ana.damage(self.boss().eid, {}, 1e9)
         self.wait()
 
-    def everybody_comes_once(self):
+    def everybody_comes_once(self, *later):
         parts = frontboss.BOSSES[self.script][1]
         for name in [fights.name(thing) for thing in steps.level(self.script).values() if thing["Type"] in ("Monster", "BatchSpawn")]:
-            used = [pattern for part in parts for pattern in (*part.step.foes, part.guards, part.bomb) if pattern and frontboss.re.fullmatch(pattern, name)]
+            used = [pattern for pattern in (*(pattern for part in parts for pattern in (*part.step.foes, part.guards, part.bomb, part.cell, part.cranium)), *later) if
+                    pattern and frontboss.re.fullmatch(pattern, name)]
             self.assertEqual(len(used), 1, name)
         for name in [name for part in parts for name in part.to]:
             self.assertEqual(len(self.task.point(name)), 3)
@@ -205,18 +206,71 @@ class Gurom(Boss):
         self.assertFalse(self.boss().immune)
 
 
-class Kiiros(Boss):
-    NUMBER, PLACE = 10020307, 100203
-    LATER = "侦察机掉球[24]", "侦察机掉球补充", "球补充"  # docs/frontlines.md
-
-    def shanks(self):
-        return list(self.task.living(self.ana.frontlines.alive())[0].values())
-
+class Lent(Boss):
+    """A fight that lends a weapon."""
     def take(self, one, kind="InteractWeaponEntity", number=0):
         eid = self.there(kind, one)[number]
         one.position = tuple(self.spots[eid])
         one.frontlines.use(eid)
         return eid
+
+
+class Urusius(Lent):
+    NUMBER, PLACE = 10030161, 100301
+
+    def minotaurs(self):
+        return list(self.task.living(self.ana.frontlines.alive())[0].values())
+
+    def nodes(self, one):
+        return self.there("Destructible", one)
+
+    def test_everybody_comes_once(self):
+        self.everybody_comes_once("刷怪笼boss")
+
+    def test_the_cranium_breaks_his_nodes(self):
+        ben = self.player("2")
+        self.watch(ben)
+        ben.position = self.ana.position
+        self.wait()
+        for least, nodes, beams in (0.7, 3, 0), (0.35, 5, 1):
+            self.strike()
+            self.assertAlmostEqual(self.part(), least)
+            self.assertEqual((self.boss().immune, len(self.minotaurs())), (True, 2))
+            self.assertEqual([(len(self.nodes(one)), len(self.there("LinkEffectMgrEntity", one))) for one in (self.ana, ben)], [(nodes, beams)] * 2)
+            for _ in range(20):
+                self.assertTrue(ben.frontlines.hit(self.nodes(ben)[0]))  # no other weapon does anything
+            self.assertEqual((len(self.nodes(ben)), self.there("InteractWeaponEntity", ben)), (nodes, []))
+            fallen = self.minotaurs()[0]
+            self.ana.damage(fallen.eid, {}, 1e9)
+            self.wait()
+            self.assertEqual([len(self.there("InteractWeaponEntity", one)) for one in (self.ana, ben)], [1, 1])
+            eid = self.take(ben)
+            self.assertEqual(tuple(self.spots[eid]), tuple(fallen.pos))
+            self.assertEqual(ben.ammo[ben.slot][1], "o1031")
+            ben.ammo[ben.slot][2] = 0  # empty: it lies there again, and is full
+            self.wait()
+            self.assertEqual(self.task.cannons.held, {})
+            self.take(ben)
+            self.assertEqual(ben.ammo[ben.slot][2], 100)
+            for left in range(nodes, 0, -1):
+                self.assertEqual([len(self.nodes(one)) for one in (self.ana, ben)], [left, left])
+                target = self.nodes(ben)[0]
+                for _ in range(frontboss.RAYS):
+                    self.assertTrue(ben.frontlines.hit(target))
+            self.wait()
+            self.assertEqual((self.boss().immune, self.task.cannons), (False, None))
+            self.assertNotIn("o1031", str(ben.ammo))
+            self.assertEqual([self.there(kind, one) for one in (self.ana, ben) for kind in ("InteractWeaponEntity", "Destructible", "LinkEffectMgrEntity")], [[]] * 6)
+        self.strike()
+        self.assertIsNone(self.ana.frontlines.front.task)
+
+
+class Kiiros(Lent):
+    NUMBER, PLACE = 10020307, 100203
+    LATER = "侦察机掉球[24]", "侦察机掉球补充", "球补充"  # docs/frontlines.md
+
+    def shanks(self):
+        return list(self.task.living(self.ana.frontlines.alive())[0].values())
 
     def opens(self, one):
         """The cell falls, and he carries it to the dome."""
@@ -227,10 +281,7 @@ class Kiiros(Boss):
         self.wait()
 
     def test_everybody_comes_once(self):
-        things, parts = steps.level(self.script), frontboss.BOSSES[self.script][1]
-        for name in [fights.name(thing) for thing in things.values() if thing["Type"] in ("Monster", "BatchSpawn")]:
-            used = [pattern for pattern in (*(pattern for part in parts for pattern in (*part.step.foes, part.cell)), *self.LATER) if pattern and frontboss.re.fullmatch(pattern, name)]
-            self.assertEqual(len(used), 1, name)
+        self.everybody_comes_once(*self.LATER)
 
     def test_cell_cannon_and_the_end(self):
         ben = self.player("2")

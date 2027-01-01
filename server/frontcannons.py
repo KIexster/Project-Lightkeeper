@@ -1,13 +1,25 @@
-"""Kiiros-6 (docs/frontlines.md, "The bosses"): the Power Cell that opens the dome over the Scorch Cannons, and the cannons, which break his shield.
+"""Weapons that a fight of the Front Lines lends (docs/frontlines.md, "The bosses"): the Scorch Cannons of Kiiros-6, with the Power Cell that opens the dome over them, and
+the Arc Cranium of Urusius.
 
-Ours: everybody has cannons of his own, so nobody has to wait for another one's."""
+Ours: everybody has his own, so nobody has to wait for another one's."""
 import math
+import typing
 
 import frontbatteries
 import steps
 import strikes
 
-FORM, LOOKS, BUTTON = "10004", "shandianhuojiantong", 1014  # SkillLiteTransformData, SunshinePrefabData and InteractData of a Scorch Cannon
+
+
+class Kind(typing.NamedTuple):
+    form: str  # SkillLiteTransformData
+    looks: str  # SunshinePrefabData
+    button: int  # InteractData
+    high: float  # of its mark
+
+
+SCORCH = Kind("10004", "shandianhuojiantong", 1014, 1.0)
+CRANIUM = Kind("10009", "LaserPrism", 70, 2.4)
 DOME = "罩子"
 NEAR = 6.0  # metres; ours, the client shows the button from 3
 
@@ -42,26 +54,31 @@ class Cell(frontbatteries.Batteries):
 
 
 class Cannons:
-    def __init__(self, plan):
-        self.plan = plan
-        self.keys = [key for key, thing in steps.level(plan.script).items() if thing.get("PrefabID") == LOOKS]
+    def __init__(self, plan, kind=SCORCH, at=None, most=None):
+        """at: where they lie, if not where the script has them; most: no more than so many."""
+        self.plan, self.kind, self.at = plan, kind, at
+        self.keys = [key for key, thing in steps.level(plan.script).items() if thing.get("PrefabID") == kind.looks][:most]
         self.there = {}  # session -> (space, {entity: key})
         self.held = {}  # session -> (space, the entity that he has in his hands, the slot of his own weapon)
 
     def spot(self, key):
         import frontlines  # which needs fronttasks.py itself
-        return frontlines.spot(self.plan.script, steps.level(self.plan.script)[key])
+        return self.at or frontlines.spot(self.plan.script, steps.level(self.plan.script)[key])
+
+    def model(self, thing):
+        known = thing["Property"].get("charid")
+        return {"charid": known} if known else {}
 
     def tick(self):
         things = steps.level(self.plan.script)
         for lines in self.plan.front.people:
             one = lines.session
-            if one in self.held and (one.combat.dead or self.held[one][0] != one.space_id):
+            if one in self.held and (one.combat.dead or self.held[one][0] != one.space_id or one.ammo.get(strikes.HAND, (0, 0, 0))[2] <= 0):  # or it is empty
                 self.drop(one)
             if lines.there() and self.there.get(one, (None,))[0] != one.space_id:
                 self.there[one] = one.space_id, {one.create_in_space("InteractWeaponEntity", {
-                    **self.plan.ids(things, key), "sunshinePrefabID": LOOKS, "charid": things[key]["Property"]["charid"], "GuideUI_visible": 1, "GuideUI_style": 1,
-                    "GuideUI_offset": [0, 1.0, 0], **strikes.usable(BUTTON, 0, None, pickUpLiteTransformID=int(FORM))}, self.spot(key)): key for key in self.keys}
+                    **self.plan.ids(things, key), "sunshinePrefabID": self.kind.looks, **self.model(things[key]), "GuideUI_visible": 1, "GuideUI_style": 1,
+                    "GuideUI_offset": [0, self.kind.high, 0], **strikes.usable(self.kind.button, 0, None, pickUpLiteTransformID=int(self.kind.form))}, self.spot(key)): key for key in self.keys}
 
     def use(self, session, eid):
         space, there = self.there.get(session, (None, {}))
@@ -69,7 +86,7 @@ class Cannons:
             return
         if math.dist(session.position, self.spot(there[eid])) > NEAR:
             return
-        own = strikes.arm(session, FORM, eid, {"belongEtsName": self.plan.script, "entityType": "InteractWeaponEntity", "entityKey": there[eid]}, loaded=True)
+        own = strikes.arm(session, self.kind.form, eid, {"belongEtsName": self.plan.script, "entityType": "InteractWeaponEntity", "entityKey": there[eid]}, loaded=True)
         if own:
             self.held[session] = space, eid, own
             session.set_props(eid, {"visible": False, "GuideUI_visible": 0})
@@ -87,7 +104,7 @@ class Cannons:
         """He has his own weapon in his hands again, and it lies where it was."""
         if session in self.held:
             space, eid, own = self.held.pop(session)
-            strikes.disarm(session, FORM, own)
+            strikes.disarm(session, self.kind.form, own)
             if space == session.space_id:
                 session.set_props(eid, {"visible": True, "GuideUI_visible": 1, "Interact_carryOwnerID": ""})
 

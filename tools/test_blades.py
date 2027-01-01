@@ -176,6 +176,7 @@ SPELL = {TOUCH: 596, STRIKE: 835, CROSS: 590, 960: 404}
 
 def cast(s, skill):
     s.abilities.cast(skill, 1)
+    s.abilities.happens(1)  # what the client says when he lets go
 
 
 def hit(s, skill, monster=M):

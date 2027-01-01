@@ -512,20 +512,20 @@ class Acts:
             if step["altar"][1] == 1:
                 self.lamps = 0
             self.altar = crota.Altar(session, *step["altar"], step["at"])
-        if self.duel and not step.keys() & {"swords", "song", "blade"}:
+        if self.duel and not step.keys() & {"swords", "song", "crossing", "gatekeepers"}:
             self.duel.leave()
             self.duel = None
-        if self.totems:
-            self.totems.clear()
-        self.totems = crota.Totems(self, step["totems"]) if "totems" in step else None
-        if "crossing" in step:
-            self.duel = deathsingers.Crossing(session, *step["crossing"])
-        if isinstance(self.duel, deathsingers.Crossing):
-            if step.get("back", (None,))[0] == self.duel.far:
-                self.duel.across()
-            if self.duel.cup.light:
-                self.duel.cup.turn += 1
-                self.duel.cup.schedule()
+        if self.totems and "totems" in step:
+            self.totems.tick()  # its timer belonged to the step before
+        elif self.totems or "totems" in step:
+            if self.totems:
+                self.totems.clear()
+            self.totems = crota.Totems(self, step["totems"]) if "totems" in step else None
+        for kind, what in (("crossing", deathsingers.Crossing), ("gatekeepers", deathsingers.Gatekeepers)):
+            if kind in step:
+                if self.duel:
+                    self.duel.leave()
+                self.duel = what(session, **step[kind])
         if self.soul:
             self.soul.leave()
             self.soul = None

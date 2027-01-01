@@ -328,7 +328,7 @@ class FrontLines(Fights):
         self.turn = {}  # space -> how many bosses he has defeated there: the groups of three come in turns
         self.shown = 0  # the fight that the client has as Gameplay_gameplayID
         self.corrected = False  # whether the client knows the real places (places)
-        self.armed = True  # whether what has just hit was the weapon in his hands
+        self.armed, self.skill = True, None  # whether what has just hit was the weapon in his hands, and the skill
         self.clear()
 
     def clear(self):
@@ -421,9 +421,9 @@ class FrontLines(Fights):
             self.waiting[0] = self.waiting.pop() + self.waiting[0]
         self.task = fronttasks.of(self, event(self.number)["etsName"], race)
 
-    def hit(self, eid, armed=True):
-        """He has hit something. Whether it belongs to the task, and is no enemy. armed: with the weapon in his hands, and not with an ability."""
-        self.armed = armed
+    def hit(self, eid, armed=True, skill=None):
+        """He has hit something. Whether it belongs to the task, and is no enemy. armed: with the weapon in his hands, and not with an ability; skill: which one it was."""
+        self.armed, self.skill = armed, skill
         return bool(self.task and self.joined and not self.session.combat.dead and self.task.hit(self.session, eid))
 
     @property

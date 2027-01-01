@@ -230,17 +230,17 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   A waypoint counts each delivery. After six deliveries, board the central lift. It follows the level's 20-second
   ascent. The team regroups at the upper checkpoint by teleport after the ride, including anyone left behind.
   The sequence, checkpoints, activation range and reuse of second-round spawns for round three are ours.
-- **Issakis** (the keys `weak` and `core`): eleven weak spots of `MonsterWeakSpotData`, of which one opens, by chance. Nothing else hurts him until it is
-  broken. Then his energy core is open. A portal takes the group to the control room. The server chooses a weak
-  spot there, shows its label to the team, and opens that same spot on return. The extra objective stands in for
-  reading the original monitor. Use the glow on the boss to confirm the target.
+- **Issakis** (the keys `weak`, `intel` and `core`): eleven weak spots of `MonsterWeakSpotData`. The screens of the two control rooms mark one each
+  (docs/raids.md), and these two are open on him, in any order. Nothing else hurts him until both are broken. Then his energy core is open. The keys
+  of the spots are from his side, and our texts say them as one sees him from the front. He stands at the floor effect `BOSS脚底辐特效-中间`: where the
+  level script has him himself (z -40) is behind a wall, where nobody can hit him.
   After the reveal, hitting another one of the eleven targets drops the standing team at the arena checkpoint (#360).
-  The closed core, unidentified hits, and hits after the break are safe. The same target stays selected on retry here.
+  The closed core, unidentified hits, and hits after the break are safe. The same targets stay selected on retry here.
   During each exposed core phase, jump when the Arc wave warning replaces the objective. Every 12 seconds it hits
   grounded players below 2 metres above the arena checkpoint in round one and 5 metres in round two. The 1.25-second
   warning, interval, heights and 150 ground damage are ours. This checks the team at once, without a moving effect.
-  A hit can break the selected spot before its two-second reveal. The phase waits another 1.5 seconds after
-  the break, so checking the step alone could still send OPEN after BROKEN. `tools/test_issakis.py` covers all eleven spots and the core.
+  A hit can break a spot before its two-second reveal. The phase waits another 1.5 seconds after
+  the second break, so checking the step alone could still send OPEN after BROKEN. `tools/test_issakis.py` covers all eleven spots and the core.
 - **The bar of a boss** is at the top of the screen, as in the video (`SetMonsterHpUI`).
 - **Ours**: how many enemies a group has (so that the sum comes near `DungeonMonstersData`), how near one has to come to a goal, and when the
   helpers of a boss come. One player has the same enemies as three or six.

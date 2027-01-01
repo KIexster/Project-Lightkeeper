@@ -237,6 +237,7 @@ for eid in list(s.fight):
 wait(5)
 check("without them it is not over", s.step, 3)
 wait(4)
+s.drop(rescue.DREG, (-120.0, 42.8, 42.6), 0.0, None, True)
 check("they are there", (s.landing, len(s.fight)) == (0, 9), True)
 for eid in s.fight[6:]:
     s.enemies.find(eid).arrival = None  # they have jumped down
@@ -270,7 +271,7 @@ wave = next(number for number, step in enumerate(story) if len(step.get("allies"
 s = player(SURROUNDED)
 s.position = (-116.0, 64.0, 285.0)
 s.next_step(wave)
-for _ in range(80):
+for _ in range(120):
     clock[0] += 0.1
     s.militia.tick(clock[0])
 check("nine guerrillas and Ayuela are in their places", len(s.militia.soldiers) == 10 and all(

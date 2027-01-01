@@ -790,6 +790,8 @@ class Prologue:
         if not counts:
             self.helpers += self.enter([(prefab, place, yaw)], above)
             return
+        if self.landing <= 0:  # the step has begun anew meanwhile, and all of them are there
+            return
         self.landing -= 1
         self.fight = [*self.fight, *self.enter([(prefab, place, yaw)], above)]
         self.enemies.together(self.fight, [self.position])

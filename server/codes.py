@@ -77,9 +77,7 @@ class Code:
             self.done = not self.right
             if self.lethal and self.halves and not self.done:
                 self.timer = object()
-                for player in session.crew.members():
-                    strikes.objective(player, NODE, "Control room", "Match the other half before the code resets.",
-                                      1, 2, seconds=WINDOW)
+                strikes.objective(session, NODE, "Control room", "Match the other half before the code resets.", 1, 2, seconds=WINDOW)  # for all (Crew.set)
                 session.later(WINDOW, session.step, lambda token=self.timer: self.expire(token))
             if self.done:
                 self.stop()
@@ -105,8 +103,7 @@ class Code:
     def stop(self):
         if self.timer is not None:
             self.timer = None
-            for player in self.session.crew.members():
-                player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", NODE], None)
+            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", NODE], None)
 
     def expire(self, token):
         """An incomplete pair has to be entered again. The teaching gate has no clock."""

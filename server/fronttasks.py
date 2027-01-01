@@ -306,13 +306,17 @@ class Plan(Hold):
             self.front.waiting = [[(prefabs, spot if any("_Servitor_" in prefab for prefab in prefabs) else place) for prefabs, place in wave] for wave in self.front.waiting]
             self.batteries.begin(spot)
 
-    def tick(self, now, alive, waiting, coming=False):
-        step = self.steps[self.number]
-        if step.hold and not self.taken:
+    def holding(self, now, alive):
+        """The place of this step, if it has one that is not taken yet."""
+        if self.steps[self.number].hold and not self.taken:
             self.build()
             if self.place.tick(now, [enemy.pos for enemy in alive if getattr(enemy, "pos", None)]):  # it says so only once
                 self.taken = True
                 self.place.say({"Status_enabled": DISABLED, "GuideUI_visible": 0})
+
+    def tick(self, now, alive, waiting, coming=False):
+        step = self.steps[self.number]
+        self.holding(now, alive)
         self.show()
         self.lasers()
         if step.beam:

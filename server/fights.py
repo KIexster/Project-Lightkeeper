@@ -146,13 +146,15 @@ LOOKS = {
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
     ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
     ("RedSea_Frontline_human_0[34]", "^可破坏物"): "s4621",  # OURS: "Red Sea, puzzle, Vex Conflux node". The devices beside it are the "Vex Conflux" of that puzzle
+    ("RedSea_Frontline_human_Boss_01", "^L1vex节点"): "s4621",  # the same: when it breaks they both have the effect "Red Sea, Vex puzzle - node breaks"
+    ("RedSea_Frontline_curse_Boss_new", "^卡巴尔炸药桶$"): "s4404",  # OURS: "explosive barrel, model". Its prefab is a powder keg of the Cabal, and no model has that name
     ("RedSea_Frontline_cabal_Boss_01", "^护罩生成装置"): "s5179",  # OURS: the overload stabilizer of the Cabal, at which slag is thrown in a strike, too
 }
 SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customShowEffect",
          "customShowEffectForbidOnBroken", "customDestroyEffect",
          "destroyWhenBroken", "ignoredByMonster", "canBeExplode")
 
-BREAKS = "Destructible", "LegacyDestructibleCrystal", "CombatDestructible"  # what can be destroyed
+BREAKS = "Destructible", "LegacyDestructibleCrystal", "CombatDestructible", "DetonationDestructible"  # what can be destroyed
 CRYSTAL = {"configureRBData": True, "shapeType": 1, "shapeArgs": [0.64, 0.0, 0.0], "shapeOffset": [0.0, 0.1, 0.0], "playDestroyEffectOnBroken": True}
 
 

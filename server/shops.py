@@ -90,6 +90,7 @@ class Shops:
             props["ShopCenter_weekRecord"] = {GIFT: 1}
         for name, counts in self.session.silver.bought().items():
             props["ShopCenter_" + name] = {**counts, **props.get("ShopCenter_" + name, {})}
+        props.update(self.session.silver.props())
         return props
 
     def gift(self, product, times):

@@ -41,6 +41,8 @@ TABLES = {  # what the emulator has them for
     'event targets': 'EventActivityData GameEventTargetData GameEventTargetStageData',
     'hero blessing': 'HeroBlessingRewardData HeroBlessingTaskData',
     'weekly gift': 'ShopProductData',
+    'what the shop sells for money': 'RechargeData GrowthFundData SeasonTreasuryRewardData NewbieBundleData NewbieBundle2Data NewbieBundle3Data '
+                                     'WeekCardRewardData SummerDealsWeekCardRewardData',
     'M.I.N.D.': 'NarrativeKeywordData',
     'mentor': 'MentorTargetData',
     'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData RoleStoryCtrlData CommunicationData DialogData TrainingLevelData TrainingRewardData',

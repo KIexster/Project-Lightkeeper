@@ -26,6 +26,13 @@ Lumia Leaves (`server/silver.py`). `server/client/silver.py` changes the prices 
 counts what has a limit (`purchaseLimit`, `refreshType`) in `ShopCenter_lifeRecord` and its likes, as the shops with a vendor do. Something for the
 wardrobe that he has already is refused. Missing: coupons, and the page that turns Silver into other currencies.
 
+What ShopProductData sells for money (`rechargeID`) costs as many Lumia Leaves as the Silver that the money is worth (RechargeData, `silverWorth`:
+$4.99 are 300). The client gets these prices with those of the Battle Pass (`hotfix.prices`) and asks with
+`Recharge.CheckRechargeValid(rechargeID, productID, product)`; the answer is `ShopCenter.BuyResult`. Ours: all that live gave day by day, week by
+week or level by level comes at once (the gifts of seven days, the week cards, Tree of Light's Blessing, Growth Fund, Season Treasury, the paid
+row of Hero Blessing, the Patron Bundle); of the Black Market Coins that live rolled it is the least, 1500 a day. So the pages have nothing left to
+claim. Not tried in the game yet. Missing: buying Silver itself.
+
 ## Journey Bundle
 
 `server/journey.py`. Read from the client's scripts and tables; there is no recording of it, and it was not tried in the game yet.

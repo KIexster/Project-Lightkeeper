@@ -11,8 +11,10 @@ sys.path[:0] = [os.path.join(ROOT, "server")]
 sys.path.append(os.path.join(ROOT, "tools"))
 import simfight  # noqa: E402  takes a save of its own
 import battlepass  # noqa: E402
+import combat  # noqa: E402
 import rewards  # noqa: E402
 import shops  # noqa: E402
+import silver  # noqa: E402
 
 LEAF, DUST = "2200001", "2500015"
 ROW = {"price1": {"2100001": 300}, "items": {"2500003": 5}, "count": 1, "singleBuyLimit": 99, "pageID": "LimitedTimeDiscount"}
@@ -78,6 +80,60 @@ class Buying(unittest.TestCase):
         self.assertEqual((self.have(LEAF), self.have(DUST)), (580, 320))
 
 
+@unittest.skipUnless(combat.table("RechargeData"), "needs the tables of what is sold for money")
+class Money(unittest.TestCase):
+    """The offers of the installed tables."""
+    def setUp(self):
+        self.s = s = simfight.session()
+        s.set_attr, s.set_props, s.entity_call = Mock(), Mock(), Mock()
+        s.rewards.props({"Backpack_weaponData": {}, "Role_roleData": {}})
+        s.avatar["items"] = {LEAF: 5000}
+
+    def pay(self, product, key=None):
+        self.s.entity_call.reset_mock()
+        self.s.cs_Recharge__CheckRechargeValid(None, key or rewards.entry("ShopProductData", product)["rechargeID"], "lightkeeper", product)
+        return next((call.args[4] for call in self.s.entity_call.call_args_list if call.args[0] == "ShopCenter.BuyResult"), None)
+
+    def have(self, item):
+        return self.s.avatar["items"].get(item, 0)
+
+    def test_gift_of_seven_days(self):
+        self.assertEqual(self.pay(7), 0)
+        self.assertEqual((self.have(LEAF), self.have("2100003")), (4940, 3))  # for $0.99, and the charms of three days
+        self.assertEqual(self.pay(7), battlepass.BUY_LIMIT)
+        self.assertEqual(self.s.shops.props()["ShopCenter_lifeRecord"], {7: 1})
+
+    def test_month_and_fund(self):
+        self.assertEqual(self.pay(6), 0)
+        self.assertEqual((self.have(LEAF), self.have("2500025")), (5000 - 300 + 600 + 30 * 90, 30 * 1500))
+        before = self.have("2100003")
+        self.assertEqual(self.pay(8), 0)
+        self.assertGreater(self.have("2100003"), before)
+        self.assertIs(self.s.shops.props()["TeamLevel_advFund"], True)
+
+    def test_founder(self):
+        self.assertFalse(self.s.battlepass.state()["adv"])
+        self.assertEqual(self.pay(30), 0)
+        self.assertEqual((self.have(LEAF) >= 5000 - 1200 + 3300, self.have("5910003"), self.have("1400003")), (True, 0, 0))
+        self.assertEqual(self.s.battlepass.state()["adv"], battlepass.ADV)
+
+    def test_refused(self):
+        self.assertIsNone(self.pay(7, "1009"))  # not the key of this offer
+        self.assertEqual(self.pay(3210), battlepass.OFF_SALE)
+        self.assertEqual(self.pay(16), battlepass.OFF_SALE)  # no hero chosen
+        self.s.avatar["items"] = {LEAF: 59}
+        self.assertEqual(self.pay(7), battlepass.LACK_MONEY)
+        self.assertEqual(self.s.avatar["items"], {LEAF: 59})
+
+    def test_all(self):
+        self.s.avatar["items"] = {LEAF: 100000}
+        offers = {key: row for key, row in combat.table("ShopProductData").items() if row.get("rechargeID") and not row.get("deprecated")}
+        with patch.object(self.s.conditions, "met", return_value=True), patch.object(silver.blessing, "period", return_value=(1, 500)):
+            self.s.season.state()["blessingHero"] = "h301"
+            self.assertEqual({key: self.pay(int(key)) for key in offers}, dict.fromkeys(offers, 0))
+        self.assertLessEqual({row["rechargeID"] for row in offers.values()}, set(silver.prices()))
+
+
 class Client(unittest.TestCase):
     def test_prices(self):
         table = types.ModuleType("Data.ShopProductData")
@@ -99,7 +155,6 @@ class Client(unittest.TestCase):
         common.AfterHotfixData.assert_called_once_with()
 
     def test_sent(self):
-        import silver
         self.assertEqual(len(silver.for_client()), 1 if silver.hotfix.opnames() else 0)
 
 

@@ -42,6 +42,10 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
   [9:37](https://www.youtube.com/watch?v=dVvSBWIhogE&t=577s)). The Chalice can be left on the podium beside the plate. Ours: 40 seconds for the bridge, that it stops
   once, at the half, and that the Knights of the last fight are those who stop it (harder form: its two Spread champions, too).
 - **Not done**: placing the Chalice after the runes (harder form), carrying one Chalice all the way, and suppressing abilities in darkness.
+- **The hidden chest** (`crota.Secret`, both forms): along the wall on the left there is a door, and the chest is behind it
+  ([1:42](https://www.youtube.com/watch?v=5_eodwoVrUU&t=102s)). The level script has both (`模型门`, `隐藏宝箱`), near the sixth lantern. It gives no items, but
+  Triumph 17029, which waits for the button 196 in this space, and that gives a chat emote. Each player opens it for himself. Ours: the door opens when
+  somebody is within 6 metres; the script gives it no button. The one of the Bridge is still missing.
 
 ## The Bridge (200602 and 200606)
 

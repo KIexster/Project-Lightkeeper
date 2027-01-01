@@ -30,6 +30,9 @@ STOPPERS = re.compile("Knight|_Shinka_")  # of the last fight: who stops the bri
 SUBMIT, BUILDS = 203, 40.0  # InteractData, "Submit Enlightenment" (Interact_Save_Enlightened); seconds until the last bridge is there, ours
 # MessageData: "The Podium has been locked. Defeat the combatants to unlock it.", "A Podium of Light has been activated, temporarily dispelling the Darkness."
 LOCKED, LIGHTS = "gt02076", "gt02075"
+SECRET = "模型门", "隐藏宝箱"  # the door and the hidden chest behind it
+HIDDEN_CHEST = 196  # InteractData: the Triumphs 17029 and 17030 wait for this one
+DOOR_SHUT, DOOR_OPENS, AT_DOOR = 48, 80, 6.0  # Status_state (UConst.SceneEntityStatus: INTERACTABLE, Openning); metres, ours
 PUT, BESIDE_IT = 201, 3.0  # InteractData, "Place Chalice" (Interact_Save_Chalice); metres from the podium to the Chalice, ours
 # The lanterns where the Chalice is put down; ours. The script has podiums at eleven of them, and no champion at 1 and at 16: that one is beside the last plate
 STOPS = 1, 4, 8, 12, 14
@@ -347,9 +350,11 @@ def abyss(plan, things, dungeon):
         if thing["Type"] == "HiveRuneDestructible" and (match := re.fullmatch(r"Hive符文可破坏物(\d+)-\d+", name(thing))):
             runes[int(match[1])].append(key)
     locks = champions(who, STOPS, {label: (spot, missions.turn(things, things[key])) for key, (label, spot) in groups.items()})
+    secret = tuple(next(key for key, thing in things.items() if name(thing) == label) for label in SECRET)
     for n, (key, spot) in sorted(lanterns.items()):
         back = points.get(n) or back
-        way = {"go": missions.GO, "at": spot, "range": NEAR, "back": (back, math.atan2(spot[0] - back[0], spot[2] - back[2])), "floor": spot[1] - 40}
+        way = {"go": missions.GO, "at": spot, "range": NEAR, "back": (back, math.atan2(spot[0] - back[0], spot[2] - back[2])), "floor": spot[1] - 40,
+               "secret": secret}
         if n == 1:  # he would fall for a kilometre
             steps.append({**way, "at": back, "take": way["back"], "sets": [(other, DARK) for other, _ in lanterns.values()]})
         if n in STOPS:
@@ -376,6 +381,36 @@ def abyss(plan, things, dungeon):
     steps[-1]["sets"] = [(door[0], {"Status_state": 1})]
     return [*steps, {"go": "Cross the bridge to the exit.", "at": (door[1][0] - NEAR, *door[1][1:]), "range": 5.0,
                      "floor": door[1][1] - 40, "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE), (door[0], OPENED)]}]
+
+
+class Secret:
+    """The hidden chest of the Abyss, behind a door at the sixth lantern (https://www.youtube.com/watch?v=5_eodwoVrUU 1:42). Everybody opens it for himself. There
+    is nothing in it, but it finishes a Triumph, and that gives an emote. Ours: the door opens when somebody comes near."""
+    def __init__(self, acts, door, chest):
+        self.acts, self.session, self.door, self.chest = acts, acts.session, door, chest
+        things = missions.script(self.session.dungeon)
+        self.spot, self.at_door, self.open, self.found = tuple(missions.place(things[chest])), tuple(missions.place(things[door])), False, []
+        acts.set(door, {"Status_state": DOOR_SHUT})
+        self.eid = acts.set(chest, {"Status_state": strikes.CLOSED, "BornStatus_bornState": 2, **strikes.usable(HIDDEN_CHEST, 0, None)})
+
+    def watch(self):
+        """Timers belong to one step, so each step begins it anew."""
+        if self.open:
+            return
+        if any(who.position and math.dist(who.position, self.at_door) < AT_DOOR for who in self.session.crew.standing()):
+            self.open = True
+            self.acts.set(self.door, {"Status_state": DOOR_OPENS})
+            return
+        self.session.later(0.5, self.session.step, self.watch)
+
+    def use(self, eid, who):
+        if eid != self.eid or who in self.found or who.combat.dead or not who.position or math.dist(who.position, self.spot) > AT_DOOR:
+            return eid == self.eid
+        self.found.append(who)
+        with who.crew.only():
+            who.set_props(eid, {"Status_state": strikes.OPENED})
+        who.triumphs.happened("ActiveInteract", interactID=HIDDEN_CHEST, spaceno=who.spaceno)
+        return True
 
 
 DARK_SECONDS = 60

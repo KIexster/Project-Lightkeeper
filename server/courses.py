@@ -332,6 +332,7 @@ class Acts:
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
         self.rounds = None  # of Ir Yut (deathsingers.Rounds)
+        self.secret = None  # the hidden chest of the Abyss (crota.Secret)
         self.room = None  # the one whose walls come closer
         self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
         self.data = None  # the entity that says which parts of the map are there
@@ -534,6 +535,10 @@ class Acts:
                 session.set_props(session.strikes.data, {"afterActiveAltarNum": self.lamps})
             self.altar.leave()
             self.altar = None
+        if "secret" in step and not self.secret:
+            self.secret = crota.Secret(self, *step["secret"])
+        if self.secret:
+            self.secret.watch()
         if "altar" in step:
             if step["altar"][1] == 1:
                 self.lamps = 0
@@ -777,6 +782,8 @@ class Acts:
     def use(self, eid, who=None):
         """One of the players has used something. The power cell is a weapon that he holds instead of his own, and it protects those around him."""
         session, who = self.session, who or self.session
+        if self.secret and self.secret.use(eid, who):
+            return
         for one in self.slag:
             if eid == one.eid and not self.busy(who):
                 one.take(who)

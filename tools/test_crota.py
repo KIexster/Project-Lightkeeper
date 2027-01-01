@@ -441,7 +441,7 @@ for dungeon in crota.CROSSING:
     totems(dungeon)
 
 for dungeon in crota.ABYSS:
-    plan = missions.plan(dungeon)
+    plan = [{key: value for key, value in step.items() if key != "secret"} for step in missions.plan(dungeon)]  # its door looks by itself: hidden_chest
     who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *filter(None, [step.get("champion")]),
                               *step.get("throne", {}).get("begin", ()), *step.get("throne", {}).get("stop", ())))
     check("everybody of the game's list, and nobody else", who == collections.Counter(missions.listed(dungeon)), True)
@@ -1059,6 +1059,39 @@ check("with the sword the fire button is one of its blows", sent["Slot_slotData"
 crota.strikes.skills(fresh, form, False)
 check("without it, the fire button shoots", sent["Slot_slotData", 0] == {"skillID": 1003}, True)
 check("and the other buttons of the sword are gone", sent["Slot_slotData", 70] is None, True)
+
+# The hidden chest of the Abyss: a door that opens for who comes near, and a Triumph for each who opens the chest
+def hidden_chest(dungeon):
+    one, other, made, later, told = simfight.session(), simfight.session(), {}, [], []
+    things = missions.script(dungeon)
+    ways = [step["secret"] for step in missions.plan(dungeon) if "secret" in step]
+    check("every way to a lantern knows the chest", len(ways) == 17 and len(set(ways)) == 1, True)
+    door, chest = ways[0]
+    for who in (one, other):
+        who.dungeon, who.combat.dead, who.position = dungeon, False, (0.0, 0.0, 0.0)
+        who.triumphs.happened = lambda event, who=who, **facts: told.append((who, event, facts["interactID"]))
+        who.set_props = lambda eid, props, who=who: made[eid].append((who, props))
+    one.create_in_space = lambda cls, props, spot, *more: made.setdefault(cls.encode(), [(None, props)]) and one.guids.__setitem__(cls.encode(), 0) or cls.encode()
+    one.later = lambda seconds, step, what: later.append(what)
+    one.crew.standing = lambda: [one, other]
+    secret = crota.Secret(one.acts, door, chest)
+    secret.watch()
+    check("the door is shut", made[b"Door"][-1][1]["Status_state"] == crota.DOOR_SHUT and len(later) == 1, True)
+    secret.use(secret.eid, one)
+    check("nobody opens the chest from far away", not told, True)
+    other.position = tuple(missions.place(things[door]))
+    later.pop()()
+    check("somebody is at the door: it opens, once", made[b"Door"][-1][1]["Status_state"] == crota.DOOR_OPENS and not later, True)
+    for who in (one, other, other):
+        who.position = tuple(missions.place(things[chest]))
+        check("the chest is his", secret.use(secret.eid, who), True)
+    check("each gets his Triumph, once", told == [(one, "ActiveInteract", 196), (other, "ActiveInteract", 196)], True)
+    check("each sees only his own open", [who for who, _ in made[b"TreasureBoxBase"][1:]] == [one, other], True)
+    check("other things are none of its business", secret.use(b"something", one), False)
+
+
+for dungeon in crota.ABYSS:
+    hidden_chest(dungeon)
 
 # Ir Yut has both shades in both forms. The list of the normal form leaves them out.
 for dungeon in (200603, 200607):

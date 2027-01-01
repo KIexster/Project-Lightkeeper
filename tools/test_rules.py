@@ -47,6 +47,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(done.returncode, 2, done.stderr)
         self.assertIn("unrecognized arguments", done.stderr)
 
+    def test_not_open_without_its_rules(self):
+        code = "import asyncio, sys; sys.path.insert(0, sys.argv.pop(1)); import drserver; sys.argv = ['drserver.py', '--open', '127.0.0.2:0']; asyncio.run(drserver.main())"
+        done = subprocess.run([sys.executable, "-I", "-c", code, SERVER], capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("its rules", done.stderr)
+
     def test_release(self):
         """The same for other line ends, another one for each other file"""
         with tempfile.TemporaryDirectory() as folder:

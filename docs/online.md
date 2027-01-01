@@ -54,6 +54,7 @@ nothing of it counts: custom things, unfinished characters and switches are fine
 | Versions | host and guest need the very same files in `server/`, whatever the version is called. Who has others hears it before his name or password is looked at |
 | Switches for work on the server (`DRGATE_...`) | taken away, and named in the log. Left are `DRGATE_DB`, `DRGATE_LIMITS`, `DRGATE_DRAWS`, `DRGATE_ZONE` and `DRGATE_LOG_ARG` |
 | Osiris | not there, also not for the host. He comes when he is finished |
+| Mods | nothing to do: a mod is only data, there is none but that of Osiris, and the server never takes files from a guest |
 | Draws | only with what one has earned in the game. There is nothing to buy for money. The chances are those of live (below) |
 | Telesto | out of exotic engrams, a quarter as often as Jotunn (ours), never by choice. It does nothing to other players, and says so once in a match |
 | Gifts | only from the host and admins, each written down ([players.md](players.md)) |

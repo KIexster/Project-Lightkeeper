@@ -435,6 +435,8 @@ async def main():
     ap.add_argument("--most", type=int, choices=range(1, 101), default=players.MOST, metavar="N", help="players from outside at the same time (1 to 100)")
     ap.add_argument("--public", metavar="ADDRESS[:PORT]", help="where players find --open from outside, for the invites: the address of the router, or a name")
     a = ap.parse_args()
+    if a.open and not rules.ONLINE:  # somebody has loaded the server before he said that it is an open one
+        ap.error("--open has to be there when the server is loaded: its rules are settled then")
     global CONTENT_DIR, DUMP_PATCH_DIR
     CONTENT_DIR, DUMP_PATCH_DIR = content_paths(a.root or ROOT, a.dump)
     folder = prepare(a.log)

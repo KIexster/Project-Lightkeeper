@@ -328,6 +328,7 @@ class FrontLines(Fights):
         self.turn = {}  # space -> how many bosses he has defeated there: the groups of three come in turns
         self.shown = 0  # the fight that the client has as Gameplay_gameplayID
         self.corrected = False  # whether the client knows the real places (places)
+        self.armed, self.skill = True, None  # whether what has just hit was the weapon in his hands, and the skill
         self.clear()
 
     def clear(self):
@@ -406,7 +407,8 @@ class FrontLines(Fights):
 
     # ---- the fight ----
     def names(self, prefabs, place):
-        return frontbeams.names(event(self.number)["etsName"], prefabs, place)
+        known = getattr(self.task, "names", None)
+        return known(prefabs, place) if known else frontbeams.names(event(self.number)["etsName"], prefabs, place)
 
     def begin(self):
         others, self.joined = self.fighters(), True
@@ -419,9 +421,21 @@ class FrontLines(Fights):
             self.waiting[0] = self.waiting.pop() + self.waiting[0]
         self.task = fronttasks.of(self, event(self.number)["etsName"], race)
 
-    def hit(self, eid):
-        """He has hit something that is not an enemy. Whether it belongs to the task."""
+    def hit(self, eid, armed=True, skill=None):
+        """He has hit something. Whether it belongs to the task, and is no enemy. armed: with the weapon in his hands, and not with an ability; skill: which one it was."""
+        self.armed, self.skill = armed, skill
         return bool(self.task and self.joined and not self.session.combat.dead and self.task.hit(self.session, eid))
+
+    @property
+    def lent(self):
+        """What the record of a weapon that the fight has lent him says (frontcannons.py)."""
+        cannons = getattr(self.task, "cannons", None)
+        return cannons.record(self.session) if cannons else {}
+
+    def puts_down(self):
+        """He does not want the weapon of the fight any more (cs_SuperAbility__OnExitTransform)."""
+        if self.task:
+            self.task.puts_down(self.session)
 
     @property
     def ball(self):

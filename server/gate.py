@@ -1128,6 +1128,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.others.pvp.arsenal.drop(self)
         self.trove.surprises.put_down()
         self.crew.lead.acts.drop(self)
+        self.frontlines.puts_down()
         self.abilities.leave()
 
     def cs_Role__SwitchRole(self, eid, role, *rest):

@@ -122,6 +122,7 @@ import strikes
 import synthesis
 import talents
 import telesto
+import timers
 import traits
 import training
 import den
@@ -2121,6 +2122,7 @@ class GateUdp(asyncio.DatagramProtocol):
                             s.camps.part()
                         finally:
                             del self.sessions[key]
+                            timers.stop(s)
                         continue
                     if s.over and not s.crew.empty:
                         continue

@@ -35,6 +35,7 @@ import shields
 import scenery
 import sights
 import strikes
+import timers
 import towers
 import training
 import unsheathed
@@ -852,9 +853,9 @@ class Prologue:
         self.entity_call("OnKickout", "M2Done", eid=self.avatar_id)
 
     def later(self, seconds, step, what):
-        """what() after some seconds, if the story is still at that step."""
+        """what() after some seconds, if the story is still at that step and he has not left."""
         if seconds:
-            asyncio.get_running_loop().call_later(seconds, lambda: self.step == step and what())
+            timers.later(self, seconds, lambda: self.step == step and what())
 
     @property
     def rides(self):

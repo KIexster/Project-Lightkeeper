@@ -1702,6 +1702,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_DebugLogin(self, eid, *args):
         self.login()
 
+    def cs_ClientLogout(self, eid, *args):
+        """He goes back to the title (GameClearFunc.ClearGameImp), also with "Leave queue": then it is not his turn any more."""
+        TURNS.waiting.pop(self, None)
+
     def login(self):
         if DB.calm and self.guest is not players.HOST:  # with guests, one after the other; not the host's own game
             return TURNS.take(self, self.login_reply)

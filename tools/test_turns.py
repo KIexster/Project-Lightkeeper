@@ -65,6 +65,13 @@ class Turns(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0.4)
         self.assertEqual(self.names(), [0, 3])
 
+    async def test_leave_queue(self):
+        session = gate.GateSession.__new__(gate.GateSession)
+        gate.TURNS.waiting[session] = None
+        session.cs_ClientLogout(b"", -1)
+        self.assertFalse(gate.TURNS.waiting)
+        session.cs_ClientLogout(b"", -1)  # and without a queue
+
     async def test_one_that_goes_wrong_does_not_hold_up_the_rest(self):
         asyncio.get_running_loop().set_exception_handler(lambda *args: None)
         self.one(0).ask()

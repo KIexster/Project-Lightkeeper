@@ -7,7 +7,7 @@ import sys
 import time
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import simfight  # noqa: E402
@@ -1214,6 +1214,18 @@ class Gone(Players):
             self.assertEqual(turn.call_count, 3)
         self.assertTrue(self.a.crew.empty)
         self.assertEqual(self.a.crew.members(), [self.b])
+
+    def test_who_has_gone_leaves_no_clock(self):
+        """A clock that starts itself again would hold him, and all that he had, for ever."""
+        self.arrive()
+        for one in (self.b, self.c):
+            one.platforms.all, one.platforms.timer = {b"lift": None}, types.SimpleNamespace(cancel=Mock())
+        here, gone, stop = self.b, self.c, self.c.platforms.timer.cancel
+        gone.last_seen = crew.time.monotonic() - 500
+        self.real_ticker()
+        self.assertEqual((gone in self.proto.sessions.values(), stop.call_count, gone.platforms.timer, gone.platforms.all), (False, 1, None, {}))
+        self.assertTrue(gone.over)  # with that Emotes.again ends
+        self.assertTrue(here in self.proto.sessions.values() and here.platforms.timer and not here.over)
 
     def test_an_error_in_the_mission_or_at_the_end(self):
         self.arrive()

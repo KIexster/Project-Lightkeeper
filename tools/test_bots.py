@@ -12,6 +12,8 @@ import test_crew  # noqa: E402
 import botposes  # noqa: E402
 import bots  # noqa: E402
 import botthrows  # noqa: E402
+import characters  # noqa: E402
+import combat  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
 import revive  # noqa: E402
@@ -109,14 +111,14 @@ class Following(Walkers):
             self.assertEqual(self.b.others.body, b"anything")
         self.a.position = (test_crew.SPOT[0] + 3, *test_crew.SPOT[1:])
         self.tick(30)
-        self.assertEqual(bot.others.body, botposes.stands(bot.role))
+        self.assertEqual(bot.others.body, botposes.stands(bot.role, bot.gun))
         seen = []
         for step in range(1, 40):
             self.goes((test_crew.SPOT[0] + 3 + step * 0.7, *test_crew.SPOT[1:]))
             seen.append(shape(bot.others.body)[1])
         self.assertEqual({(one[2], one[11]) for one in seen[-10:]}, {(36000, 1)})  # he sprints as fast as the player
         self.tick(40)
-        self.assertEqual(bot.others.body, botposes.stands(bot.role))
+        self.assertEqual(bot.others.body, botposes.stands(bot.role, bot.gun))
 
     def test_all_see_the_same_one_once(self):
         self.bots.fill(1)
@@ -371,7 +373,7 @@ class Shooting(Foes):
         self.group.members.clear()
         self.shoots(3)
         self.tick(round(bots.LOWERS / TICK) + 1)
-        self.assertEqual(self.bot.others.body, botposes.stands(self.bot.role))
+        self.assertEqual(self.bot.others.body, botposes.stands(self.bot.role, self.bot.gun))
 
     def test_he_stops_to_shoot(self):
         """And looks at whom he shoots at. Who has to catch up runs, and does not shoot."""
@@ -545,27 +547,49 @@ class Suffering(Foes):
 
 class Moving(unittest.TestCase):
     """How a bot moves his body (botposes.py)."""
+    @staticmethod
+    def nodes(body):
+        """[(node, its numbers)]. Of a node of a weapon only its place in the page: the client takes the pages in turn."""
+        numbers, found, last = shape(body)[0], [], 0
+        while numbers:
+            many = numbers[0] // 2
+            last += numbers[1]
+            found.append((last % 4096 if last > 4096 else last, *numbers[2:2 + many]))
+            numbers = numbers[2 + many:]
+        return found
+
     def test_as_in_the_recording(self):
-        """Every number of a frame that the client of a player has sent, of his run."""
-        nodes, variables = shape(botposes.JOG.body(0.5))
-        self.assertEqual(nodes[:6], [3, 1970526, -50, 7, -106, 300])
-        self.assertEqual(variables, [1, 3, 23750, 0, 0, 0, 0, 0, 5000, 23750, 23750, 0, 0, 0, 1, 0, 0, 1, 1])
+        """The nodes of frames that the client of a player has sent, as each character with a weapon of each kind."""
+        for role, gun, low, up, jog, sprint in (
+                ("h104", "aw08c01", [173, 1492, 1095, 732, 1115, 1118, 1160], [171, 172, 1492, 1095, 732, 1115, 1118, 1159],
+                 [294, 212, 1492, 1095, 1481, 231, 1115, 1118, 1160, 1093], [294, 216, 1492, 1095, 1481, 235, 1118, 1160, 1093]),
+                ("h108", "aw06c01", [391, 182, 1492, 1095, 732, 1115, 1116, 1155], [391, 179, 181, 1492, 1095, 732, 1115, 1116, 1154],
+                 [391, 323, 224, 1492, 1095, 1481, 191, 1115, 1116, 1155, 1093], [391, 323, 228, 1492, 1095, 1481, 195, 1116, 1155, 1093]),
+                ("h109", "aw11c01", [190, 1492, 1095, 732, 1115, 1164], [288, 98, 191, 1492, 1095, 735, 1115, 1167],
+                 [301, 208, 213, 214, 1492, 1095, 1481, 269, 1115, 1164, 1093], [301, 212, 1492, 1095, 1481, 273, 1164, 1093]),
+                ("h115", "aw14c01", None, [72, 176, 177, 1492, 1095, 732, 1115, 1120, 1162],
+                 [72, 295, 218, 1492, 1095, 1481, 248, 1115, 1120, 1163, 1093], [72, 295, 222, 1492, 1095, 1481, 252, 1120, 1163, 1093]),
+                ("h104", "aw03c01", [172, 1492, 1095, 732, 1115, 1116, 1155], [169, 171, 1492, 1095, 732, 1115, 1116, 1154],
+                 [305, 212, 1492, 1095, 1481, 191, 1115, 1116, 1155, 1093], [305, 217, 1492, 1095, 1481, 198, 1116, 1155, 1093])):  # a sprint of his own
+            for body, recorded in ((botposes.stands(role, gun), low), (botposes.aims(1.0, 0.0, role, gun), up), (botposes.JOG.body(0.5, role, gun), jog),
+                                   (botposes.run(True, role, gun).body(0.5, role, gun), sprint)):
+                if recorded:
+                    self.assertEqual([node for node, *_ in self.nodes(body)], recorded, (role, gun))
 
-    def test_each_has_nodes_of_her_own(self):
-        """As the client of each sent them. Added up, both come to the same node."""
-        for body, wolf, ikora in ((botposes.stands, 1970395, 1970353), (lambda role: botposes.aims(0.0, 0.0, role), 1970392, 1970350),
-                                  (lambda role: botposes.JOG.body(0.5, role), 1970526, 1970488), (lambda role: botposes.SPRINT.body(0.5, role), 1970526, 1970488)):
-            for role, first in (("h308", wolf), ("h102", ikora)):
-                nodes = shape(body(role))[0]
-                self.assertEqual(nodes[1], first)
-                at, total = 0, 0
-                while total != botposes.BASE:  # each: a number that says how long it is, the distance to the node before, the rest
-                    total += nodes[at + 1]
-                    at += (nodes[at] + 3) // 2
-                    self.assertLess(at, len(nodes))
+    def test_everybody_with_what_he_can_carry(self):
+        """Nobody gets the numbers of somebody else for a weapon that he can have, or for the rifle of the bots."""
+        roles, guns = combat.table("RoleData"), combat.table("WeaponData")
+        for role in characters.everybody():
+            self.assertEqual({*roles[role]["primarySlotGunType"], botposes.RIFLE} - {*botposes.PLACES[role]}, set(), role)
+        for gun, kind in (("aw01c02", 1), ("aw03s02", 1), ("aw02s02", 3), ("aw13c02", 1), (None, 1)):  # by the graph of the weapon; no such Primary: a rifle
+            self.assertIs(botposes.holds("h104", gun)[0], botposes.ARMS[kind], (gun, guns.get(gun, {}).get("graphID")))
 
+    def test_the_hands(self):
+        """Both hands on the weapon, but not with two pistols; and a bow that is drawn."""
+        self.assertEqual([shape(botposes.aims(0.0, 0.0, role, gun))[1][place] for role, gun in (("h103", "aw07c01"), ("h109", "aw11c01")) for place in (0, 15)], [0, 0, 1, 5000])
+        self.assertEqual([shape(botposes.stands(role, gun))[1][place] for role, gun in (("h103", "aw07c01"), ("h109", "aw11c01")) for place in (0, 15)], [0, 0, 1, 0])
     def test_the_seam_of_his_steps(self):
-        bot = types.SimpleNamespace(role="h308", speed=7.2, stepped=-9.0, posed=0.0, pace=0.0, sprints=False, steps=0.0, others=types.SimpleNamespace())
+        bot = types.SimpleNamespace(role="h308", gun="aw01c02", speed=7.2, stepped=-9.0, posed=0.0, pace=0.0, sprints=False, steps=0.0, others=types.SimpleNamespace())
         at = []
         for step in range(1, 60):
             bots.Bot.pose(bot, 100.0 + step * TICK)
@@ -574,7 +598,7 @@ class Moving(unittest.TestCase):
         self.assertLessEqual(max(steps) - min(steps), 2)
 
     def test_he_does_not_change_his_gait_all_the_time(self):
-        bot = types.SimpleNamespace(role="h308", speed=0, stepped=-9.0, posed=0.0, pace=0.0, sprints=False, steps=0.0, others=types.SimpleNamespace())
+        bot = types.SimpleNamespace(role="h308", gun="aw01c02", speed=0, stepped=-9.0, posed=0.0, pace=0.0, sprints=False, steps=0.0, others=types.SimpleNamespace())
         seen = []
         for step, bot.speed in enumerate((4.0, 5.5, 6.5, 5.5, 5.2, 4.9, 5.5)):
             bots.Bot.pose(bot, 100.0 + step * TICK)

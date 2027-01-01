@@ -15,6 +15,7 @@ import time
 import bounties
 import clientcode
 import combat
+import doubles
 import draws
 import emotes
 import gate
@@ -379,3 +380,5 @@ class Handlers:
             self.wardrobe.own.answered(rest[0])
         elif key == OURS:
             self.battlepass.answered(rest[0])
+        elif key == doubles.OURS:
+            self.solo_said(rest[0])

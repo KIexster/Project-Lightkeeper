@@ -4,7 +4,7 @@ import collections
 import os
 import sys
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
@@ -395,16 +395,23 @@ def totems(dungeon):
         watch.tick()
         check("he is on his way", len(walks), 1)
         knight.pos, knight.post = walks[0][1][-1], None
+        told, attr, again = [], hero.set_attr, Mock()
+        hero.tell_again = again
+        hero.set_attr = lambda eid, path, value, *args: told.append((path[1], value)) if path[1].startswith("totem") else attr(eid, path, value, *args)
         set_, hero.acts.set = hero.acts.set, lambda key, state, **more: sets.append((key, state))
         watch.tick()
         (key, state), = sets
         check("the client shows its clock", state["Status_state"] == 2 and state["leftTime"] == 12.0 and knight.stands, True)
+        check("everybody reads it, with the same clock", len(told) == 1 and told[0][1]["startDataJs"]["timeLimit"] == 12.0, True)
         clock.return_value = 11.9
         watch.tick()
+        check("the line is sent once", len(told), 1)
         check("the team still lives", wipe.call_count, 0)
         foes.remove(knight)
         watch.tick()
         check("he is dead, the clock is off", sets[-1] == (key, {"Status_state": 0, "leaveTimestamp": crota.NOW}), True)
+        check("and so is the line", told[1:] == [(told[0][0], None)], True)
+        check("the line before it comes again", again.call_count, 1)
         foes.append(knight)
         watch.tick()
         hero.acts.begin({"totems": keys})
@@ -412,9 +419,21 @@ def totems(dungeon):
         clock.return_value = 24.0
         watch.tick()
         check("its end kills the team, once", wipe.call_count == 1 and killed == [b"k"] and not watch.since, True)
+        check("another line the second time, gone at the end", len(told) == 4 and told[2][0] != told[0][0] and told[3] == (told[2][0], None), True)
+        watch.since = {keys[0]: 20.0, keys[1]: 15.0}
+        watch.warn(25.0)
+        check("of two the one that kills first", told[-1][1]["startDataJs"]["timeLimit"], 2.0)
+        del watch.since[keys[1]]
+        watch.warn(25.0)
+        check("then the other one", told[-1][1]["startDataJs"]["timeLimit"], 7.0)
+        lines_ = deathsingers.Told()
+        lines_.session, lines_.told, lines_.nodes = hero, {}, {}
+        lines_.next = lambda player: ("text", 0, 1)
+        lines_.watch()
+        check("no other line covers it", len(lines_.told), 0)
         hero.acts.set = set_
         hero.acts.begin({})
-        check("nothing stays", hero.acts.totems is None and not set(keys) & set(hero.acts.scene), True)
+        check("nothing stays", hero.acts.totems is None and told[-1][1] is None and not set(keys) & set(hero.acts.scene), True)
 
 
 for dungeon in crota.CROSSING:

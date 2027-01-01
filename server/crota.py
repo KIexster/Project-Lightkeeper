@@ -134,6 +134,7 @@ def crota(plan, things):
     return [*steps, last]
 
 
+WARNING = "A Knight is at a totem! Kill him."  # ours: the host sees nothing of the client's own warning (docs/crota.md)
 TOTEM, ANNIHILATOR, GATEKEEPER = "HiveAnnihilationTotems", "CE_Hive_Knight_Cleaver_Totem_Elite", BEARER + "_WithShield"
 SPREAD = "Common_Hive_Wizard_Default_Shinka_AOE"
 BESIDE, LONGEST = 3.0, 1800.0  # metres from a totem where its Knight stands; seconds, then it goes on without the swords: nobody is stuck
@@ -141,9 +142,10 @@ BESIDE, LONGEST = 3.0, 1800.0  # metres from a totem where its Knight stands; se
 
 class Totems:
     """The Annihilation Totems of the Bridge. A Knight walks to the nearest one. When he is there its clock runs, and at its end the team dies, unless
-    somebody kills him before. The clock and its warning are the client's own (HiveAnnihilationTotems)."""
+    somebody kills him before. The clock at the totem is the client's own (HiveAnnihilationTotems), the line on the left is ours."""
     def __init__(self, acts, keys):
         self.acts, self.session, self.since = acts, acts.session, {}
+        self.line = self.warned = None  # the line on the left, and the totem that it is about, with the time since when
         things = missions.script(self.session.dungeon)
         self.places = {key: (tuple(missions.place(things[key])), things[key]["Property"]["countdown"]) for key in keys}
         for key in keys:
@@ -179,7 +181,29 @@ class Totems:
                     session.damage(knight.eid, {}, 1e9)
                 session.crew.wipe()
                 break
+        self.warn(now)
         session.later(0.25, session.step, self.tick)
+
+    def warn(self, now):
+        """Everybody is told of the totem that kills first, also the host, whose client does not. The line of the host is for all (crew.PROPS)."""
+        first = min(self.since.items(), key=lambda one: one[1] + self.places[one[0]][1], default=None)
+        if first == self.warned:
+            return
+        self.hush()
+        self.warned = first
+        if first:
+            key, since = first
+            self.line = f"totem{key}{since:.2f}"  # a new one each time: the client keeps the text and the clock of a node
+            strikes.objective(self.session, self.line, "Annihilator Totem", WARNING, 0, 1, False, seconds=since + self.places[key][1] - now)
+        elif hasattr(self.acts.duel, "again"):
+            self.acts.duel.again()
+        else:
+            self.session.tell_again()
+
+    def hush(self):
+        if self.line:
+            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.line], None)
+        self.line = None
 
     def still(self, key):
         """Nobody is at this one any more."""
@@ -187,6 +211,7 @@ class Totems:
             self.acts.set(key, {"Status_state": 0, "leaveTimestamp": NOW})
 
     def clear(self):
+        self.hush()
         for key in self.places:
             self.acts.set(key, GONE)
 

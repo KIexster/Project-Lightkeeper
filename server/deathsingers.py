@@ -198,13 +198,19 @@ class Told:
         """What they have and what is there change in many places, so this looks by itself."""
         if self.told is None:
             self.told, self.nodes = {}, {}  # nodes: player -> the node of his line
-        for player in self.session.crew.members():
+        totems = self.session.acts.totems
+        for player in () if totems and totems.line else self.session.crew.members():  # the newest line hides the others, and that one is about their lives
             text, done, total = self.next(player)
             if self.told.get(player) != (text, done):
                 self.hush(player)
                 self.told[player], self.nodes[player] = (text, done), f"{self.NODE}{next(numbers)}"  # the client does not show another text in the same node
                 player.crew.later(strikes.objective, player, self.nodes[player], self.TITLE, text, done, total)
         self.session.later(0.5, self.session.step, self.watch)
+
+    def again(self):
+        """Another line has hidden these, and the client does not show them again by itself when it goes."""
+        if self.told:
+            self.told.clear()
 
     def hush(self, player):
         """His line goes."""

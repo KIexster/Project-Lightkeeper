@@ -89,8 +89,12 @@ class Oversoul:
 
     def hush(self):
         self.eid = None
+        if not self.told:
+            return
         for player in [*self.told]:
             self.quiet(player)
+        if self.session.monsters.get(self.duel.boss, 0) > 0:  # the client does not show the line before this one again by itself
+            self.session.tell_again()
 
     def leave(self):
         """It goes: the team is dead, or Crota has fled."""

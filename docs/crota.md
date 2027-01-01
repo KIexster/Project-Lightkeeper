@@ -48,6 +48,10 @@ Code: `crota.crossing` (the steps), `crota.Totems`, `deathsingers.Crossing` and 
 4. **The totems** (4:48). An Annihilator Knight walks to the nearest totem. When he is there, its clock runs for 12 seconds (`countdown` in the script), and
    then the whole team dies, unless somebody has killed him before. The client shows the clock, the ring and the warning by itself (`HiveAnnihilationTotems`: ACTIVE, `enterTimestamp`,
    `leaveTimestamp`, `leftTime`). With a team one comes every 45 seconds; alone one comes with each bearer, and no other, as nobody could stop him from over there (ours).
+   But in hidden games (2027-01-01) the host, and so also one player alone, never saw that warning, and the second player always did, wherever the two stood. Both clients
+   get the same bytes at the same moment; why the host's client shows nothing is not known. So the whole team has a line on the left with the same clock,
+   "A Knight is at a totem! Kill him." (ours, `Totems.warn`), for the totem that kills first. No other line covers it meanwhile. The client does not show a
+   line again by itself when the newer one goes, so the one before is sent again, here and after the Oversoul.
    At the far totems only those stop who come from there; the script has places for more.
 5. **Two Spread champions** (7:31), where the script has places for them (`刷怪笼-对面左勇士2`, `右`). The roster has four of them; the other two stay on the near bank.
 6. **The last Gatekeepers** (7:31). The Chalice stands at the back. Who touches it makes the whole team Enlightened, everybody can take a sword from a pedestal, and two

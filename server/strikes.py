@@ -1353,7 +1353,8 @@ class Strikes:
         if not practice:
             gate.DB.save()
         wait = 5.0 if self.game and not self.game.box else LEAVE - 120.0  # until the page with the result comes by itself: time for the chest
-        if won and session.story and "passage" in session.story[-1]:
+        story = self.lead.session.story
+        if won and story and "passage" in story[-1]:
             wait = SECRET  # and for the hidden one
         return {"isSucceed": won, "mvp": self.best().session.avatar_id.decode(), "gameplayID": self.gameplay, "logicEndTime": time.time(),
                 "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": wait, "hightRewrad": self.better, "taskFlag": False,

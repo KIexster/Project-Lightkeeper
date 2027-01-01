@@ -103,7 +103,7 @@ def hidden_way(dungeon, way, size):
 
     def create(cls, props, spot, *more):
         eid = b"%s%d" % (cls.encode(), len(made))
-        made[eid] = dict(props)
+        made[eid] = dict(props, at=spot)
         host.guids[eid] = 1
         return eid
 
@@ -139,10 +139,10 @@ def hidden_way(dungeon, way, size):
     check("the door needs two, or one who is alone", path.open, size == 1)
     last.position = way["plates"][0 if size == 1 else 1]
     turn(2)
-    check("the door is open, the Chalice is there", path.open and state(way["door"])["Status_state"] == crota.DOOR_OPENS and path.eid in made, True)
+    check("the door is open, the Chalice is there", path.open and state(way["door"])["Status_state"] == crota.DOOR_OPENS and made[path.eid]["at"] == place(way["first"]), True)
     check("the first enemies", len(host.helpers), len(way["groups"][0]))
     for who in team:
-        who.position = place(way["cup"])
+        who.position = place(way["first"])
     path.use(path.eid, host)
     check("one can put it down from now on", path.usable, True)
     turn(crota.FULL + 3)

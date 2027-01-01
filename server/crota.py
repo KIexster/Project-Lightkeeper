@@ -453,7 +453,7 @@ def passage(enemies, things):
     for enemy in enemies:
         groups[next((n for n, (_, _, wall, eye) in enumerate(walls) if not beyond(enemy[1], wall, eye)), 2)].append(enemy)
     return {"door": key["结尾开门"], "plates": [tuple(missions.place(things[key[label]])) for label in ("触发器开门左", "触发器开门右")], "walls": walls,
-            "cup": key["圣杯-连通关"], "podium": key["圣杯底座2"], "chest": key["隐藏关宝箱"], "groups": groups}
+            "cup": key["圣杯-连通关"], "first": key["圣杯底座1"], "podium": key["圣杯底座2"], "chest": key["隐藏关宝箱"], "groups": groups}
 
 
 def beyond(spot, wall, eye):
@@ -707,6 +707,7 @@ class Passage(Chalice):
         for wall, glow, *_ in way["walls"]:
             acts.set(wall, {"canPassBuffID": LIGHT})
             acts.set(glow, {})
+        acts.set(way["first"], {"Interact_num": 0})
         self.podium = acts.set(way["podium"], {"Interact_num": 0})
         text = f"ZH_STR(, {EXPLORE}.Data"
         strikes.objective(self.session, EXPLORE.rsplit(".", 1)[1], f"{text}.nodeTitle)", f"{text}.bbList.0.style3_promptText)", 0, 1, False)
@@ -720,7 +721,7 @@ class Passage(Chalice):
             if sides and (len(sides) == 2 or len(session.crew.members()) < 2):
                 self.open = True
                 self.acts.set(self.way["door"], {"Status_state": DOOR_OPENS})
-                self.lay()
+                self.lay(tuple(missions.place(missions.script(session.dungeon)[self.way["first"]])))  # the normal script has the Chalice at 0, 0, 0
                 session.reinforce(self.way["groups"][0])
         for n, (wall, glow, spot, eye) in enumerate(self.way["walls"]):
             if self.eyes[n] is None and any(math.dist(one, eye) < WAKES and beyond(one, spot, eye) for one in here):

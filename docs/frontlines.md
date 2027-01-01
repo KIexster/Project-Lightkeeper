@@ -103,16 +103,20 @@ is taken; only then does the next one begin.
 | 10030103 "Conflux Shutdown" | the guards, two Conflux devices to take with two waves each, the beacon, the Minotaur |
 | 10020102 "Teleportation Ritual" | Hive and a Shrieker, again with the other two, three rows of crystals, the Ogres |
 | 10020106 "Summoning Ritual" | the Hive there and three rows of crystals, then the Hexguard |
+| 10020105 "Laser Lockdown" | the Servitor at the entrance, its terminal, and the lasers of the front door go out. Then a Servitor and a terminal three times: ground floor, outside, upper floor |
 
 - Every enemy and every thing to destroy in these scripts is used exactly once (a test looks at that).
 - What is broken is broken for everybody, and does not come back for one who comes later.
 - The beacons are a `Destructible` without a model in the script, and then only the marker shows. What destroys them is called "Vex Sphinx beacon destroyed", but no
   table names a model for that one. Ours: `s4621`, "Red Sea, puzzle, Vex Conflux node"; the devices in the same script are its "Vex Conflux" (`s4620`).
-- Seen in a real game: all four to the end, the crystals, the beacons and the devices; a real shot destroyed a crystal and a beacon.
+- Seen in a real game: the first four to the end, the crystals, the beacons and the devices; a real shot destroyed a crystal and a beacon.
+- **Terminals and lasers:** the lasers (`GroupingRayTrap`) are on from the beginning. A terminal (`InteractEntity`, button "Hack") comes when the enemies of its step are defeated.
+  Each Servitor has the name of its terminal, and a beam (`LinkEffectMgrEntity`, not shown yet) between them in the script. The client says when a laser touches the player.
+  Ours: which lasers belong to the last three terminals, in an order that keeps the way to the next one open, and what a laser costs (150 every half second, as in a strike).
 - Ours: which Shrieker, Sphinx and wave comes in which step, that the rows of crystals come one after the other, and that one hit is enough. The text "Defeat the
   Hexguard conducting the ritual." of 10020106 is not used: when it was shown is not known.
 
-The other tasks (lasers, barriers, chases, those of the bosses) are not done yet.
+The other tasks (barriers, chases, those of the bosses) are not done yet.
 
 ## Different from live
 

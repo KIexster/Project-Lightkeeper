@@ -68,6 +68,10 @@ class Others:
         self.body = b""
         self.pvp.leave()  # a match ends with the place
 
+    def forget(self):
+        """He has left the game. If something still holds him, he must not hold all whom he has seen, and they whom they have seen."""
+        self.shown, self.walked = {}, {}
+
     def there(self, now):
         """The players in the same place: {entity id: session}."""
         me, found = self.session, {}

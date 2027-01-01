@@ -14,7 +14,6 @@ The client has all the tables of the rewards, because it shows previews of them 
 Most things are only a number: {item: how many}. Weapons, artifacts and weapon mods are records, each with an id of
 its own (uid). The character in the database keeps them. The client gets them as properties, and shows what has been
 added when it gets Item.OnReceiveItems."""
-import asyncio
 import collections
 import functools
 import math
@@ -36,6 +35,7 @@ import missions
 import osiris
 import playercard
 import reputation
+import timers
 import trove
 
 BAGS = {20: "bagCurrency", 40: "bagGrowMaterial", 50: "bagConsumeItem", 80: "bagPropTask", 110: "bagSticker", 120: "bagRoleFragment"}  # UConst.BackpackStruct
@@ -904,7 +904,7 @@ class Rewards:
         self.session.set_attr(self.session.avatar_id, ["SpaceDrop_dropData", uid], {
             "itemID": item, "pos": [x, y + 1.0, z], "owner": self.session.avatar_id.decode(),
             "destroyTime": time.time() + seconds})
-        asyncio.get_running_loop().call_later(seconds, self.remove, uid)
+        timers.later(self.session, seconds, lambda: self.remove(uid))
         return uid
 
     def remove(self, uid):

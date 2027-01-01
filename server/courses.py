@@ -131,6 +131,12 @@ class Script:
         self.by = {thing["Edit"].get("editName"): thing for thing in self.things.values()}
         self.keys = {name: key for key, thing in self.things.items() if (name := thing["Edit"].get("editName"))}
 
+    def called(self, names):
+        """In another form of a mission the same things have other names: {the one that the story uses: the one of this level script}."""
+        names = {name: other for name, other in names.items() if other in self.by}
+        self.by.update({name: self.by[other] for name, other in names.items()})
+        self.keys.update({name: self.keys[other] for name, other in names.items()})
+
     def spot(self, name):
         return tuple(missions.place(self.by[name])) if isinstance(name, str) else name
 

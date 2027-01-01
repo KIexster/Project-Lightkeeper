@@ -1398,7 +1398,7 @@ class Routes(unittest.TestCase):
                     self.assertEqual(session.step, index)
                     session.acts.use(session.acts.cell)
                     self.assertTrue(session.acts.own)
-            elif "breaks" in step and session.dungeon in (200201, 200301):
+            elif "breaks" in step and session.dungeon in (200201, 200203, 200301, 200303):
                 self.assertTrue(session.acts.cannons)
                 session.acts.use(next(iter(session.acts.cannons)))
                 self.assertTrue(session.acts.cannon)
@@ -1567,7 +1567,7 @@ class Routes(unittest.TestCase):
                 for monster in session.fight:
                     duel = session.acts.duel
                     if "weak" in step or "core" in step:
-                        if session.dungeon == 200301:
+                        if session.dungeon in (200301, 200303):
                             if "weak" in step:
                                 self.assertEqual(list(session.acts.intel.values()), list(session.acts.bears))
                                 self.assertEqual(len(session.acts.bears), 2)
@@ -1768,7 +1768,7 @@ class Routes(unittest.TestCase):
                         self.assertEqual(session.combat.life["shield"], 0)
 
     def test_issakis(self):
-        for number in (1010301, 1030301, 1070103):
+        for number in (1010301, 1030301, 1040301, 1070103):
             with self.subTest(number=number):
                 session = player()
                 run = session.strikes
@@ -1791,7 +1791,7 @@ class Routes(unittest.TestCase):
         self.assertTrue(run.over)
 
     def test_tabernacle(self):
-        for number in (1010301, 1030301, 1070103):
+        for number in (1010301, 1030301, 1040301, 1070103):
             with self.subTest(number=number):
                 session = player()
                 run = session.strikes
@@ -1811,7 +1811,7 @@ class Routes(unittest.TestCase):
                 asyncio.run(self.clear_course(session))
 
     def test_menace(self):
-        for number in (1010201, 1030201, 1070102):
+        for number in (1010201, 1030201, 1040201, 1070102):
             with self.subTest(number=number):
                 session = player()
                 run = session.strikes
@@ -1871,7 +1871,7 @@ class Routes(unittest.TestCase):
         self.assertTrue(session.acts.consoles(step))
 
     def test_break_in(self):
-        for number in (1010101, 1030101, 1070101):
+        for number in (1010101, 1030101, 1040101, 1070101):
             with self.subTest(number=number):
                 session = player()
                 run = session.strikes

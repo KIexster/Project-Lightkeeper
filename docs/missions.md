@@ -279,7 +279,7 @@ It brought two kinds of steps:
 | Gauntlet: Blitz, Power Cut (210101) | `powercut.py` | a video |
 | Gauntlet: Blitz, Hack (210201) | `hack.py` | a video |
 | Gauntlet: Blitz, Lift Chase (210301) | `lift.py` | a video |
-| Gauntlet: Onslaught, Break In, The Menace Above, Issakis's Tabernacle (200101, 200201, 200301) | `breakin.py`, `menace.py`, `tabernacle.py` | a video |
+| Gauntlet: Onslaught, Break In, The Menace Above, Issakis's Tabernacle (200101, 200201, 200301, harder 200103, 200203, 200303) | `breakin.py`, `menace.py`, `tabernacle.py` | a video |
 
 **Where a mission begins** (`missions.begin`) is the first `back` of its steps. The ride of Mine Rescue had none, so until 2026-12-31 the player began at the mine, 860 m
 past the first place of the ride. Now he begins at the `BornPoint` of the level script, beside Finnala. Of all missions only this one was that far away (Desperado: 53 m, but

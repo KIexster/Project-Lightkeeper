@@ -42,7 +42,7 @@ class OwnerDrops(unittest.TestCase):
         self.loot.session, self.loot.ground = self.session, {}
         self.session.avatar_id = b"player"
         del self.loot.lay
-        with patch.object(rewards.asyncio, "get_running_loop"), patch.object(rewards.gate, "object_id", return_value=b"a"):
+        with patch.object(rewards.timers, "later"), patch.object(rewards.gate, "object_id", return_value=b"a"):
             self.game.killed(self.enemy, "gun")
         self.loot.pick_up("61")
         self.loot.pick_up("61")

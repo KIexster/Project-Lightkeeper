@@ -78,6 +78,12 @@ class Robots(unittest.TestCase):
         self.assertIn("3 of 3 courses", done.stdout)
         self.assertIn(", 3 to the end", done.stdout)
 
+    def test_some_fights_of_the_front_lines(self):
+        done = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "robots_front.py"), "--tables", simfight.gate.TABLES,
+                               "--seconds", "8"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(done.returncode, 0, done.stdout[-3000:] + done.stderr[-2000:])
+        self.assertIn(" 0 faults", done.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -90,6 +90,7 @@ PILLAR = "DynamicPillar"  # the client shows it only if it has seen it closed fi
 LOOKS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "customDestroyEffect", "destroyWhenBroken",
          "ignoredByMonster", "canBeExplode", "materialIDOnDestroy")
 CARRY = "10008"  # SkillLiteTransformData: he carries a power cell with a shield
+RETURNS = 90.0  # seconds that it lies where somebody has put it down; the time of the sword in Crota's hall (crota.RETURN_SECONDS)
 CELL = "Raid1BarrierBattery"  # SunshinePrefabData, as the level script says
 ACCESS, GRAB = 1000028, 41  # BuffLiteData: he has the Access Key; InteractData: "Take", the client itself asks for it at a RaidHopeKey
 SHAPE = ("translation", "position", "rotation", "direction")  # what create_in_space says
@@ -309,6 +310,7 @@ class Acts:
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
         self.cell, self.own, self.fell = None, None, False  # the power cell; the slot of the weapon he had; he died with it in his hands
+        self.laid, self.load = None, None  # where he has put it down; what it does to whoever carries it (breakin.Load)
         self.presents, self.winter_wave, self.bonus = {}, 0, 0  # Snowball gift positions, waves completed, best tier taken
         self.snow = {}  # piles near the Snowball cannons, one refill apiece
         self.cannons, self.cannon, self.mine = {}, None, None  # entity -> (key of the script, name in ARMS); the one he has, its slot
@@ -432,10 +434,15 @@ class Acts:
         elif "breaks" not in step:  # they are there for that. What the script gives him for some time he keeps
             self.clear(keep=self.cannon and self.lasts(self.cannon) > 0)
         if "cell" in step:
-            key, cls, spot = step["cell"]
-            self.cell = session.create_in_space(cls, {
-                **missions.ids(missions.script(session.dungeon), key), "sunshinePrefabID": CELL,
-                **strikes.usable(84, 200045, (), pickUpLiteTransformID=int(CARRY))}, spot)
+            key, cls, spot = self.kind = step["cell"]
+            self.cell, self.laid = self.power_cell(spot), None
+        if "burns" in step:
+            import breakin
+            self.load = self.load or breakin.Load(self)
+            self.load.watch()
+        elif self.load:
+            self.load.leave()
+            self.load = None
         if "people" in step:
             for eid in self.here:
                 if eid in session.guids:
@@ -707,7 +714,7 @@ class Acts:
 
     def brings(self, step, who):
         """Whether it counts that this player reaches the goal: a power cell has to be with him, if one of them carries it."""
-        return "brings" not in step or not self.fell and (not self.own or self.carrier is who)
+        return "brings" not in step or not self.fell and not self.laid and (not self.own or self.carrier is who)
 
     def gift_bonus(self, name):
         """Red and green box effects. Older preparations lack the table."""
@@ -810,10 +817,14 @@ class Acts:
         if eid == self.cell and not self.own and not any(one.own and one.holder is who for one in self.slag):
             self.drop(who)
             self.carrier = who
-            key = self.step["cell"][0]
+            key, cls, _ = self.kind
             self.own = strikes.arm(who, CARRY, eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
-                                                         "entityType": self.step["cell"][1], "entityKey": key})
-            session.held()
+                                                         "entityType": cls, "entityKey": key}, drops=True)
+            self.laid = None
+            if self.own:
+                session.set_props(eid, {"visible": False})  # he has it in his hands
+            if "cell" in self.step:
+                session.held()
 
     def solve(self, eid):
         """The client says that the two halves fit together."""
@@ -921,6 +932,26 @@ class Acts:
             one.leviathan.buff(one.avatar_id, ACCESS)
         self.keyed = True
 
+    def power_cell(self, spot, **more):
+        key, cls, _ = self.kind
+        return self.session.create_in_space(cls, {
+            **missions.ids(missions.script(self.session.dungeon), key), "sunshinePrefabID": CELL,
+            **strikes.usable(84, 200045, (), pickUpLiteTransformID=int(CARRY)), **more}, spot)
+
+    def lets_go(self, who):
+        """He puts the power cell down where he stands: the round button beside its card. Everybody can take it from there. Not in the air, where nobody
+        would get to it: on the last ground that he had under his feet, and where his Ghost is if he has died."""
+        if self.own and self.carrier is who:
+            self.lay_cell(who.combat.ghost if who.combat.dead else who.position if who.landed else who.took_off or who.position)
+
+    def lay_cell(self, spot):
+        """It lies there. If nobody takes it for a long time, perhaps nobody can, and it is at its base again."""
+        self.put_down()
+        self.laid = tuple(spot or self.kind[2])
+        cell = self.cell = self.power_cell(self.laid, GuideUI_visible=1, GuideUI_style=1, GuideUI_offset=[0, 1.0, 0])
+        if self.laid != tuple(self.kind[2]):
+            self.session.later(RETURNS, self.session.step, lambda: self.session.acts is self and self.laid and self.cell == cell and self.lay_cell(self.kind[2]))
+
     def put_down(self):
         """It is where it belongs, or lost."""
         session = self.session
@@ -928,7 +959,7 @@ class Acts:
             strikes.disarm(self.carrier, CARRY, self.own)
         if self.cell in session.guids:
             session.remove_entity(self.cell)
-        self.cell = self.own = None
+        self.cell = self.own = self.laid = None
 
     def touched(self, who=None):
         """High voltage. The client says it all the time while he is in it without a power cell."""
@@ -1052,6 +1083,9 @@ class Acts:
             self.sheathe(who)
         if self.cell:
             self.put_down()
+        if self.load:
+            self.load.leave()
+            self.load = None
         if self.altar:
             self.altar.leave()
             self.altar = None
@@ -1093,9 +1127,14 @@ class Acts:
         for one in self.slag:
             if one.own and one.holder is who:
                 one.lie(one.home)
+        if self.load:
+            self.load.dead(who)
         if self.own and self.carrier is who:
-            self.put_down()
-            self.fell = True
+            if self.load and any(one is not who for one in self.session.crew.standing()):
+                self.lets_go(who)  # the others can take it from there
+            else:
+                self.put_down()
+                self.fell = True
 
     def revived(self, who=None):
         who = who or self.session

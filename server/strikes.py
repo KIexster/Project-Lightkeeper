@@ -261,9 +261,10 @@ def skills(session, form, has):
                     session.abilities.set(prop, key, value=value if has else session.abilities.known.get(prop, {}).get(key))
 
 
-def arm(session, number, orb, data, loaded=False):
+def arm(session, number, orb, data, loaded=False, drops=False):
     """The player carries an orb (an entity) from now on: another form (SkillLiteTransformData) with a weapon of its own. Returns the slot
-    of the weapon that he had in his hands, or nothing if the table is not there. loaded: it is a real weapon, with bullets."""
+    of the weapon that he had in his hands, or nothing if the table is not there. loaded: it is a real weapon, with bullets. drops: the client shows
+    a button with which he lets go of it (InteractPlayerComponent.CanShowExitBtn)."""
     player, form = session.avatar_id, combat.table("SkillLiteTransformData").get("Data", {}).get(number)
     if form is None:
         return None
@@ -282,7 +283,8 @@ def arm(session, number, orb, data, loaded=False):
         session.slot = HAND
     skills(session, form, True)
     session.set_props(player, {"InteractAvatar_carryEntityID": orb.decode(), "SuperAbility_transformID": form["TransformID"],
-                               "SuperAbility_tmpInstanceData": {**data, "entityID": orb.decode()}})
+                               "SuperAbility_tmpInstanceData": {**data, "entityID": orb.decode()},
+                               **({"InteractAvatar_transformID": form["TransformID"]} if drops else {})})
     session.entity_call("Weapon.ServerSetWeapon", HAND, True, eid=player)
     session.set_props(player, {"Weapon_usingSlot": HAND})
     return own
@@ -297,7 +299,7 @@ def disarm(session, number, own):
     session.entity_call("Weapon.ServerSetWeapon", own, True, eid=player)
     session.set_props(player, {"Weapon_usingSlot": own, "SuperAbility_transformID": 0})
     session.entity_call("SuperAbility.ExitTransformServer", form["TransformID"], {"slot": 10}, eid=player)
-    session.set_props(player, {"InteractAvatar_carryEntityID": "", "SuperAbility_tmpInstanceData": {
+    session.set_props(player, {"InteractAvatar_carryEntityID": "", "InteractAvatar_transformID": 0, "SuperAbility_tmpInstanceData": {
         "belongEtsName": "", "entityType": "", "entityKey": "", "entityID": ""}})
 
 
@@ -1868,6 +1870,10 @@ class Handlers(fireteams.Handlers, commend.Handlers, doubles.Handlers):
         self.strikes.match(gameplay, look is None or bool(look))
 
     cs_Gameplay__SetGamePlayWithRecruitment = cs_Gameplay__SetGamePlay
+
+    def cs_InteractAvatar__ExitTransform(self, eid, *rest):
+        """He lets go of what he carries: the round button beside the card of the thing (InteractPlayerComponent.ExitTransform)."""
+        self.crew.lead.acts.lets_go(self)
 
     def cs_MovingWallResult(self, eid, out, *rest):
         """Whether he got out of the small room of M11 (lethe.Room)."""

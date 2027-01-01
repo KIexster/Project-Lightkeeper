@@ -1332,6 +1332,16 @@ class Routes(unittest.TestCase):
         why.assert_called_once_with(789)
         self.assertIsNone(session.dungeon)
 
+
+    def test_no_page(self):
+        """An activity without a page in the client begins without the loading screen of a match, the others with it."""
+        for number, screen in ((1210701, False), (3500301, False), (1210702, True), (1210401, True)):
+            with self.subTest(number=number):
+                self.assertTrue(strikes.course(number))
+                more = strikes.Strikes.trip(Mock(gameplay=number, session=Mock()), [])
+                self.assertEqual("isMatchEnter" in more and "matchData" in more, screen)
+                self.assertEqual(more["gameplayID"], number)
+
     async def clear_course(self, session, *, miss_cores=False):
         """Move to each objective and deal lethal damage to each wave. Skip travel, loot and timers."""
         session.teleport = Mock()

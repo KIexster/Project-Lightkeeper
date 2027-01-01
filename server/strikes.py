@@ -357,6 +357,12 @@ def legends():
     return sorted(rule["entranceID"] for gameplay, rule in combat.table("ActivityRuleData").items() if on_page(gameplay) and course(gameplay))
 
 
+# Activities that we can start, but for which the client has no page (ActivityShowInfoData). Its loading screen of a match looks there and stops
+# with a KeyError, so they begin without that screen. No menu leads to them, only the number given at the start (docs/strikes.md)
+NO_PAGE = frozenset((
+    1210403, 1210603, 1210701, 1211101, 1211102, 1220101, 1300191, 1300291, 1300702, 1300704, 1500192, 1500193, *range(1500292, 1500297),
+    *range(1800101, 1800107), 1800109, 1800113, *range(1800121, 1800125), *range(1800301, 1800305), 1800401, 1800402, *range(1800501, 1800507),
+    *range(1802401, 1802405), *range(1802501, 1802505), 3500301))
 SEEN = 2941  # the week of 2026-05-18, when Surrounded was open
 
 
@@ -961,7 +967,9 @@ class Strikes:
         gameplay, more = self.gameplay, {"exitSpaceNo": HAVEN}
         # Some clients have the level but no match loading card (ActivityUIHelper.GetComGamePlayData).
         self.percent = None
-        if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
+        if gameplay in NO_PAGE:
+            more.update(gameplayID=gameplay)
+        elif rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
             self.percent = 0
             more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
                 **{one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions},

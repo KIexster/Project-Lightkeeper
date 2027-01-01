@@ -42,6 +42,12 @@ def size(strike):
     return rules.get("maxTeamAvatarNum") or 1
 
 
+def takes_bots(strike):
+    """Whether bots took the empty places of it on the live server (enableAI). Not where a mode has rules of its own: there they do not know what to do."""
+    rules = strikes.rules(strike)
+    return bool(rules.get("enableAI") and not strikes.game(strike) and rules.get("gameplayType") != cordon.TYPE)
+
+
 class Party:
     """The first of `members` (Strikes) leads it: his plan decides, and the others follow what is written here."""
     def __init__(self, one, wanted):
@@ -68,14 +74,12 @@ class Party:
         return max(ALONE, strikes.rules(self.wanted[0]).get("enableBotTime", 14))
 
     def fill(self):
-        """What they play is chosen: bots take the empty places, if the activity had them on the live server (enableAI) and they have looked for others.
-        Not where a mode has rules of its own: there they do not know what to do."""
-        rules = strikes.rules(self.strike)
+        """What they play is chosen: bots take the empty places, if the activity had them (takes_bots) and they have looked for others."""
         if strikes.game(self.strike) == "ironbar":
             self.bots = pvpbots.names(max(0, ironbar.bots(self.strike) - len(self.members)))
         elif strikes.game(self.strike) == "trove":
             self.bots = raiders.names(rivals.bots(self.strike, len(self.members)))
-        elif self.members[0].voting and rules.get("enableAI") and not strikes.game(self.strike) and rules.get("gameplayType") != cordon.TYPE:
+        elif self.members[0].voting and takes_bots(self.strike):
             self.bots = bots.names(max(0, size(self.strike) - len(self.members)))
 
     def everybody(self, what):

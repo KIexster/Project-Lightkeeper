@@ -869,6 +869,7 @@ class Combat:
         rest = max(0.0, self.life["hp"] - left * HEALTH_RATE)
         if not rest and (risen := self.session.abilities.osiris.rise()):
             rest, self.hurt = risen[0] * self.full["hp"], now + risen[1]
+        rest = max(rest, self.session.training.least)
         cost = caught + left * HEALTH_RATE
         if enemy and whole and rest:  # first this: the client compares it with what he has left
             self.feel(enemy, cost or 1.0)
@@ -945,6 +946,10 @@ class Combat:
     def fall(self, position, yaw):
         """The player has fallen into an abyss, or drowned. He comes back there. During a film the ground can be gone: that does not count."""
         if not self.dead and self.session.arrived and not self.session.watching and not self.session.film_fall():
+            if least := self.session.training.least:  # he is put back, hurt as by any other fatal thing there
+                self.show(hp=least, shield=0.0)
+                self.session.teleport(position, yaw)
+                return
             self.show(hp=0.0, shield=0.0)
             self.die(None, (position, yaw), fallen=True)
 

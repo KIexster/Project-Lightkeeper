@@ -18,6 +18,7 @@ SPACE, SCRIPT, ENTITY = 9982, "TrainingGround", "WorldGuildRangeDataEntity"
 SPAWN = (-57.0, -11.0, -124.0), 0.0
 ENTER, CHOOSE, AMMO, NAMELESS = 145, 133, 144, 99  # InteractData. The last one is what the client says for a thing without choices, as a pillar
 PANEL = "ClanMonsterMainUIProxy"
+WAKE, REST = 1008, 1009  # ours: a second line at the console, "Start test" or "End test": the enemies fight, or they are only targets
 OWN = 1001  # avatar2level: a copy of the place that belongs to one player. While he has one, the display counts for him
 SPOTS = (-25.5, -10.8, -67.2), (-20.7, -10.8, -69.8), (-26.5, -10.8, -55.9), (-27.7, -10.8, -61.6), (-15.1, -10.8, -69.5)
 CENTRE = -18.5, -60.5  # of the round floor on which they stand (measured)
@@ -60,6 +61,7 @@ class Training:
         self.count, self.counts = None, 0  # what he has done since the first hit, and how many counts there were
         self.chosen = {}  # the enemies that he wanted: {activity: {spot: kind}}
         self.settings = CLOSER, 0, False  # where they come, their level (0: that of the activity), and whether they never die
+        self.switch = None  # a second thing in the place of the console: one with two choices would only say "Talk", and ask then
         self.pillars, self.endless = set(), set()  # what charges his abilities; the enemies that never die
 
     def enter(self):
@@ -107,6 +109,8 @@ class Training:
         eid = self.session.create_in_space(cls, props, level.place(thing))
         if cls == "SupplyPoint":
             self.supplies.add(eid)
+        elif cls == "InteractEntity":
+            self.switch = self.session.create_in_space(cls, {**props, **haven.usable(self.offer), "GuideUI_visible": 0}, level.place(thing))
         elif cls == "GuildRangeChargeSpiling":
             self.pillars.add(eid)
         elif cls == "TrackBall":
@@ -122,6 +126,40 @@ class Training:
             self.supply()
         elif eid in self.pillars and choice == NAMELESS:
             self.charge()
+        elif eid == self.switch and choice in (WAKE, REST):
+            self.fight(choice == WAKE)
+
+    @property
+    def least(self):
+        """The health below which nothing takes him here: whatever hurts him counts in full, but nobody dies in this place. Ours."""
+        return 1.0 if self.data and self.session.spaceno == SPACE else 0.0
+
+    # ---- whether they fight ----
+    @property
+    def fights(self):
+        """Ours: from the start they do; what he has chosen last is kept."""
+        return not self.session.avatar.get("rangeCalm", False)
+
+    @property
+    def offer(self):
+        """The console offers only the change that is possible, which says how it is now."""
+        return REST if self.fights else WAKE
+
+    def fight(self, on):
+        """The enemies fight back from now on, those that are there as well, or they do nothing any more."""
+        self.session.avatar["rangeCalm"] = not on
+        gate.DB.save()
+        self.session.set_props(self.switch, haven.usable(self.offer))
+        for group in self.groups:
+            if not on and group.alert:
+                self.session.enemies.notice(group, False)
+            for enemy in group.members:
+                self.calm(enemy, not on)
+        self.session.log(f"training: the enemies {'fight' if on else 'stand still'}")
+
+    @property
+    def groups(self):
+        return [group for group in self.session.enemies.groups if group.name == "training"]
 
     def supply(self):
         """As much ammunition in reserve as there is room for."""
@@ -174,16 +212,20 @@ class Training:
                     to = session.position or SPAWN[0]
                     group = session.enemies.come("training", [kind], at, math.atan2(to[0] - at[0], to[2] - at[2]), None, {})
                     for enemy in group.members:
-                        self.calm(enemy)
+                        self.calm(enemy, not self.fights)
                     if self.settings[2]:
                         self.endless.update(enemy.eid for enemy in group.members)
         session.log(f"training: {sum(map(len, sets.values()))} enemies of {', '.join(map(str, sets))}, settings {self.settings}")
 
     @staticmethod
-    def calm(enemy):
-        """An enemy here is a target: it stays where it was put and does nothing to him. It sees him, which some abilities ask for, but is never
+    def calm(enemy, on):
+        """An enemy is only a target: it stays where it is and does nothing to him. It sees him, which some abilities ask for, but is never
         sure of it, so its group never fights."""
-        enemy.hosted, enemy.notices = True, lambda player: math.inf
+        enemy.hosted = on
+        if on:
+            enemy.notices = lambda player: math.inf
+        else:
+            vars(enemy).pop("notices", None)
 
     def back(self):
         """No enemies any more: he is among the others again."""
@@ -195,7 +237,7 @@ class Training:
 
     def clear(self):
         self.endless.clear()
-        for group in [group for group in self.session.enemies.groups if group.name == "training"]:
+        for group in self.groups:
             for enemy in group.members:
                 self.session.monsters.pop(enemy.eid, None)
             self.session.enemies.remove(group)

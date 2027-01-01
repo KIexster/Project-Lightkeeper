@@ -15,8 +15,8 @@ class Walls(Kit):
         self.walls = []  # [where, until when, Drifting Energy, when a shot takes some again, its key in scenery.py], the oldest first
         self.built = 0
 
-    def wall(self, skill, metres, seconds, most=1, energy=0, shield=None, life=math.inf, end=None):
-        """A new one takes the place of the oldest. shield, life, end: see Kit.barrier."""
+    def wall(self, skill, metres, seconds, most=1, energy=0, shield=None, life=math.inf, end=None, wait=2.5):
+        """A new one takes the place of the oldest. shield, life, end: see Kit.barrier. wait: see Kit.put_up."""
         self.built += 1
         self.walls = [*self.walls, [self.before(metres), self.now + seconds, energy, NEVER, ("wall", self.built)]][-most:]
         self.scenery.only("wall", [wall[4] for wall in self.walls])
@@ -26,7 +26,7 @@ class Walls(Kit):
             wall[0] = spot or wall[0]
             if wall in self.walls:
                 self.look(wall, shield, life, end, yaw)
-        self.put_up(skill, show)
+        self.put_up(skill, show, wait)
 
     def look(self, wall, shield, life, end, yaw):
         self.barrier(wall[4], shield, wall[0], wall[1] - self.now, life, end, yaw)
@@ -62,7 +62,7 @@ class Kabr(Walls):
     def cast(self, skill, place):
         if skill == self.BARRIER:
             self.wall(skill, 2.0, self.n("p3_01" if self.trait(3) else "a1_03"), shield=48, end="e202a1_shield_end",
-                      life=self.n("a1_02") * (1 + self.n("t3_11") * self.talent(3)))
+                      life=self.n("a1_02") * (1 + self.n("t3_11") * self.talent(3)), wait=0.0)  # the client never says where
             self.every(self.n("a1_05"), self.n("p3_01" if self.trait(3) else "a1_03"), self.touch)
             if self.talent(6):  # the flash, and once more when it is over
                 wall = self.walls[-1]
@@ -72,6 +72,7 @@ class Kabr(Walls):
     def flash(self, wall):
         """OURS: whoever is within half the length of the square is in it."""
         near = self.near(wall[0], self.n("t3_01") / 2)
+        self.scenery.spell(1103, wall[0])
         for monster in self.near(wall[0], self.n("t3_03")):
             self.blind(monster, self.n("t3_02" if monster in near else "t3_04"))
 
@@ -104,10 +105,14 @@ class Kabr(Walls):
                 for one in self.blast(center, self.n("p2_05"), self.n("p2_03"), self.BEAM, self.BEAM):
                     self.blind(one, self.n("p2_04"))
             self.every(self.n("p2_02"), self.n("p2_01"), zone)
+            self.zones = getattr(self, "zones", 0) + 1
+            self.scenery.field(("zone", self.zones), 1315, center, self.n("p2_01"))
 
     def struck(self, monster, weapon, weak, amount, pellets):
         if self.step and self.through() and self.cooled("chain", self.steps("g1_07", "g1_03", "g1_04", "g1_04", "g1_05")):
-            for one in [monster, *self.near(self.spot(monster), 10.0, (monster,), int(self.n("g1_02")) - 1)]:
+            reached = [monster, *self.near(self.spot(monster), 10.0, (monster,), int(self.n("g1_02")) - 1)]
+            self.scenery.link(reached, "e202a1_arc_beam")
+            for one in reached:
                 more = self.n("g1_06") * (self.step >= 4 and self.many("blind", one) > 0)
                 self.deal(one, amount * (self.n("g1_01") + more), self.CHAIN)
 
@@ -189,7 +194,9 @@ class Jolder(Kit):
         if self.starlight and self.talent(2):
             for one in self.allies(self.n("t5_01")):
                 one.shield(self.starlight * self.n("a1_06") * self.n("t2_01"), self.n("a1_09"))
+                self.scenery.on(one.session.avatar_id, "e204a1_shield")
         if self.starlight:
+            self.scenery.on(self.session.avatar_id, "e204a1_shield")
             self.session.overshield.add(self.starlight * self.n("a1_06"), self.n("a1_09"))
             self.gain(self.starlight * self.n("a1_07") * 100)
             if self.talent(6) and self.starlight >= self.n("a1_03") and self.strength:
@@ -296,6 +303,8 @@ class Xuan(Kit):
     def after(self, monster, stacks):
         """An Aftermath Explosion."""
         found = self.near(self.spot(monster), self.n("b1_06"))
+        if self.spot(monster):
+            self.scenery.spell((2271, 2272, 2273)[min(3, stacks) - 1], self.spot(monster))
         more = 1 + min(self.n("p3_02"), len(found) * self.n("p3_01")) * (self.step >= 4)
         for one in found:
             self.strike(one, self.n(("b1_03", "b1_04", "b1_05")[min(3, stacks) - 1]) * more, self.AFTERMATH)
@@ -325,6 +334,7 @@ class Xuan(Kit):
 
     def struck(self, monster, weapon, weak, amount, pellets):
         if self.take("momentum"):
+            self.scenery.spell(1727, self.spot(monster))
             self.blast(self.spot(monster), self.n("t6_02"), self.n("a1_02"), self.FIST, self.FIST)
         if self.step and (stacks := self.many("aftermath", monster)) and self.cooled("aftermath", self.n("g1_05")):
             self.take("aftermath", monster)
@@ -421,6 +431,7 @@ class Maru(Kit):
             self.skills.refund(self.ENGULF, self.n("t3_01" if kind_of(weapon) == LIGHT_GRENADES else "t3_02"))
         if self.splits and self.cooled("split", 0.1):
             more = 1 + self.steps("", "g1_02", "g1_03", "g1_03", "g1_04")
+            self.scenery.spell({gifts.ARC: 1151, gifts.SOLAR: 1153}.get(gifts.element(self.session, weapon), 1139), self.spot(monster))
             for one in self.near(self.spot(monster), self.n("g1_08")):
                 row = self.many("row", one) if self.step >= 4 else 0
                 self.strike(one, 3 * self.n("g1_01") * (more + min(self.n("g1_06"), row * self.n("g1_05"))), self.SPLIT)
@@ -476,6 +487,7 @@ class Finnala(Walls):
             self.hold(monster, 1.0)  # OURS: Suppression for all the time would be too much
         if shot and self.talent(6) and now[0] >= most and self.cooled("pyre", 0.7):
             rest = self.ends(monster)
+            self.scenery.spell(167, self.spot(monster))
             self.blast(self.spot(monster), 4.0, rest * self.n("t6_05"), self.SCORCHED)
 
     def ends(self, monster):
@@ -539,6 +551,7 @@ class Finnala(Walls):
         kind = kind_of(weapon)
         if self.step >= 4 and (kind == AUTO and self.cooled("auto", self.n("p2_02")) or kind == BLADE):
             center = self.spot(monster) if kind == AUTO else self.session.position
+            self.scenery.spell(167 if kind == AUTO else 2165, center, self.spot(monster))
             for one in self.blast(center, self.n("p2_04" if kind == AUTO else "p2_06"), self.n("p2_01"), self.SCORCHED):
                 if self.session.monsters.get(one, 0) > 0:
                     self.scorch(one, int(self.n("p2_05")), True)
@@ -628,12 +641,15 @@ class Cassian(Walls):
         most = int(self.n("n1_01")) if self.talent(1) else 3
         self.lit += 1
         self.flames = [*self.flames, [tuple(spot), self.now + 10.0, False, ("flame", self.lit)]][-most:]
-        self.scenery.effect(self.flames[-1][3], "e207_huojing_idle", (spot[0], spot[1] + 0.8, spot[2]), 10.0, 2.0)
+        self.scenery.field(self.flames[-1][3], 639, spot, 10.0)
         self.scenery.only("flame", [one[3] for one in self.flames])
 
     def stages(self, monster):
         count, until = self.judged.get(monster, (0, NEVER))
         return count if until > self.now else 0
+
+    def has(self):
+        return [("judged", who, self.stages(who), until) for who, (_, until) in self.judged.items()]
 
     def judge(self, monster, more=1):
         self.judged[monster] = [min(self.FULL, self.stages(monster) + more), self.now + self.n("a1_03")]
@@ -720,6 +736,7 @@ class Cassian(Walls):
             self.judge(monster)
         if self.step and self.bullets >= 1 and self.cooled("silver", 1.5):
             self.bullets -= 1
+            self.scenery.spell(650, self.session.position, self.spot(monster), monster)
             more = 1 + self.steps("", "g1_06", "g1_07", "g1_07", "g1_09")
             self.deal(monster, (amount * self.n("g1_03") + (self.n("g1_04") + self.n("g4_01") * self.marks) * self.power(monster)) * more, self.SILVER)
             for one in [monster, *self.burst(self.spot(monster), amount * more, (monster,))]:
@@ -854,6 +871,7 @@ class Resolute(Walls):
             self.blind(monster, more)
             if self.trait(2) and self.stack("spread", 3.0, 999, monster, more) >= self.n("p2_01"):
                 self.take("spread", monster, 999)
+                self.scenery.on(monster, "e211p2_hit")
                 self.strike(monster, self.n("p2_02"), skill, skill)
                 if self.talent(2) and self.cooled("spreads", self.n("t2_02")):
                     self.skills.refund(self.BEAM, self.n("t2_01"))
@@ -863,7 +881,9 @@ class Resolute(Walls):
             self.pierced.add(monster)
             self.blind(monster, self.n("s1_04"))
             if base and self.cooled("chain", 0.2):
-                for one in self.near(self.spot(monster), 10.0, (monster,), int(self.n("s1_07"))):
+                reached = self.near(self.spot(monster), 10.0, (monster,), int(self.n("s1_07")))
+                self.scenery.link([monster, *reached], "e211s1_chain")
+                for one in reached:
                     self.strike(one, self.n("s1_02") * self.n("s1_06"), skill, skill)
                     self.blind(one, self.n("s1_08"))
 
@@ -879,6 +899,7 @@ class Resolute(Walls):
             if wall[2] and self.now >= wall[3]:  # Drifting Energy
                 wall[2], wall[3] = wall[2] - 1, self.now + self.n("t6_05")
                 for one in self.near(self.spot(monster), 10.0, most=int(self.n("g1_10"))):
+                    self.scenery.spell(788, wall[0], self.spot(one), one)
                     self.deal(one, more * self.n("g1_09" if kind == SCOUT else "g1_12"), self.LIGHT)
                     self.blind(one, self.n("g1_11"))
                     if self.talent(1):

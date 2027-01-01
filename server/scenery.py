@@ -1,10 +1,15 @@
 """What is seen of a kit (kits.py): barriers, Illusions, clones, drones, spirits, flames. The client draws none of them by itself: it waits for the server
-to create them, as it does with the enemies (docs/upgrades.md). There are four ways, all of them the client's own:
+to create them, as it does with the enemies (docs/upgrades.md). These are the ways, all of them the client's own:
 - a barrier is a SummonedShieldEntity with its row of SkillLite/SkillShieldInfo. It stops the bullets of enemies in the client and lets those of the
   player through; the client then says that the bullet has hit the barrier, and it shows its cracks by its health;
 - an Illusion is an entity of the class that its row of BasePrefab/NPCLogicPrefab names;
 - drones and Void Spirits are made by the client itself, from the property Summon_summoneds of their owner;
-- where the client has nothing of the kind, an effect in the world is all there is to see.
+- an area on the ground is a spell of the kind MagicFieldSpell. The client makes it from the property MagicField_magicfields, with its effects, its sounds
+  and its end;
+- any other spell, such as a projectile or an explosion, begins with the command CMD_NEW_SPELL. The client flies it and says whom it hits;
+- where the client has no spell, there is an effect: in the world, on somebody, between two of them or on its way to the player.
+
+What such a spell does is counted in the kits, so that what the client says of its hits does not count (made).
 
 The other players in the same place see them, too, but whoever comes later does not see what is there already."""
 import copy
@@ -14,6 +19,15 @@ import time
 import gate
 
 LOCAL = "Summon_summoneds"
+FIELDS = "MagicField_magicfields"
+FIELD = -100  # magicFieldID: "a spell" (SPELL_MAGIC_FIELD). Which one is in logicClassID
+NEW_SPELL = 2  # a command of HandleTotalSkillLiteEventFromRPC
+# What is in it, and in what the client says of a spell (LogicContextKey)
+KEY_ID, KEY_SOURCE, KEY_NORMAL, KEY_POSITION, KEY_SPELL, KEY_TARGET, KEY_TARGET_SPOT = 1, 3, 6, 7, 11, 21, 22
+KEY_DIRECTION, KEY_CASTER, KEY_CAST_SPOT, KEY_CAST_DIRECTION = 42, 50, 106, 107
+MOST = 256  # so many of our spells are remembered
+RISE = 0.35  # OURS: metres over the ground of an area. It is flat, and where the floor is not, too much of it would be under it
+CHEST = 1.0  # OURS: metres over the ground where a spell begins and what it is meant to hit
 CLONE = 10141  # SkillLite/BuffInfo: the body of a Clone of Ning Fei
 PIECE, OVERLAP = 2.0, 0.6  # OURS: seconds of an effect that lasts, and how long it is there together with the next piece
 # Barriers whose owner the client has to know. It looks for him in the Summon component, so in Summon_ownerID and not in ownerID. The dome of Jolder's Super
@@ -51,6 +65,7 @@ class Scenery:
         self.states = {}  # (who, state) -> [its number, until when]
         self.number = 0
         self.running = set()  # the effects of the player that we have begun and not ended
+        self.spells = {}  # the numbers of the spells that are ours, and of what the client has made of them
 
     # ---- who sees it ----
     @property
@@ -78,7 +93,7 @@ class Scenery:
             self.session.feats.summoned()
         return one
 
-    # ---- the four ways ----
+    # ---- the ways ----
     def put(self, key, way, name, spot, seconds):
         self.gone(key)
         one = self.all[key] = Sight(way, name, time.monotonic() + seconds, tuple(float(value) for value in spot))
@@ -199,6 +214,67 @@ class Scenery:
         for who in self.everybody():
             who.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), *event] for event in events], eid=me)
 
+    def field(self, key, spell, spot, seconds, yaw=0.0):
+        """An area on the ground. spell: a row of SkillSpell of the kind MagicFieldSpell; how large it is and what it looks like is in there."""
+        one, me = self.put(key, "field", self.name("field"), spot, seconds), self.session.avatar_id
+        number, (x, y, z) = 11900000 + 2 * next(self.session.combat.numbers), one.spot
+        self.know(number)
+        for who in one.seen:
+            who.set_attr(me, [FIELDS, one.name], {
+                "uid": one.name, "magicFieldID": FIELD, "logicClassID": spell, "logicContextID": number, "logicArgs": {}, "logicEntities": [],
+                "ownerID": me.decode(), "camp": OURS, "pos": [x, y + RISE, z], "direction": float(yaw), "normal": [0.0, 1.0, 0.0], "range": 1.0, "scale": 1.0,
+                "isWarning": False, "endInElapse": False, "attachedPlatform": "", "createTime": time.time(), "extraData": {}, "exCustomData": {}})
+        return one
+
+    def spell(self, spell, start, end=None, target=None):
+        """A projectile or an explosion of the client. start: where it begins, on the ground; end: where it goes; target: at whom."""
+        if not self.there:
+            return
+        me, number = self.session.avatar_id, 11900000 + 2 * next(self.session.combat.numbers)
+        start = [float(start[0]), float(start[1]) + CHEST, float(start[2])]
+        end = [float(end[0]), float(end[1]) + CHEST, float(end[2])] if end else start
+        far = math.dist(start, end)
+        way = [(b - a) / far for a, b in zip(start, end)] if far > 0.01 else [0.0, 0.0, 1.0]
+        what = {KEY_SPELL: spell, KEY_ID: number, KEY_SOURCE: 0, KEY_POSITION: start, KEY_NORMAL: [0.0, 1.0, 0.0], KEY_TARGET: (target or me).decode(),
+                KEY_TARGET_SPOT: end, KEY_DIRECTION: way, KEY_CASTER: me.decode(), KEY_CAST_SPOT: start, KEY_CAST_DIRECTION: way}
+        self.know(number)
+        for who in self.everybody():
+            who.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), NEW_SPELL, dict(what)]], eid=me)
+
+    def know(self, number):
+        self.spells[number] = True
+        while len(self.spells) > MOST:
+            del self.spells[next(iter(self.spells))]
+
+    def made(self, data):
+        """Whether what the client says (HandleTotalSkillLiteEventFromRPC) is about a spell of ours, or about one that has come from it."""
+        if not isinstance(data, dict) or not self.spells:
+            return False
+        number, source = data.get(KEY_ID), data.get(KEY_SOURCE)
+        if isinstance(source, int) and source in self.spells and isinstance(number, int):
+            self.know(number)
+        return isinstance(number, int) and number in self.spells
+
+    def on(self, who, look, size=1.0):
+        """An effect on somebody, with its sound. who: his id, or several."""
+        who, me = [who] if isinstance(who, bytes) else list(who), self.session.avatar_id
+        for one in self.everybody() if who else ():
+            one.entity_call("SFX.PlayEffectId", [each.decode() for each in who], look,
+                            {"indexByID": True, "casterID": me.decode(), "scale": float(size)}, False, eid=me)
+
+    def link(self, those, look, seconds=0.6):
+        """Lightning and the like from each of those to the next one."""
+        those, me = [each.decode() for each in those if each], self.session.avatar_id
+        for one in self.everybody() if len(those) > 1 else ():
+            one.entity_call("SFX.PlayLinkEffectsByServer", self.name("link"), look, [0.0, 0.0, 0.0], those, float(seconds), True, me.decode(), True, "b_pelvis",
+                            eid=me)
+
+    def fly(self, look, spot, seconds=0.5):
+        """An effect that goes from there to the player. Only he sees it: the client has it for nobody else."""
+        if self.there and spot:
+            self.session.entity_call("SFX.PlayFlyingEffectToPlayer", look, [float(spot[0]), float(spot[1]) + CHEST, float(spot[2])], float(seconds), [],
+                                     eid=self.session.avatar_id)
+
     # ---- states ----
     def mark(self, session, who, cid, state, seconds, count, most):
         now = time.time()
@@ -280,8 +356,8 @@ class Scenery:
                     who.remove_entity(one.name)
                 else:  # that client is in another place by now
                     who.guids.pop(one.name, None)
-            elif me in who.guids and one.way == "local":
-                who.set_attr(me, [LOCAL, one.name], None)
+            elif me in who.guids and one.way in ("local", "field"):
+                who.set_attr(me, [LOCAL if one.way == "local" else FIELDS, one.name], None)
         if broken and one.end:
             self.flash(one.end, one.spot)
 

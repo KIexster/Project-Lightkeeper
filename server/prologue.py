@@ -1517,6 +1517,8 @@ class Prologue:
                 elif reached and (barrier := scenery.shelter(self, reached)):
                     self.combat.hit(data.get(KEY_ID), barrier)
                 continue
+            if self.traits.scenery.made(data):  # one that we have made for the client to show it: the kit counts what it does
+                continue
             if isinstance(data, dict) and command != CMD_START:
                 self.abilities.phase(command, data)
             if command == CMD_NEWS and isinstance(data, dict):

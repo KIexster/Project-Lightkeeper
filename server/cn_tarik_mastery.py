@@ -145,6 +145,7 @@ def howl(f, pos, expiry, now, *, mastery=False):
     """
     s, role = f.session, 'h311'
     found = _targets(f, pos, _n(f,'311_a1_10'))
+    s.traits.scenery.spell(670, pos)
     s.traits.kit.reaches(None, set(found))
     for target in found:
         damage = _n(f,'311_a1_09')

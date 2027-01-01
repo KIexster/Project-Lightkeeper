@@ -65,30 +65,40 @@ CHARGES = {
     "h312": {855: (2, 0, None)},
 }
 # role: {what he or an enemy has, a name in Kit.stacks or in Traits.until: (its row of the client's SkillLite/BuffInfo, the most of it)}. So the client shows
-# the icon, the time and the number. What is not here has no row there that says the same
+# the icon, the time and the number, and how somebody looks: many of them have an effect or a material of their own. What is not here has no row there that
+# says the same. For all of them (Kit.notices): "held" and "slowed" are enemies, "shield" is an Overshield, "full" is his energy at its most, "form" his Super
 NOTICES = {
-    "h102": {"rebirth": (1298, 16), "gravity": (924, 1)},  # Neutron Rebirth, Gravity Susceptibility
-    "h103": {"rending": (3563, 1), "steady": (3564, 1), "piercing": (995, 1)},  # Rending Wound, less damage, Penetrating Shot
-    "h104": {"phosphorus": (1334, 1), "dark": (3544, 1), "radiant": (3541, 1), "scorch": (1182, 1)},  # Phosphorus, Dark, Radiant, Scorched
-    "h105": {"joy": (476, 1), "fusion": (1867, 1)},  # Mint's Joy, Light Fusion
+    "h102": {"rebirth": (1298, 16), "gravity": (2485, 1), "held": (2570, 1), "shield": (2486, 1)},  # Neutron Rebirth, Gravity Susceptibility
+    "h103": {"rending": (3563, 1), "steady": (3564, 1), "piercing": (995, 1), "omen": (1620, 6), "held": (2569, 1), "shield": (335, 1),
+             "form": (249, 1)},  # Rending Wound, less damage, Penetrating Shot, Void Waltz
+    "h104": {"phosphorus": (1334, 1), "dark": (3544, 1), "radiant": (3541, 1), "scorch": (1182, 1), "dawning": (1390, 1), "white": (1095, 1), "red": (1096, 1),
+             "shield": (1644, 1)},  # Phosphorus, Dark, Radiant, Scorched, Dawnlight: in the flames of Sunrise
+    "h105": {"joy": (476, 1), "fusion": (1867, 1), "held": (2960, 1), "slowed": (948, 1)},  # Mint's Joy, Light Fusion
     "h108": {"resonance": (3538, 40)},  # Resonance
-    "h109": {"weave": (1064, 3)},  # Weave
-    "h115": {"annihilation": (2188, 1), "volatile": (2261, 2), "chain": (2913, 1)},  # Void Annihilation, Volatile Energy, Void Chain
+    "h109": {"weave": (1064, 3), "held": (2871, 1), "shield": (1925, 1)},  # Weave
+    "h115": {"annihilation": (2188, 1), "volatile": (2261, 2), "chain": (2913, 1), "ready": (2390, 1), "held": (2628, 1),
+             "shield": (2299, 1)},  # Void Annihilation, Volatile Energy, Void Chain
     "h202": {"blind": (970, 1)},  # Blind
-    "h204": {"starlight": (163, 10), "runs": (1088, 1), "indomitable": (2149, 1), "lit": (1142, 1), "bloom": (1030, 1)},  # Starlight, Acceleration,
-    # Unstoppable, Blades of Starlight, Blooming Flower
-    "h205": {"aftermath": (2358, 3), "instinct": (1771, 3)},  # Aftermath, Mighty Instinct
-    "h206": {"engulfs": (484, 1), "split": (1586, 1)},  # Acceleration, Explosive Resonance
+    "h204": {"starlight": (163, 10), "runs": (1088, 1), "indomitable": (2149, 1), "lit": (1142, 1), "bloom": (1030, 1),
+             "shield": (334, 1)},  # Starlight, Acceleration, Unstoppable, Blades of Starlight, Blooming Flower
+    "h205": {"aftermath": (2358, 3), "instinct": (1771, 3), "held": (442, 1)},  # Aftermath, Mighty Instinct
+    "h206": {"engulfs": (484, 1), "split": (1586, 1), "shield": (773, 1)},  # Acceleration, Explosive Resonance
     "h207": {"scorched": (650, 8), "ember": (1540, 3)},  # Scorched, Ember
-    "h211": {"blind": (970, 1)},
-    "h303": {"stag": (584, 1), "welling": (1395, 8), "wanted": (3579, 1), "odds": (1562, 1)},  # Stag Protection, Welling Light, Wanted Mark, Against the Odds
-    "h305": {"hidden": (200, 1), "seen": (586, 1), "beside": (1217, 1)},  # Invisibility and Acceleration, Phantom Strike Damage Bonus, Acceleration
-    "h308": {"dash": (999, 1), "bar": (892, 1)},  # Wolf's Dash; and with this one the client draws the bar of Lupine Nature
+    "h210": {"judged": (1702, 15)},  # Judgment
+    "h211": {"blind": (970, 1), "engraved": (2631, 2)},
+    "h303": {"stag": (584, 1), "welling": (1395, 8), "wanted": (3579, 1), "odds": (1562, 1), "full": (3164, 1), "runs": (1386, 1), "evades": (574, 1),
+             "duel": (865, 6), "held": (572, 1)},  # Stag Protection, Welling Light, Wanted Mark, Against the Odds, the totem is whole, the two of his
+    # Evasion, the mark of a duel
+    "h305": {"hidden": (200, 1), "seen": (586, 1), "beside": (1217, 1), "guarded": (1396, 1), "slowed": (1296, 1)},  # Invisibility and Acceleration,
+    # Phantom Strike Damage Bonus, Acceleration, less damage, Arc Tremor
+    "h308": {"dash": (999, 1), "bar": (892, 1), "shield": (1212, 1)},  # Wolf's Dash; and with the second the client draws the bar of Lupine Nature
     "h309": {"salvo": (1919, 12), "wind": (1362, 1), "deployed": (1956, 1), "residue": (2183, 4), "recovery": (514, 4), "analysis": (389, 1),
-             "overclocked": (216, 1)},  # Salvo, Agile Step, Drone Damage Bonus, Arc Residue, Arc Recovery, Scan Analysis, Overclocked Shot
-    "h310": {"curse": (716, 4), "voidstep": (717, 1)},  # Shadow's Curse, Voidstep
-    "h311": {"intendment": (2519, 5)},  # Gales' Intendment
-    "h312": {"playing": (1299, 1)},  # Hunting Mode
+             "overclocked": (216, 1), "supply": (1948, 1), "held": (1344, 1)},  # Salvo, Agile Step, Drone Damage Bonus, Arc Residue, Arc Recovery, Scan
+    # Analysis, Overclocked Shot, supplies are on their way
+    "h310": {"curse": (716, 4), "voidstep": (717, 1), "spite": (1216, 1), "array": (1372, 1), "best": (1374, 1), "lights": (1021, 12), "slowed": (1373, 1),
+             "held": (2569, 1)},  # Shadow's Curse, Voidstep, Spite Entanglement, Void Healing, that at its best, Redeeming Light
+    "h311": {"intendment": (2519, 5), "held": (3426, 1), "shield": (1339, 1), "gale": (2530, 1)},  # Gales' Intendment, Gale Barrier
+    "h312": {"playing": (1299, 1), "hunting": (1279, 1), "charged": (3080, 6), "held": (1292, 3)},  # Hunting Mode, its look, the energy of the second talent
 }
 GLOW = {9: 1724, 10: 3506}  # button -> the row of BuffInfo with which the client shows that the ability on it is empowered (LogicEffect.ShowButtonEnhancementEffect)
 TWINS = {1055: 1060, 1060: 1055}  # two skills that share their uses: the drones of Helhest
@@ -472,6 +482,10 @@ class Kit:
         """{(who, buff): (how many, until when, the most)}: what the client has to show now."""
         rows, me, now = NOTICES.get(self.role, {}), self.session.avatar_id, self.now
         held = [(what, who or me, count, until) for (what, who), (count, until) in self.stacks.items()]
+        held += [("held", who, 1, until) for who, until in self.held.items()] + [("slowed", who, 1, until) for who, (_, until) in self.slowed.items()]
+        held += [("shield", me, 1, max(until for until, _ in parts))] if (parts := self.session.overshield.parts) else []
+        held += [("full", me, 1, math.inf)] if self.amounts and self.energy >= self.full() else []
+        held += [("form", me, 1, self.skills.until)] if self.skills.form else []
         held += [(what, me, 1, until) for what, until in self.traits.until.items()] + [(what, who or me, *rest) for what, who, *rest in self.has()]
         return {(who, rows[what][0]): (int(count), until, rows[what][1]) for what, who, count, until in held if what in rows and count >= 1 and until > now}
 

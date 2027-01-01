@@ -29,6 +29,7 @@ CHARACTERS = 4     # of one account
 CALLS, WINDOW = 2000, 10  # what one player may send in so many seconds. A real game: 139 at most, none longer than 723 bytes (docs/attack.md)
 HEAVY = 16 << 20   # bytes in the save for all characters of one account: many times what somebody with everything has (docs/players.md)
 WEIGHED = 60       # seconds between two looks at that
+WORK = 3.0         # seconds of the processor that his calls may take in that time. Coming in with a character takes one, no mission comes near it
 LONGEST = 1 << 16  # bytes of one message of his, unpacked
 WEIGHT = 256       # so many bytes of a message count as one more call: to read a long one is work, too
 UNREAD = 8000      # segments that he has not acknowledged (some 10 MB): the longest login has a few hundred
@@ -58,6 +59,9 @@ class Host:
     def spend(self, calls=1):
         return True
 
+    def worked(self, seconds):
+        return True
+
 
 HOST = Host()
 
@@ -66,7 +70,7 @@ class Player:
     """One connection of somebody from outside."""
     def __init__(self, who, welcome=None):
         self.id, self.welcome, self.sent, self.since = who, welcome or {}, 0, time.monotonic()
-        self.weighed = self.since
+        self.weighed, self.work = self.since, 0.0
 
     @property
     def name(self):
@@ -76,11 +80,18 @@ class Player:
         """Whether he may send that. Nobody gets near this by playing; who does is put out."""
         now = time.monotonic()
         if now - self.since > WINDOW:
-            self.sent, self.since = 0, now
+            self.sent, self.since, self.work = 0, now, 0.0
         self.sent += calls
         if self.sent > CALLS:
             put_out(self, "Your game has sent too much at once.")
         return self.sent <= CALLS
+
+    def worked(self, seconds):
+        """What his calls have cost. Some take half a second, and everybody waits for them: he may not ask for those as often as for a cheap one."""
+        before, self.work = self.work, self.work + seconds
+        if before <= WORK < self.work:
+            put_out(self, "Your game has asked for too much at once.")
+        return self.work <= WORK
 
 
 def known():

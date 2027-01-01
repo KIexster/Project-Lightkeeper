@@ -201,6 +201,20 @@ me.cs_Plaque__PutOffRankTitle(b"")
 same("he takes it off", sent[-1], {"Plaque_curRankTitle": {"titleID": 0, "rank": 0}})
 same("and has none on his name card", me.playercard.fields()["rankTitle"], {})
 
+# an open server does not count anew each time
+was, rankings.made, asked = rankings.made, lambda board: asked.append(board) or was(board), []
+gate.DB.calm = True
+for _ in range(3):
+    rankings.standings(2010)
+same("once for three looks", asked, [2010])
+rankings.KNOWN[2010] = (rankings.KNOWN[2010][0] - rankings.FRESH - 1, *rankings.KNOWN[2010][1:])
+rankings.standings(2010)
+same("and again after a while", asked, [2010, 2010])
+gate.DB.calm = False
+rankings.standings(2010)
+same("alone always", len(asked), 3)
+rankings.made = was
+
 # Without the tables, as with files from before this
 table, combat.table = combat.table, lambda name: {} if name.startswith(("Rank", "Fish", "DCRole")) else table(name)
 rankings.activity.cache_clear()

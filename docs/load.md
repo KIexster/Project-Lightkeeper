@@ -125,3 +125,12 @@ A fireteam whose members travel one after the other is split if the copy of the 
 - Loopback loses nothing and has no delay. Real connections do.
 - Their characters are new. A player with thousands of artifacts has a much larger save (70 ms for each time it is written, before this change).
 - The server is one process on one processor, whatever the PC has.
+
+## Found by attacking it (2026-12-31, [attack.md](attack.md))
+
+- Sessions stayed in memory for ever, 6.6 MB with each login. Now they end with the player.
+- The titles of the rankings were counted anew over all characters with every look and every login: 40 ms with 300 accounts. On an open server they are kept for 10 s.
+- `DB.avatars()` completes each character once, not with every call (0.8 ms with 300).
+- A call that takes longer than 50 ms says so in the log (`SLOW CALL`).
+- A message into a full channel (`friends.Store.put`, measured by claude-2 with 300 accounts with 50 friends each): 0.44 ms with 40, 200 and 600 full channels, at worst 1.3 ms.
+  Only the save grows with the file: 26 ms with 9.6 MB, 127 ms with 44 MB. With 131 MB it was 7.7 s in one series, which nobody has looked into; 20 players are far from it.

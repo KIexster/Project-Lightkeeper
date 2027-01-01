@@ -50,7 +50,7 @@ async def honest(port, key, path):
     """In a process of its own, so that the work of the attack does not count as ping"""
     _, one = await asyncio.get_running_loop().create_datagram_endpoint(lambda: simplayers.Player(world(key), GOOD), remote_addr=("127.0.0.1", port))
     turn = 0
-    with open(path, "w", encoding="ascii") as f:
+    with open(path, "a", encoding="ascii") as f:
         while True:
             one.step(turn)
             turn += 1
@@ -252,6 +252,17 @@ async def busy(a, guest):
     return f"{n} calls"
 
 
+async def costly(a, guest):
+    """What takes longest in the server, as often as calls are allowed: to arrive, and to come in again"""
+    for n in range(3000):
+        name = ("Space.OnTeleportDone", "ReqAvatarLogin")[n % 2]
+        a.games(a.called(name, gate.mpack.pack([int(a.roleid)] if n % 2 else [])))
+        await a.under()
+        if guest.gone():
+            return f"{n} calls"
+    return "3000 calls"
+
+
 async def blacklist(a, guest):
     """Friend.AddBlackList copies the whole table each time (friends.Store.change)"""
     end, n = time.monotonic() + 10, 0
@@ -325,7 +336,7 @@ async def rubbish(a, guest):
     return f"{len(bad)} requests, {answered} answered"
 
 
-ATTACKS = [nothing, bomb, lies, deep, wide, pings, places, calls, numbers, odd, deaf, busy, blacklist, whispers, rubbish]
+ATTACKS = [nothing, bomb, lies, deep, wide, pings, places, calls, numbers, deaf, busy, costly, blacklist, whispers, rubbish, odd]  # odd at the end: it breaks his own character
 
 
 def saves(db, accounts):
@@ -442,6 +453,12 @@ async def run(a):
             steps.cancel()
             link.close()
             await asyncio.sleep(12 if not bad.gone() else 1)  # until the server has let his character go
+        player.terminate()  # does somebody who comes in now still get in, whatever the other one has left behind?
+        await asyncio.sleep(20)
+        again = time.time()
+        player = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--honest", str(good.port), key, heard])
+        await asyncio.sleep(15)
+        back = bool(pinged(again, time.time()))
         with open(db, encoding="utf-8") as f:
             whole = json.load(f)
         with open(os.path.join(runtime, "social", os.path.basename(db)), encoding="utf-8") as f:
@@ -450,9 +467,9 @@ async def run(a):
         with open(log, encoding="utf-8", errors="replace") as f:
             text = f.read()
         errors = collections.Counter(re.findall(r"^(?:[\d:.]+ )?(?:.*?)((?:\w+\.)*\w*(?:Error|Exception|Interrupt))\b", text, re.M))
-        print(json.dumps({"server alive": process.poll() is None, "the honest one is still in": bool(pinged(time.time() - 8, time.time())), "characters in the save": len(whole["avatars"]),
+        print(json.dumps({"server alive": process.poll() is None, "the honest one comes in again": back, "characters in the save": len(whole["avatars"]),
                           "spoke as somebody else": len(false), "tracebacks": text.count("Traceback"), "errors": errors.most_common(12), "log": log}, indent=1))
-        return 0 if process.poll() is None and not false else 1
+        return 0 if process.poll() is None and back and not false else 1
     finally:
         for one in (good, bad):
             if not one.gone():

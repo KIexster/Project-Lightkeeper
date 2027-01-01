@@ -55,7 +55,10 @@ async def serve(reader, writer, guest=None):
             if guest and not guest.spend(size // players.WEIGHT):
                 raise ConnectionError("more than one player may send")
             data = await reader.readexactly(size - HEAD.size)
+            work = time.thread_time()
             connection.receive(part, command, json.loads(data or b"{}"))
+            if guest and not guest.worked(time.thread_time() - work):
+                raise ConnectionError("more than one player may ask for")
             await writer.drain()
     except (EOFError, ConnectionError) as error:  # IncompleteReadError is an EOFError
         gate.LOGF(f"social: closed ({type(error).__name__})")

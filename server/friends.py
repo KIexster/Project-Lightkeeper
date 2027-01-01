@@ -86,6 +86,7 @@ class Store(saving.Saving):
         something that is gone after a restart. So whatever is pushed comes after it. An open server saves a moment later (saving.py), with the characters.
         Not the whole table: with 300 accounts that took so long that one player who blocked somebody 150 times a second stopped the server for all."""
         only = (only,) if isinstance(only, str) else only
+        assert only or {*names} <= {"invitations"}, "which rows?"  # without them nothing could be undone
         before = {name: {key: copied(self.get(name).get(key)) for key in only} for name in names if name != "invitations"}
         asked = dict(self.get("invitations")) if "invitations" in names else None  # they come and go, but none of them ever changes
         try:

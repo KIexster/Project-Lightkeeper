@@ -482,15 +482,30 @@ class Characters(Case):
             self.assertEqual(len(self.dropped), 1)
             self.assertTrue(one.over)
 
+    def test_what_takes_long(self):
+        """Few calls, but each of them keeps the server busy for half a second."""
+        one, done = self.playing(self.ana), []
+        clock = iter(range(1000))
+        one.cs_LoginSAuth = lambda *args: done.append(args)
+        with mock.patch.object(gate.time, "thread_time", lambda: next(clock) * 0.5):
+            for _ in range(20):
+                self.called(one, "LoginSAuth")
+        self.assertEqual(len(done), int(players.WORK / 0.5) + 1)
+        self.assertEqual([who for who, _ in self.dropped], [self.ana])
+        self.assertTrue(one.over)
+
     def test_who_never_says_that_it_has_come(self):
         one = self.playing(self.ana)
         one.send_raw = lambda payload: None
-        for _ in range(players.UNREAD + 10):
-            gate.GateSession.send_piece(one, b"x")
-            if one.over:
-                break
-        self.assertTrue(one.over)
-        self.assertEqual([who for who, _ in self.dropped], [self.ana])
+        for quiet, out in (0, [self.ana]), (60, []):  # after a break only the old session ends
+            self.dropped.clear()
+            one.over = one.full = False
+            one.last_seen = gate.time.monotonic() - quiet
+            for _ in range(players.UNREAD + 1000):
+                gate.GateSession.send_piece(one, b"x")
+            self.assertTrue(one.over)
+            self.assertEqual(one.snd_buf, {})
+            self.assertEqual([who for who, _ in self.dropped], out)
 
     def test_big_messages(self):
         for n, sent in enumerate((struct.pack("<IH", players.LONGEST + 1, 5), gate.zstd.compress(bytes(50 << 20)))):

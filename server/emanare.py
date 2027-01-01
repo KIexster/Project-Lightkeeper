@@ -341,7 +341,8 @@ class Emanare:
 class Handlers:
     """The client's calls about the board, for GateSession."""
     def cs_PeakBoard__ReqNodeLevelUp(self, eid, number, *rest):
-        self.emanare.rise(number)
+        if type(number) is int:  # True counts as 1, but would be another node in the save, with which he could not come in any more
+            self.emanare.rise(number)
 
     def cs_PeakBoard__ReqNodeReplaceRole(self, eid, number, role, *rest):
         self.emanare.station(number, role)

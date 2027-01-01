@@ -345,6 +345,7 @@ SILENT, SILENT_NEW = 120, 20  # seconds until a session that says nothing ends; 
 OPENS, OPENS_IN = 10, 30.0  # new sessions of one guest, in so many seconds
 LINES, LINES_A_SECOND = 400, 20  # of one guest in the log
 LINE = 4000  # characters of one of them
+SLOW = 0.05  # seconds that one call may take before the log says so
 
 
 def now_ms():
@@ -661,7 +662,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for i in range(0, len(msg) or 1, MSS * PIECES):
             self.send_piece(msg[i:i + MSS * PIECES])
 
+    full = False  # he has not acknowledged anything for so long that nothing more is kept for him
+
     def send_piece(self, msg):
+        if self.full:
+            return
         parts = [msg[i:i + MSS] for i in range(0, len(msg), MSS)] or [b""]
         for k, p in enumerate(parts):
             sn = self.snd_nxt
@@ -669,7 +674,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.snd_buf[sn] = [self.seg(PUSH, len(parts) - 1 - k, now_ms(), sn, p), None, 0, 0, 0]
             self.fresh.append(sn)
         if len(self.snd_buf) > players.UNREAD and self.guest is not players.HOST:
-            return self.nonsense("nothing back for too long")
+            self.full = self.over = True
+            self.snd_buf, self.fresh = {}, []
+            if time.monotonic() - self.last_seen < others.SILENT:  # else only this session ends: after a break he may be back already with another one
+                self.nonsense("nothing back for too long")
+            return
         self.flush()
 
     # ---- RPC ----
@@ -782,7 +791,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             return self.log(f"{name}: he has no character yet")
         handler = getattr(self, "cs_" + name.replace(".", "__"), None)  # "Comp.Method" -> cs_Comp__Method
         if handler:
-            handler(eid, *args)
+            start, work = time.perf_counter(), time.thread_time()  # the second one: when the computer has something else to do, that is not his fault
+            try:
+                handler(eid, *args)
+            finally:
+                if self.guest and not self.guest.worked(time.thread_time() - work):
+                    self.inbuf, self.over = b"", True
+                if (took := time.perf_counter() - start) > SLOW:  # all the others wait for that
+                    self.log(f"SLOW CALL: {name} took {took * 1000:.0f} ms")
 
     def entity_call(self, name, *args, eid=None):
         """Call a method of a client entity (IGateClient.entity_method, AreaMessage MT_GAME_CLIENT)."""
@@ -2065,7 +2081,11 @@ class GateDb(saving.Saving):
         return False
 
     def avatars(self):
-        for a in self.data["avatars"].values():
+        """All characters, by roleid. What an older save does not have about them is put in once: this is asked for all the time."""
+        there = self.data["avatars"]
+        if self.complete == (id(there), len(there)):
+            return there
+        for a in there.values():
             # LoginManager.UploadLoginInfo reads pub_info["teamLevel"/"region"/"name"/"lastOnline"]
             a.setdefault("pub_info", {"teamLevel": 1, "region": 0, "name": a.get("name", ""),
                                       "lastOnline": int(time.time())})
@@ -2077,7 +2097,8 @@ class GateDb(saving.Saving):
             # LoginManager.OnUnDoneAvatarLogin: 0 is not a step ("UnKnown AvatarLoginStep")
             if not a.get("login_step"):
                 a["login_step"] = LOGIN_STEP_DONE
-        return self.data["avatars"]
+        self.complete = id(there), len(there)
+        return there
 
     def of(self, owner):
         """The characters of a player from outside (players.py), or those of the host: None."""
@@ -2093,6 +2114,8 @@ class GateDb(saving.Saving):
                 LOGF(f"a new player: no first mission without {', '.join(missing)} (tools/gamedata.py)")
             self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE if missing else LOGIN_STEP_M1,
                              **({"owner": owner} if owner else {})})
+
+    complete = None  # which characters avatars() has gone through
 
     def add_avatar(self, avatar):
         self.data["avatars"][avatar["roleid"]] = avatar

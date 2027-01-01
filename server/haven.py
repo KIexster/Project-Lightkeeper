@@ -45,11 +45,14 @@ def usable(choice, panel="", condition=None, more={}):
 class Haven:
     """The things around a session's player."""
     def __init__(self, session):
-        self.session = session
+        self.session, self.flights = session, {}  # entity id of birds: the timer until they fly by again
         self.leave()
 
     def leave(self):
-        """The player travels. The client drops everything by itself."""
+        """The player travels, or has gone for good. The client drops everything by itself."""
+        for timer in self.flights.values():  # one of them would keep the whole session in memory until then
+            timer.cancel()
+        self.flights = {}
         self.kinds = {}  # entity id of such a thing -> its class
         self.gate = None  # where the gate to the Realm of the IX is
         self.used = {}  # entity id of something that one player at a time can use -> what the level script says about it
@@ -112,7 +115,7 @@ class Haven:
             return
         now, wait = time.time(), random.uniform(rules["randomMin"], rules["randomMax"])
         self.session.set_props(eid, {"createTime": now, "nextPlayTime": now + wait})
-        asyncio.get_running_loop().call_later(wait, self.play, eid, rules, space)
+        self.flights[eid] = asyncio.get_running_loop().call_later(wait, self.play, eid, rules, space)
 
     def use(self, eid):
         """The player takes a seat, a place at an arcade machine or a cat. The client does the rest."""

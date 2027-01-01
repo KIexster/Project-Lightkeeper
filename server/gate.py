@@ -2360,10 +2360,13 @@ class GateUdp(asyncio.DatagramProtocol):
                             s.frontlines.leave()
                             s.publicevents.leave()
                             s.camps.part()
+                            s.haven.leave()
                         finally:
                             del self.sessions[key]
                             s.space_id = None  # he is nowhere: what comes back again and again as long as he is in a place ends (the birds of the Haven)
-                            s.ended = True
+                            s.ended = s.unheard = True
+                            s.zc = s.zd = None  # megabytes, and a timer somewhere may keep him for a while
+                            s.snd_buf, s.fresh = {}, []
                             if s.avatar_id:
                                 social.left(str(s.avatar["roleid"]))
                         continue

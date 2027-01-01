@@ -135,58 +135,73 @@ def crota(plan, things):
     return [*steps, last]
 
 
-TOTEM = "HiveAnnihilationTotems"
+TOTEM, ANNIHILATOR, GATEKEEPER = "HiveAnnihilationTotems", "CE_Hive_Knight_Cleaver_Totem_Elite", BEARER + "_WithShield"
+BESIDE, LONGEST = 3.0, 1800.0  # metres from a totem where its Knight stands; seconds, then it goes on without the swords: nobody is stuck
 
 
 class Totems:
-    """Alone, either order. A team has to hold the two places together."""
+    """The Annihilation Totems of the Bridge. A Knight walks to the nearest one. When he is there its clock runs, and at its end the team dies, unless
+    somebody kills him before. The clock and its warning are the client's own (HiveAnnihilationTotems)."""
     def __init__(self, acts, keys):
-        self.acts, self.session = acts, acts.session
-        self.left, self.since = {}, {}
+        self.acts, self.session, self.since = acts, acts.session, {}
         things = missions.script(self.session.dungeon)
+        self.places = {key: (tuple(missions.place(things[key])), things[key]["Property"]["countdown"]) for key in keys}
         for key in keys:
-            self.left[key] = tuple(missions.place(things[key])), things[key]["Property"]["countdown"]
-            acts.set(key, {"GuideUI_visible": 1, "GuideUI_style": 1})
-        self.session.later(0.25, self.session.step, self.tick)
+            acts.set(key, {})
+        self.tick()
 
     def tick(self):
-        if not self.left:
-            return
-        now, session = time.monotonic(), self.session
-        if len(self.left) == 2 and len(session.crew.members()) > 1:
-            first, second = self.left.values()
-            if not self.acts.together(first[0], second[0], 8):
-                self.since.clear()
-                session.later(0.25, session.step, self.tick)
-                return
-            if len(self.since) < 2:
-                self.since.clear()  # a teammate joined during a solo hold
-        for key, (spot, seconds) in list(self.left.items()):
-            if not self.acts.near(spot, 8):
-                self.since.pop(key, None)
-            elif now - self.since.setdefault(key, now) >= seconds:
-                self.acts.set(key, GONE)
-                del self.left[key]
-                if self.left:
-                    next_spot, duration = next(iter(self.left.values()))
-                    session.end_node()
-                    session.start_node(prologue.NODE_TARGET_POS, session.quest, f"Hold the last totem for {duration:g}s.",
-                                       **prologue.target(next_spot, 8))
-        if self.left:
-            session.later(0.25, session.step, self.tick)
-        else:
-            session.held()
+        now, session, there = time.monotonic(), self.session, {}
+        for knight in session.enemies.alive():
+            if knight.prefab_id != ANNIHILATOR or knight.arrival or knight.wait == math.inf:  # a client that does not have him yet would let him run (enemies.ready)
+                continue
+            key = min(self.places, key=lambda key: math.dist(self.places[key][0], knight.pos))
+            (x, y, z), _ = self.places[key]
+            away = math.hypot(x - knight.pos[0], z - knight.pos[2])
+            if away <= BESIDE + 0.5:
+                there.setdefault(key, []).append(knight)
+                knight.stands = True  # he does not go away from it to fight
+            elif not knight.post:
+                part = (away - BESIDE) / away
+                spot = [a + (b - a) * part for a, b in zip(knight.pos, (x, y, z))]
+                session.enemies.walk(knight, session.enemies.ground.way(knight.pos, spot) or [spot])
+                knight.post = spot
+        for key, (_, seconds) in self.places.items():
+            if key not in there:
+                self.still(key)
+            elif key not in self.since:
+                self.since[key] = now
+                self.acts.set(key, {"Status_state": 2, "enterTimestamp": NOW, "leaveTimestamp": 0.0, "leftTime": seconds})
+            elif now - self.since[key] >= seconds:
+                for one in self.places:
+                    self.still(one)
+                for knight in there[key]:  # else he would do it again while they come back
+                    session.damage(knight.eid, {}, 1e9)
+                session.crew.wipe()
+                break
+        session.later(0.25, session.step, self.tick)
+
+    def still(self, key):
+        """Nobody is at this one any more."""
+        if self.since.pop(key, None) is not None:
+            self.acts.set(key, {"Status_state": 0, "leaveTimestamp": NOW})
 
     def clear(self):
-        for key in self.left:
+        for key in self.places:
             self.acts.set(key, GONE)
-        self.left.clear()
 
 
 def crossing(plan, things):
     """The Bridge. SpaceData starts over a kilometre below the plate. On hard the general course visits the far bank first."""
-    plate, bridge = (next(key for key, thing in things.items() if thing["Type"] == kind)
-                     for kind in ("HiveSlateOccupyPoint", "HiveGroupBridge"))
+    def one(kind):
+        return next(key for key, thing in things.items() if thing["Type"] == kind)
+
+    def spots(pattern):
+        """Where those of a group come. The two scripts call them differently."""
+        found = sorted((name(thing), tuple(missions.place(thing))) for thing in things.values() if re.fullmatch(pattern, name(thing)))
+        return list(dict.fromkeys(spot for _, spot in found))
+
+    plate, bridge = one("HiveSlateOccupyPoint"), one("HiveGroupBridge")
     home = tuple(missions.place(things[plate]))
     far = min((tuple(missions.place(thing)) for thing in things.values() if thing["Type"] == "ProcessRebornPoint"),
               key=lambda spot: math.dist(home, spot))
@@ -194,9 +209,11 @@ def crossing(plan, things):
     banks = {home: [], far: []}
     for index, fight in enumerate(plan):
         if "enemies" in fight:
+            those = [enemy for enemy in fight["enemies"] if enemy[0] not in (BEARER, GATEKEEPER)]  # they come with the swords
             way = plan[index - 1]
             bank = min(banks, key=lambda pos: math.dist(pos, way["at"]))
-            banks[bank].append(({**way, "floor": min(bank[1], way["at"][1]) - missions.FALL}, fight))
+            if those:
+                banks[bank].append(({**way, "floor": min(bank[1], way["at"][1]) - missions.FALL}, {**fight, "enemies": those}))
 
     def fights(bank):
         """Go from the bridge toward the back of the bank. Keep the waves at each place in order."""
@@ -204,33 +221,31 @@ def crossing(plan, things):
             yield way
             yield fight
 
-    def totems(bank):
-        keys = sorted((key for key, thing in things.items() if thing["Type"] == TOTEM and
-                       min(banks, key=lambda pos: math.dist(pos, missions.place(thing))) == bank), key=lambda key: missions.place(things[key])[2])
-        if len(keys) != 2:
-            return []
-        return [{"hold": 180, "at": tuple(missions.place(things[keys[0]])), "text": "Hold both marked totems for 12s each.",
-                 "totems": keys, "waves": [], "back": (bank, yaw), "floor": bank[1] - missions.FALL}]
-
-    start = {"go": missions.GO, "at": home, "range": NEAR, "back": (home, yaw), "floor": home[1] - missions.FALL}
-    across = {**start, "at": far, "sets": [(bridge, GROWING)]}
-    other = [*totems(far), *fights(far)]
-    if other:
-        other[0]["back"] = (far, yaw)
+    look = math.degrees(yaw)
+    relics = sorted((key for key, thing in things.items() if thing.get("PrefabID") == RELIC and re.fullmatch(r"邪魔族刀剑\d", name(thing))),
+                    key=lambda key: name(things[key]))
     cup = next(key for key, thing in things.items() if thing["Type"] == CUP and name(thing) == "圣杯")
-    relic = next(key for key, thing in things.items() if thing.get("PrefabID") == RELIC and name(thing) == "邪魔族刀剑1")
-    fetch = {"hold": 240, "text": "Charge the Chalice, then take the sword.", "at": tuple(missions.place(things[cup])),
-             "waves": [], "crossing": (cup, relic, far), "floor": start["floor"], "back": start["back"]}
-    across.update(go="Cross with the sword, the Chalice or Enlightened. Bring the sword to the checkpoint.", sword_crossing=True)
-    return_to_plate = dict(start)
-    for step in [return_to_plate, across, *other]:
-        step["blade"] = True
-        if any(kind == BEARER + "_WithShield" for kind, *_ in step.get("enemies", ())):
-            step["fight"] = "Defeat the shielded Knight with the sword."
-            break
-    return [start, *fights(home), *totems(home), fetch, return_to_plate,
-            {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND), "blade": True},
-            across, *other]
+    bearers = spots(r"刷怪笼-负剑者-.|负剑者\d-\d")
+    # The harder script says nothing of the Knights for the totems: there they come where the bearers come, on the left and on the right
+    sides = spots("刷怪笼-己岸献祭骑士.") or [min(bearers, key=lambda spot: spot[2]), max(bearers, key=lambda spot: spot[2])]
+    swords = {
+        "cup": cup, "relics": relics, "far": far, "bearers": [(BEARER, spot, look) for spot in bearers], "knights": [(ANNIHILATOR, spot, look) for spot in sides],
+        "guards": [(GATEKEEPER, spot, look + 180) for spot in spots("刷怪笼-守门人-[左右]")],
+        "stands": sorted((key for key, thing in things.items() if re.fullmatch(r"存储交互物\d", name(thing))), key=lambda key: name(things[key]))}
+    last = {"relics": relics, "guards": [(GATEKEEPER, spot, look + 180) for spot in spots("刷怪笼-守门人-终波[左右]")],
+            "cup": cup, "spot": next(tuple(missions.place(thing)) for thing in things.values() if name(thing) == "圣杯底座-对岸")}
+    floor = home[1] - missions.FALL
+    start = {"go": missions.GO, "at": home, "range": NEAR, "back": (home, yaw), "floor": floor}
+    steps = [
+        start, *fights(home), dict(start),
+        {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND)},
+        {"hold": LONGEST, "text": "Kill the sword bearers. With the Chalice's light, carry each sword across and kill its Gatekeeper.", "at": home,
+         "waves": [], "sets": [(bridge, GROWING)], "crossing": swords, "sword_crossing": True, "back": (home, yaw), "floor": floor},
+        {"hold": LONGEST, "text": "Touch the Chalice, take the swords and defeat the last Gatekeepers.", "at": last["spot"],
+         "waves": [], "gatekeepers": last, "back": (far, yaw), "floor": far[1] - missions.FALL},
+        *fights(far)]
+    totems = [key for key, thing in things.items() if thing["Type"] == TOTEM]
+    return [{**step, "totems": totems} for step in steps]
 
 
 def abyss(plan, things, dungeon):

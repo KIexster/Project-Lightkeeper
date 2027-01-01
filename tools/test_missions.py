@@ -41,6 +41,8 @@ for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
     who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
         enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *step.get("beyond", {}).get("crew", ()), *(
         enemy for group in step.get("song", {}).values() for enemy in group)))
+    if swords := next((step["crossing"] for step in plan if "crossing" in step), None):  # they come as often as it takes (deathsingers.Crossing)
+        who.update(dict.fromkeys({enemy[0] for kind in ("bearers", "guards") for enemy in swords[kind]}, 99))
     left = {kind: number for kind, number in (collections.Counter(missions.listed(dungeon)) - who).items() if not missions.EXTRAS.search(kind)}
     if plan and left:
         missing[dungeon] = sum(left.values())

@@ -32,31 +32,29 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 
 ## The Bridge (200602 and 200606)
 
-Both versions start by the near bank's plate. The default SpaceData location lies over 1100 metres below it.
-The harder course previously put the far bank first. Each bank keeps its enemy groups, ordered here by distance
-from the crossing. After the near bank is clear, suppress its two Annihilation Totems. Stand within eight metres for
-12 uninterrupted seconds per totem. A solo player can use either order. Teams need a different standing
-player at each totem for the full interval. If either spot empties, both clocks reset.
-When alone, leaving resets only the unfinished hold. The second pair appears at the far checkpoint. The four
-positions and 12-second countdown come from HiveAnnihilationTotems on both maps. Treating the countdown
-as a hold, the range and the three-minute fallback per bank are local choices. An isolated client
-check on 1050102 started next to each of the four totems in turn. Each hold registered. Traversal
-between them and simultaneous team holds have only been simulated.
-The bridge grows and stays up for solo play. The far checkpoint becomes active after the crossing.
-After the near waves, take the Chalice of Light and wait for Enlightened, then pick up the sword beside it.
-In a local client check starting at the Chalice on 1050102, tapping it and then the sword equipped the blade
-and marked the next waypoint. The rest of the crossing has been simulated.
-Stand on the plate for 20 seconds and bring the sword to the far checkpoint. A teammate arriving without the sword cannot advance the crossing. Suppress the far totems and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
-During the crossing each player needs the sword, the Chalice or Enlightened to enter the far half.
-An unprotected player falls back to the near checkpoint. The midpoint between checkpoints is a local
-boundary. Once the carrier reaches the far checkpoint the rest of the team can catch up freely.
-Another teammate can charge the Chalice while the sword is held. A change of step starts the next
-timer again without losing or adding a stack. Both difficulties have simulated guest movement checks.
-If the wielder dies or leaves, charge again at the current bank. Both pickups move to the far checkpoint
-when the team reaches it. The sword goes away with the Knight.
+Like the normal mode of the live game, after [a run of it on YouTube](https://www.youtube.com/watch?v=5_eodwoVrUU) (the times are from there; the whole list is in issue 358).
+Code: `crota.crossing` (the steps), `crota.Totems`, `deathsingers.Crossing` and `deathsingers.Gatekeepers`.
 
-The single shared sword, pickup beside the Chalice, four-minute fallback for the pickup step, order, timing,
-damage and persistent bridge are local choices. Multiple sword deliveries and symbols remain unimplemented.
+1. **The near bank.** Its waves, then 20 seconds on the plate (ours), and the bridge grows. It stays, also when nobody stands on the plate: live needs one who does.
+2. **The swords.** A bearer comes, one for each player who can carry a sword (*负剑者* in the script), and leaves his sword where he dies. With the light of the
+   Chalice one takes it and carries it across (6:51). Over there a Gatekeeper comes for it, whom only a sword hurts: two heavy or four light blows (ours). Then it
+   goes on a pedestal, in this mode on any (5:49). Live: five swords. Ours: as many as there are players, five at most, and **two for one player alone**.
+   If nobody takes it for 90 seconds the sword lies where the script has the bearer, as he may have died where nobody gets to (ours).
+3. **Who comes over alive**: with a sword, with the Chalice or Enlightened (6:30). Who does not falls back to the near checkpoint. The line is the middle between the two
+   checkpoints (ours). Who has been over there may stay there without light, until he goes back over the middle.
+4. **The totems** (4:48). An Annihilator Knight walks to the nearest totem. When he is there, its clock runs for 12 seconds (`countdown` in the script), and
+   then the whole team dies, unless somebody has killed him before. The client shows the clock, the ring and the warning by itself (`HiveAnnihilationTotems`: ACTIVE, `enterTimestamp`,
+   `leaveTimestamp`, `leftTime`). With a team one comes every 45 seconds; alone one comes with each bearer, and no other, as nobody could stop him from over there (ours).
+   At the far totems only those stop who come from there; the script has places for more.
+5. **The last Gatekeepers** (7:31). The Chalice stands at the back. Who touches it makes the whole team Enlightened, everybody can take a sword from a pedestal, and two
+   Gatekeepers have to die by them. Then the way goes on to the end of the far bank.
+
+Who dies with a sword loses it: it lies again where the script has the bearer, and its Gatekeeper waits. After 30 minutes it goes on without the swords, so that nobody is stuck (ours).
+
+**Not there yet**: the two Spread champions before the last Gatekeepers, that somebody has to keep the plate, and the harder form (200606), which plays the same here but in the
+live game has a symbol on each sword, two bearers at once, and kills who carries the wrong one. Its script says nothing of the Knights for the totems; they come where the bearers come.
+
+SpaceData starts over 1100 metres below the near plate, and on hard the general course visits the far bank first: both have a course of their own.
 
 ## Ir Yut (200603 and 200607)
 - Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes

@@ -14,6 +14,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight
 import activities
 import breakin
+import crota
 import matches
 import menace
 import missions
@@ -1478,27 +1479,32 @@ class Routes(unittest.TestCase):
                     self.assertEqual(session.later.call_args.args[-1], altar.complete)
                     session.later.call_args.args[-1]()
                 self.assertTrue(altar.ready)
-            elif "totems" in step:
-                pair = session.acts.totems
-                self.assertEqual(len(pair.left), 2)
-                for number, (key, (spot, seconds)) in enumerate(reversed(list(pair.left.items()))):
-                    self.assertEqual(seconds, 12)
-                    session.position = spot
-                    with patch("crota.time.monotonic", return_value=number * 20) as clock:
-                        pair.tick()
-                        clock.return_value += 11
-                        pair.tick()
-                        self.assertIn(key, pair.left)
-                    with patch("crota.time.monotonic", return_value=number * 20 + 12):
-                        pair.tick()
-                    self.assertNotIn(key, pair.left)
-                self.assertFalse(pair.left)
             elif "crossing" in step:
                 duel = session.acts.duel
-                session.position = step["at"]
-                self.charge(session, duel.cup)
-                session.acts.use(duel.sword)
-                self.assertTrue(duel.own)
+                home, far, session.arrived = step["back"][0], duel.far, True
+                for n in range(duel.count):
+                    session.position = home
+                    session.gets_somewhere()
+                    for monster in [*duel.coming, *(e.eid for e in session.enemies.alive() if e.prefab_id == crota.ANNIHILATOR)]:
+                        session.damage(monster, {}, 1e9)
+                    blade, = duel.blades
+                    self.charge(session, duel.cup)
+                    session.acts.use(blade.sword)
+                    self.assertTrue(blade.own)
+                    session.position = far
+                    session.gets_somewhere()
+                    session.damage(blade.guard, {"hit": True}, 1e9)
+                    self.assertFalse(blade.ready)
+                    session.damage(blade.guard, {}, 1e9)
+                    self.assertTrue(blade.ready)
+                    session.acts.use(session.acts.scene[duel.stands[0]])
+            elif "gatekeepers" in step:
+                duel = session.acts.duel
+                session.acts.use(duel.cup.eid)
+                session.acts.use(duel.blades[0].sword)
+                self.assertTrue(duel.blades[0].own)
+                for monster in list(duel.left):
+                    session.damage(monster, {}, 1e9)
             elif "zone" in step:
                 zone = session.acts.zone
                 with patch("courses.time.monotonic", side_effect=[0, zone.seconds - 1, zone.seconds]):

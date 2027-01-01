@@ -4,7 +4,10 @@
 
 Only for this computer. It listens on 127.0.0.1, asks the running server there as tools/players.py does, and ends with Ctrl+C. Other web pages in the same
 browser cannot use it: every question needs a key that is new at each start and only in the address that is opened here, and the name in the address has to
-be 127.0.0.1. Never make it reachable from elsewhere: it may do everything that the host may. Admins on other computers have the page in the launcher."""
+be 127.0.0.1. Never make it reachable from elsewhere: it may do everything that the host may.
+
+An admin or a moderator elsewhere starts the same on his own computer, while his launcher is logged in at the host: his questions go the way of his game,
+and the host looks at his role each time (server/guest.py, door.py). The page shows what he may do."""
 import argparse
 import http.server
 import json
@@ -18,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location("players_tool", os.path.join(HERE, "players.py"))  # server/players.py has the same name
 tool = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tool)
-MAY = {"list", "reports", "acts", "invites", "invite", "no invite", "kick", "ban", "unban", "mute", "unmute", "reset", "role"}  # not "close"
+MAY = {"list", "reports", "acts", "invites", "invite", "no invite", "kick", "ban", "unban", "mute", "unmute", "reset", "role", "give"}  # not "close"
 LONGEST = 4096
 RULES = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 

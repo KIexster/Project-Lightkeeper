@@ -18,6 +18,8 @@ import sys
 import time
 
 import gate
+import mail
+import rewards
 import watch
 
 HEX = re.compile("[0-9a-f]{64}")
@@ -313,10 +315,11 @@ def log_out(player):
 
 # ---- the host, his admins and moderators ----
 MODERATORS = {"list", "kick", "ban", "mute", "unmute", "reports"}
-ADMINS = MODERATORS | {"unban", "reset", "acts"}
+ADMINS = MODERATORS | {"unban", "reset", "acts", "give"}
 HOSTS = ADMINS | {"invite", "invites", "no invite", "everybody", "role"}
 MAY = {1: MODERATORS, 2: ADMINS, ABOVE: HOSTS}
 SHORT = 24  # hours: the longest ban of a moderator
+GIFT = 100000  # so many of one thing in one letter at most; ours
 
 
 def rank(who):
@@ -357,7 +360,7 @@ def command(wish, by):
         return {"error": "You may not do that."}
     do, why, hours, on = wish["do"], text(wish.get("why")), wish.get("hours"), wish.get("on") is True
     if do == "list":
-        return {"players": [{"id": eid, "name": saved["name"], "characters": characters(eid), "online": eid in here, "role": saved.get("role", "player"),
+        return {"may": sorted(MAY[mine]), "players": [{"id": eid, "name": saved["name"], "characters": characters(eid), "online": eid in here, "role": saved.get("role", "player"),
                              "banned": saved["banned"] if banned(saved) else 0, "muted": saved["muted"] if holds(saved.get("muted")) else 0,
                              "first": saved["first"], "last": saved.get("last", saved["first"])} for eid, saved in known().items()]}
     if do == "acts":
@@ -385,6 +388,8 @@ def command(wish, by):
     one = known().get(who)
     if not one:
         return {"error": "Nobody has this name."}
+    if do == "give":  # also to himself: it is in the list of what was done
+        return give(who, one, wish, why, by)
     if rank(who) >= mine:
         return {"error": "Only somebody above may do that."}
     until = int(time.time() + hours * 3600) if type(hours) in (int, float) and 0 < hours < 1e6 else -1
@@ -418,6 +423,25 @@ def command(wish, by):
         put_out(here[who], sentence("You are banned from this server", until, why) if do == "ban" else "Your login was reset." if do == "reset"
                 else sentence("You have been asked to leave", 0, why))
     return answer
+
+
+def give(who, one, wish, why, by):
+    """Things for all his characters or the one that is called "character", in a letter: he takes them out of it when he likes, also if he is not here now."""
+    item, number = str(wish.get("item")), wish.get("number", 1)
+    if not re.fullmatch(r"[0-9]{1,12}", item) or not rewards.entry("ItemData", item):
+        return {"error": "The game has no item with this number."}
+    if type(number) is not int or not 0 < number <= GIFT:
+        return {"error": f"1 to {GIFT} at once."}
+    avatars = [avatar for avatar in gate.DB.of(who).values() if not wish.get("character") or avatar.get("name") == wish["character"]]
+    if not avatars:
+        return {"error": "There is no such character."}
+    for avatar in avatars:
+        mail.write(avatar, "gift " + secrets.token_hex(8), "A gift", why or "From the team of this server.", {item: number})
+    acts = gate.DB.data.setdefault("acts", [])
+    acts.append({"time": int(time.time()), "by": by.name, "do": "give", "who": one["name"], "why": text(f"{number} x item {item}" + (f" ({why})" if why else "")), "until": 0})
+    del acts[:-ACTS]
+    gate.DB.save()
+    return {"done": True}
 
 
 # ---- the same from the chat, for who is playing ----

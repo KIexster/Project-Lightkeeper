@@ -45,9 +45,17 @@ def letters():
 def send(avatar, name, template, items=None, words=None):
     """A letter of the game's own, by its number in MailTemplateData: the client has the texts. name: each comes only once. words: what stands in them for a
     {word}, as numbers of texts or as they are."""
-    if not template or name in avatar.setdefault("letters", {}):
-        return
-    avatar["letters"][name] = {"template": template, "items": items or {}, "words": words or {}}
+    if template and name not in avatar.setdefault("letters", {}):
+        put(avatar, name, {"template": template, "items": items or {}, "words": words or {}})
+
+
+def write(avatar, name, title, text, items):
+    """A letter in words of our own, as in mail.json, but for him alone"""
+    put(avatar, name, {"title": title, "text": text, "items": items})
+
+
+def put(avatar, name, letter):
+    avatar.setdefault("letters", {})[name] = letter
     import social  # which needs this file itself
     for aid, session in social.sessions.items():
         if session.avatar is avatar:

@@ -34,11 +34,12 @@ dialog::backdrop { background:#0008 } dialog label { display:block; margin:12px 
 <div class="wide"><table><thead><tr><th>Account</th><th>Characters</th><th>State</th><th>Last here</th><th>Role</th><th></th></tr></thead><tbody id="players"></tbody></table></div></section>
 <section><h2>Suspicious events</h2><p class="soft">The server noticed these itself. They are hints, not proof: look before you ban.</p><div id="watch"></div></section>
 <section><h2>Reports from players</h2><div id="reports"></div></section>
-<section><h2>Invites</h2><div class="row"><button class="main" id="one">Invite one person</button><button id="many">Invite many with one code</button></div><div id="invites"></div></section>
-<section><h2>What was done</h2><div id="acts"></div></section>
+<section id="inviting"><h2>Invites</h2><div class="row"><button class="main" id="one">Invite one person</button><button id="many">Invite many with one code</button></div><div id="invites"></div></section>
+<section id="done"><h2>What was done</h2><div id="acts"></div></section>
 </main>
 <dialog id="ask"><form method="dialog"><h2 id="what"></h2><p id="about" class="soft"></p>
 <label id="long">How long <select id="hours"><option value="1">1 hour</option><option value="24">1 day</option><option value="168">1 week</option><option value="720">30 days</option><option value="">Forever</option></select></label>
+<div id="gift" hidden><label>Number of the item in the game's data <input id="item" inputmode="numeric" autocomplete="off"></label><label>How many <input id="number" type="number" min="1" max="100000" value="1"></label></div>
 <label id="reason">Reason, which the player reads <input id="why" maxlength="200" autocomplete="off"></label>
 <div class="row"><button value="yes" class="bad" id="yes"></button><button value="no">Cancel</button></div></form></dialog>
 <script>
@@ -79,12 +80,17 @@ function person(p) {
   const pick = make("select"); pick.ariaLabel = "Role of " + p.name;
   for (const one of ["player", "moderator", "admin"]) { const o = make("option", one); o.selected = one === p.role; pick.append(o); }
   pick.onchange = async () => { const to = pick.value; if (await sure(`Make ${p.name} ${to}?`, { player: "No rights over others.", moderator: "May kick, mute, read reports and ban for up to a day.", admin: "May also ban forever, lift bans and reset logins." }[to], "Change", { why: false })) act({ do: "role", who: p.name, role: to }, `${p.name} is ${to} now.`); else show(); };
-  role.append(pick);
+  role.append(may.has("role") ? pick : make("span", p.role));
   const buttons = make("div", "", "row");
   if (p.online) buttons.append(press("Kick", punish("kick", p.name, `Kick ${p.name}?`, "The player may come back at once.", "Kick")));
   buttons.append(p.muted ? press("Unmute", () => act({ do: "unmute", who: p.name }, `${p.name} may speak again.`)) : press("Mute", punish("mute", p.name, `Mute ${p.name}?`, "Nobody hears or reads this player.", "Mute", { hours: true })));
-  buttons.append(p.banned ? press("Unban", () => act({ do: "unban", who: p.name }, `${p.name} may come in again.`)) : press("Ban", ban(p.name), "bad"));
-  buttons.append(press("Reset login", punish("reset", p.name, `Reset the login of ${p.name}?`, "For somebody who has forgotten the password. All their computers are logged out, and you get a new recovery code to give them.", "Reset", { why: false })));
+  if (!p.banned || may.has("unban")) buttons.append(p.banned ? press("Unban", () => act({ do: "unban", who: p.name }, `${p.name} may come in again.`)) : press("Ban", ban(p.name), "bad"));
+  if (may.has("give")) buttons.append(press("Give item", async () => {
+    $("gift").hidden = false; $("item").value = ""; $("number").value = "1";
+    const a = await sure(`Give ${p.name} an item`, "It comes as a letter in the game, to every character of this account. This is written down.", "Give"); $("gift").hidden = true;
+    if (a) act({ do: "give", who: p.name, item: $("item").value.trim(), number: +$("number").value, ...a }, `${p.name}: the letter is sent.`);
+  }));
+  if (may.has("reset")) buttons.append(press("Reset login", punish("reset", p.name, `Reset the login of ${p.name}?`, "For somebody who has forgotten the password. All their computers are logged out, and you get a new recovery code to give them.", "Reset", { why: false })));
   does.append(buttons); row.append(make("td", p.name), make("td", p.characters.join(", ")), state, make("td", p.online ? "now" : date(p.last)), role, does);
   return row;
 }
@@ -97,7 +103,7 @@ function note(r, accounts) {
   box.append(foot); return box;
 }
 const fill = (id, those, none) => $(id).replaceChildren(...(those.length ? those : [make("p", none, "soft")]));
-let people = [];
+let people = [], may = new Set();
 function list() {
   const find = $("find").value.trim().toLowerCase();
   const those = people.filter(p => [p.name, ...p.characters].some(n => n.toLowerCase().includes(find)));
@@ -106,7 +112,11 @@ function list() {
 }
 async function show() {
   try {
-    const [who, told, acts, codes] = await Promise.all(["list", "reports", "acts", "invites"].map(one => ask({ do: one })));
+    const who = await ask({ do: "list" });
+    if (who.error || !who.players) throw new Error(who.error || "You are not connected to the server. Start the game from the launcher first.");
+    may = new Set(who.may);
+    for (const [id, needs] of [["inviting", "invite"], ["done", "acts"]]) $(id).hidden = !may.has(needs);
+    const [told, acts, codes] = await Promise.all([["reports", { reports: [] }], ["acts", { acts: [] }], ["invites", { invites: {} }]].map(([one, none]) => may.has(one) ? ask({ do: one }) : none));
     people = who.players.sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
     $("state").className = ""; $("state").textContent = `Running. ${people.filter(p => p.online).length} online, ${people.length} accounts.`;
     if (!$("players").contains(document.activeElement)) list();

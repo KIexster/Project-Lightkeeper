@@ -71,6 +71,21 @@ class Watched(unittest.TestCase):
         self.assertEqual([one["time"] for one in found], sorted(one["time"] for one in found))
         self.assertIn("more hits than one shot", players.spoken("/reports", players.HOST))
 
+    def test_gifts(self):
+        gate.DB.data["players"]["b"]["role"] = "moderator"
+        gate.DB.data["acts"] = []
+        wish = {"do": "give", "who": "Ana", "item": "5", "number": 3}
+        with mock.patch.object(players.rewards, "entry", lambda table, item: {"name": 1} if str(item) == "5" else {}), mock.patch.dict(players.here, {"b": self.ben}):
+            self.assertIn("error", players.command(wish, self.ben))  # a moderator may not
+            for bad in {"item": "6"}, {"item": "x"}, {"item": None}, {"number": 0}, {"number": True}, {"number": 10 ** 9}, {"character": "Nobody"}:
+                self.assertIn("error", players.command({**wish, **bad}, players.HOST), bad)
+            self.assertNotIn("letters", gate.DB.data["avatars"]["7"])
+            gate.DB.data["players"]["b"]["role"] = "admin"
+            self.assertEqual(players.command(wish, self.ben), {"done": True})
+        letter, = gate.DB.data["avatars"]["7"]["letters"].values()
+        self.assertEqual(letter["items"], {"5": 3})
+        self.assertEqual([(one["by"], one["do"], one["who"]) for one in gate.DB.data["acts"]], [("Ben", "give", "Ana")])
+
 
 if __name__ == "__main__":
     unittest.main()

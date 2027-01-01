@@ -149,13 +149,28 @@ def crew(key, thing, usual):
     return [prefab for prefab in fights.prefabs(race, thing) or seen.crew(key) or squad(race, key) if fights.known(prefab)]
 
 
+def race_of(things, usual):
+    """The race of the groups that do not say theirs: that of all those who do, or the usual one of the place (docs/frontlines.md)."""
+    named = {race for thing in things.values() if thing["Type"] == "Monster" for race in SQUADS if f"_{race}_" in (thing.get("PrefabID") or "")}
+    return named.pop() if len(named) == 1 else usual
+
+
+@functools.lru_cache(None)
+def groups(script, usual, pattern):
+    """[(prefabs, place)] of those whose name is like this."""
+    things = steps.level(script)
+    usual, found = race_of(things, usual), []
+    for key, thing in sorted(things.items(), key=lambda one: (one[1]["Type"] != "Monster", fights.name(one[1]), one[0])):
+        if thing["Type"] in ("Monster", "BatchSpawn") and re.fullmatch(pattern, fights.name(thing)) and (prefabs := crew(key, thing, usual)):
+            found.append((prefabs, spot(script, thing)))
+    return found
+
+
 @functools.lru_cache(None)
 def waves(script, usual):
     """[[(prefabs, place)]] of a fight: the waves in their order. usual: the race of the place, for a fight in which several are named, or none."""
     found, things = {}, steps.level(script)
-    named = {race for thing in things.values() if thing["Type"] == "Monster" for race in SQUADS if f"_{race}_" in (thing.get("PrefabID") or "")}
-    if len(named) == 1:  # the groups that do not say their race have that of all those who do (docs/frontlines.md)
-        usual, = named
+    usual = race_of(things, usual)
     for key, thing in things.items():
         name = fights.name(thing)
         if thing["Type"] not in ("Monster", "BatchSpawn") or "球" in name and thing["Type"] == "BatchSpawn":  # those bring orbs, not enemies
@@ -393,7 +408,11 @@ class FrontLines(Fights):
         self.waiting = [list(wave) for wave in waves(event(self.number)["etsName"], race)]
         if self.boss and len(self.waiting) > 1:  # he is there from the beginning, and the others come to his help
             self.waiting[0] = self.waiting.pop() + self.waiting[0]
-        self.task = fronttasks.of(self, event(self.number)["etsName"])
+        self.task = fronttasks.of(self, event(self.number)["etsName"], race)
+
+    def hit(self, eid):
+        """He has hit something that is not an enemy. Whether it belongs to the task."""
+        return bool(self.task and self.joined and not self.session.combat.dead and self.task.hit(self.session, eid))
 
     def drop(self):
         """Nothing is left to do here."""
@@ -564,8 +583,10 @@ class Handlers:
         if kind != fronttasks.FLASH:
             return super().cs_Task__SetSpecialTopTask(eid, kind, on, *rest)  # publicevents.py
         front = self.frontlines.front
-        if not on or front and front.task and self in front.task.told:
-            fronttasks.follow(self, on)
+        if front.task:
+            front.task.choose(self, on)
+        elif not on:
+            fronttasks.follow(self, False)
 
     def cs_SetFEReward(self, eid, kind, *rest):
         self.frontlines.choose(eid, kind)

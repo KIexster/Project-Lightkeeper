@@ -1574,7 +1574,7 @@ class Prologue:
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if armed else None):
                         pass
-                    elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.crew.lead.mutated.hit(monster):
+                    elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.frontlines.hit(monster) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if armed else None, self, hit.get(KEY_HIT_POS)):

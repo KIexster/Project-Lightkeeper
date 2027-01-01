@@ -616,6 +616,15 @@ class Tasks(Alone):
             self.wait()
         self.assertTrue(self.mine.alive())
         self.assertEqual((self.device["statusCode"], self.device["Status_enabled"]), (4, 0))
+        seen = [eid for eid, props in self.made.items() if props.get("charid") == "s4620"]
+        self.assertEqual((len(seen), [eid for eid in seen if eid in self.gone]), (2, []))
+        for _ in range(9):
+            self.kill()
+            self.wait()
+            if task := self.mine.front.task:
+                if task.place:
+                    self.session.position = task.place.spot
+        self.assertTrue(all(eid in self.gone for eid in seen))
 
     def test_beacon_after_beacon(self):
         self.session.spaceno = 100301

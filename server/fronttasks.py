@@ -8,6 +8,7 @@ import re
 import time
 import typing
 
+import braziers
 import contracts
 import fights
 import missions
@@ -33,6 +34,7 @@ class Step(typing.NamedTuple):
     foes: tuple = ()  # its waves: each is what the names of the groups are like
     shoot: tuple = ()  # what has to be destroyed, one row after the other: the names, with that of the group they are in
     hold: str = ""  # the name of a place to take
+    look: str = ""  # what else there is to see (SceneModelEffect): what the names are like
 
 
 # Fights that go step by step. Which groups and things belong together is what their numbers say. Ours: where a text leaves it open (docs/frontlines.md)
@@ -44,8 +46,8 @@ PLANS = {
         Step("RSis8BTiMgHcfWQLsH8ged", ("前线米诺陶|刷怪笼4-1",))),
     "RedSea_Frontline_human_03": (  # "Conflux Shutdown"
         Step("dPY9N586m3HzobGgvDjFmN", ("刷怪笼0",)),
-        Step("nzKgLDXXSqHJxwvcTyA8UP", ("刷怪笼1-.", "刷怪笼2-."), hold="通用PVE占领点1"),
-        Step("nzKgLDXXSqHJxwvcTyA8UP", ("刷怪笼3-.", "刷怪笼4-."), hold="通用PVE占领点2"),
+        Step("nzKgLDXXSqHJxwvcTyA8UP", ("刷怪笼1-.", "刷怪笼2-."), hold="通用PVE占领点1", look="场景模型特效-装置[12]"),
+        Step("nzKgLDXXSqHJxwvcTyA8UP", ("刷怪笼3-.", "刷怪笼4-."), hold="通用PVE占领点2", look="场景模型特效-装置[12]"),
         Step("8hVnRP4uB8bN9HqvZCfSRA", shoot=("可破坏物",)),
         Step("wYFzyTT24orMe3Va8FxTbB", ("前线米诺陶|刷怪笼5-1",))),
     "JSM_Frontline_icefield_02": (  # "Teleportation Ritual"
@@ -225,6 +227,7 @@ class Plan(Hold):
         self.front, self.script, self.race, self.steps = front, script, race, PLANS[script]
         self.made, self.told, self.changed, self.asked, self.place = {}, {}, {}, set(), None
         self.key = self.thing = None
+        self.scenery = {}  # session -> (space, [entities])
         self.number, self.broken, self.targets = -1, set(), {}  # targets: session -> (space, {entity: its key in the script})
         self.go_on()
 
@@ -266,8 +269,14 @@ class Plan(Hold):
     def show(self):
         """What has to be destroyed, for everybody who is there and does not have it yet."""
         import frontlines
+        things, step = steps.level(self.script), self.steps[self.number]
         for lines in self.front.people:
             one = lines.session
+            if step.look and lines.there() and self.scenery.get(one, (None,))[0] != one.space_id:
+                self.scenery[one] = one.space_id, [one.create_in_space("SceneModelEffect", {
+                    **{name: thing["Property"][name] for name in (*braziers.SHOWS, "materialIDOnCreate") if thing["Property"].get(name) not in (None, "")}, "belongEtsName": self.script, "entityKey": key, "instanceID": key, "createTime": time.time(),
+                    "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0]}, frontlines.spot(self.script, thing))
+                    for key, thing in things.items() if thing["Type"] == "SceneModelEffect" and re.fullmatch(step.look, fights.name(thing))]
             if not lines.there() or self.row is None:
                 continue
             if self.targets.get(one, (None,))[0] != one.space_id:
@@ -301,6 +310,11 @@ class Plan(Hold):
             if one.space_id == space:
                 for eid in there:
                     one.remove_entity(eid)
+        for one, (space, there) in self.scenery.items():
+            if one.space_id == space:
+                for eid in there:
+                    one.remove_entity(eid)
+        self.scenery = {}
         for one, (eid, space) in self.made.items():
             if one.space_id == space:
                 one.remove_entity(eid)

@@ -79,6 +79,8 @@ GROWS = {
     "177": (PRECISE_HIT, None, "num_2", SHORT, ALL),
     "208": (KILL, None, "num_2", "num_3", ALL),
     "e213": (KILL, None, 1, RELOAD, ALL),
+    "109": (HIT, None, 5, 2.0, ALL),  # Zen Moment
+    "ot101": (KILL, None, 1, "num_3", ALL),
     # Of mythic weapons, with the names of perkProParams; more in mythics.py
     "360": (KILL, "damage", "layer", "time", ALL),
     "370": (KILL, "damageRatio", "maxStackNum", "buffDuration", ALL),
@@ -208,6 +210,40 @@ class Perks:
         self.session.mythics.reset()
         self.session.upgrades.reset()
         self.session.blades.fires = []
+        self.super = False  # whether he was in one
+        self.worn = {}  # slot -> (uid, its perks), as of the last tick
+
+    def forget(self, uid, gone=None):
+        """He has put this weapon back into his bag: whatever was counted for it is over. gone: only what these perks had."""
+        session = self.session
+        if gone is None and uid in session.arms.second:
+            weapon = session.weapons.get(uid, {}).get("weaponID")
+            session.arms.leave(uid, arms.way(weapon)[0])
+        for part in (self, session.arms, session.mythics, session.upgrades, session.exotics):
+            for name, kept in vars(part).items():
+                if name == "known" or not isinstance(kept, (dict, set)):
+                    continue
+                for key in [key for key in kept if key == uid and gone is None or isinstance(key, tuple) and key[0] == uid and (
+                        gone is None or str(key[1]).split(" ")[0] in gone)]:
+                    kept.remove(key) if isinstance(kept, set) else kept.pop(key)
+
+    def tick(self):
+        """Ten times a second: another perk, node or part of a weapon that he has with him counts at once."""
+        session, worn, form = self.session, {}, bool(self.session.abilities.form)
+        if self.super and not form:
+            for uid, known in self.all:
+                if "190" in known:
+                    self.until[uid, "190"] = time.monotonic() + known["190"]["num_0"]
+        self.super = form
+        for slot, ammo in list(session.ammo.items()):
+            uid, known = ammo[0], self.of(ammo[0])
+            worn[slot] = uid, known
+            before = self.worn.get(slot)
+            if before and before[0] == uid and before[1] is not known:
+                self.forget(uid, before[1].keys() - known.keys())
+                if slot == session.slot and slot in session.equipped:
+                    session.abilities.hold(ammo[1])
+        self.worn = worn
 
     # ---- which there are ----
     def of(self, uid, rival=False):
@@ -302,9 +338,13 @@ class Perks:
         return bool(p and uid == self.hand and self.aims is not None and now - max(self.aims, self.fired) >= p["num_0"])
 
     def full(self):
-        """Whether nobody else fits into his fireteam. Alone nobody is one."""
+        """Whether nobody else fits into his fireteam. Who has none at all lacks nobody, outside of the activities for several: a picture of the live game
+        has Trinklieder (633) and its second resonance with a single player in the Training Ground."""
+        mates = self.company(None, fallen=True)
+        if not self.session.dungeon and not mates and not self.session.strikes.fireteam.mates():
+            return True
         most = finder.rules(self.session.strikes.gameplay).get("maxTeamAvatarNum") if self.session.dungeon else TRIO
-        return len(self.company(None, fallen=True)) + 1 >= max(2, most or TRIO)
+        return len(mates) + 1 >= max(2, most or TRIO)
 
     def share(self):
         """He has killed an enemy: that counts for the teammates near him, too."""
@@ -381,6 +421,10 @@ class Perks:
             more += p["num_0"] * (not weak and away <= combat.NEAR) + p["num_1"] * (weak and away > combat.NEAR)
         if p := n("283"):  # Point-Blank
             more += (p["num_0"] - 1.0) * max(0.0, 1.0 - away / combat.NEAR)
+        if (p := n("190")) and blast and self.until.get((uid, "190"), NEVER) > now:  # Unstoppable: after a Super
+            more += p["num_0" if p["num_0"] < 1 else "num_1"]
+        if (p := n("285")) and weak:
+            more += p["num_1"] * self.calmer(p, now)
         if p := n("163"):  # Surrounded
             more += p["num_1"] * (len(session.nine.gifts.near(session.position, combat.NEAR)) >= p["num_0"])
         # how he is
@@ -403,7 +447,7 @@ class Perks:
             more += p["num_0"]
         if (p := n("633")) and self.full():  # Trinklieder: and the more of them still have their shields
             mates = self.company(None, fallen=True)
-            more += p["num_0"] + p["num_1"] * sum(not one.combat.dead and one.combat.life.get("shield", 0) > 0 for one in mates) / len(mates)
+            more += p["num_0"] + p["num_1"] * sum(not one.combat.dead and one.combat.life.get("shield", 0) > 0 for one in mates) / max(1, len(mates))
         if (p := n("635")) and combat.table("WeaponData").get(session.weapons[uid]["weaponID"], {}).get("elementType") == (
                 combat.table("RoleData").get(session.characters.role, {}).get("elementType")):  # Conjugation
             more += p["num_0"]
@@ -728,6 +772,10 @@ class Perks:
     def fighting(self, now):
         """For how many seconds he has been in a fight, 0 without one."""
         return now - self.fight if now - self.last < FIGHT else 0.0
+
+    def calmer(self, p, now):
+        """285: how often it counts. OURS: that it takes as long for each as for a fight to be over."""
+        return min(int(p["num_3"]), 1 + int(self.fighting(now) / FIGHT)) if self.fighting(now) else 0
 
     def standing(self, now):
         """Whether he does not move."""

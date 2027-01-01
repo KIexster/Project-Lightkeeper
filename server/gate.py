@@ -126,6 +126,7 @@ import traits
 import training
 import den
 import banner
+import glances
 import goals
 import triumphs
 import trove
@@ -412,6 +413,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.fittings, self.handling = fittings.Fittings(self), handling.Handling(self)
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
         self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
+        self.glances = glances.Glances(self)
         self.playercard = playercard.PlayerCard(self)
         self.mentor = mentor.Mentor(self)
         self.clan, self.hunt, self.wish = clan.Clan(self), hunt.Hunt(self), wish.Wish(self)
@@ -2150,9 +2152,11 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.bonfire.tick()
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
+                    s.perks.tick()
                     s.abilities.tick(time.monotonic())
                     s.blades.tick(time.monotonic())
                     s.buffs.tick(time.monotonic())
+                    s.glances.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.frontlines.tick(time.monotonic())
                     s.publicevents.tick(time.monotonic())

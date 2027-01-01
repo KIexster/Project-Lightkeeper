@@ -139,7 +139,7 @@ class Mythics:
             more += p["ratio"]
         if (p := n("633resonance")) and magazine.full():  # OURS: the share of the teammates who are that well
             mates = magazine.company(None, fallen=True)
-            more += p["ratio3"] * sum(well(one) > p["hpRatio"] for one in mates) / len(mates)
+            more += p["ratio3"] * sum(well(one) > p["hpRatio"] for one in mates) / max(1, len(mates))
         if p := n("269"):
             ills = min(int(p["maxCount"]), self.ills(uid, monster))
             more += p["ratio"] * ills + known.get("269resonance02", {}).get("ratio", 0.0) * (weak and ills >= 3)

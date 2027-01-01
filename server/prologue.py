@@ -1234,14 +1234,30 @@ class Prologue:
             self.show_ammo(slot)
 
     def take(self, slot, uid):
-        """Another weapon in this slot."""
-        self.equipped[slot] = uid, self.weapons[uid]["weaponID"]
+        """Another weapon in this slot. Whatever the one before had is over, and if it was in his hands he has the new one there at once: the client does
+        not say OnSetWeapon for it, so he would go on with the blows and the perks of the old one until he changed slots."""
+        before, self.equipped[slot] = self.equipped.get(slot), (uid, self.weapons[uid]["weaponID"])
+        if before and before[0] != uid:
+            self.perks.forget(before[0])
         if self.ammo:  # they are loaded, so this is not Haven
             weapon = self.equipped[slot][1]
+            self.perks.forget(uid)
+            self.perks.stowed[uid] = time.monotonic()  # until he draws it
             self.ammo[slot] = [*self.equipped[slot], *self.others.pvp.filled(weapon, *magazine(weapon))]
             self.show_ammo(slot)
             if slot == self.slot:
+                self.hold(slot)
                 self.draw(slot)
+        elif slot == (self.slot or next(iter(self.equipped))):
+            self.abilities.hold(self.equipped[slot][1])
+
+    def hold(self, slot):
+        """He has the weapon of this slot in his hands."""
+        self.slot = slot
+        self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
+        self.perks.swap(slot)
+        if not self.beginner and slot in self.equipped:
+            self.abilities.hold(self.equipped[slot][1])
 
     def learn(self, skill):
         """A new ability: its button gets it (see `later` of skills). It comes with the sword."""
@@ -1282,11 +1298,7 @@ class Prologue:
             slot = strikes.HAND
         elif self.others.pvp.arsenal:
             slot = "kinetic"
-        self.slot = slot
-        self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
-        self.perks.swap(slot)
-        if not self.beginner and slot in self.equipped:
-            self.abilities.hold(self.equipped[slot][1])
+        self.hold(slot)
 
     def cs_Weapon__OnReloadEnd(self, eid, slot, *rest):
         if slot in self.ammo:

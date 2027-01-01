@@ -452,8 +452,9 @@ native("614", "after a kill with little health", 1 + V("614", "num_1"), 1 + V("6
 native("636", "bullets for a kill", round(SIZE0 * V("636", "num_0")), round(SIZE0 * V("636et1", "num_0")), rounds(KILL, 2))
 native("404", "alone", 1 + V("404", "num_0"), 1 + V("404et1", "num_0"), HIT)
 native("404", "rate, alone", V("404", "num_0"), V("404et1", "num_0"), rate)
-for name in ("169", "402", "633"):
+for name in ("169", "402"):
     native(name, "alone (it needs others)", 1.0, 1.0, WEAK)
+native("633", "alone he lacks nobody", 1 + V("633", "num_0"), 1 + V("633et1", "num_0"), HIT)
 def cracked(s):
     s.perks.shield = [clock[0]] * 4
 

@@ -254,7 +254,7 @@ class Crossing(Gatekeepers):
         self.cup.lay()
         team = len(session.crew.members())
         self.count = ALONE if team < 2 else min(SWORDS, team)
-        self.came = self.placed = 0
+        self.came = self.placed = self.fallen = 0
         self.blades, self.coming, self.across, self.lying = [], set(), set(), []  # across: who has come over, and may walk about there
         for key in self.stands:
             session.acts.set(key, {})
@@ -284,8 +284,9 @@ class Crossing(Gatekeepers):
             self.came += 1
 
     def knight(self):
-        """One more goes to the totems."""
-        self.bring(random.choice(self.knights))
+        """One more goes to the totems. Not if all but one have left: then they come with the bearers only (more)."""
+        if len(self.session.crew.members()) > 1:
+            self.bring(random.choice(self.knights))
         self.session.later(KNIGHTS, self.session.step, self.knight)
 
     def use(self, eid, who):
@@ -323,7 +324,8 @@ class Crossing(Gatekeepers):
     def gone(self, enemy):
         if enemy.eid in self.coming:
             self.coming.discard(enemy.eid)
-            self.blades.append(Blade(self, self.relics[len(self.blades) % len(self.relics)], tuple(enemy.pos)))
+            self.blades.append(Blade(self, self.relics[self.fallen % len(self.relics)], tuple(enemy.pos)))
+            self.fallen += 1
         for blade in self.blades:
             if blade.guard == enemy.eid:
                 blade.ready = True

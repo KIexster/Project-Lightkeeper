@@ -12,6 +12,7 @@ import time
 
 import combat
 import crew
+import lines
 import missions
 import prologue
 import shields
@@ -332,7 +333,7 @@ class Darkness:
             self.session.set_props(self.session.strikes.data, {"darknessWipeOutStartTime": 0.0, "darknessWipeOutConfCountDown": 0})
 
 
-RETURN_SECONDS, RETURN_NODE = 90, "crotaReturn"  # local window shared by the players behind the portal
+RETURN_SECONDS, RETURN_NODE = 90, lines.ALONE + "CrotaReturn"  # local window shared by the players behind the portal; only they see it
 
 
 class Portal:

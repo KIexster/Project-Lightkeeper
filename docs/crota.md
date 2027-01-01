@@ -75,6 +75,7 @@ they come from the level script. That has one rune at each of the four chains of
 four runes at the gate are all different and show from the start, and each Knight brings one of those that are left.
 
 **Ours in both forms**: one Knight after the other, one Wizard after the other, and a line on the left of the screen that tells each player what to do next.
+A line of his own has a node that begins with `own` (`lines.ALONE`); every other line of the host goes to all (`Crew.set`), so it is sent to the host only.
 **Missing**: three rooms at the same time, and the second round when Ir Yut survives.
 
 **Harder form (200607)**: its list has the seven Knights with runes and the six bearers of swords. It was

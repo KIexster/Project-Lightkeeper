@@ -17,6 +17,7 @@ import re
 
 import combat
 import crota
+import lines
 import missions
 import strikes
 
@@ -57,8 +58,9 @@ WINDOW, CLOCK = 120.0, "irYutDamage"  # local seconds per opening, as for Issaki
 
 
 def clear_clock(session):
-    for player in session.crew.members():
-        player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", CLOCK], None)
+    """Only once: she dies, and then the next step begins. The client reports an error for a line that is not there. The guests get it from the host (Crew.set)."""
+    if CLOCK in session.crew.lines:
+        session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", CLOCK], None)
 
 
 def opening(acts):
@@ -79,8 +81,7 @@ def opening(acts):
             session.strikes.lost()
 
     text = "Damage Ir Yut before the phantoms arrive." if first else "Defeat Ir Yut before time runs out."
-    for player in session.crew.members():
-        strikes.objective(player, CLOCK, "The Deathsingers", text, 0, 1, False, seconds=WINDOW)
+    strikes.objective(session, CLOCK, "The Deathsingers", text, 0, 1, False, seconds=WINDOW)
     session.later(WINDOW, session.step, close)
 
 
@@ -188,7 +189,7 @@ class Blade(Sword):
 
 class Told:
     """What stands on the left of the screen in a part of the raid: each player sees what he can do next. Ours"""
-    NODE, TITLE, told = "crotaSwords", "The Bridge", None  # told: player -> what he sees
+    NODE, TITLE, told = lines.ALONE + "Swords", "The Bridge", None  # told: player -> what he sees
 
     def watch(self):
         """What they have and what is there change in many places, so this looks by itself."""
@@ -199,13 +200,13 @@ class Told:
             if self.told.get(player) != (text, done):
                 self.hush(player)
                 self.told[player], self.nodes[player] = (text, done), f"{self.NODE}{next(numbers)}"  # the client does not show another text in the same node
-                strikes.objective(player, self.nodes[player], self.TITLE, text, done, total)
+                player.crew.later(strikes.objective, player, self.nodes[player], self.TITLE, text, done, total)
         self.session.later(0.5, self.session.step, self.watch)
 
     def hush(self, player):
         """His line goes."""
         if node := self.nodes.pop(player, None):
-            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", node], None)
+            player.crew.later(player.set_attr, player.avatar_id, ["Task_taskUIControlNodes", node], None)
 
     def quiet(self):
         for player in self.session.crew.members():

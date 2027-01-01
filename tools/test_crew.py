@@ -16,6 +16,8 @@ import contracts  # noqa: E402
 import cordon  # noqa: E402
 import courses  # noqa: E402
 import crew  # noqa: E402
+import crota  # noqa: E402
+import deathsingers  # noqa: E402
 import enemies  # noqa: E402
 import fireteams  # noqa: E402
 import gate  # noqa: E402
@@ -99,6 +101,47 @@ class Crew(Players):
         self.assertEqual((self.b.space_id, self.b.dungeon, chat.place(self.b)), (self.a.space_id, PIT, chat.place(self.a)))
         self.assertNotEqual(chat.place(self.c), chat.place(self.a))
         self.assertEqual(len(self.b.crew.members()), 2)
+
+    def test_lines(self):
+        """In a part of a raid each player has a line of his own. The others do not see it, and it goes with him."""
+        def lines(one):
+            """{node: text} on his screen, from what his client has heard. One that is taken away must be there: the client reports an error otherwise."""
+            there = {}
+            for method, body in one.heard:
+                for item in gate.pb_parse(body).get(3, []) if method == "update_aoi_props" else []:
+                    item = gate.pb_parse(item)
+                    if b"Task_taskUIControlNodes" in item.get(6, [b""])[0] and len(item[6]) == 1:  # not a step of its counter
+                        if item.get(1, [None])[0] == gate.PROP_DELETE:
+                            del there[item[2][0]]
+                        else:
+                            there[item[2][0]] = next(text for text in (b"host's", b"guest's", b"for all") if text in body)
+            return sorted(there.values())
+
+        told, texts = deathsingers.Told(), {self.a: "host's", self.b: "guest's"}
+        told.session, told.next, self.a.later = self.a, lambda player: (texts[player], 0, 1), lambda *args: None
+        told.watch()
+        self.assertEqual(lines(self.b), [])  # he is still loading
+        self.arrive()
+        self.assertEqual((lines(self.a), lines(self.b)), ([b"host's"], [b"guest's"]))
+        texts[self.b] = "guest's second"
+        told.watch()
+        self.assertEqual((lines(self.a), lines(self.b)), ([b"host's"], [b"guest's"]))
+        strikes.objective(self.a, deathsingers.CLOCK, "", "for all", 0, 1)
+        self.assertEqual(lines(self.b), [b"for all", b"guest's"])
+        deathsingers.clear_clock(self.a)
+        deathsingers.clear_clock(self.a)  # the next step begins
+        self.assertEqual(lines(self.b), [b"guest's"])
+        strikes.objective(self.a, crota.RETURN_NODE, "", "host's", 90, 90)  # he is behind Crota's portal, the guest is not
+        strikes.progress(self.a, crota.RETURN_NODE, 80, 90)
+        self.assertEqual(lines(self.b), [b"guest's"])
+        self.a.set_attr(self.a.avatar_id, ["Task_taskUIControlNodes", crota.RETURN_NODE], None)
+        strikes.objective(self.a, "warning", "", "for all", 0, 1)
+        self.b.crew.leave()
+        self.assertEqual(lines(self.b), [])  # he takes none of them home
+        self.assertEqual(lines(self.a), [b"for all", b"host's"])
+        self.a.set_attr(self.a.avatar_id, ["Task_taskUIControlNodes", "warning"], None)
+        told.quiet()
+        self.assertEqual(lines(self.a), [])
 
     def test_what_he_missed_on_the_way(self):
         thing = self.thing(self.a)

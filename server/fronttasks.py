@@ -91,6 +91,9 @@ def of(lines, script, race="Fallen"):
     if script == "JSM_Frontline_campus_03" and steps.level(script):
         import fronttransport  # which needs this file itself
         return fronttransport.Transport(lines.front, race)
+    if script == "JSM_Frontline_station_01" and steps.level(script):
+        import fronttraps
+        return fronttraps.Traps(lines.front, race)
     if script == "JSM_Frontline_station_Boss_01" and steps.level(script):
         import frontboss
         return frontboss.Boss(lines.front, script, race)
@@ -403,7 +406,11 @@ class Plan(Hold):
         if not session.position or math.dist(session.position, frontlines.spot(self.script, thing)) > NEAR:
             return
         self.used = True
-        gone = {key for key, ray in self.rays.items() if re.fullmatch(step.off, fights.name(ray))}
+        self.switch_off(step.off)
+
+    def switch_off(self, pattern):
+        """Lasers with such a name, for everybody."""
+        gone = {key for key, ray in self.rays.items() if re.fullmatch(pattern, fights.name(ray))}
         self.rays = {key: ray for key, ray in self.rays.items() if key not in gone}
         for one, (space, there) in self.beams.items():
             for eid in [eid for eid, key in there.items() if key in gone]:

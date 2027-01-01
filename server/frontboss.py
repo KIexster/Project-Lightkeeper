@@ -49,6 +49,7 @@ class Boss(Plan):
         prefab, self.parts = BOSSES[script]
         self.captain = fugitive.Fugitive(front, prefab)
         self.guards = {}  # the key in the script of those who protect him now, or have the bomb -> where they are
+        self.came = {}  # the same key -> (prefab, where he came)
         self.bombs, self.there = None, False  # there: whether he is where he goes in this part
         self.cannons, self.struck = None, False  # struck: one of them has hit him
         super().__init__(front, script, race, [part.step for part in self.parts])
@@ -87,14 +88,24 @@ class Boss(Plan):
             self.guards = {key: frontlines.spot(self.script, thing) for key, thing in steps.level(self.script).items()
                            if thing["Type"] == "Monster" and re.fullmatch(who, fights.name(thing))}
             things = steps.level(self.script)
+            self.came = {key: (things[key]["PrefabID"], tuple(place)) for key, place in self.guards.items()}
             self.front.crowds += [self.captain.bring([things[key]["PrefabID"]], place, {"belongEtsName": self.script, "entityKey": key, "instanceID": key})
                                   for key, place in self.guards.items()]
+
+    def names(self, prefabs, place):
+        """The properties by which the client knows an enemy of the script. Of those who have something to do here several are alike and come at the same place:
+        when they come once more, each is one who is not there."""
+        there = {group.props.get("entityKey") for group in self.front.crowds}
+        for key, (prefab, spot) in self.came.items():
+            if key in self.guards and key not in there and list(prefabs) == [prefab] and tuple(place) == spot:
+                return {"belongEtsName": self.script, "entityKey": key, "instanceID": key}
+        return frontbeams.names(self.script, prefabs, place)
 
     def living(self, alive):
         """{key: enemy} of his guards, and whether one comes once more because whoever had him is gone."""
         return {group.props["entityKey"]: enemy for group in self.front.crowds for enemy in group.members
                 if enemy in alive and group.props.get("entityKey") in self.guards}, any(
-            frontbeams.names(self.script, *group).get("entityKey") in self.guards for wave in self.front.waiting for group in wave)
+            self.names(*group).get("entityKey") in self.guards for wave in self.front.waiting for group in wave)
 
     def protected(self, alive):
         """Whether something still protects him. Who has the bomb leaves it where he dies."""

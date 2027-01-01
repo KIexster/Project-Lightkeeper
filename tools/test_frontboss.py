@@ -278,6 +278,25 @@ class Kiiros(Boss):
         self.assertEqual([self.there(kind, one) for one in both for kind in ("InteractWeaponEntity", "InteractSubmitorEntity", "SceneModelEffect")], [[]] * 6)
         self.assertNotEqual(ben.slot, "hand")
 
+    def test_a_punch_does_not_break_the_shield(self):
+        """Nor any other ability, though he has a cannon in his hands. An empty cannon lies where it was, and is full again."""
+        self.opens(self.ana)
+        self.take(self.ana)
+        self.ana.abilities.spells["5"] = 1
+
+        def hits(number):
+            self.ana.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.ana.avatar_id, [[self.ana.avatar_id.decode(), prologue.CMD_HIT, {
+                combat.KEY_ID: number, 0: [{prologue.KEY_TARGET_ID: self.boss().eid.decode(), combat.KEY_HIT_POS: list(self.boss().pos)}]}]])
+        hits("5")
+        self.assertFalse(self.task.struck)
+        self.ana.ammo[self.ana.slot][2] = 0
+        self.wait()
+        self.assertEqual(self.task.cannons.held, {})
+        self.take(self.ana)
+        self.assertEqual(self.ana.ammo[self.ana.slot][2], 99)
+        hits("6")
+        self.assertTrue(self.task.struck)
+
     def test_a_cannon_is_as_good_as_his_own_weapons(self):
         self.opens(self.ana)
         self.take(self.ana)
@@ -322,6 +341,22 @@ class Kiiros(Boss):
         ben.frontlines.hit(self.boss().eid)
         self.wait()
         self.assertFalse(self.boss().immune)
+
+    def test_those_with_a_cell_come_once_more(self):
+        """Whoever has the enemies leaves. They are still those with a cell, and it does not fall."""
+        ben = self.player("2")
+        self.watch(ben)
+        ben.position = self.ana.position
+        self.wait()
+        keys = set(self.task.guards)
+        for enemy in self.shanks():
+            enemy.pos = [enemy.pos[0] + 5, *enemy.pos[1:]]
+        self.go_away(self.ana)
+        self.ana = ben
+        for _ in range(30):
+            self.wait(1)
+            self.assertIsNone(self.task.batteries.spot)
+        self.assertEqual(set(self.task.living(ben.frontlines.alive())[0]), keys)
 
 
 if __name__ == "__main__":

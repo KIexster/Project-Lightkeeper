@@ -589,10 +589,7 @@ class Prologue:
             self.to_come = list(step.get("help", []))
             self.show_fight(step["fight"])
         elif "hold" in step:
-            text = step["text"]
-            if "totems" in step and len(self.crew.members()) > 1:
-                text = "Hold both totems at the same time for 12s. One player per side."
-            self.start_node(NODE_TARGET_POS, self.quest, text, **target(step["at"], 1))
+            self.start_node(NODE_TARGET_POS, self.quest, step["text"], **target(step["at"], 1))
             self.later(step["hold"], self.step, self.held)
         for wait, enemies in step.get("waves", ()):
             self.later(wait or 0.1, self.step, functools.partial(self.reinforce, enemies))

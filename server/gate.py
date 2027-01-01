@@ -122,6 +122,7 @@ import strikes
 import synthesis
 import talents
 import telesto
+import timers
 import traits
 import training
 import den
@@ -2121,6 +2122,8 @@ class GateUdp(asyncio.DatagramProtocol):
                             s.camps.part()
                         finally:
                             del self.sessions[key]
+                            timers.stop(s)
+                            s.others.forget()
                         continue
                     if s.over and not s.crew.empty:
                         continue
@@ -2162,3 +2165,4 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.others.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"tick: error {type(e).__name__}: {e}\n{traceback.format_exc()}")
+            s = None  # else the last one who leaves would stay until the next one comes

@@ -14,8 +14,35 @@ way for one player, which should help less the more players there are. How the p
 
 **The harder form (200103, 200203, 200303)** runs on the same three files. Its level scripts are of the same places and have other names for some
 things (`courses.Script.called`). Before, its steps were worked out by `missions.py` alone: no portals, no screens, and Issakis behind a wall.
-**Missing there** ([guide](https://www.youtube.com/watch?v=MoVkISMbXNk)): codes that the two sides enter in turn, dot by dot (15:13); three shock waves in a
-row (24:33).
+**The shock waves of Issakis, harder form** (`tabernacle.ROW`): three right after each other each time, and tall ones from the first round on (first video
+24:33-26:03, [the other one](https://www.youtube.com/watch?v=KHZuWgxXDvw) 31:00). Ours: 1.5 seconds from one to the next. A jump takes 1.05 seconds in the game,
+so who is alone gets over all three without any ability. The line on the left counts them; it says
+"Jump now!" 0.8 seconds before each wave (`AHEAD`, also in the normal form), as a jump is in the air from 0.1 to 1.05 seconds after the button. Who misses
+all three loses 450 of 750 with our damage, so nobody dies of it with a full shield.
+
+**The passcodes of The Menace Above, harder form** (`codes.py`, `nodes`). The client has all of it (`RaidHopePortalScreen`: `inHardMode`, `graphicTagShowTime`,
+`randomGraphicTagIdx`, `loopShowDt`): the two parts of a sign appear one after the other, each on its own node below the big screen, two nodes at the gate
+(`teachScreen`) and four in a control room, where the other two belong to the other room ([this video](https://www.youtube.com/watch?v=MoVkISMbXNk)
+12:49-15:37). They have to be entered in that order; a right one too early, a wrong one or too long a wait after the first drops the team, also at the gate
+([this one](https://www.youtube.com/watch?v=KHZuWgxXDvw) 19:07-20:54).
+
+- Ours: two seconds from node to node, 30 seconds for the second part, and that the other room always enters its own in time, since here one team goes into both
+  rooms, one after the other. So who is alone only has to keep to the order of his own two.
+- **In the middle** there are two big screens and eight terminals, every part of a sign once. When those inside are done, those outside enter all four parts of the
+  two signs there, again in the order of the nodes (first video 14:33-15:37, second 22:00-24:44), and the way to the others is free. Ours: here it comes once in
+  each round, between the two rooms, and opens the way to the second one; 30 seconds from one part to the next, 60
+  for somebody alone, as the hall is wide; who guards the terminals
+  (`Z3-图案守卫怪1` to `4`): a Dreg and a Vandal each.
+- **180 seconds** (`menace.Clock`) from the portal until the circuit breakers of the control room are gone, else the team dies (first video 12:29, second 25:09).
+  The client shows it beside the objective (`timeLimit` and `showTimeLimit` of `Task.StartEtsTaskNode`), and the line of the passcode, which covers that one,
+  has it, too. Both say since when (`st`), so who joins later or comes back sees what is really left. In rounds 2 and 3 our rooms have only the passcode, so it is for that. Ours: who is alone has 360; when it is over it begins again with the step
+  where they are, and what was entered of a passcode is gone; those in the middle have the clock of their signs only.
+
+**The Heavy Shanks of Break In.** The last fight has a large one and two Spread champions ([12:24](https://www.youtube.com/watch?v=R-v2oYW-b1I&t=744s)).
+In the harder form these come in the second round, while two players are shut in, and nobody has to beat them there
+([8:43-9:25](https://www.youtube.com/watch?v=MoVkISMbXNk&t=523s)). At the end there are two large ones, and champions
+([18:06](https://www.youtube.com/watch?v=KHZuWgxXDvw&t=1086s)). That it is two champions there, too, and which of them stands where, is ours. In the video the two
+large ones have a Void shield; here it is Void or Solar, as with all elites of this raid.
 
 **The battery of Break In, harder form** (`breakin.Load`, from [this video](https://www.youtube.com/watch?v=MoVkISMbXNk) 1:33-5:44). After the bridge is
 there somebody takes the battery in front of it across and puts it into the door in the middle of the other side, which then opens. Each second with it
@@ -24,8 +51,11 @@ beside its card puts it down. On the ground it must not stay for more than ten s
 altar of this side is charged, too. In each round there are two circuit breakers (the level script has six), so it takes two Scorch Cannons.
 
 - Ours: one less each second; who is alone is charged by the battery only, and it may lie there as long as he needs: with two stops he is across in 36 seconds
-  (walked with the keys). The altars need not be held while somebody crosses, since our whole team goes across; that the two on the other side are shut in
-  (5:04) is missing. When he who carries it dies, it lies there for the others.
+  (walked with the keys). The altars need not be held while somebody crosses, since our whole team goes across. When he who
+  carries it dies, it lies there for the others.
+- **Shut in** (`breakin.Shut`, the same video 4:50-5:55): while the two circuit breakers of a round are to be destroyed, the door in the middle and the two at the
+  sides are closed as soon as all who stand are inside. With the breakers gone they open. Ours: who comes back from the dead does so outside, and then the doors open
+  again until he is in; and at the end the one in the middle opens, too (in the video only those at the sides), as the last fight is behind it.
 - **Putting things down**: the client shows that button only if `InteractAvatar_transformID` is set, and then says `InteractAvatar.ExitTransform`. Before, nobody
   could put down a battery, also not in The Menace Above and in Lift Chase, and it was seen twice, in his hands and above its base.
   Who is in the air leaves it on the last ground that he had, who has died where his Ghost is. If nobody takes it for 90 seconds (ours), it is at its

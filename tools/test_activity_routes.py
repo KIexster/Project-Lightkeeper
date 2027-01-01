@@ -1393,7 +1393,7 @@ class Routes(unittest.TestCase):
                     parts.refresh()
                     self.assertFalse(parts.drops)
             elif "code" in step:
-                for terminal in list(session.acts.code.right):
+                for terminal in [eid for _, eid in session.acts.code.order] or list(session.acts.code.right):
                     session.acts.use(terminal)
                 self.assertTrue(session.acts.code.done)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
@@ -1926,6 +1926,67 @@ class Routes(unittest.TestCase):
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.own)
 
+    def test_time_of_a_control_room(self):
+        """The harder form: 180 seconds from the portal until the circuit breakers are gone, over several steps, and seen beside each objective."""
+        async def go():
+            session = player()
+            session.strikes.requested = 1040201
+            session.strikes.tick(0)
+            list(session.strikes.plan)
+            session.strikes.arrive()
+            story, runs = session.story, []
+            for k, step in enumerate(story):
+                if "clock" in step and "clock" not in story[k - 1]:
+                    runs.append([k])
+                elif "clock" in step:
+                    runs[-1].append(k)
+            self.assertEqual([len(run) for run in runs], [5, 5, 1, 1, 1, 1])
+            self.assertTrue(all("UniversalPortal" == missions.script(200203)[story[run[0] - 1]["sets"][0][0]]["Type"] for run in runs))
+            self.assertTrue(all("breaks" in story[run[-1]] for run in runs[:2]) and all("code" in story[run[-1]] for run in runs[2:]))
+            now, timers, nodes = [1000.0], [], []
+            began = []  # who comes later is told the same, and has to see what is left then
+
+            def call(name, *args, **more):
+                if name == "Task.StartEtsTaskNode":
+                    nodes.append(args[2].get("timeLimit"))
+                    began.append(args[2].get("st"))
+            session.entity_call = call
+            session.later = lambda seconds, step, what: timers.append((seconds, what))
+            with patch.object(menace.time, "monotonic", lambda: now[0]), patch.object(session.crew, "wipe") as wipe:
+                session.next_step(runs[0][0] - 1)
+                self.assertEqual((session.acts.clock, nodes[-1]), (None, None))
+                session.next_step()
+                alone = menace.LIMIT * menace.codes.LONGER
+                clock = session.acts.clock
+                self.assertEqual((clock.left, nodes[-1]), (alone, alone))
+                self.assertIsNone(began[-2])
+                self.assertLess(abs(began[-1] - menace.time.time()), 5)
+                old = [what for seconds, what in timers if seconds == alone][-1]
+                now[0] += 100
+                session.next_step()  # the same clock goes on
+                self.assertEqual((session.acts.clock, nodes[-1]), (clock, alone - 100))
+                old()  # that of the step before
+                wipe.assert_not_called()
+                now[0] += alone - 100
+                [what for seconds, what in timers if seconds == alone - 100][-1]()
+                wipe.assert_called_once()
+                self.assertEqual((session.step, clock.left, nodes[-1]), (runs[0][1], alone, alone))  # again, with the step where they are
+                session.next_step(runs[0][2])  # the passcode: what they had entered is gone with it
+                code = session.acts.code
+                code.use(code.order[0][1])
+                self.assertEqual(len(code.taken), 1)
+                now[0] += alone
+                clock.over(clock.turn)
+                self.assertEqual((wipe.call_count, len(code.taken), session.acts.code), (2, 0, code))
+                session.next_step(runs[0][-1] + 1)
+                self.assertEqual((session.acts.clock, nodes[-1]), (None, None))
+                clock.over(clock.turn)
+                self.assertEqual(wipe.call_count, 2)
+                with patch.object(session.crew, "members", return_value=[session, Mock()]):
+                    session.next_step(runs[1][0])
+                    self.assertEqual(session.acts.clock.left, menace.LIMIT)
+        asyncio.run(go())
+
     def test_console_team(self):
         session, guest = player(), player()
         session.begin_mission(200101)
@@ -1967,8 +2028,71 @@ class Routes(unittest.TestCase):
                 self.assertEqual(len(set(cores)), 3)
                 self.assertEqual({len(step["breaks"]) for step in story if "breaks" in step}, {2 if harder else 1})
                 self.assertEqual(any("burns" in step for step in story), harder)
+                final = [enemy[0] for step in story if step.get("fight") == breakin.FINAL for enemy in step["enemies"]]
+                self.assertEqual((final.count(breakin.GREAT), final.count(breakin.DRONES)), (2 if harder else 1, 2))
+                early = [step for step in story if any(enemy[0] == breakin.DRONES for enemy in step.get("around", ()))]
+                self.assertEqual([step["breaks"][0][0] for step in early], cores[1:2] if harder else [])  # the second round
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.cannon)
+
+    def test_shut_in(self):
+        """The harder form: the doors are shut while all who stand are inside, and nobody can be left in front of them."""
+        async def go():
+            for number in (1010101, 1040101):
+                session = player()
+                session.strikes.requested = number
+                session.strikes.tick(0)
+                list(session.strikes.plan)
+                session.strikes.arrive()
+                steps = [(k, step) for k, step in enumerate(session.story) if "breaks" in step]
+                self.assertEqual(["shuts" in step for _, step in steps], [session.dungeon == 200103] * 3)
+            acts, (index, step) = session.acts, steps[0]
+            self.assertEqual(len({*step["shuts"]}), 3)
+            session.next_step(index)
+            shut, states = acts.shut, []
+            real = acts.set
+            acts.set = lambda key, state, **more: states.append((key, state)) or real(key, state, **more)
+            inside, outside = (230.0, 44.0, -6.0), (172.0, 41.0, -6.0)
+            other = Mock()
+            other.combat.dead, other.position = False, outside
+            closed = [one for door in step["shuts"] for one in ((door, courses.GONE), (door, None))]
+            opened = [(door, breakin.OPEN) for door in step["shuts"]]
+
+            def beat(mine, his):
+                states.clear()
+                session.position, other.position = mine, his
+                shut.beat()
+                return list(states)
+            with patch.object(session.crew, "standing", side_effect=lambda: [one for one in (session, other) if not one.combat.dead]):
+                self.assertEqual(beat(outside, outside), [])
+                self.assertEqual(beat(inside, outside), [])  # one is still on his way
+                self.assertEqual(beat(inside, (187.0, 40.0, -6.0)), [])  # or in the doorway
+                self.assertEqual(beat(inside, None), [])  # or still loading
+                self.assertEqual((beat(inside, inside), shut.shut, bool(shut.line.node)), (closed, True, True))
+                self.assertEqual(beat(inside, inside), [])
+                self.assertEqual(beat((187.0, 40.0, -6.0), inside), [])  # he leans against the door from inside: it does not open for him
+                other.combat.dead = True  # he lies there, and can be helped up
+                self.assertEqual(beat(inside, inside), [])
+                other.combat.dead = False  # he has come back outside
+                self.assertEqual((beat(inside, outside), shut.line.node), (opened, None))
+                self.assertEqual(beat(inside, inside), closed)
+                session.combat.dead = other.combat.dead = True
+                self.assertEqual(beat(inside, inside), opened)
+                session.combat.dead = other.combat.dead = False
+                beat(inside, inside)
+                states.clear()
+                session.next_step(index + 1)  # both breakers are gone
+                middle = step["shuts"][0]  # the next round needs the battery for it again
+                self.assertEqual([one for one in states if one[0] in step["shuts"]], [*opened, (middle, courses.GONE), (middle, None)])
+                self.assertIsNone(acts.shut)
+                self.assertEqual(beat(inside, inside), [])  # its clock is over
+                session.next_step(index)
+                shut = acts.shut
+                beat(inside, inside)
+                states.clear()
+                acts.over()  # he leaves the mission: nothing is set in a place where it is not
+                self.assertEqual(([one for one in states if one[0] in step["shuts"]], acts.shut), ([], None))
+        asyncio.run(go())
 
     def test_battery(self):
         """The harder form: who carries the battery gets a stack each second and dies with the eleventh. He can put it down and take it again. With more

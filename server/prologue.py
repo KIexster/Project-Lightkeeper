@@ -35,6 +35,7 @@ import shields
 import scenery
 import sights
 import strikes
+import timers
 import towers
 import training
 import unsheathed
@@ -525,6 +526,7 @@ class Prologue:
         if "take" in step:  # there is no way for him (missions.py)
             self.hole = None
             self.crew.go(*step["take"])
+        self.acts.time(step)
         self.place_zev(step)
         if "music" in step:
             self.play_music(step["music"])
@@ -614,7 +616,7 @@ class Prologue:
             self.quests.talks.add(line)
             self.set_attr(self.avatar_id, ["Dialog_dialogData", line], {"id": line, "fromType": 0, "entityID": ""})
             if line != self.talking():  # if the client never says so
-                asyncio.get_running_loop().call_later(LONGEST, self.said, line)
+                timers.later(self, LONGEST, lambda: self.said(line))
 
     def shout(self, line):
         """Somebody says something that is more important than what the others are saying."""
@@ -658,7 +660,7 @@ class Prologue:
     def explains(self, guide):
         self.guides.add(guide)
         if guide != JUMP_UP:  # that one has a button to close it
-            asyncio.get_running_loop().call_later(HINT, self.stop_explaining, guide)
+            timers.later(self, HINT, lambda: self.stop_explaining(guide))
 
     def stop_explaining(self, guide):
         """A hint does not go away by itself if the player does not follow it."""
@@ -852,9 +854,9 @@ class Prologue:
         self.entity_call("OnKickout", "M2Done", eid=self.avatar_id)
 
     def later(self, seconds, step, what):
-        """what() after some seconds, if the story is still at that step."""
+        """what() after some seconds, if the story is still at that step and he has not left."""
         if seconds:
-            asyncio.get_running_loop().call_later(seconds, lambda: self.step == step and what())
+            timers.later(self, seconds, lambda: self.step == step and what())
 
     @property
     def rides(self):
@@ -928,9 +930,19 @@ class Prologue:
 
     def start_node(self, kind, title, text, **more):
         """An objective: its text on the left and its marks in the world."""
-        self.node = f"prologue{self.step}"
+        self.node, self.told = f"prologue{self.step}", (kind, title, text, more)
+        if self.acts.clock:
+            # st: since when. Who comes later is told the same (crew.Journal), and the client takes off what has passed
+            more = {"timeLimit": self.acts.clock.left, "showTimeLimit": 1, "st": time.time(), **more}
         self.entity_call("Task.StartEtsTaskNode", self.node, kind, {
             "taskTitle": title, "nodeTitle": title, "nodeDesc": text, "style1_type": "Text", "guideModType": 1, **more}, {}, eid=self.avatar_id)
+
+    def tell_again(self):
+        """The same objective, with the time that there is now."""
+        if self.node:
+            self.end_node()
+            kind, title, text, more = self.told
+            self.start_node(kind, title, text, **more)
 
     def resume(self, number):
         """Go on from a checkpoint after a new login, with what the player had found by then."""

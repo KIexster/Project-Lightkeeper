@@ -1,7 +1,9 @@
 """The second part of the raid "Gauntlet: Onslaught", "The Menace Above" (dungeon 200201): power cells for the elevator, out of two control rooms.
 Read off a video like fulminator.py (docs/missions.md). There six players shared the tasks; here one does all of them, one after the other."""
 import math
+import time
 
+import codes
 import courses
 
 # Texts by their number, as in rescue.py
@@ -19,7 +21,39 @@ DREG, WRETCH, SHANK, EXPLODER, SNIPER, VANDAL, STRONG, OFFICER, WELDER, BLADE, H
     "Common_Fallen_Captain_MoltenWelder_Elite", "Common_Fallen_Captain_Blade_Elite", "Common_Fallen_HeavyShank_Turret_Elite")
 DEAD, LIVE = 1, 2  # Status_state (UConst.SceneEntityStatus) of the high-voltage lines
 HARDER = 200203  # the form of the mission that opens last: the same place, with other names for some of it
+LIMIT = 180.0  # seconds
 CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
+
+
+class Clock:
+    """The harder form: from the portal on there are 180 seconds until the circuit breakers of the control room have to be gone, else the team dies
+    (https://www.youtube.com/watch?v=MoVkISMbXNk 12:29, https://www.youtube.com/watch?v=KHZuWgxXDvw 25:09). It goes on over several steps, those with `clock`,
+    and is seen beside the objective. Ours: who is alone has twice as long, and after that it begins again with the step where they are."""
+    def __init__(self, acts, seconds):
+        self.acts, self.session, self.seconds, self.turn = acts, acts.session, seconds, 0
+        self.again()
+
+    def again(self):
+        self.end = time.monotonic() + self.seconds * (1 if self.session.crew.members()[1:] else codes.LONGER)
+
+    @property
+    def left(self):
+        return max(1.0, self.end - time.monotonic())
+
+    def arm(self):
+        """A step begins: the timers belong to it."""
+        self.turn += 1
+        self.session.later(self.left, self.session.step, lambda turn=self.turn: self.over(turn))
+
+    def over(self, turn):
+        if turn != self.turn or self.acts.clock is not self or self.session.acts is not self.acts:
+            return
+        self.session.crew.wipe()
+        self.again()
+        self.arm()
+        self.session.tell_again()
+        if self.acts.code:
+            self.acts.code.again()
 
 
 def story(dungeon):
@@ -52,7 +86,7 @@ def story(dungeon):
                 c.fight(SURVEILLANT, f"{r}囚室魔眼", (f"{r}4房精英", WELDER), (f"{r}2左侧中央", SHANK, SHANK), (f"{r}2右侧中央", SHANK, SHANK), back=cell)]
         c.title = OBSERVE
         steps += [c.enter(CORRECT, [f"{r}房图案-背景", f"{r}房图案-图案"], [(f"{r}囚室交互装置{n}", f"{r}囚室交互屏{n}") for n in (1, 2, 3, 4)], True,
-                          back=cell, message="gt01219", lethal=True)]
+                          back=cell, message="gt01219", lethal=True, **({"nodes": 4} if dungeon == HARDER else {}))]
         if number > 1:
             steps[-1]["take"] = cell  # a new passcode in the same room
         else:
@@ -61,6 +95,9 @@ def story(dungeon):
                               message={"A": "gt01203", "B": "gt01204"}[r])]
             c.title = BREAKER
             steps += [c.smash(OPEN, STRONG, CRYSTAL, *(f"{r}1{side}-能量核心{n}" for side in "左右" for n in (1, 2)), back=cell)]
+        if dungeon == HARDER:
+            for step in steps[1:]:
+                step["clock"] = LIMIT
         c.title = COLLECT
         steps += [c.fetch(CELL, f"{r}囚室电池", f"{r}囚室电池罩复活点", message="gt01208",
                           sets=c.sets(**{f"{r}房间电网{side}{n}": LIVE for side in "左右" for n in (1, 2, 3)}, **{f"{r}房间关底电网": LIVE}))]
@@ -95,7 +132,8 @@ def story(dungeon):
             (f"Z4-{r}囚室抱电池阻挠怪1-第{turn}轮", VANDAL, VANDAL), (f"Z4-{r}囚室抱电池阻挠怪2-第{turn}轮", BLADE, WRETCH), ("初始塞球区域怪", DREG, DREG)))]
     start = [
         c.way(PASSCODE, back(1), 9, back(0)),
-        c.enter(PASSCODE, ["教学图案-背景", "教学图案-图案"], [(f"教学交互装置{n}", f"教学交互屏{n}") for n in (1, 2, 3, 4)], True, back=c.back(back(1)))]
+        c.enter(PASSCODE, ["教学图案-背景", "教学图案-图案"], [(f"教学交互装置{n}", f"教学交互屏{n}") for n in (1, 2, 3, 4)], True, back=c.back(back(1)),
+                **({"nodes": 2, "lethal": True} if dungeon == HARDER else {}))]
     c.title = CHARGE
     start += [
         c.fetch(LINES, "教学电池1", back(1), message="gt01205", sets=c.sets(教学电网=LIVE)),
@@ -105,6 +143,12 @@ def story(dungeon):
     for number in range(1, 4):
         rounds.extend(room("A", PORTAL, "中场左侧传送台-初始", ("中场显示屏魔眼-左", ("Z1-关卡开启怪物-左侧传送台1", VANDAL, VANDAL), ("Z1-关卡开启怪物-左侧传送台2", DREG, DREG)),
                      ("A左通道雷达2", "AL左通道后雷达4", "2-A左通道精英3", "2-A左通道狙击4"), number))
+        if dungeon == HARDER:  # in the live game those outside enter it while two are in each room; the way to the others is free then
+            c.title = UNLOCK
+            rounds.append(c.enter(
+                CORRECT, [f"中场显示屏-{side}{part}" for side in "左右" for part in ("背景", "图案")],
+                [(f"交互装置{n}-{side}", f"拼图图案{n}-{side}") for n in (1, 2, 3, 4) for side in "左右"], True, back=middle, message="gt01219",
+                lethal=True, nodes=4, around=around(*((f"Z3-图案守卫怪{n}", DREG, VANDAL) for n in (1, 2, 3, 4)))))
         rounds.extend(room("B", AGAIN, "中场右侧传送台-初始", ("中场显示屏魔眼-右", ("第一轮完成之后右侧精英", OFFICER), ("第一轮完成后小怪右近战", WRETCH, WRETCH), ("右侧魔眼小弟", SHANK, SHANK)),
                       ("B左通道雷达2", "BL左通道后雷达", "2-B左通道精英怪3", "2-B左通道狙击怪4"), number))
     # Have a floor under the team while charging. After the sixth cell, wait for a player to board.

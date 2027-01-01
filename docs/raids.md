@@ -38,6 +38,12 @@ all three loses 450 of 750 with our damage, so nobody dies of it with a full shi
   has it, too. Both say since when (`st`), so who joins later or comes back sees what is really left. In rounds 2 and 3 our rooms have only the passcode, so it is for that. Ours: who is alone has 360; when it is over it begins again with the step
   where they are, and what was entered of a passcode is gone; those in the middle have the clock of their signs only.
 
+**The Heavy Shanks of Break In.** The last fight has a large one and two Spread champions ([12:24](https://www.youtube.com/watch?v=R-v2oYW-b1I&t=744s)).
+In the harder form these come in the second round, while two players are shut in, and nobody has to beat them there
+([8:43-9:25](https://www.youtube.com/watch?v=MoVkISMbXNk&t=523s)). At the end there are two large ones, and champions
+([18:06](https://www.youtube.com/watch?v=KHZuWgxXDvw&t=1086s)). That it is two champions there, too, and which of them stands where, is ours. In the video the two
+large ones have a Void shield; here it is Void or Solar, as with all elites of this raid.
+
 **The battery of Break In, harder form** (`breakin.Load`, from [this video](https://www.youtube.com/watch?v=MoVkISMbXNk) 1:33-5:44). After the bridge is
 there somebody takes the battery in front of it across and puts it into the door in the middle of the other side, which then opens. Each second with it
 is one more "Charged Up" (BuffInfo 2216, at most 10); with the eleventh he dies. Without it the number goes down again, so two take turns: the round button

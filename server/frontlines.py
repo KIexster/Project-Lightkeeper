@@ -40,7 +40,7 @@ LEFT = 2  # the next wave comes when so many are left
 PAUSE = 5.0  # seconds between two fights
 FAR = 100.0  # metres: what is so far away from the others in a level script is not where the fight is
 STAYS = 60.0  # seconds that a chest stays there
-SQUADS = {"Fallen": ("Dreg_Pistol", "Dreg_Pistol", "Vandal_Rifle"), "Hive": ("Thrall_Claw", "Acolyte_Shredder", "Acolyte_Shredder"),
+SQUADS = {"Fallen": ("Dreg_Pistol", "Dreg_Pistol", "Vandal_Rifle"), "Hive": ("Thrall_Default", "Acolyte_Shredder", "Acolyte_Shredder"),
           "Cabal": ("Legionary_SlugRifle", "Legionary_SlugRifle", "Phalanx_SlugRifle"), "Vex": ("Goblin_SlapRifle",) * 3}
 RACES = {"hive": "Hive", "vex": "Vex", "cabal": "Cabal", "卡巴尔": "Cabal", "fallen": "Fallen"}  # in the name of a group
 LAST, HELP = 90, 50  # stages: the boss, and reinforcements that have no number
@@ -151,8 +151,11 @@ def crew(key, thing, usual):
 
 @functools.lru_cache(None)
 def waves(script, usual):
-    """[[(prefabs, place)]] of a fight: the waves in their order. usual: the race of the place."""
+    """[[(prefabs, place)]] of a fight: the waves in their order. usual: the race of the place, for a fight in which several are named, or none."""
     found, things = {}, steps.level(script)
+    named = {race for thing in things.values() if thing["Type"] == "Monster" for race in SQUADS if f"_{race}_" in (thing.get("PrefabID") or "")}
+    if len(named) == 1:  # the groups that do not say their race have that of all those who do (docs/frontlines.md)
+        usual, = named
     for key, thing in things.items():
         name = fights.name(thing)
         if thing["Type"] not in ("Monster", "BatchSpawn") or "球" in name and thing["Type"] == "BatchSpawn":  # those bring orbs, not enemies

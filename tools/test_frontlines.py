@@ -379,6 +379,18 @@ class Round(Alone):
                     self.assertTrue(any(re.search(pattern, prefab) for prefabs, _ in waves[-1] for prefab in prefabs), waves[-1])
                     self.assertTrue(frontlines.chest(script))
 
+    def test_the_common_soldiers_exist(self):
+        for race, kinds in frontlines.SQUADS.items():
+            for kind in kinds:
+                self.assertTrue(fights.known(f"Common_{race}_{kind}_Normal"), (race, kind))
+
+    def test_their_race(self):
+        """Groups that do not say it are of the race that everybody else in the fight has, as its text says, and not that of the place."""
+        for script, usual, race in (("RedSea_Frontline_human_04", "Cabal", "Vex"), ("RedSea_Frontline_human_Boss_01", "Cabal", "Vex"),
+                                    ("JSM_Frontline_icefield_02", "Fallen", "Hive"), ("JSM_Frontline_station_02", "Fallen", "Fallen")):
+            there = {prefab for wave in frontlines.waves(script, usual) for prefabs, _ in wave for prefab in prefabs}
+            self.assertTrue(all(f"_{race}_" in prefab for prefab in there), (script, there))
+
     def test_he_can_go_to_the_enemies(self):
         """The enemies and the chest of each fight are where he still takes part."""
         for space, area in frontlines.bubbles().items():

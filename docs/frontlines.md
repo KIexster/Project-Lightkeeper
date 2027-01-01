@@ -100,6 +100,7 @@ The other tasks (crystals, beacons, lasers, barriers, chases, those of the bosse
 | Here | Live |
 |---|---|
 | who is in a group without a prefab: three common soldiers of its race | not known |
+| the race of such a group: what its name says, else that of everybody who is named in the fight if they are all of one, else that of the place | six fights of the Red Sea Rift with only Vex and two of the Icefield with only Hive follow from that; the texts that name a race agree ("Defeat Vex in the region.") |
 | the next wave comes when two are left, at most nine at a time, at most twelve in a wave | not known |
 | orbs, doors, mines and bombs are left out: except for the four with a place to hold, a fight is won when its enemies are defeated | nearly every fight had a task, see "The tasks" |
 | the boss is there at the beginning, and the waves come to his help; he dies, and it is over | not known |

@@ -9,6 +9,7 @@ from simfight import gate  # noqa: E402
 
 import players  # noqa: E402
 import prologue  # noqa: E402
+import rewards  # noqa: E402
 import watch  # noqa: E402
 
 
@@ -74,16 +75,17 @@ class Watched(unittest.TestCase):
     def test_gifts(self):
         gate.DB.data["players"]["b"]["role"] = "moderator"
         gate.DB.data["acts"] = []
-        wish = {"do": "give", "who": "Ana", "item": "5", "number": 3}
-        with mock.patch.object(players.rewards, "entry", lambda table, item: {"name": 1} if str(item) == "5" else {}), mock.patch.dict(players.here, {"b": self.ben}):
+        wish = {"do": "give", "who": "Ana", "item": "2200001", "number": 3}
+        with mock.patch.dict(players.here, {"b": self.ben}):
             self.assertIn("error", players.command(wish, self.ben))  # a moderator may not
-            for bad in {"item": "6"}, {"item": "x"}, {"item": None}, {"number": 0}, {"number": True}, {"number": 10 ** 9}, {"character": "Nobody"}:
+            weapon = next(str(item) for item, (_, bag, _) in rewards.items().items() if bag == rewards.WEAPON)
+            for bad in {"item": "6"}, {"item": "x"}, {"item": None}, {"number": 0}, {"number": True}, {"number": 10 ** 9}, {"item": weapon, "number": 21}, {"character": "Nobody"}:
                 self.assertIn("error", players.command({**wish, **bad}, players.HOST), bad)
             self.assertNotIn("letters", gate.DB.data["avatars"]["7"])
             gate.DB.data["players"]["b"]["role"] = "admin"
             self.assertEqual(players.command(wish, self.ben), {"done": True})
         letter, = gate.DB.data["avatars"]["7"]["letters"].values()
-        self.assertEqual(letter["items"], {"5": 3})
+        self.assertEqual(letter["items"], {"2200001": 3})
         self.assertEqual([(one["by"], one["do"], one["who"]) for one in gate.DB.data["acts"]], [("Ben", "give", "Ana")])
 
     def test_for_an_admin_on_discord(self):

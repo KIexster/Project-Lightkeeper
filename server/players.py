@@ -433,8 +433,11 @@ def give(who, one, wish, why, signed):
     item, number = str(wish.get("item")), wish.get("number", 1)
     if not re.fullmatch(r"[0-9]{1,12}", item) or not rewards.entry("ItemData", item):
         return {"error": "The game has no item with this number."}
-    if type(number) is not int or not 0 < number <= GIFT:
-        return {"error": f"1 to {GIFT} at once."}
+    most = rewards.most_in_a_letter(item, GIFT)
+    if not most:
+        return {"error": "This kind of item cannot be given."}
+    if type(number) is not int or not 0 < number <= most:
+        return {"error": f"1 to {most} of this item at once."}
     avatars = [avatar for avatar in gate.DB.of(who).values() if not wish.get("character") or avatar.get("name") == wish["character"]]
     if not avatars:
         return {"error": "There is no such character."}

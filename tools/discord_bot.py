@@ -187,9 +187,10 @@ class Bot:
         found = self.ask({"do": "reports"})
         if "error" in found:
             return []
-        known = {(one["time"], one["who"], one["account"], one["why"]): one for one in found["reports"]}
+        # A suspicious event is one line that changes with each offence: told at the first, the tenth, the hundredth
+        known = {(one["account"], one["kind"], len(str(one["times"]))) if "kind" in one else (one["time"], one["who"], one["account"], one["why"]): one for one in found["reports"]}
         fresh = [] if self.seen is None else [line(one) for key, one in known.items() if key not in self.seen]
-        self.seen = set(known)
+        self.seen = {*(self.seen or ()), *known}  # also what has dropped out of the list: it can come back
         return fresh
 
     async def watch(self):

@@ -77,12 +77,15 @@ class Discord(unittest.TestCase):
     def test_news(self):
         self.found = {"reports": [REPORT]}
         self.assertEqual(self.bot.news(), [])  # what was there before
-        self.found = {"reports": [REPORT, {**REPORT, "time": 2, "by id": ""}]}
+        self.found = {"reports": [REPORT, {**REPORT, "time": 2, "by id": "", "kind": "fire", "times": 1}]}
         fresh, = self.bot.news()
         self.assertIn("Suspicious", fresh)
         self.assertNotIn("what was said", fresh)
         self.assertNotIn(" @everyone", fresh)
         self.assertNotIn("](", fresh)
+        for times, told in (2, 0), (9, 0), (10, 1), (11, 0):
+            self.found["reports"][1].update(time=times + 5, times=times, why=f"{times} times")
+            self.assertEqual(len(self.bot.news()), told, times)
         self.found = {"error": "x"}
         self.assertEqual(self.bot.news(), [])
         self.assertEqual(self.bot.message("x" * 5000)["allowed_mentions"], {"parse": []})

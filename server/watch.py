@@ -27,7 +27,7 @@ def rows(most=SHOWN):
     """As reports, the newest at the end."""
     found = [(one["last"], who, kind, one) for who, kinds in gate.DB.data.get("watch", {}).items() if who in players.known() for kind, one in kinds.items() if kind in KINDS]
     return [{"time": last, "by": "the server", "by id": "", "who": ", ".join(players.characters(who)) or players.known()[who]["name"], "account": players.known()[who]["name"],
-             "why": f"{KINDS[kind]}: {one['times']} times" + (f", at worst {one['worst']}" if one["worst"] else ""), "lines": []}
+             "why": f"{KINDS[kind]}: {one['times']} times" + (f", at worst {one['worst']}" if one["worst"] else ""), "lines": [], "kind": kind, "times": one["times"]}
             for last, who, kind, one in sorted(found, key=lambda each: each[0])[-most:]]
 
 

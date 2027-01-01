@@ -109,6 +109,21 @@ def items():
     return result
 
 
+NUMBERS = TEAM_XP, TRAINING, SEASON_XP, PASS_XP, REPUTATION, DUEL_XP, GATES_XP, EMBLEM, reputation.CLASS  # only counted up, in Rewards.give
+FEW = 20  # of what is made one by one; 1,000 weapons would stop an open server for two seconds
+
+
+def most_in_a_letter(item, most):
+    """How many of it an admin may send at once (players.give); 0 for what Rewards.give does not know and would leave out."""
+    cls, bag, _ = items().get(int(item), (None, None, 0))
+    data = entry("ItemData", item)
+    if bag in RECORDS or bag == ENGRAM or cls == ROD or data.get("directUse") or data.get("weaponItemID") or int(item) in (RARE_WEAPON, LEGENDARY_WEAPON):
+        return FEW
+    if cls in NUMBERS or cls in WALLET or bag in BAGS:
+        return most
+    return FEW if cls in archive.CLASSES or cls in playercard.CLASSES or cls in WARDROBE or cls in DUEL or cls == ORNAMENT else 0
+
+
 @functools.lru_cache(None)
 def team_levels():
     return {int(level): data for level, data in gate.game_table("RoleTeamLevelData").items()}

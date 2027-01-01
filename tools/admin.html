@@ -6,7 +6,7 @@
 <style>
 :root { --back:#f4f5f7; --card:#fff; --text:#1d2330; --soft:#5d6678; --line:#d9dde5; --act:#1f5fbf; --bad:#b3261e; --good:#1c7c4a; }
 @media (prefers-color-scheme: dark) { :root { --back:#14171d; --card:#1d222b; --text:#e6e9ef; --soft:#9aa4b5; --line:#323948; --act:#8ab4f8; --bad:#f2958d; --good:#7fd3a4; } }
-* { box-sizing:border-box }
+* { box-sizing:border-box } [hidden] { display:none !important }
 body { margin:0; background:var(--back); color:var(--text); font:15px/1.5 "Segoe UI", system-ui, sans-serif }
 main { max-width:1080px; margin:0 auto; padding:24px 20px 60px }
 header { display:flex; flex-wrap:wrap; gap:8px 20px; align-items:baseline; margin-bottom:20px }
@@ -79,7 +79,7 @@ function person(p) {
   if (p.muted) state.append(make("div", "Muted " + until(p.muted), "off"));
   const pick = make("select"); pick.ariaLabel = "Role of " + p.name;
   for (const one of ["player", "moderator", "admin"]) { const o = make("option", one); o.selected = one === p.role; pick.append(o); }
-  pick.onchange = async () => { const to = pick.value; if (await sure(`Make ${p.name} ${to}?`, { player: "No rights over others.", moderator: "May kick, mute, read reports and ban for up to a day.", admin: "May also ban forever, lift bans and reset logins." }[to], "Change", { why: false })) act({ do: "role", who: p.name, role: to }, `${p.name} is ${to} now.`); else show(); };
+  pick.onchange = async () => { const to = pick.value; if (await sure(`Make ${p.name} ${to}?`, { player: "No rights over others.", moderator: "May kick, mute, read reports and ban for up to a day.", admin: "May also ban forever, lift bans, reset logins and give items." }[to], "Change", { why: false })) act({ do: "role", who: p.name, role: to }, `${p.name} is ${to} now.`); else show(); };
   role.append(may.has("role") ? pick : make("span", p.role));
   const buttons = make("div", "", "row");
   if (p.online) buttons.append(press("Kick", punish("kick", p.name, `Kick ${p.name}?`, "The player may come back at once.", "Kick")));

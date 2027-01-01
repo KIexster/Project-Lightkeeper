@@ -131,7 +131,8 @@ works on the host's computer, and on that of an admin or a moderator whose launc
 role each time (`MAY` in `server/players.py`). So the login is that of the account, and no further port is open. The page shows only what the role allows.
 
 Admins and the host can give items (`give`): a letter in the game to each character of the account, also when the player is away. Every gift is in the list of what was done.
-The characters need no gift: everybody has all of them (`server/characters.py`).
+Of what is made one by one (weapons, artifacts, engrams ...) 20 fit into a letter, of what is only a number 100,000 (`rewards.most_in_a_letter`): 2,000 weapons at once had
+stopped the server for 4.9 s. The characters need no gift: everybody has all of them (`server/characters.py`).
 
 ## The Discord bot (`tools/discord_bot.py`)
 

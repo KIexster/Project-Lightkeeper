@@ -1,9 +1,9 @@
 """The mission in Estela's quest "Final Choice" (20816, dungeon 603702, level script `Estela_Quest03_LOOP`): the skull of the Ahamkara Zelpachad
 shows her the home that she had with Elathi, and she has to choose to leave it.
 
-Nobody has recorded it, and no guide describes it. The places, the things and the lines are the client's; that they come in this order is
-inferred from the names in the script, its folders (Heart, Dream, Wish) and what is said (docs/missions.md). The words of the objectives are ours:
-the client's own are not in any table that we can read."""
+Made without a source: the places, the things and the lines are the client's, and their order is inferred from the names in the script, its folders (Heart,
+Dream, Wish) and what is said. There is a video, https://www.youtube.com/watch?v=BBZeBeB1LF0&t=4270s (71:10 to 79:59), and it differs in many parts: still to be
+rebuilt (docs/missions.md). The client has words of its own for the objectives: TID_ETS_Estela_Quest03_LOOP."""
 import courses
 
 MISSION = 603702

@@ -16,6 +16,7 @@ import combat
 import copies
 import enemies
 import fights
+import frontbeams
 import fronttasks
 import hotfix
 import seen
@@ -280,6 +281,10 @@ class Fights:
             camps.Camps.over(group)
         self.crowds, self.waiting = [], []
 
+    def names(self, prefabs, place):
+        """The properties by which the client knows an enemy of the level script."""
+        return {}
+
     def fight(self):
         alive = self.alive()
         if self.boss and self.crowds and not any(self.crowds[0].owner.monsters.get(enemy.eid, 0) > 0
@@ -294,7 +299,7 @@ class Fights:
         wave = self.waiting[0]
         while wave and (not alive or len(alive) + len(wave[0][0]) <= MOST):
             prefabs, place = wave.pop(0)
-            group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, {})
+            group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, self.names(prefabs, place))
             self.session.camps.share(group, self.field)
             self.crowds.append(group)
             alive += group.members
@@ -400,6 +405,9 @@ class FrontLines(Fights):
         return event(self.number).get("eventType") == BOSS
 
     # ---- the fight ----
+    def names(self, prefabs, place):
+        return frontbeams.names(event(self.number)["etsName"], prefabs, place)
+
     def begin(self):
         others, self.joined = self.fighters(), True
         self.show()

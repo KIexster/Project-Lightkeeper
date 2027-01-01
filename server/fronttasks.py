@@ -13,6 +13,7 @@ import braziers
 import contracts
 import fights
 import frontbatteries
+import frontbeams
 import missions
 import steps
 import strikes
@@ -41,6 +42,7 @@ class Step(typing.NamedTuple):
     look: str = ""  # what else there is to see (SceneModelEffect): what the names are like
     use: str = ""  # the name of a terminal that can be used when the enemies are defeated
     off: str = ""  # the lasers that it switches off: what their names are like. They are on from the beginning of the fight
+    beam: str = ""  # what the beams are like that go from a Servitor to what it protects (frontbeams.py)
     battery: str = ""  # its Servitor comes at the group with this name, and leaves a battery that has to be carried to the barrier
 
 
@@ -66,10 +68,10 @@ PLANS = {
         Step("SXR42YnkmgcViXE5jfFp53", ("侍僧.|巫师.|Hive初始.",), ("第一排/水晶.", "第二排/水晶.", "第三排/水晶.")),
         Step("HRkSyovLbuVEh4QtKEHQfN", ("前线邪卫",))),
     "JSM_Frontline_icefield_05": (  # "Laser Lockdown". Ours: which terminal has which lasers, but for the front door. So everyone can get to the next one
-        Step("KpjXrKjbmxgKjsnMFUYfGh", ("敌人初始|外部魔眼",)), Step("remysyTy8Y3WyGg6zgRSqS", use="外部交互物", off="激光正门.*"),
-        Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人下层|下层魔眼",), use="下层交互物", off="激光一楼.*"),
-        Step("NWDCFQtHRPQZ9a5eHqtnum", ("hive|左侧魔眼",), use="左侧交互物", off="激光二楼门.*"),
-        Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人二层|二层魔眼",), use="二层交互物", off="激光二楼窗户")),
+        Step("KpjXrKjbmxgKjsnMFUYfGh", ("敌人初始|外部魔眼",), beam="连线外部"), Step("remysyTy8Y3WyGg6zgRSqS", use="外部交互物", off="激光正门.*"),
+        Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人下层|下层魔眼",), beam="连线下层", use="下层交互物", off="激光一楼.*"),
+        Step("NWDCFQtHRPQZ9a5eHqtnum", ("hive|左侧魔眼",), beam="连线左侧", use="左侧交互物", off="激光二楼门.*"),
+        Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人二层|二层魔眼",), beam="连线二楼", use="二层交互物", off="激光二楼窗户")),
     # Ours in the next two: that it takes a battery of each Servitor that is called "drops a ball", and who comes with which
     "JSM_Frontline_icefield_01": (  # "Research Center Break-in"
         Step("rHQNopPwKyvpSmi87gaELA", ("初始掉球魔眼|敌人初始|hive初始",), battery="魔眼"),
@@ -89,6 +91,9 @@ def of(lines, script, race="Fallen"):
     if script == "JSM_Frontline_campus_03" and steps.level(script):
         import fronttransport  # which needs this file itself
         return fronttransport.Transport(lines.front, race)
+    if script == "JSM_Frontline_station_Boss_01" and steps.level(script):
+        import frontboss
+        return frontboss.Boss(lines.front, script, race)
     if script in PLANS and steps.level(script):
         return Plan(lines.front, script, race)
     if script not in HOLDS:
@@ -269,6 +274,7 @@ class Plan(Hold):
             step.off and re.fullmatch(step.off, fights.name(thing)) for step in self.steps)}  # those that are on
         self.beams, self.again = {}, {}  # session -> (space, {entity: key}); session -> when a laser can hurt him once more
         self.panels, self.used = {}, True  # session -> (space, the terminal)
+        self.links = frontbeams.Beams(self)
         self.batteries = frontbatteries.Batteries(self) if any(step.battery for step in self.steps) else None
         self.number, self.broken, self.targets = -1, set(), {}  # targets: session -> (space, {entity: its key in the script})
         self.go_on()
@@ -303,6 +309,8 @@ class Plan(Hold):
                 self.place.say({"Status_enabled": DISABLED, "GuideUI_visible": 0})
         self.show()
         self.lasers()
+        if step.beam:
+            self.links.show(step.beam)
         if self.batteries:
             self.batteries.tick(alive, waiting or coming)
         if not self.used and not (alive or waiting or coming):
@@ -419,6 +427,7 @@ class Plan(Hold):
 
     def clear(self):
         """What belongs to a step that is over."""
+        self.links.clear()
         for one, (space, there) in self.targets.items():
             if one.space_id == space:
                 for eid in there:

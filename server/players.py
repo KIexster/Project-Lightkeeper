@@ -287,10 +287,11 @@ paused = {}  # {id: (how many times, until when)}, not saved
 
 def too_much(player, text):
     """Put out for what no game does. He may not come back at once: each time he could stop the server for WORK seconds."""
-    now = time.monotonic()
-    times, until = paused.get(player.id, (0, 0))
-    times = times + 1 if now - until < FORGOTTEN else 1
-    paused[player.id] = times, now + PAUSES[min(times, len(PAUSES)) - 1] * 60
+    if here.get(player.id) is player:  # not for what is still under way from him: that is the same offence
+        now = time.monotonic()
+        times, until = paused.get(player.id, (0, 0))
+        times = times + 1 if now - until < FORGOTTEN else 1
+        paused[player.id] = times, now + PAUSES[min(times, len(PAUSES)) - 1] * 60
     put_out(player, text)
 
 

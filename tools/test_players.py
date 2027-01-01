@@ -498,7 +498,9 @@ class Characters(Case):
         now = gate.time.monotonic()
         with mock.patch.dict(players.paused, clear=True), mock.patch.object(players.time, "monotonic", lambda: now):
             for minutes in (*players.PAUSES, players.PAUSES[-1]):
-                players.too_much(log_in(), "x")
+                one = log_in()
+                for _ in range(3):  # his other connections find out a moment later
+                    players.too_much(one, "x")
                 now += minutes * 60 - 1
                 with self.assertRaises(players.Refused) as refused:
                     log_in()

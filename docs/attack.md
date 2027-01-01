@@ -59,3 +59,13 @@ What was found with it on `e6118153`, on 2026-12-31. Reading the code had found 
 
 The limits against what a real game does (one guest through the door: Haven, a strike, PvP): 139 calls in 10 s at most (allowed: 2,000), 723 bytes in the longest message
 (64 KB), 176 segments not yet acknowledged (8,000).
+
+## What the client says about its hits
+
+Read and tried in simulated fights on 2026-12-31, after #712 was merged. The client reports whom a shot has hit, and the server counts what it costs. Two numbers in there
+came from the client and were multiplied by the damage: how many splinters of a sword burst at a place (key 48), and how many bullets of a shotgun hit (key 18). "1,000,000
+splinters" did 268 million damage instead of 2,679. Now one blow has ten splinters at most, and only with the sword that throws them; one shot has 13 bullets at most
+(`combat.pellets`). A player has 64 fires at most (`blades.MOST`). Against players the splinters never counted (`pvp.costs`).
+
+Whoever is put out waits longer each time (`players.too_much`). What his other connections send a moment later belongs to the same offence: before, one of them counted
+three times and cost 30 minutes instead of 1.

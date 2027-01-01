@@ -840,7 +840,7 @@ next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.
 check("the shield is broken, the sword gone", duel.sword is None and duel.own is None and arms[-1] is False, True)
 check("and the light with it", lit[-1] == (session.avatar_id, crota.LIGHT, 0), True)
 check("a shot counts now", acts.struck(boss, foes[boss], hit, 100.0), 100.0)
-check("it is back after a while, counted from when he can shoot", crota.OPEN < waits[-1][0] <= crota.OPEN + crota.FREE, True)
+check("it is back after a while, counted from when he can shoot", crota.oversoul.OPEN < waits[-1][0] <= crota.oversoul.OPEN + crota.FREE, True)
 waits[-1][1]()
 check("and nothing else hurts him again", acts.struck(boss, foes[boss], hit, 100.0), 0.0)
 acts.over()

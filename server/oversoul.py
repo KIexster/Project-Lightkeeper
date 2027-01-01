@@ -2,16 +2,18 @@
 
 From videos of the live game (2027-01-01; docs/crota.md): it comes some seconds after his shield has broken, with a line that counts down
 (https://www.youtube.com/watch?v=r_6nHJKGqe8 16:17, https://www.youtube.com/watch?v=dVvSBWIhogE 39:19). If it is still there at the end, the team dies.
-If Crota flees before that, it does not matter any more. Ours: the exact seconds, and that one player alone has longer, because he has to fill the
+If Crota flees before that, it does not matter any more. The client shows its line for 30 seconds (measured in the game), so that is how long it takes.
+Ours: when it comes, and that one player alone has longer, because he has to fill the
 Chalice himself first. Crota's shield stays down meanwhile, and the whole time to hurt him begins again when the Oversoul is dead."""
 import functools
 import time
 
-import crota
 import lines
 import strikes
 
-COMES, KILLS, ALONE = 5.0, 25.0, 60.0  # seconds after he can be hurt; until it kills them; the same for one player alone
+COMES, KILLS, ALONE = 5.0, 30.0, 60.0  # seconds after he can be hurt; until it kills them; the same for one player alone
+OPEN = COMES + KILLS  # so long Crota can be hurt. Ours
+FLEES = 0.15  # so much of his bar is left when he goes, in three videos of the live game (docs/crota.md)
 MESSAGE, NODE = "gt02074", lines.ALONE + "Oversoul"  # MessageData: "The Oversoul has appeared."
 
 
@@ -46,16 +48,20 @@ class Oversoul:
         """How long it still takes, twice a second."""
         if eid != self.eid:
             return
+        session, boss = self.session, self.duel.boss
+        if session.monsters.get(boss, 0) <= FLEES * session.full.get(boss, 0):
+            self.leave()
+            return
         left = self.ends - time.monotonic()
         if left <= 0:
             self.leave()
-            self.session.crew.wipe()
+            session.crew.wipe()
             if self.seconds == ALONE:
                 self.duel.rise()
             return
-        for player in self.session.crew.members():
+        for player in session.crew.members():
             self.tell(player, "Shoot the Oversoul!" if player in self.duel.cup.lit else "Only the Chalice's light hurts the Oversoul. Fill it!", int(left) + 1)
-        self.session.later(0.5, self.session.step, functools.partial(self.watch, eid))
+        session.later(0.5, session.step, functools.partial(self.watch, eid))
 
     def tell(self, player, text, left):
         known = self.told.get(player)
@@ -76,7 +82,7 @@ class Oversoul:
         if eid != self.eid:
             return
         if self.seconds == ALONE:
-            self.duel.open(crota.OPEN)
+            self.duel.open(OPEN)
         self.hush()
 
     def hush(self):
@@ -91,5 +97,4 @@ class Oversoul:
             self.hush()
             if eid in self.session.helpers:
                 self.session.helpers.remove(eid)
-            if eid in self.session.guids:
-                self.session.remove_entity(eid)
+            self.session.remove_entity(eid)

@@ -120,9 +120,11 @@ played in the game on 2026-12-30: the Chalice, the swords and the blows with rea
   Only the Enlightened can hurt it. If it is still there at the end, the team dies ([16:45](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=1005s)).
   If he flees before that, it does not matter ([15:44](https://www.youtube.com/watch?v=5_eodwoVrUU&t=944s)).
   - **From the preview pictures** (one each 10 seconds): the line counts down. It says 20 and then 10 in two videos, and 23 is the highest seen. Ten seconds
-    before the "20" it is not there. So it takes 23 to 29 seconds, and it comes within some 10 seconds after the shield has broken.
-  - **Ours**: 5 seconds until it comes and 25 until it kills. One player alone has 60: his light is gone with the sword, so he has to fill the Chalice first.
-    Crota's shield stays down until he has killed it, and then the 30 seconds to hurt him begin again.
+    before the "20" it is not there. So it takes 23 to 30 seconds, and it comes within some 10 seconds after the shield has broken.
+  - **From the client**: it shows the line (`MessageData` gt02074) for 30 seconds, measured in the game: still there after 29.0, gone after 30.2. So 30 it is.
+    Live has the number beside it; `ShowTipsByMessageID` shows only the text, so here the number is in the line on the left.
+  - **Ours**: 5 seconds until it comes, and that his shield is up again when its time is over (35 seconds). One player alone has 60: his light is gone with the sword, so he has to fill the Chalice first.
+    Crota's shield stays down until he has killed it, and then the 35 seconds to hurt him begin again.
     The line on the left, which says whether one can hurt it, and for how long it is still there.
 
 ### His shield and the swords (`crota.Duel`)

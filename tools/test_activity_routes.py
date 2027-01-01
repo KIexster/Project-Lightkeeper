@@ -1596,7 +1596,11 @@ class Routes(unittest.TestCase):
                         self.clashes(session, duel, monster)
                         self.oversoul(session, duel)
                         session.damage(monster, {}, 1e9)
-                        self.assertIsNotNone(duel.soul.eid)
+                        with patch.object(session.crew, "wipe") as wipe:  # he has fled: the Oversoul goes, and kills nobody
+                            simfight.clock[0] += 61
+                            duel.soul.watch(duel.soul.eid)
+                            wipe.assert_not_called()
+                        self.assertIsNone(duel.soul.eid)
                     elif duel and duel.holds(monster):
                         duel.strike(monster, {}, 2101, session)
                         duel.strike(monster, {}, 2101, session)

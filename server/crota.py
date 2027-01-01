@@ -28,7 +28,6 @@ THRALL = re.compile("Thrall_Default")
 DEEP = -500.0  # metres: the abyss is below that
 NEAR = 12.0  # metres
 BOSS, SOUL, HALF = "CE_Hive_Knight_Cleaver_Boss", "CE_Hive_Default_Oversoul_Boss", 0.5
-FLEES = 0.15  # so much of his bar is left when Crota goes, in three videos of the live game (docs/crota.md)
 DARK, LIT = 8192, 12288  # Status_state: CHARGING and CHARGE_END, HiveLamp.RefreshStateMaterial
 # His shield and the swords. From the client: the sword's form (SkillLiteTransformData 10040, the weapon o1040), its light and its heavy blow
 # (SkillInfo 2100 and 2101), where swords lie, and how large the shield is (initMaxShieldRatio of CE_Crota). Ours: all of the next five lines
@@ -42,7 +41,6 @@ FREE = 17.5  # seconds from the start of a clash until there can be another one:
 SPENT = 2.5  # seconds after he has won until the sword is used up, and its part of the shield is gone. In the live game he cuts it himself while Crota
 # kneels, but after a clash the client starts no blow of the sword any more (docs/crota.md)
 CLASH = 20.0  # seconds after which a clash that nobody has ended is over: the client opens its screen after 1.5 and closes it 15 later
-OPEN = 30.0  # seconds, from when the player can shoot again, until it is back
 CUTS = 1.0  # of the health of a common soldier: what a blow costs everybody else, and him without his shield
 FORM, TAKE, RELIC = "10040", 204, "CrotaSwordRelic"  # TAKE: InteractData, Interact_Get_Sword of HiveCrotaMiscEnum (UConst.py), held for a second
 LIGHT = 2790  # Enlightened (CrotasEndBuff, UConst.py): without it the client shows no button at a sword
@@ -123,12 +121,12 @@ def crota(plan, things):
         spot = step["enemies"][0][1]
         steps += [{"go": missions.GO, "at": spot, "range": NEAR, "back": back, "floor": spot[1] - 60}, step]
     steps += [{"go": missions.GO, "at": stand, "range": NEAR, "back": back, "floor": stand[1] - 60},
-              {**boss, "until": FLEES, "swords": next(key for key, thing in things.items() if name(thing) == INSIDE)}]
+              {**boss, "until": oversoul.FLEES, "swords": next(key for key, thing in things.items() if name(thing) == INSIDE)}]
     points = {name(thing): tuple(missions.place(thing)) for thing in things.values() if re.match(r"内场复活点\d", name(thing))}
     spot, arena = points[max(points)], spot_of(things, "负剑者")  # the last one: on the way there, three of them have no ground
     back = spot, math.atan2(arena[0] - spot[0], arena[2] - spot[2])
     steps.append({"go": missions.GO, "at": spot, "range": NEAR, "back": back, "floor": spot[1] - 60, "take": back})
-    last = {**boss, "starts": FLEES, "enemies": [(BOSS, arena, 180.0), *boss["enemies"][1:]]}
+    last = {**boss, "starts": oversoul.FLEES, "enemies": [(BOSS, arena, 180.0), *boss["enemies"][1:]]}
     # those who are inside come each time that he fetches a sword (Portal); the four Thralls belong to the end
     crew = [enemy for step in inside for enemy in step["enemies"] if not THRALL.search(enemy[0])]
     next(step for step in steps if "swords" in step)["beyond"] = {"to": back, "crew": sorted(crew, key=lambda enemy: enemy[0] == BEARER), "soul": soul["enemies"][0]}
@@ -813,7 +811,7 @@ class Duel:
         self.ward(False)
         wait = max(0.0, self.free - time.monotonic())
         self.soul.after(wait)
-        self.open(OPEN + wait)
+        self.open(oversoul.OPEN + wait)
 
     def end(self, clash):
         """Nobody has said how it ended."""

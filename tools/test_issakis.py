@@ -115,4 +115,69 @@ for i, step in enumerate(cores):
     before = list(wounds)
     pending.pop(0)()
     check("no wave after the phase ends", wounds == before and not pending, True)
+
+# He stands at the sides until his circuit breakers there are broken
+steps = [step for step in tabernacle.story(200301) if "stage" in step]
+check("left and right, in both rounds", ["breaks" in step for step in steps] == [False, True] * 4, True)
+check("two breakers at each side", [len(step["breaks"]) for step in steps if "breaks" in step] == [2] * 4, True)
+sides = [step["stage"][1] for step in steps]
+check("the same place for both steps of a side", sides[::2] == sides[1::2] and sides[0] != sides[2], True)
+check("his waves are higher in the second round", [step["stage"][3] for step in steps] == [2.0] * 4 + [5.0] * 4, True)
+timers, made, gone, shown = [], [], [], {}
+s.later = lambda seconds, step, what: timers.append((seconds, what))
+s.show_fight = lambda text: None
+s.set_map = lambda *args: None
+s.remove_entity = lambda eid: (gone.append(eid), s.guids.pop(eid, None))
+
+
+def reinforce(group):
+    made.append(group)
+    eid = b"issakis%d" % len(made)
+    s.guids[eid] = 1
+    s.helpers.append(eid)
+
+
+def passes(seconds):
+    """The newest timer of that length."""
+    next(what for wait, what in reversed(timers) if wait == seconds)()
+
+
+def says(who):
+    return lambda eid, path, value, *args: shown.__setitem__(who, value and value["startDataJs"]["bbList"][0]["nodeDesc"])
+
+
+s.reinforce, s.helpers, s.set_attr, guest.set_attr = reinforce, [], says("host"), says("guest")
+s.fight = []
+first, second, other = steps[:3]
+base = first["back"][0]
+s.position, guest.position = base, first["stage"][1]
+s.acts.stand(first)
+check("both are warned first", [shown[who] for who in ("host", "guest")] == [tabernacle.LOOKS_OUT] * 2 and not made, True)
+s.acts.step = first
+falls.clear()
+passes(tabernacle.LANDS)
+check("only who stands under him dies", falls == [("guest", first["back"])], True)
+boss = s.acts.stage.boss
+check("he is there, and no helper whom the next step takes away", (len(made), s.helpers, shown["host"]) == (1, [], None), True)
+check("no hit does anything to him", s.acts.struck(boss, enemy, {"hit": True}, 100.0), 0.0)
+wounds.clear()
+s.landed, guest.landed, guest.position = True, True, (base[0], base[1] + 3, base[2])
+passes(tabernacle.EVERY - tabernacle.WARNING)
+check("they are told to jump", shown["guest"] == tabernacle.JUMP and not wounds, True)
+passes(tabernacle.WARNING)
+check("a low wave misses who stands higher", wounds == ["host"] and shown["host"] is None, True)
+old = timers[-1][1]
+s.acts.stand(second)
+s.acts.step = second
+check("he stays for the breakers", s.acts.stage.boss == boss and not gone, True)
+count = len(timers)
+old()
+check("the clock of the step before is over", len(timers), count)
+s.acts.stand(other)
+check("then he goes to the other side", gone == [boss] and s.acts.stage.boss is None and s.acts.stage.spot == other["stage"][1], True)
+s.acts.step = other
+passes(tabernacle.LANDS)
+last = s.acts.stage.boss
+s.acts.stand({})
+check("and is gone from there when he goes to the middle", gone == [boss, last] and s.acts.stage is None, True)
 done()

@@ -26,7 +26,7 @@ last fight of each, and a picture was taken from where the players come in, or f
 | Boss | Dungeon, step | Seen |
 |---|---|---|
 | Issakis | 200301, 30 | yes, since he stands at the floor effect in the middle. Before: no |
-| Issakis, harder form | 200303, 30 | was behind the same wall; stands now where he does in 200301 |
+| Issakis, harder form | 200303, 30 | yes, since it runs on the same steps. Before: no |
 | Vognos | 210101, 11 | yes |
 | Dehlgor | 210201, 20 | yes |
 | Kalviks | 210301, 16 | yes, from the side; from the front he stands behind his cover |

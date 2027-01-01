@@ -47,7 +47,7 @@ def icons(s):
 
 
 # ---- every line can be asked, whatever he does, and names a perk that there is ----
-for table, slot in ((glances.SHOWS, "kinetic"), (glances.SHOWS, "energy"), (glances.LENDS, "kinetic")):
+for table, slot in ((glances.SHOWS, "kinetic"), (glances.SHOWS, "energy"), (glances.LENDS, "kinetic"), (glances.PAIRS, "kinetic")):
     for perk, lines in table.items():
         base = perks.SUFFIX.sub("", perk)
         check(f"{perk} is one", perk in ITEMS, True)

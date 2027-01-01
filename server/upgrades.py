@@ -128,15 +128,19 @@ class Upgrades:
         return more
 
     def lent(self, uid, load, rival=False):
-        """What a heavy weapon that is away does for this one (625). rival: to another player."""
+        """What the heavy weapon, which is away, does for the main one in his hands (617, 625). rival: to another player."""
         magazine, more = self.session.perks, 0.0
-        now = magazine.clock()
-        for slot, ammo in self.session.ammo.items():
-            theirs = magazine.of(ammo[0], rival)
-            if ammo[0] != uid and (p := theirs.get("625")):
-                empty = ammo[2] + ammo[3] <= 0
-                if empty or magazine.until.get((ammo[0], "625"), 0.0) > now or load["heir"]:
-                    more += p["num_1"] + (theirs.get("625resonance", {}).get("num_0", 0.0) if empty else 0.0)
+        if self.session.slot != "kinetic":
+            return more
+        theirs, heavy = magazine.pair("617", rival)
+        if theirs:  # Emboldening Support: the emptier that one is
+            used = 1.0 - min(1.0, (heavy[2] + heavy[3]) / max(1, sum(combat.magazine(heavy[1]))))
+            more += theirs["617"]["num_0"] * min(1.0, used * (2 if "617resonance02" in theirs else 1))
+        theirs, heavy = magazine.pair("625", rival)
+        if theirs:
+            empty = heavy[2] + heavy[3] <= 0
+            if empty or magazine.until.get((uid, "625"), 0.0) > magazine.clock() or load["heir"]:
+                more += theirs["625"]["num_1"] + (theirs.get("625resonance", {}).get("num_0", 0.0) if empty else 0.0)
         return more
 
     def near(self, radius):
@@ -287,8 +291,9 @@ class Upgrades:
         for other, ammo in self.session.ammo.items():
             if other != slot and ammo[0] not in self.holstered:
                 self.holstered[ammo[0]] = [now, 0]
-            if other != slot and (p := magazine.of(ammo[0]).get("625")) and ammo[2] <= 0 and magazine.of(uid).get("625") is None:
-                magazine.until[ammo[0], "625"] = now + p["num_0"]
+        theirs, heavy = magazine.pair("625")
+        if theirs and slot == "kinetic" and heavy[2] <= 0:
+            magazine.until[uid, "625"] = now + theirs["625"]["num_0"]
         if p := magazine.of(uid).get("658resonance"):
             until = now + magazine.of(uid)["658"].get("num_2", 6.0)
             magazine.grown[uid, "658"] = [max(int(p["num_0"]), magazine.stacks(uid, "658", now)), until]
@@ -309,11 +314,11 @@ class Upgrades:
                 if full and not was:
                     blows = int(known.get("618resonance", known["618"])["num_0"])
                 self.fencing[uid] = [full, blows]
-            if "625resonance02" in known and 0 < magazine.until.get((uid, "625"), 0.0) <= now:
+            if slot == session.slot == "kinetic" and 0 < magazine.until.get((uid, "625"), 0.0) <= now:
                 del magazine.until[uid, "625"]
-                if session.slot != slot and session.slot in session.ammo:
-                    magazine.load(session.slot, 1.0)
-                    magazine.loads[magazine.hand]["heir"] = 1
+                if magazine.pair("625resonance02")[0]:
+                    magazine.load(slot, 1.0)
+                    magazine.loads[uid]["heir"] = 1
 
     def away_from_hand(self, slot, uid, known, now):
         """Weapons that load themselves in the holster."""

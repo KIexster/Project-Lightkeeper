@@ -237,13 +237,15 @@ check("312: a full magazine", s.ammo["kinetic"][2], s.size)
 near("312: three hits", shot(s), 3 * 0.65)
 check("312: three bullets", s.ammo["kinetic"][2], s.size - 3)
 s = armed("625", "resonance")
-s.ammo["kinetic"][2] = 0
 s.slot = "energy"
 s.perks.swap("energy")
-near("625: the other weapon", shot(s), 1.75)
+s.ammo["energy"][2] = 0
+s.slot = "kinetic"
+s.perks.swap("kinetic")
+near("625: the main weapon, which has it, after the heavy one was emptied", shot(s), 1.75)
 clock[0] += 8.1
 near("625: eight seconds", shot(s), 1)
-s.ammo["kinetic"][2:] = 0, 0
+s.ammo["energy"][2:] = 0, 0
 near("625: no bullets at all", shot(s), 2.0)
 
 
@@ -351,7 +353,7 @@ check("397: a healthy player is not a weak one", s.perks.loads["U"]["trapped"], 
 s = duel("397", "resonance", life=0.3)[1]
 check("397: a weak one is", s.perks.loads["U"]["trapped"], 1)
 s = armed("625")
-s.slot, s.ammo["kinetic"][2:] = "energy", [0, 0]
+s.ammo["energy"][2:] = 0, 0
 near("625 against a player", s.perks.against(rival(s), False, False, 5.0), 1.225)
 
 # ---- every upgrade that is named here is in the tables ----

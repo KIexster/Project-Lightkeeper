@@ -282,17 +282,24 @@ SHOWS = {
 }
 
 
-def emptier(c, other):
-    """617: how much of its ammunition the heavy weapon that is away has used, in three steps."""
-    return math.ceil(3 * (1.0 - min(1.0, (other[2] + other[3]) / max(1, sum(combat.magazine(other[1]))))) - 1e-6)
+def emptier(theirs, heavy):
+    """617: how much of its ammunition the heavy weapon has used, in three steps."""
+    used = 1.0 - min(1.0, (heavy[2] + heavy[3]) / max(1, sum(combat.magazine(heavy[1]))))
+    return math.ceil(3 * min(1.0, used * (2 if "617resonance02" in theirs else 1)) - 1e-6)
 
 
-# The same for a perk of the weapon that is away, which helps the one in his hands. other: [uid, weapon, magazine, reserve]
+# The same for what the heavy weapon does for the main one in his hands, whichever of the two has the perk (perks.pair). heavy: [uid, weapon, magazine,
+# reserve]
+PAIRS = {
+    "617": [(1355, 3, lambda c, p, heavy: emptier(p, heavy))],
+    "624": [(1280, 15, lambda c, p, heavy: min(15, c.mythics.count[c.uid, "fed"]))],
+    "625": [(1325, 1, lambda c, p, heavy: 1 if heavy[2] + heavy[3] <= 0 else (1, c.perks.until.get((c.uid, "625"), NEVER)))],
+    "625resonance02": [(3322, 1, lambda c, p, heavy: c.load["heir"])],
+}
+# And for a perk of the one that is away which says "both weapons"
 LENDS = {
-    "617": [(1355, 3, lambda c, p, other: emptier(c, other))],
-    "624": [(1280, 15, lambda c, p, other: min(15, c.mythics.count[other[0], "fed"]))],
-    "625": [(1325, 1, lambda c, p, other: 1 if other[2] + other[3] <= 0 else (1, c.perks.until.get((other[0], "625"), NEVER)))],
-    "625resonance02": [(3322, 1, lambda c, p, other: c.load["heir"])],
+    "369": [(1909, 1, lambda c, p: c.marked(till for till, _ in c.mythics.marked.values()))],  # both weapons
+    "398": [(2739, 1, lambda c, p: c.mythics.count[c.uid, "heavy"] > 0)],
 }
 
 
@@ -311,7 +318,11 @@ class Glances:
         lines = [(buff, most, count(c, p)) for perk, p in c.known.items() for buff, most, count in SHOWS.get(perk, ())]
         for slot, other in session.ammo.items():
             if slot != c.slot:
-                lines += [(buff, most, count(c, p, other)) for perk, p in session.perks.of(other[0]).items() for buff, most, count in LENDS.get(perk, ())]
+                lines += [(buff, most, count(c, p)) for perk, p in session.perks.of(other[0]).items() for buff, most, count in LENDS.get(perk, ())]
+        if c.slot == "kinetic":
+            for perk, those in PAIRS.items():
+                theirs, heavy = session.perks.pair(perk)
+                lines += [(buff, most, count(c, theirs, heavy)) for buff, most, count in those if theirs]
         for buff, most, state in lines:
             count, ends = state if isinstance(state, tuple) else (state, FOREVER)
             if isinstance(buff, tuple):

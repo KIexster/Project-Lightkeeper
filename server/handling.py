@@ -5,7 +5,6 @@ precise it is. All of this is the client's part. It takes what the server puts i
 What a perk does and when is from its text (PerkItemData.perkBaseDesc), the numbers are its own (descParam)."""
 import time
 
-import blades
 import combat
 
 ATTR = "Attribute_attrSyncValueDict"
@@ -19,6 +18,7 @@ TIMES = (RELOAD_TIME, AIM_TIME, DRAW, STOW, CHARGE)
 
 ALWAYS, STACKS, LOW, FIGHTING, OWN, ALONE, AIMS = "always", "stacks", "low", "fighting", "own", "alone", "aims"
 RESIST, ENDURE = "advDefenseResistance", "advDefenseLasts"  # of a sword
+SWORD = 12  # the gunType of a sword, as in blades.py (which cannot be imported here)
 FLIES = 11, 15, 16  # WeaponData.gunType of bows, rocket and grenade launchers: what they shoot has a speed (120)
 # perk -> when, and what: (attribute, which number, 1 or -1)
 # STACKS: as often as perks.GROWS has it. LOW: with less health than the number. FIGHTING: after that many seconds of a fight. ALONE: with nobody near.
@@ -112,7 +112,7 @@ class Handling:
         if perk == "175":
             return int(perks.life() < 0.5)
         if perk in ("179", "ot100"):  # he has just drawn it. What is for swords is not for guns
-            sword = blades.sword(self.session.weapons[uid]["weaponID"])
+            sword = combat.table("WeaponData").get(self.session.weapons[uid]["weaponID"], {}).get("gunType") == SWORD
             return int(uid == perks.hand and now - perks.drawn < p["num_0"] and (perk == "179" or sword == (what in (RESIST, ENDURE))))
         if perk == "285":
             return perks.calmer(p, now)

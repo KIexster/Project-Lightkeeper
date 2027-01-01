@@ -595,7 +595,7 @@ class Arms:
     def ability(self):
         """He uses one of his abilities. ctaw06s01: with arc that wakes the weapon."""
         for uid, known in self.session.perks.all:
-            if "ctaw06s01" in known and gifts.element(self.session) == gifts.ARC:
+            if "ctaw06s01" in known and uid == self.session.perks.hand and gifts.element(self.session) == gifts.ARC:
                 self.until[uid, "conductor"] = time.monotonic() + SURGE
 
     # ---- what the client has to know ----

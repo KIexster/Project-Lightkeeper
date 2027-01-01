@@ -25,7 +25,12 @@ row (24:33).
 
 - Ours: two seconds from node to node, 30 seconds for the second part, and that the other room always enters its own in time, since here one team goes into both
   rooms, one after the other. So who is alone only has to keep to the order of his own two.
-- Missing: the second code, that those outside enter at the eight terminals in the middle (14:33-15:37), and the 180 seconds from the portal on (12:29).
+- **In the middle** there are two big screens and eight terminals, every part of a sign once. When those inside are done, those outside enter all four parts of the
+  two signs there, again in the order of the nodes (first video 14:33-15:37, second 22:00-24:44), and the way to the others is free. Ours: here it comes once in
+  each round, between the two rooms, and opens the way to the second one; 30 seconds from one part to the next, 60
+  for somebody alone, as the hall is wide; who guards the terminals
+  (`Z3-图案守卫怪1` to `4`): a Dreg and a Vandal each.
+- Missing: the 180 seconds from the portal on (first video 12:29).
 
 **The battery of Break In, harder form** (`breakin.Load`, from [this video](https://www.youtube.com/watch?v=MoVkISMbXNk) 1:33-5:44). After the bridge is
 there somebody takes the battery in front of it across and puts it into the door in the middle of the other side, which then opens. Each second with it

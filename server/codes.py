@@ -21,6 +21,8 @@ WINDOW, NODE, NODES = 30.0, "controlRoomCode", itertools.count(1)  # local inter
 EACH = 2.0  # seconds from one of the nodes below the big screen to the next, in the harder form; ours. At the end the client itself waits for five more
 TITLE, ORDER = "Passcode", "Enter the two signs in the order in which they appear on the big screen."
 SECOND = "Enter the second sign before the time runs out."
+ALL, NEXT = "Enter the four signs in the order in which they appear on the two big screens.", "Enter the next sign before the time runs out."
+LONGER = 2  # times WINDOW for who is alone in the middle: it is a long way from the terminals on one side to those on the other
 AGAIN = 3.0  # seconds until a terminal that was wrong can be used again; ours
 
 
@@ -31,7 +33,8 @@ class Code:
     nodes: the harder form of The Menace Above (https://www.youtube.com/watch?v=MoVkISMbXNk 12:49-15:37, https://www.youtube.com/watch?v=KHZuWgxXDvw
     19:07-20:54). The parts appear one after the other on so many nodes, two at the gate and four in a control room, and have to be entered in that order.
     A part out of turn is as bad as a wrong one, and so is waiting for too long after the first. Of the four nodes two belong to the other control room.
-    Here one team goes into both rooms, one after the other, so the other side always enters its own in time."""
+    Here one team goes into both rooms, one after the other, so the other side always enters its own in time. In the middle there are two big screens
+    (then `screens` has the names of both) and eight terminals: all four parts of their two signs have to be entered there."""
     def __init__(self, session, screens, terminals, halves=False, *, lethal=False, nodes=0):
         self.timer, self.nodes, self.node = None, nodes, None  # node: of the line on the left of the screen
         self.order = []  # the terminals, as they have to be used
@@ -39,36 +42,41 @@ class Code:
         self.session, self.halves, self.things = session, halves, missions.script(session.dungeon)
         self.by = {thing["Edit"].get("editName"): key for key, thing in self.things.items()}
         if halves:
-            some = len(terminals) // 2
-            signs = [(sign, 0, OUTER) for sign in random.sample(OUTSIDE, some)] + [(0, sign, INNER) for sign in random.sample(INSIDE, some)]
-            right, sign = {signs[0], signs[-1]}, (signs[0][0], signs[-1][1])
+            some, many = len(terminals) // 2, len(screens) // 2
+            outer, inner = random.sample(OUTSIDE, some), random.sample(INSIDE, some)
+            signs = [(sign, 0, OUTER) for sign in outer] + [(0, sign, INNER) for sign in inner]
+            shown = [*zip(outer, inner)][:many]  # on each big screen
+            right = {one: k for k, sign in enumerate(shown) for one in ((sign[0], 0, OUTER), (0, sign[1], INNER))}  # -> its big screen
         else:
             signs = [(*sign, WHOLE) for sign in random.sample([*itertools.product(OUTSIDE, INSIDE)], len(terminals))]
-            right, sign = {signs[0]}, signs[0][:2]
-        turns = sorted(random.sample(range(nodes), 2)) if nodes else []  # when his own two appear
-        random.shuffle(turns)
+            shown, right = [signs[0][:2]], {signs[0]: 0}
+        turns = random.sample(range(nodes), 2 * len(shown)) if nodes else []  # when the parts appear: outer, inner, and the same of the second screen
         random.shuffle(signs)
         self.all, self.done, self.wrong, self.taken = [], False, set(), set()
-        back, front = screens
-        self.back = self.put(back, None, Status_state=WAITS)
-        now = time.time()
-        clock = {"inHardMode": True, "teachScreen": nodes == 2, "loopShowDt": EACH, "randomGraphicTagIdx": turns[0], "randomGraphicPointTagIdx": turns[1],
-                 "graphicTagShowTime": now + turns[0] * EACH, "graphicPointTagShowTime": now + turns[1] * EACH} if nodes else {}
-        self.sign = self.put(front, self.nearer(front, [name for name, _ in terminals]), graphicTag=sign[0], graphicPointTag=sign[1],
-                             halfFlag=DARK, Status_state=WAITS, **clock)
+        self.backs, self.signs, self.parts, now = [], [], {}, time.time()  # parts: a right terminal -> its big screen, and what of halfFlag it makes shine
+        for k, (outer, inner) in enumerate(shown):
+            back, front = screens[2 * k:2 * k + 2]
+            first, second = turns[2 * k:2 * k + 2] or (0, 0)
+            clock = {"inHardMode": True, "teachScreen": nodes == 2, "loopShowDt": EACH, "randomGraphicTagIdx": first, "randomGraphicPointTagIdx": second,
+                     "graphicTagShowTime": now + first * EACH, "graphicPointTagShowTime": now + second * EACH} if nodes else {}
+            self.backs.append(self.put(back, None, Status_state=WAITS))
+            self.signs.append(self.put(front, self.nearer(front, [name for name, _ in terminals]), graphicTag=outer, graphicPointTag=inner,
+                                       halfFlag=DARK, Status_state=WAITS, **clock))
         self.terminals = {}  # entity id -> the entity id of its screen
         self.right = set()  # those that are still to be used
         for (name, screen), one in zip(terminals, signs):
-            shown = self.put(screen, None, graphicTag=one[0], graphicPointTag=one[1], halfPatternFlag=one[2], Status_state=WAITS)
+            own = self.put(screen, None, graphicTag=one[0], graphicPointTag=one[1], halfPatternFlag=one[2], Status_state=WAITS)
             eid = self.put(name, None, Status_state=IDENTIFYING, **strikes.usable(INTERACT, 0, None))
-            self.terminals[eid] = shown
+            self.terminals[eid] = own
             if one in right:
                 self.right.add(eid)
+                self.parts[eid] = self.signs[right[one]], {OUTER: 1, INNER: 10, WHOLE: BRIGHT}[one[2]]
                 if nodes:
-                    self.order.append((turns[one[2] == INNER], eid, 10 if one[2] == INNER else 1))  # the last: what of halfFlag shines then
+                    self.order.append((turns[2 * right[one] + (one[2] == INNER)], eid))
         self.order.sort()
+        self.texts = (ORDER, SECOND) if len(shown) == 1 else (ALL, NEXT)
         if nodes:
-            self.tell(TITLE, ORDER)
+            self.tell(TITLE, self.texts[0])
 
     def tell(self, title=None, text=None, seconds=0.0):
         """The line on the left, for all (Crew.set). Each one has a node of its own: the client does not show what changes in one that is there."""
@@ -76,11 +84,15 @@ class Code:
             self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
         self.node = f"{NODE}{next(NODES)}" if text else None
         if text:
-            strikes.objective(self.session, self.node, title, text, len(self.taken), 2, seconds=seconds)
+            strikes.objective(self.session, self.node, title, text, len(self.taken), len(self.parts), seconds=seconds)
+
+    def shine(self):
+        for sign in self.signs:
+            self.session.set_props(sign, {"halfFlag": sum(flag for eid, (one, flag) in self.parts.items() if one == sign and eid in self.taken)})
 
     def early(self, eid):
         """It is right, but not yet."""
-        return bool(self.order) and eid in self.right and eid != next(one for _, one, _ in self.order if one in self.right)
+        return bool(self.order) and eid in self.right and eid != next(one for _, one in self.order if one in self.right)
 
     def nearer(self, name, others):
         """A little nearer to those who look at it from the terminals."""
@@ -108,17 +120,18 @@ class Code:
             session.set_props(screen, {"Status_state": RIGHT, "acceptCounts": 2})
             self.done = not self.right
             if self.lethal and self.halves and not self.done:
-                self.timer = object()
+                self.timer, window = object(), WINDOW * (LONGER if len(self.signs) > 1 and not session.crew.members()[1:] else 1)
                 if self.nodes:
-                    session.set_props(self.sign, {"halfFlag": self.order[0][2]})
-                    self.tell(TITLE, SECOND, WINDOW)
+                    self.shine()
+                    self.tell(TITLE, self.texts[1], window)
                 else:
                     self.tell("Control room", "Match the other half before the code resets.", WINDOW)
-                session.later(WINDOW, session.step, lambda token=self.timer: self.expire(token))
+                session.later(window, session.step, lambda token=self.timer: self.expire(token))
             if self.done:
                 self.stop()
-                session.set_props(self.back, {"Status_state": RIGHT})
-                session.set_props(self.sign, {"Status_state": RIGHT, "halfFlag": BRIGHT, "acceptCounts": 2})
+                for back, sign in zip(self.backs, self.signs):
+                    session.set_props(back, {"Status_state": RIGHT})
+                    session.set_props(sign, {"Status_state": RIGHT, "halfFlag": BRIGHT, "acceptCounts": 2})
         elif eid not in self.wrong and eid not in self.taken:
             self.wrong.add(eid)
             session.set_props(screen, {"Status_state": WRONG})
@@ -158,8 +171,8 @@ class Code:
         self.right.update(self.taken)
         self.taken.clear()
         if self.nodes:
-            self.session.set_props(self.sign, {"halfFlag": DARK})
-            self.tell(TITLE, ORDER)
+            self.shine()
+            self.tell(TITLE, self.texts[0])
 
     def remove(self):
         self.stop()

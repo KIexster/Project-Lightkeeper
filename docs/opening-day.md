@@ -11,7 +11,8 @@ For the host, one thing after the other. Why it is so: [online.md](online.md), [
 ## Once: the way to your PC
 
 1. In the router, give this PC a fixed address (often called "DHCP reservation").
-2. Forward **port 47100, TCP and UDP**, to that address. Only this one, and no "DMZ".
+2. Forward **port 47100, TCP and UDP**, to that address. Only this one, and no "DMZ". The pages of routers all look different: search there for
+   "port forwarding" or "virtual server".
 3. In the launcher: *Online* > *Look after it*. Write the router's internet address into *Address for friends in other homes*. It is on the router's own page, often as "WAN" or "internet address".
 4. The first time Windows asks whether Python may accept connections, **you** answer: *private networks* only. If your home network is set to *public* in Windows,
    set it to *private* first. Never turn the firewall off.
@@ -38,11 +39,13 @@ If the router's address begins with 10., 172.16. to 172.31., 192.168. or 100.64.
 | What | Do this |
 |---|---|
 | Nobody gets in | Is it *Open*? Does *Can friends reach me?* answer? Has the PC another address than the one in the router? |
+| It worked for days, and now nobody gets in | Your home's internet address has most likely changed, as it does with many providers. Write the new one into the launcher and send new invites: the old ones have the old address. With the new one the server takes its old place in their launcher, with the same account. |
 | One friend does not get in | His launcher says why: another version, a wrong password, a used invite. Make a new invite. |
 | Somebody has forgotten the password | The recovery code that he wrote down at the start. Without it, you can reset the account on the admin page. |
 | Somebody spoils it for the others | *Mute*, then *Put out*, then *Ban*. What he did is in the list. |
 | It is slow for everybody | Close other programs, lower *Players at most*. `runtime/server.log` says `SLOW SAVE` if it is the save. |
-| Items or progress are gone | *Close*, then *Saves* > *Restore*. There is a copy of each hour of the last day, and one of each of the seven days before. **Everybody goes back to that time.** |
+| Items or progress of **one** player are gone | Give back what is missing on the admin page. Do not restore: that throws everybody back. |
+| Items or progress of everybody are gone | *Close*, then *Saves* > *Restore*. There is a copy of each hour of the last day, and one of each of the seven days before. **Everybody goes back to that time.** |
 | You want it to stop now | *Close*. Everybody is out at once, and what they had is saved. |
 
 ## Closing for good

@@ -120,6 +120,8 @@ by it, and nothing on a player's computer is looked at. The host's own games are
 |---|---|
 | put out for flooding | `players.too_much` ([attack.md](attack.md)) |
 | fires faster than the weapon can | each weapon has its rate in `FixPerkData` (`intervalTime`, and `semiNumber` shots `semiTime` apart in a burst): for Furies III the 390 in a minute that [Destinypedia](https://www.destinypedia.com/Furies_III/Rising) has too. Times what his perks add, and half as much again (ours, for what the client adds by itself). Ten seconds of it may come at once, because after a break in the line all shots arrive together ([token bucket](https://miragenet.github.io/Mirage/docs/guides/remote-actions/rate-limiting)). Not in a Super |
+| fires on with an empty magazine | a whole magazine and ten shots more without a reload. Shots that cost nothing do not count, nor those in a Super |
+| hits from farther away than the weapon reaches | five hits in a row from more than `fireRange` (`FixPerkData`) times 1.5 and 50 m. Measured to where the server has the enemy, not to where the client says it hit. Not for explosions |
 | claims more hits than one shot can have | more than 13 bullets of a shotgun or 10 splinters of a sword; they do not count anyway |
 
 Not seen by it: good aim that is not his own, hits without a shot, and who is at a place that he cannot have reached.

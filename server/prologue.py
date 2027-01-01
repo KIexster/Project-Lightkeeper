@@ -1558,6 +1558,7 @@ class Prologue:
                 self.perks.fire(self.slot, data)
                 same = self.volley == data.get(KEY_ID) and combat.volley(self.ammo[self.slot][1])
                 if not self.arms.free(self.ammo[self.slot][0], data) and not same:
+                    self.watch.spends(self.slot)
                     self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.volley = None if data.get(KEY_LAST) else data.get(KEY_ID)
                 self.abilities.osiris.fired()
@@ -1641,6 +1642,8 @@ class Prologue:
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
+            if not grenade:
+                self.watch.reaches(weapon, enemy.pos)
             closed = enemy.walker.closed if enemy.walker else self.crew.lead.acts.closed(monster)
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)

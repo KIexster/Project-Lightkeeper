@@ -63,6 +63,31 @@ class Watched(unittest.TestCase):
         self.shoot(self.ana, sniper, 1 / watch.pace(sniper) / 5, form={"keepEnergy": 5})
         self.assertEqual(self.list(), [])
 
+    def test_empty_magazine(self):
+        session = mock.Mock(guest=self.ana, ammo={"energy": ["W", "aw10a03", 4, 20]}, magazine=lambda slot: 4)
+        session.abilities.form = None
+        one = watch.Watch(session)
+        for _ in range(10):  # a few too many each time, and then he has reloaded
+            for loaded in 4, 3, 2, 1, *[0] * 14:
+                session.ammo["energy"][2] = loaded
+                one.spends("energy")
+        self.assertEqual(self.list(), [])
+        for _ in range(30):
+            one.spends("energy")
+        row, = self.list()
+        self.assertIn("empty magazine: 2 times", row["why"])
+
+    def test_too_far_away(self):
+        one = watch.Watch(mock.Mock(guest=self.ana, position=(0.0, 0.0, 0.0)))
+        for _ in range(20):
+            for away in 240.0, 900.0, 900.0, 900.0, 900.0:  # a sniper rifle, and some late hits after a journey
+                one.reaches("aw10a03", (away, 0.0, 0.0))
+        self.assertEqual(self.list(), [])
+        for _ in range(5):
+            one.reaches("aw10a03", (0.0, 0.0, 900.0))
+        row, = self.list()
+        self.assertIn("at worst 900", row["why"])
+
     def test_not_the_host(self):
         self.shoot(players.HOST, "aw10a03", 0.01)
         self.shoot(None, "aw10a03", 0.01)

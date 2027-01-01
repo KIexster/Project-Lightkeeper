@@ -2,6 +2,7 @@
 on his computer is looked at: only what his game says to the server. A good aim cannot be told from a player who aims well.
 
 Each kind is one line for each account, with how often and when last, in the list of the reports. Ours, all of it: live had an anti-cheat in the client."""
+import math
 import time
 
 import combat
@@ -9,10 +10,14 @@ import gate
 import players
 
 FLOOD, FIRE, CLAIMS = "flood", "fire", "claims"
-KINDS = {FLOOD: "was put out, because the game has sent what no game sends", FIRE: "fires faster than the weapon can, shots in a minute", CLAIMS: "claims more hits than one shot can have"}
+EMPTY, FAR = "empty", "far"
+KINDS = {FLOOD: "was put out, because the game has sent what no game sends", FIRE: "fires faster than the weapon can, shots in a minute", CLAIMS: "claims more hits than one shot can have",
+         EMPTY: "fires on with an empty magazine", FAR: "hits from farther away than the weapon reaches, meters"}
 # A weapon may fire so much faster than its table says, and so many seconds at that rate may come at once: after a break in the line all shots of it arrive together
 SLACK, BANK = 1.5, 10.0
 FASTEST = 1000 / 60  # shots in a second of a weapon that has no number for it: the fastest in the tables
+SPARE = 10  # shots with an empty magazine that are nothing: what the client and the server count may differ by a few
+REACH, MORE, FAR_HITS = 200.0, 50.0, 5  # meters of a weapon without a number; what may be added for movement on both sides; so many such hits in a row
 RATE = "incFireSpeed@"  # handling.RATE, as the client is told
 SHOWN = 5  # so many of the list are ours, or they would push what players report out of it
 
@@ -48,6 +53,7 @@ class Watch:
     def __init__(self, session):
         self.session = session
         self.fires = {}  # uid of a weapon -> [how many shots he may still fire, when that was, how many he has fired, since when]
+        self.dry, self.far = {}, 0  # uid of a weapon -> shots since its magazine was empty; hits from too far away in a row
 
     def shot(self, slot):
         """He has fired. As a bucket that fills up again at the rate of the weapon (token bucket): who stays below the rate never empties it, however the line
@@ -68,6 +74,29 @@ class Watch:
             seen(session.guest, FIRE, round(shots * 60 / max(now - since, 1.0)))
             left, shots, since = most, 0, now
         self.fires[uid] = left, now, shots, since
+
+    def spends(self, slot):
+        """A shot that costs a bullet, before it is taken off. Who fires a whole magazine more than he had has not reloaded."""
+        session = self.session
+        uid, _, loaded, *_ = session.ammo[slot]
+        if loaded > 0 or session.abilities.form:
+            self.dry[uid] = 0
+            return
+        self.dry[uid] = self.dry.get(uid, 0) + 1
+        if self.dry[uid] > session.magazine(slot) + SPARE:
+            seen(session.guest, EMPTY)
+            self.dry[uid] = 0
+
+    def reaches(self, weapon, place):
+        """A bullet has hit an enemy, which is at this place as the server knows it: what the client says about the place of the hit does not count."""
+        away = math.dist(self.session.position, place)
+        if away <= (combat.weapon(weapon)[1].get("fireRange") or REACH) * SLACK + MORE:
+            self.far = 0
+            return
+        self.far += 1
+        if self.far >= FAR_HITS:
+            seen(self.session.guest, FAR, round(away))
+            self.far = 0
 
     def hits(self, pellets, bursts, most_pellets, most_bursts):
         """What a CMD_HIT says about the bullets of a shotgun and the splinters of a sword (prologue.pellets, bursts)"""

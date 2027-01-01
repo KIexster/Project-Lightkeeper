@@ -447,6 +447,18 @@ class Way(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(tunnel.Refused, "closed"):
             await asyncio.wait_for(second, 5)
 
+    async def test_a_port_that_is_taken(self):
+        """If the door may choose, it takes another one. A port that the host has named is his business: he hears that it is not free."""
+        from unittest.mock import patch
+        again = door.Door(os.path.join(self.folder.name, "host"), self.log.append)
+        with patch.object(door.random, "randrange", side_effect=[self.door.port, self.door.port, 20123, *range(20200, 20207)]):
+            await again.open("127.0.0.2", 0)
+        self.assertNotEqual(again.port, self.door.port)
+        again.close()
+        door.DOOR = self.door
+        with self.assertRaises(OSError):
+            await door.Door(os.path.join(self.folder.name, "host"), self.log.append).open("127.0.0.2", self.door.port)
+
     async def test_not_at_every_address(self):
         with self.assertRaises(SystemExit):
             await door.Door(os.path.join(self.folder.name, "host"), self.log.append).open("0.0.0.0", 0)

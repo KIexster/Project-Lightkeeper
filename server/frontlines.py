@@ -423,6 +423,11 @@ class FrontLines(Fights):
         """He has hit something that is not an enemy. Whether it belongs to the task."""
         return bool(self.task and self.joined and not self.session.combat.dead and self.task.hit(self.session, eid))
 
+    def puts_down(self):
+        """He does not want the weapon of the fight any more (cs_SuperAbility__OnExitTransform)."""
+        if self.task:
+            self.task.puts_down(self.session)
+
     @property
     def ball(self):
         """The bomb that he carries or has thrown (frontbombs.py), or None."""

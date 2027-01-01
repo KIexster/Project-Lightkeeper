@@ -23,7 +23,7 @@ and others), which have their own tests.
 ## The Front Lines
 
 `tools/robots_front.py` does the same for the 36 small fights of the Front Lines, a minute for about 1,100 fights. One to four players come late, leave in the
-middle, go far away and come back, die, hold the places, destroy crystals and beacons, use the terminals, get into lasers, shoot mines, carry batteries to a barrier and throw bombs at generators. It looks at two things: whether whoever is left can always win in the
+middle, go far away and come back, die, hold the places, destroy crystals and beacons, use the terminals, get into lasers, shoot mines, carry batteries to a barrier, throw bombs at generators and take Scorch Cannons. It looks at two things: whether whoever is left can always win in the
 end, and whether the screen of each shows what the server knows (what is left to destroy, which lasers are on, which mines are there, where the battery is and who has it, whether the barrier is shut, whether a Captain who flees keeps his health, who holds the place, one task at most, nothing that stays when the
 fight is over). Tried with faults put in on purpose, one of them that of #741 (somebody who comes late gets an empty list of those who hold the place): it found all four, and three more with terminals and lasers.
 It cannot see what the client makes of it. The bosses of the Front Lines are not in it.

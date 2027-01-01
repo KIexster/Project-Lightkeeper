@@ -149,12 +149,9 @@ The other tasks (those of the bosses) are not done yet.
 
 ## The bosses: what their scripts have and we do not use yet
 
-Except for the Devil Shank, Gur'om, Kiiros-6, Urusius, Vathaal and the Bracus (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
+All six have the parts of their level scripts now (below). Searched the web three times for their names and for the title of
 the fight, "Cull the Leader" (2026-12-31), found nothing. The texts are in the order that they seem to have; the script does not say it, and never how much health
-he has left when something begins. Sorted by how much work it looks like, the least first.
-
-| Fight | Its texts | Its things that are not used | What we have for it |
-|---|---|---|---|
+he has left when something begins.
 
 All six also have four places with `赞美太阳` ("praise the sun") in their names, and five of them something hidden: "Draw the Sword..." in 10020161, "Admire the Crystal" in the
 others but 10030307. What it was for is not known.

@@ -157,6 +157,13 @@ class Resonance:
                 total[NAMES.get(attribute, attribute)] += affix["value"]
         return total
 
+    def parts(self, weapon):
+        """The same for the weapon in his hands, like weaponry.parts: [(attribute, "add" or "multi", how much)]."""
+        pool = combat.table("WeaponExoticAffixPoolData")
+        return [(row.get("attrID"), weaponry.HOW.get(row.get("attrFunc")), affix["value"])
+                for one in self.state["slots"].get(weapon, {}).values() for affix in (one["fixedAffix"], *one["randomAffixList"])
+                if (row := pool.get(str(affix["affixId"])))]
+
     def power(self, weapon):
         """What the slots add to the Power of a weapon (ScoreUtils.GetExoticResonanceScore)."""
         slots, row, found = self.state["slots"].get(weapon["weaponID"], {}), weapon_row(weapon["weaponID"]), 0.0

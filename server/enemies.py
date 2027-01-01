@@ -683,10 +683,11 @@ class Enemies:
                 group.spot = spot
             if seen and group.alert:
                 self.call(group, player, now)
-            awake = bool(seen) or now - group.called < FORGET and bool(self.standing(group))
+            forget = LAG if self.session.buffs.unseen else FORGET  # OURS: whom they cannot see any more because he is invisible, they forget at once
+            awake = bool(seen) or now - group.called < forget and bool(self.standing(group))
             if awake == group.alert:
                 group.changed = now
-            elif now - group.changed > min(seen, default=REST[0] if awake else FORGET):
+            elif now - group.changed > min(seen, default=REST[0] if awake else forget):
                 self.notice(group, awake)
                 changed = True
                 others.update(group.guests)
@@ -860,8 +861,8 @@ class Enemies:
     def advance(self, enemy, alert):
         """One step on its way; returns the PositionInfo."""
         # Estimate Rampage speed from its damage bonus. Keep the base speed for posture checks and healing.
-        speed = enemy.speed * (1.3 if self.session.prey.rampaging(enemy) else 1.0) * self.session.abilities.osiris.pace(enemy.eid)
-        speed *= self.session.cordon.pace(enemy.eid)
+        speed = enemy.speed * (1.3 if self.session.prey.rampaging(enemy) else 1.0)
+        speed *= self.session.abilities.osiris.pace(enemy.eid) * self.session.cordon.pace(enemy.eid) * self.session.traits.kit.drag(enemy.eid)
         left = speed * STEP
         while enemy.way and left > 0:
             to = enemy.way[0]

@@ -10,6 +10,7 @@ import math
 import time
 
 import abilities
+import buffs
 import combat
 import kits
 import relics
@@ -21,7 +22,7 @@ FAR = 150.0  # OURS: metres; nothing that he throws goes farther
 ONE, TWO, SUPER = "activeSkill_1", "activeSkill_2", "superAbility"  # Abilities.place
 SIGNATURES = ONE, TWO
 IKORA, GWYNN, TAN, ATTAL, ESTELA, ROSSI, HIDDEN = "h102", "h103", "h104", "h105", "h108", "h109", "h115"
-JOLDER, MARU, FINNALA, RESOLUTE = "h204", "h206", "h207", "h211"  # the last one is the second Kabr
+JOLDER, MARU, FINNALA, CASSIAN, RESOLUTE = "h204", "h206", "h207", "h210", "h211"  # the last one is the second Kabr
 SIORRA, JAREN, NING, WOLF, HELHEST, UMEKO, TARIQ, EFRIDEET = "h301", "h303", "h305", "h308", "h309", "h310", "h311", "h312"
 # Their skills that something depends on
 SUNSET, SUNRISE, SHIFT, SIDETRICK, SALVO, DRONES, THREADS = 1814, 1813, 1815, 1627, 2805, (1055, 1060), 2621
@@ -52,9 +53,9 @@ MARKS = {
     UMEKO: {737: "@310_a1_04", 481: "@310_s1_04"},  # Shadow's Curse
     EFRIDEET: {855: "@312_a2_04"},  # a javelin
 }
-SHROUD = 950  # Siorra
+SHOWN = {SIORRA: buffs.CORRUPT, ESTELA: buffs.MISFORTUNE}  # how the client shows that mark
 LEAST = 0.1  # OURS: so much of a hit always gets through
-RESISTANCE = TAN, JOLDER, RESOLUTE, HELHEST, TARIQ  # Ascend makes hits weaker for these, too
+RESISTANCE = TAN, JOLDER, CASSIAN, RESOLUTE, HELHEST, TARIQ  # Ascend makes hits weaker for these, too
 
 
 def number(name, level=1):
@@ -78,6 +79,8 @@ class Traits:
         """He comes to another place, is another character or dies."""
         self.role = self.session.characters.role
         self.scenery.clear()
+        if getattr(self, "kit", None):
+            self.kit.silence()
         self.favors = {}  # what he or somebody near him has done for him -> [until when, {what it gives: how much}]
         self.until = {}  # what -> until when it holds
         self.marks = {}  # enemy -> until when he has the mark of MARKS
@@ -147,6 +150,13 @@ class Traits:
         """Whether hits hurt him less because of an ability."""
         return self.kit.guard + self.favored("guard") > 0 or bool(self.ricochets)
 
+    def quicken(self, abilities_by, super_by, seconds):
+        """Somebody near him makes his abilities and his Super come back faster: for the last so many seconds."""
+        skills = self.session.abilities
+        slots = [slot["skillID"] for slot in skills.known.get("Slot_slotData", {}).values() if slot.get("skillID")]
+        skills.hasten(abilities_by, seconds, *[one for one in slots if skills.place(one) in SIGNATURES])
+        skills.hasten(super_by, seconds, *[one for one in slots if skills.place(one) == SUPER])
+
     def favored(self, name):
         now = time.monotonic()
         return sum(gives.get(name, 0.0) for until, gives in self.favors.values() if until > now)
@@ -163,6 +173,8 @@ class Traits:
                 found[f"reloadTime@multi@Kit@{slot}"] = round(1 / (1 + sooner) - 1, 4)
             if rate := self.kit.rate + self.favored("rate"):
                 found[f"incFireSpeed@add@Kit@{slot}"] = round(rate, 4)
+            if self.kit.draws and kits.kind_of(weapon) in (kits.LINEAR, kits.BOW):
+                found[f"prepareTime@multi@Kit@{slot}"] = -self.kit.draws
             if swing := self.kit.swing(weapon):
                 found[f"SwingSpeedUpRatio@add@Kit@{slot}"] = round(swing, 4)  # swordSpeed, of the weapon, does nothing. Measured in the game
         return found
@@ -209,9 +221,7 @@ class Traits:
         if not self.usable:
             return 1.0
         self.weak = weak
-        near = weak and self.trait(RESOLUTE, 3) and self.holds("ascend")  # OURS, as with Ascend: that he is near his barrier
-        return (1 + self.always(monster) + (number("211_p3_01") if near else 0.0)) * (
-            1 + self.shot(monster, weapon) + self.kit.shot(monster, weapon, weak))
+        return (1 + self.always(monster) + self.kit.precise * weak) * (1 + self.shot(monster, weapon) + self.kit.shot(monster, weapon, weak))
 
     @property
     def ricochets(self):
@@ -226,7 +236,7 @@ class Traits:
             return 0.0
         if self.role == SIORRA and abilities.info(abilities.shots(weapon)[0]).get("clsName") == "SkillSword":
             names = SWORD
-        ready = {GWYNN: self.holds("piercing"), NING: self.stacks > 0, WOLF: self.burns(monster), HELHEST: self.holds("overclocked")}
+        ready = {GWYNN: self.holds("piercing"), NING: self.stacks > 0, WOLF: self.burns(monster), HELHEST: self.kit.overclocked}
         if not ready.get(self.role, self.marked(monster)):
             return 0.0
         return number(names[step - 1]) + number("309_t3_02") * self.talent(HELHEST, 3)
@@ -280,9 +290,15 @@ class Traits:
         if had:
             self.session.combat.heal(amount * number("115_p2_04"))
 
+    def seen(self):
+        """The client says that he is not invisible any more: he has shot or used something."""
+        if self.usable:
+            self.reveal()
+            self.kit.seen()
+
     def reveal(self):
         """Siorra hits somebody: her invisibility is over, which gives her an Overshield (with the second trait)."""
-        if self.role == SIORRA and self.holds("veiled"):
+        if self.role == SIORRA and self.holds("veiled") and time.monotonic() >= self.kit.renewed:
             del self.until["veiled"]
             self.kit.uncovered()
             if self.trait(SIORRA, 2):
@@ -317,8 +333,6 @@ class Traits:
                 self.stepped = NEVER
             else:
                 self.stepped = now
-        elif role == SIORRA and skill == SHROUD:
-            self.until["veiled"] = now + number("301_a1_02")
         elif role == GWYNN and place in SIGNATURES:
             self.danced = place == ONE
             self.until["piercing"], self.extended = now + number("103_g1_07"), 0
@@ -338,8 +352,10 @@ class Traits:
             self.start("odds", number("303_t2_02"))
         elif role == NING and skill == SIDETRICK:  # a clone, next to whom he is faster
             self.start("ascend", number("305_a1_04"))
-            self.until["hidden"] = now + number("305_t3_01")
             self.until["seen"] = NEVER
+            if self.talent(NING, 2):
+                self.until["hidden"] = now + number("305_t3_01")
+                self.session.buffs.unsee(number("305_t3_01"))
         elif role == HELHEST and skill in DRONES:
             self.start("ascend", number("309_a1_03"))
         elif role == HELHEST and skill == SALVO:
@@ -353,10 +369,18 @@ class Traits:
         source, about = news.get(64), news.get(205)
         if not (self.usable and isinstance(source, list) and len(source) > 2 and isinstance(about, dict)):
             return
+        if isinstance(long := (about.get(5) or {}).get("holdTime"), (int, float)) and long > 0:
+            self.kit.charged(source[2], long)
         place = about.get(9) or about.get(13) or {}
         spot, way = place.get("pos") or (about.get(5) or {}).get("aimTarget"), place.get("direction")
         if fine(spot) and math.dist(spot, self.session.position) <= FAR:
             self.kit.placed(source[2], tuple(spot), math.atan2(way[0], way[2]) if fine(way) and any(way) else None)
+
+    def reaches(self, effect, targets):
+        """One attack of his has reached all of these: an effect of an ability, or a bullet."""
+        self.many = len(targets)
+        if self.usable:
+            self.kit.reaches(effect, targets)
 
     def blow(self, skill):
         """An attack of his Super."""
@@ -387,6 +411,8 @@ class Traits:
         if seconds:
             self.marks[monster] = time.monotonic() + abilities.number(seconds) + (
                 number("312_t4_02") - number("312_a2_04") if self.talent(EFRIDEET, 4) else 0.0)
+            if self.role in SHOWN:
+                self.session.buffs.show(monster, SHOWN[self.role], self.marks[monster] - time.monotonic())
         place = self.session.abilities.place(skill)
         if self.role == TARIQ and place == TWO:  # it pulls them
             self.start("ascend", PULLED)
@@ -403,9 +429,10 @@ class Traits:
             spare = self.session.combat.heal(level("@103_a1_08"))
             if self.trait(GWYNN, 3):  # Light Drain
                 self.shield(spare * number("103_p3_01"), number("103_p2_01"))
-        self.reveal()
+        if not (self.role == SIORRA and skill in (979, 951)):  # Phantom Touch does not end it; Phantom Strike has, when she used it (kits_hunters.py)
+            self.reveal()
         if self.trait(JAREN, 2):  # Light's Requite
-            self.session.combat.heal(base * number("303_p2_01"))
+            self.session.combat.heal(base * self.session.abilities.number("@303_p2_01"))
         self.drain(monster, base)
         self.kit.landed(monster, skill, spell, base)
 
@@ -415,9 +442,9 @@ class Traits:
         if self.talent(SIORRA, 2) and self.marked(monster):  # Hungry Blade
             share = number("301_p1_01")
         elif self.talent(ESTELA, 1) and self.marked(monster):  # Battle for Battle
-            share = number("108_t1_01")
+            share = self.session.abilities.number("@108_t1_01")
         elif self.talent(JAREN, 2) and self.holds("odds"):  # Against the Odds
-            share = number("303_t2_03")
+            share = self.session.abilities.number("@303_t2_03")
         self.session.combat.heal(base * share)
 
     def killed(self, monster, how):
@@ -436,7 +463,7 @@ class Traits:
         if self.talent(SIORRA, 2) and marked:
             fight.heal(number("301_p1_02") * fight.full["hp"])
         if self.talent(EFRIDEET, 1) and marked:  # Lightning Recovery
-            fight.heal(number("312_t1_01"))
+            fight.heal(self.session.abilities.number("@312_t1_01"))
             skills.refund(855, number("312_t1_02"))
         if self.trait(FINNALA, 1) and place == ONE:  # Unending Stream
             skills.refund(how, self.give(place, number("207_p1_01"), number("207_p1_02")))
@@ -490,7 +517,7 @@ class Traits:
             if self.array[0] > self.array[1] + 0.01:
                 self.array = []
         if self.song and now >= self.song[0]:
-            self.session.combat.heal(number("105_p1_03"))
+            self.session.combat.heal(self.session.abilities.number("@105_p1_03"))
             self.song[0] += number("105_p1_02")
             if self.song[0] > self.song[1] + 0.01:
                 self.song = []

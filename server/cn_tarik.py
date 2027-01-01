@@ -9,8 +9,11 @@ https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab (mechanics/tarik
 import math
 import time
 
+import buffs
+
 ROLE, PASSIVE, SLOT = 'h311', 445, 90
 BLADES, VORTEX = 1159, 452
+CYCLONES = 402, 414  # the effects of the second: the cyclone as it is and enhanced
 READY, BLAZING, BLAZING_SHOT = 1213, 649, 656
 EPS = 1.e-7
 ATTR = 'Attribute_attrSyncValueDict'
@@ -179,6 +182,12 @@ def _gun_type(s):
     return combat.table('WeaponData').get(held[1], {}).get('gunType') if held else None
 
 
+def mark(f, target, expiry):
+    """Gale Mark, and what the client shows of it."""
+    f.death_marks[target] = (expiry, 1)
+    f.session.buffs.show(target, buffs.GALE, expiry - f.now())
+
+
 def hit(f, ctx, damage):
     if (not _live(f) or not math.isfinite(damage) or damage <= 0 or ctx.get('secondary') or ctx.get('summon')
             or ctx.get('range_kind') in ('dot', 'proc') or ctx.get('target') is None):
@@ -211,7 +220,7 @@ def hit(f, ctx, damage):
         gain(f, amount)
     if ctx.get('skill_id') == BLADES:
         duration = _n(f, 't5_01' if f.session.traits.talent(ROLE, 5) else 'a1_08')
-        f.death_marks[ctx['target']] = (f.now() + duration, 1)
+        mark(f, ctx['target'], f.now() + duration)
 
 
 def cast(f, skill, place):
@@ -388,7 +397,11 @@ def event(s, command, data):
                 import cn_tarik_mastery
                 f.passive.pop('solar_return')
                 cn_tarik_mastery.activate(f)
+                if s.traits.usable:
+                    s.traits.kit.returned(f.passive.get('solar_enhanced') == BLADES)
         return
+    if s.traits.usable and command in (2, 11):
+        s.traits.kit.moved(cid, command == 2, _point(data.get(106 if command == 2 else 7)))
     batch = f.passive.get('solar_splits')
     if not batch or not _range(s) or f.now() >= batch['expires']:
         return
@@ -400,11 +413,11 @@ def event(s, command, data):
         if spell == 874 and len(batch['native']) < batch['cap']:
             if parent in children:
                 batch['native'][cid] = parent
-            elif a.spells.get(parent) in (402, 414):
+            elif a.spells.get(parent) in CYCLONES:
                 batch['native'][cid] = None
             return
         if (spell != 395 or cid in children or len(children) >= batch['cap'] or
-                a.spells.get(parent) not in (402, 414)):
+                a.spells.get(parent) not in CYCLONES):
             return
         origin, direction = _point(data.get(106)), _point(data.get(107))
         if not origin or not direction or not math.isclose(math.hypot(*direction), 1., abs_tol=.005):

@@ -316,6 +316,24 @@ def no_aim_in_supers():
 RANGE = "hn14"  # DestinationMapData: the Training Ground on the map of Haven, MapUITool.SHOOTING_TARGETS
 
 
+def picture(skill, button, icon):
+    """Another picture for an ability of the player and for its button; None: its own again. The client has this for its buffs (LogicEffect.ChangeSkillBtnIcon),
+    but only that of Wolf brings one, and no message does:
+        Game.Player.SkillLite.GetSkillObjBySkillID(skill).SetCustomIcon(icon)  # for when the buttons are made anew
+        if Game.CombatUI: Game.CombatUI.combatCommon.combatUIBtnsController.OverWriteIcon(button, icon)"""
+    if not (table := opnames()):
+        return []
+    game, buttons = ("LOAD_NAME", "Game"), [("LOAD_ATTR", name) for name in ("CombatUI", "combatCommon", "combatUIBtnsController")]
+    return [function(
+        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("Game",)), ("IMPORT_NAME", "Scene.Entities.Manager.EntityManager"),
+        ("IMPORT_FROM", "Game"), ("STORE_NAME", "Game"), ("POP_TOP", 0),
+        game, ("LOAD_ATTR", "Player"), ("LOAD_ATTR", "SkillLite"), *call("GetSkillObjBySkillID", ("LOAD_CONST", skill)),
+        *call("SetCustomIcon", ("LOAD_CONST", icon)), ("POP_TOP", 0),
+        game, buttons[0], ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        game, *buttons, *call("OverWriteIcon", ("LOAD_CONST", button), ("LOAD_CONST", icon)), ("POP_TOP", 0),
+        "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
+
+
 def range_on_map():
     """The map of Haven shows the way to the Training Ground only to who is in a clan, and there are no clans here. RadarMapComponent.GetEntranceArgs,
     what the map asks about such a place:

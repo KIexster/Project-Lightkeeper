@@ -41,11 +41,14 @@ from compression import zstd
 import abilities
 import archetypes
 import archive
+import arms
 import artifacts
 import battlepass
+import blades
 import bonfire
 import bonuses
 import bounties
+import buffs
 import bulwark
 import camps
 import catalysts
@@ -93,6 +96,7 @@ import osiris
 import mpack
 import others
 import mutated
+import mythics
 import overshield
 import perks
 import platforms
@@ -127,6 +131,7 @@ import banner
 import goals
 import triumphs
 import trove
+import upgrades
 import wardrobe
 import weaponry
 import wish
@@ -424,10 +429,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.training = training.Training(self)
+        self.upgrades = upgrades.Upgrades(self)  # before the perks, too
         self.den = den.Den(self)
         self.bonfire = bonfire.Bonfire(self)
         self.goals, self.banner = goals.Goals(self), banner.Banner(self)
+        self.buffs, self.blades = buffs.Buffs(self), blades.Blades(self)
         self.exotics = exotics.Exotics(self)  # before the perks, which reset it
+        self.arms, self.mythics = arms.Arms(self), mythics.Mythics(self)
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
         self.fittings, self.handling = fittings.Fittings(self), handling.Handling(self)
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
@@ -932,6 +940,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.others.login(props)
             self.handling.reset()
+            self.buffs.reset()
+            self.blades.reset()
             self.avatar_id = there or self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
             self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
@@ -2355,6 +2365,8 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
+                    s.blades.tick(time.monotonic())
+                    s.buffs.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.frontlines.tick(time.monotonic())
                     s.publicevents.tick(time.monotonic())

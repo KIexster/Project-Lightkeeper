@@ -18,6 +18,7 @@ class Rampage(unittest.TestCase):
         self.session.prey = prey.Prey(self.session)
         self.session.abilities.osiris.pace.return_value = 1
         self.session.cordon.pace.return_value = 1
+        self.session.traits.kit.drag.return_value = 1
         self.session.prey.running = True
         self.session.prey.chosen = [prey.RAMPAGE]
         self.group = enemies.Enemies.__new__(enemies.Enemies)

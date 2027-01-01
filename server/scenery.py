@@ -14,11 +14,12 @@ import time
 import gate
 
 LOCAL = "Summon_summoneds"
-# Barriers whose owner the client has to know. It looks for him in the Summon component, so in Summon_ownerID and not in ownerID. The dome of Jolder's Super
-# (SkillShield1) says at its end that the Super (229) is over, but only to its owner: without him the client never lets her use it again.
-OWNED = {1}
 CLONE = 10141  # SkillLite/BuffInfo: the body of a Clone of Ning Fei
 PIECE, OVERLAP = 2.0, 0.6  # OURS: seconds of an effect that lasts, and how long it is there together with the next piece
+# Barriers whose owner the client has to know. It looks for him in the Summon component, so in Summon_ownerID and not in ownerID. The dome of Jolder's Super
+# (SkillShield1) says at its end that the Super (229) is over, but only to its owner: without him the client never lets her use it again. The Gale Barrier of
+# Tariq (110) goes with him.
+OWNED = {1, 106, 110}
 OURS = 2  # camp: that of a player. The client knows no 1, and in any other a barrier is red, as that of an enemy
 
 
@@ -49,6 +50,7 @@ class Scenery:
         self.all = {}  # key -> Sight
         self.states = {}  # (who, state) -> [its number, until when]
         self.number = 0
+        self.running = set()  # the effects of the player that we have begun and not ended
 
     # ---- who sees it ----
     @property
@@ -109,6 +111,9 @@ class Scenery:
 
     def entity(self, key, cls, props, spot, seconds, yaw=0.0):
         me, now = self.session.avatar_id.decode(), time.time()
+        if cls != "SummonedShieldEntity":  # its owner and its time: the client looks for them there, and shows what is left on the HUD. keepTime stops the clock
+            props = {"Summon_ownerID": me, "Summon_directOwnerID": me, "Summon_ownerKind": 1, "Summon_startTime": now, "Summon_duration": float(seconds),
+                     "Summon_overTime": now + seconds, "Summon_keepTime": 0.0, **props}
         one = self.put(key, "entity", None, spot, seconds)
         props = {"level": 1, "ownerID": me, "directOwnerID": me, "ownerKind": 1, "camp": OURS, "startTime": now, "duration": float(seconds),
                  "overTime": now + seconds, "keepTime": float(seconds), "rotation": [0.0, math.degrees(yaw), 0.0], **props}
@@ -160,6 +165,40 @@ class Scenery:
             self.mark(who, one.name, cid, CLONE, -1.0, 1, 1)
         return one
 
+    # ---- what a summon does ----
+    def order(self, key, method, *args):
+        """Calls a method of one that is an entity, for everybody who sees it."""
+        one = self.all.get(key)
+        for who in one.seen if one and one.way == "entity" else ():
+            if one.name in who.in_space:
+                who.entity_call(method, *args, eid=one.name)
+
+    def have(self, key, props):
+        one = self.all.get(key)
+        for who in one.seen if one and one.way == "entity" else ():
+            if one.name in who.in_space:
+                who.set_props(one.name, props)
+
+    def moves(self, key, skill, target, later):
+        """It uses a skill: the client shows how, and what it does is up to us. It is over after a second."""
+        one = self.all.get(key)
+        if one and one.name:
+            name, self.number = one.name.decode(), self.number + 1
+            number, what = 9500000 + 2 * self.number, "SkillLite.HandleTotalSkillLiteEventFromRPC"
+            self.order(key, what, [[name, 1, {10: skill, 1: number, 202: True, 21: target}]])
+            later(1.0, lambda: self.order(key, what, [[name, 15, {1: number}]]))
+
+    def does(self, *events):
+        """Effects of the player himself that only we begin."""
+        me = self.session.avatar_id
+        for command, data in events:
+            if command == gate.prologue.CMD_EFFECT:
+                self.running.add(data[1])
+            elif command == 10:
+                self.running.discard(data[1])
+        for who in self.everybody():
+            who.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), *event] for event in events], eid=me)
+
     # ---- states ----
     def mark(self, session, who, cid, state, seconds, count, most):
         now = time.time()
@@ -198,6 +237,16 @@ class Scenery:
         one.caught(enemy, damage, skill, session)
         if one.life <= 0 and self.all.get(key) is one:
             self.gone(key, True)
+
+    def move(self, key, spot, yaw, speed):
+        """A thing of the kind of entity goes there. speed: metres a second, for the client."""
+        import enemies  # it needs gate
+        one = self.all[key]
+        one.spot = tuple(float(value) for value in spot)
+        for who in one.seen:
+            if one.name in who.guids:
+                who.places[one.name] = list(one.spot)
+                who.call("update_aoi_info", gate.pb_field(1, enemies.position_info(who.guids[one.name], list(one.spot), yaw, speed)), quiet=True)
 
     def mend(self, key, share):
         """A barrier gets back a share of its health."""
@@ -245,6 +294,8 @@ class Scenery:
         """He is somewhere else, or somebody else, or dead. What was in a place that he has left is gone with it."""
         for key in list(self.all):
             self.gone(key)
+        if self.running:
+            self.does(*((10, {1: number}) for number in list(self.running)))
         for who, state in list(self.states):
             self.stateless(state, who)
         self.states = {}

@@ -1443,7 +1443,7 @@ class Strikes:
 
     def flee(self):
         """The boss breaks loose, the glass in front of him is gone, and the light is another one."""
-        self.gone("连线特效管理对象", "连线起始特效", "连线末端特效")
+        self.gone("连线特效管理对象", "连线起始特效", "连线末端特效", "电流1")  # the last one is the lightning on the lid
         self.session.set_props(self.things["场景对象管理器"], {"takeEffectID": -1})
         self.boss.plan, self.boss.until = self.boss.flee(), 0.0
 
@@ -1629,7 +1629,7 @@ class Strikes:
     def protect(self, enemy, on):
         """Whether nothing hurts an enemy."""
         enemy.immune = on
-        self.session.set_props(enemy.eid, {"protectedParts": dict.fromkeys(("all", "body", *combat.weak_spots(enemy.prefab_id)), int(on))})
+        self.session.set_map(enemy.eid, "protectedParts", dict.fromkeys(("all", "body", *combat.weak_spots(enemy.prefab_id)), int(on)))
 
     def dead(self, names, left=0):
         """Whether these groups of enemies have come and are dead, but for so many. Without names, all of this step."""

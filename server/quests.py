@@ -225,6 +225,9 @@ def story():
             for dungeon in rule.get("dungeonList", [])}
 
 
+ON_MAP = 4  # UConst.TaskTempEntranceType.DEST_MISSION: the entrance is on the World Map, and its page starts the mission with Task.TryTeleport
+
+
 def panel_of(param):
     """The screen that opens at the entrance of the mission of this step."""
     return next((choice["jumpToPanelID"] for added in param.get("autoAddInteract_cfgs") or [] for choice in added["cfgs"]),
@@ -1136,6 +1139,8 @@ class Quests:
                 self.session.strikes.match(gameplay)
         elif self.node(quest)["Type"] == "TaskGamePlaySuccess" and trove.dungeon(activity(self.node(quest)["Param"])):
             self.session.strikes.match(activity(self.node(quest)["Param"]))  # the tutorial of Shifting Gates
+        elif self.node(quest)["Type"] == "TaskGamePlaySuccess" and self.node(quest)["Param"].get("tempEntrance_type") == ON_MAP:
+            self.launch(panel_of(self.node(quest)["Param"]))  # not a way there: the mission begins
         elif self.place(quest):
             self.go(self.place(quest), self.spot(quest))  # right there: beside it there may be no ground
 

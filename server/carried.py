@@ -46,7 +46,7 @@ class Carried:
         """The client writes IMMUNE at its hits."""
         for enemy in group.members:
             enemy.immune = on
-            group.owner.set_props(enemy.eid, {"protectedParts": dict.fromkeys(("all", "body", *combat.weak_spots(enemy.prefab_id)), int(on))})
+            group.owner.set_map(enemy.eid, "protectedParts", dict.fromkeys(("all", "body", *combat.weak_spots(enemy.prefab_id)), int(on)))
 
     @staticmethod
     def one_of(groups, eid):

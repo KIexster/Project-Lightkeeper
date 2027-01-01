@@ -97,7 +97,7 @@ versions and in no text (`204_t4_11`, a shorter recharge time for Jolder).
 |---|---|
 | Ikora, trait 2 | Nova Bomb hurts more for each enemy that it reaches |
 | Tan-2, talent 1 | more damage in Duskstar, hits hurt less in Dawnstar |
-| Attal, trait 1 and talent 6 | Mint heals him during the Super; more damage after Mint Mend in the Super |
+| Attal, trait 1 and talent 6 | Mint heals during the Super; more damage after Mint Mend in the Super, for Attal, too |
 | Estela, talent 1; Siorra, talent 2; Jaren, trait 2 and talent 2 | hits give health: of enemies with Misfortune, of those with Corrupt (and when one of them dies), with abilities, after Emergency Evasion |
 | Maru, trait 3 | who dies in his Super makes it longer |
 | Finnala, trait 1; Ning Fei, trait 1; Efrideet, talent 1 | a kill gives an ability energy back (and Efrideet health) |
@@ -132,7 +132,7 @@ Siorra (Corrupt).
 | Ikora the Hidden, trait 2 | an ability gives one, each hit with an ability a smaller one; if she has one already, it heals her, too |
 | Rossi-11 | each thread that hits; Passive Energy, 1 for each hit with an ability, becomes one every 2 seconds (talent 3: twice as much; trait 3: below half of the health it heals, too) |
 | Jolder | the whole of it with the Super |
-| Siorra, trait 2 | the first hit ends her invisibility and gives one for 3 seconds |
+| Siorra, trait 2 | the end of her invisibility gives one for 3 seconds |
 | Gwynn, trait 3 | half of what Void Dance heals too much. The same for the Void Spirits |
 
 Ours for these: that Jolder stays in her barrier for its 20 seconds, and that all Passive Energy goes at once.
@@ -193,6 +193,26 @@ how near "through the barrier" is, below which health somebody can be finished o
 enemy (`Kit.hold`), but no boss. Tested with simulated fights (`tools/test_kits.py`: every ability with every talent, and numbers of each character), and each of the 21
 characters has used all abilities on the practice range of the game without an error of the client.
 
+**The six steps after the sixth talent** (`halo_1` to `_6`: Gwynn, Tan-2, Estela, Jaren and Ning Fei; `Kit.halo`). They did nothing before:
+
+| | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|
+| Gwynn | Void Dance: more for each Spirit | stronger Rending Wound | a cut into a wounded enemy gives a Spirit | Penetrating Shot hurts the wounded more | hits hurt less after Soul Assault | one more cut |
+| Tan-2 | more for both Phosphorus | half a Flare makes the next ability an enhanced one | Super energy | more precise damage, hits hurt less | the favor of the Well stays 3 s after a turn | a shot with Umbral Star explodes |
+| Estela | Ahamkara's Will strengthens the Illusions | Misfortune's Guide twice | more for each Will | and hits hurt less, and she is faster | Super energy for each Sacrifice | Accidents grow with Resonance |
+| Jaren | Welling Light of a hand cannon stays, and does more | three hits give energy back | the same for a shotgun | a stronger Wanted Mark | hits hurt less in Emergency Evasion, and it is longer | more damage and more bullets in the Super |
+| Ning Fei | the clone stays longer and is faster | the clone gives energy to Lightning Strike | more behind the barrier | the clone appears where the strike lands | hits hurt less | a stronger staff, abilities ready in the Super |
+
+**Levels.** A number of `SkillLiteParamData` has a list with one entry for each level of its ability; `Kit.n` reads the one that he has. 17 numbers of 11 characters had always been
+read as those of level 1. Energy that a talent gives back while the ability still runs was lost when it ended (`Abilities.refund`); now it stays.
+
+**Without effect here, and why:** what makes Illusions and clones hold out longer or draw fire (enemies do not attack them); taunting for others (enemies only look for players); that somebody
+cannot be silenced (nobody does that here); Cassian's faster throw near a flame (the client's own); icons for Cassian's states (the client has none).
+
+Ours: Siorra and Wolf finish off whoever has 5 % of the health or less, but no boss; Finnala's trait 2 holds an enemy for a second (the 9 of the text would hold him for good); Maru's
+Engulf takes all its energy in the 8 seconds that the game gives it; Tariq knocks out for a second whom both blows of the scimitars hit; Jolder gets 4 Rage for a hit; and a Super that takes less
+energy lasts longer instead, as its energy runs with the time here. `tools/test_points.py` measures points of the texts that are easy to miss, and `tools/test_together.py` that each of these talents does as much beside the others as alone.
+
 **What one sees of them** (`server/scenery.py`). The client draws nothing that somebody puts up until the server creates it. There are four ways:
 
 - **Barriers, bubbles, panels, the cage:** an entity `SummonedShieldEntity` with its row of `SkillLite/SkillShieldInfo`. The client stops the bullets of enemies at it, lets those
@@ -209,6 +229,51 @@ The dome of Jolder's Super also needs `Summon_ownerID`. The client sets `isDurin
 Where a thing belongs, the client says: event 23 of `HandleTotalSkillLiteEventFromRPC` is
 `{64: [effect, entity, skill], 205: {9: {pos}, 13: {pos, direction}, 5: {aimTarget}}}`, 9 for where a projectile has landed and 13 for what the skill makes.
 Other players in the same place see it all, but who comes later does not see the barriers and summons that are there already.
+
+**What the client shows of a state** (`server/buffs.py`). The icon with its time comes from `BuffLite_syncBuffData[cid]` and `BuffLite_detailBuffData[cid]`; what it looks like is in
+`SkillLite/BuffInfo`. **Invisible** is more than a buff: `State.EnterStateFromRPC("Invisible", ...)` makes the body and the weapons transparent and takes the player off the radar, and the client
+says of every enemy that it cannot see him. It ends that state itself when he shoots or uses an ability, and tells us so (state command 121). The server had only sent the button of
+Siorra's Shroud, so nothing of it was seen, and the enemies went on shooting at her. Now they lose her at once and forget her after half a second. Phantom Touch does not end the
+invisibility, a shot (that misses, too) and Phantom Strike do. Others are invisible for a moment, too (`Buffs.unsee`): Jaren and Ning Fei have a look of their own, in Solar and in Arc (`buffs.LOOKS`).
+Ours: the look of Siorra, which is that of Umeko's Void (there is none for her), and the half second.
+
+**A passive that is charged.** `Kit.empowers` names the abilities that it makes stronger if he uses them now. The client has two buffs for it that only let a button glow: 1724 for the
+second ability and 3506 for the first one (`kits.GLOW`, `LogicEffect.ShowButtonEnhancementEffect`). Some buttons get another picture as well (`Kit.pictures`): Emergency Evasion of Jaren,
+Illusion of Estela, with the level that it would have, and Void Traversal of Ikora the Hidden. Wolf has other skills on them. For everybody else the client has no other picture.
+No message changes one, so a hotfix calls what the client itself uses for a buff (`hotfix.picture`). Ours: that Void Traversal gets the picture of Void Annihilation, which it brings then.
+
+**Siorra's abilities.** Phantom Strike (951, effect 835) needs its button back after each use: Phantom Touch gives it back, and a kill out of the invisibility, three times at most. Her Super brings
+Shadow Cross along (1160, effect 590), which `SkillLiteTransformData` does not name (`abilities.BESIDES`). Night Energy grows with the level of the ability: 170 for a point at level 1, 850 at
+level 18. Phantom Touch taunts: any hit of a weapon on that enemy counts as precise; whom nothing can taunt is Exposed instead. Ours: that this is so for all of the body, as we do not
+know which parts are the torso, that behind somebody is anywhere in the half behind him, and that Phantom Strike arrives within 1.5 seconds. `osiris_fight.py` had written the energy of Osiris
+into the ability buttons of everybody at each change of the place: Phantom Strike had no charge after it.
+
+**When an ability counts** (`Abilities.phase`). `CMD_START` only says that the button went down. How far the use is, comes in key 57 of a `CMD_SKILL` (`SkillEventEnum`): 1 it gets
+ready, 2 he lets go, 3 it happens (`RealFire`), 5 it is over; 6, 7 and 8 mean that he has taken it back, and then there was no 3. The energy goes with
+`SkillInfo.costType`: 1 at the 3, 2 at the end, 3 at the 2, 0 in a way of its own. Until 0.1.2 the server took everything at `CMD_START`, so an ability that is held
+could not be taken back. And as the client takes one use off by itself at the 3, a second use that we had already counted went, too: both of Jaren's Emergency Evasion. Now a use
+counts at the 3, or as soon as something of it hits. Ours: a Super that lasts begins at the 2, and those of costType 2 count at the 3, too, because what they put up has to be there by then.
+Tariq and Osiris have their own way. Seen in our own logs of the game: `1`, 57: 1 at once, 57: 2 and 57: 3 after 0.4 s, 57: 5 after 1.5 s, `15`.
+
+**Uses that come back.** Wolf's Strike is ready again after a kill with it, after Infernal Claws has finished somebody off, and with all of Lupine Nature, which is there from the start.
+That is as in live ([Destinypedia](https://www.destinypedia.com/Wolf/Rising)). It also came back when it hit a body or a thing that is no enemy; that was a mistake.
+
+**Void Spirits.** Half of the pellets of a shot on one enemy give one ([Destinypedia](https://www.destinypedia.com/Gwynn/Rising)), wherever they hit him: the server had counted those of each part of the body
+alone, so near an enemy, where they spread over him, there was none. A shotgun has `scatterLevel` * 4 + `needCenter` pellets, 13, and a slug is one (`combat.pellets`). The client picks a
+Spirit up within 6 metres after half a second (`customArgs` of `npc103`), but only while state 1955 has fewer than 6 of them. So the server shows that state, and leaves on the ground what she
+has no room for; before, those were gone without giving her anything.
+
+**What Estela summons** does nothing by itself in the client: the server has to tell it (`SummonedDisasterSource`, `SummonedViolentFantasy`, `kits_warlocks.py`).
+
+- The HUD takes the time that is left from `Summon_startTime`, `_duration`, `_overTime` and the owner; with a `Summon_keepTime` above 0 the clock stands still.
+- An **Illusion** attacks with skill 2328 (level 1) or 3116; its bullet leaves after 0.6 s (`AttackAccess`, target and a name for the bullet) and hurts then. `DisplayOnFlash` moves it.
+  It comes where she has aimed (effect 1547). Ours: it stands beside whoever it attacks if he is more than 12 metres away, and comes back to her beyond the range of 46.
+- **Violent Reverie** comes where she has aimed (effect 1652). `Summon.FireEventToGraph` with `ToFire` or `ToIdle` gives its movement and its sounds, `targetID` turns it. The beam is laser spell 1771 of the
+  player, which `UpdateLaserDirectionInfo` (command 22) leads from one point to another. Its 70 metres are those of the game, but it had hit through walls. Ours: it hits
+  whom the client says that he sees her, and those within 10 metres; it stays on one until he is dead; how high the beam begins and ends.
+- **Misfortune** is state 164 of the enemy.
+
+Tested with simulated fights (`tools/test_character_fixes.py`), not in the game yet.
 
 **Speed.** Measured in the game: `incBaseSpeed`, which some texts and artifacts have, changes nothing in the client (running stays at 7 m/s). `incSprintSpeed`, `incFlexibleSpeed`
 and `incSquatSpeed` do: 0.2 makes 6.9 m/s into 8.4. `server/handling.py` sets these three instead, 0.4 at most (OURS), also for the artifacts 1594 and 1538, which did nothing before.
@@ -428,6 +493,11 @@ one of the season the stars begin anew with one (`WeaponElevationUtils._GetTarge
 weapon can only have one that is an adept mod. All mods of one kind are refined together: `WeaponModule_refiningLevel`, {kind: level}; the page waits for this
 property. From level 11 on some of the mods themselves are part of the price (`sameModuleNum`). In a fight the server uses their shares for the damage of all
 hits, body shots, precise hits and explosions, against weak and strong enemies, and by the distance. That they are added up is ours.
+`attr` of a mod says how often each of its lines counts, {line: times}: as often as the mod is refined (`GetAttrValStr` in the client). What the lines
+change of a weapon in his hands (reload, draw, aim, zoom, stability, range, rate) goes to the client in `Attribute_attrSyncValueDict`, like that of perks.
+
+**Mod Echo** (`perkEchoLevel` of a mythic weapon, 1 to 10): the client's text is "Weapon Damage", with `damageAdd` of `WeaponPerkEchoData`. The server adds it
+to the shares of the mods; that it is a sum is ours. `WeaponPerkEcho.Activate`, which raises the level, is not there yet.
 
 A weapon that comes to the player also has the perks of its kind now, `fixPerk` and `masterWorkPerk` (`WeaponData.fixPerkPropID`, `featurePerk`), as in the
 recordings: the second one is shown first under *Traits & Perks*, and counts for the Power.
@@ -450,6 +520,14 @@ only the next shot tells that it was one. Of 173 to ot108 the
 server only does the damage and the bullets: not the faster blows (331, e212), the energy of the sword (629) or the larger explosion and faster shots (373).
 Tested with simulated fights (`tools/test_perks.py`), not in the game yet.
 
+**Swords that do more than strike** (`server/blades.py`, tested by `tools/test_blades.py`). A heavy attack with Partridge Sky (`aw12s02`) throws ten splinters. The client
+reports their bursts together, in key 48 of a hit (`KEY_MULTI_EXPLODE_INFO_DICT`): `[[[where, how many burst there], [[position, part, enemy], ...]], ...]`
+(`prologue.bursts`). `FixPerkData` has no blast damage for a sword; that of a splinter is in `BulletData`: 2104 with all the energy of the sword, 2105 without it.
+A splinter does less to the edge of its blast (`EXPLODE_BEGIN_DECAY_DIS` and so on). With all the energy the ground burns, too: 5 seconds, 3 metres, twice a second.
+The blade glows (`Weapon_swordFull`) while a sword has all its energy, and how fast that comes back follows from the parry's `cd` and from `advChargeEfficiency`.
+The nodes of the catalyst count. Ours: that `burnDamageRatio` is what the flames do in a second, that two bursts within 1.5 metres light one fire, and in which measure
+Charge Efficiency makes the energy come back faster.
+
 **In his hands** (`server/handling.py`, 23 perks). How fast a weapon is reloaded, aimed, drawn and fired, how steady and how precise it is: the
 client does that, and takes changes from the server in `Attribute_attrSyncValueDict`, `{"attribute@how@who@slot": value}`. The attributes are
 the `var` of its `AttributeData`. `reloadTime`, `aimTime`, `switchInTime` and `switchOutTime` are times (`multi`, -0.5 is half of it);
@@ -458,6 +536,39 @@ the `var` of its `AttributeData`. `reloadTime`, `aimTime`, `switchInTime` and `s
 Ours: how long "for a short time" is, and that 346 looks at 15 metres around him.
 The enhanced forms of 132, 136, 163 and 609 number their values in another way than the plain ones (`perks.RENAMED`); a hit with one of
 these used to raise a KeyError in the server.
+
+**Perk upgrades** (`server/upgrades.py`, tested by `tools/test_upgrades.py`). A mythic weapon that is adept has them in `resonancePerk`,
+`{"395et1": ["395resonance", "395resonance02"]}`: rows of `PerkItemData` like the perks themselves. `perks.py` puts them with the other perks of the weapon and
+tells `Upgrades` of every shot, hit, kill, reload and change of weapon. It also has the perks 198, 312, 618, 622, 625 and 630, which some upgrades build on.
+396, 390resonance02 and 609resonance02 make the magazine larger (`capacity`, `multi`), and so do the lines of mods and of the resonance with 2004: the client
+and the server have to agree on the number (`Upgrades.larger`, rounded up). The targets of the range take the damage with the perks, too (`practise`).
+Where `perkProParams` say more than the text, they count: 372resonance looks at 5 metres, 375resonance gives 15 % within 3 metres and half of it within 5, 390resonance has three steps,
+198 costs 39 points of reload speed (79 enhanced, the text says 20 and 40), e221 takes 24.8 % off the time between two shots, and the enhanced 396 has 60 %, 36 % and 25
+(`perks.TRUE`; `descParam` has others). 804resonance02 needs a precise hit while he aims; its row says 4 %, the text 30 %, and we follow the text.
+Against another player the upgrades have the numbers of `perkProParamsPvP`, like the perks. Ours: three precise hits in a row wake 312; the steps of 390resonance are thirds
+of the magazine; what an upgrade adds is added up with everything else.
+
+An upgrade counts only on an adept weapon and only together with its own perk (`upgrades.known`). The line of the perk that all weapons of a kind have
+(`WeaponData.resonancePerk`, for example ot104resonance03) is not in the record: `mythics.own` adds it when the weapon is adept.
+
+**Levels.** `perkLevel` goes from 1 to 5. Level 5 has the numbers of the enhanced form, and those before are on the way to it, all steps alike (`perks.graded`).
+
+**The perks of mythic weapons** (`server/mythics.py`, tested by `tools/test_mythics.py`) that wait for more than a number: which target had the mark, how much of a
+magazine hit precisely, how long he aimed, whether all pellets of a shot hit the same enemy, and the rest of the upgrades. The lines for allies count
+the players and bots that `Perks.company` finds.
+
+**Swords.** A blow comes as a CMD_SKILL with the phase 3 and without the number of a shot, so no blow used to be counted. Now each one is
+(`Abilities.wields`), light or heavy, but not the parry.
+
+A blow takes ammunition when it is struck, whether it hits or not (`Blades.spend`). A light one takes 1. A heavy one takes 6 with an exotic sword
+and 3 with any other, whether the sword has all its energy or not. The 1 and the 6 are `CostBulletNum` of `SkillInfo`. The 3 is ours, after what a player reports: only the lightweight
+sword has it there, the others have 5, and we have no recording of one. Ours, too: with less than that left it takes what there is and is as strong as ever. With nothing left a light blow does 80 % of its damage and
+a heavy one none (`EmptyBulletDampingRate`). 660 costs one more, 630resonance02 half, and 652resonance gives back what the blow has taken. The client does not count the ammunition of a
+sword by itself, so `bulletNumMask` always has the number for it.
+
+Ours in `mythics.py`, where a text has no number: how fast the rate of 375 falls again, how far the small bombs of 154resonance reach, the blast of 383 with a gun that has none, how
+fast a run is (ot103resonance01), what a precise hit counts for 631resonance, and the bullets of 624resonance. "All pellets" are the most that this weapon has ever hit with at once.
+Tested with simulated fights; some of the perks also in the game, on 0.1.1.
 
 **Parts and what perks always do** (`server/fittings.py`). Barrels, sights, magazines, grips and the nodes of a catalyst have `perkProperty`: its
 entries lead over `PerkProData.customParam` to a row of `ParamReviseData`, with so much more of an attribute (`AttrsModify`), or with other numbers of
@@ -518,8 +629,8 @@ The text of some perks has another number than the server calculates with (all s
 other. Not there: that a defeated player counts for several kills (All Comers Welcome and others; no number found), fire that goes on burning on a player (`aw07s02`), what a
 perk does to somebody who stands near the one who was hit, and the more stacks that 217 has against players (8, not 6).
 
-**Not there yet:** what exotic weapons do besides (see below).
-What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
+**Not there yet:** what the client shows while a perk is active. What mods do besides ("reload faster after a kill"), charged damage (2197)
+and the least damage of an explosion (2172) of their lines.
 Forging and inheriting are switched off in this client.
 
 ### Exotic Resonance
@@ -539,7 +650,7 @@ and one to four that are rolled. The numbers are in `WeaponExoticResonanceData`,
 taken yet. The pages only look again when a slot, its `starLevel` or that list changes on its own.
 
 Ours: which attributes a kind of weapon can have (swords have some of their own, blast radius and the like only launchers). The server counts those that
-change the damage of a hit; the rest is up to the client. No recording has this page. The talents of the third slot count for the Power; what they do in a
+change the damage of a hit, and sends the client those that change the weapon in his hands (`Resonance.parts`). No recording has this page. The talents of the third slot count for the Power; what they do in a
 fight is in the next part (07s01, 07s02 and 08s02 only).
 
 ### Exotic Refinement
@@ -559,8 +670,7 @@ locked, so it does not count from there.
 | the explosion of a shield, health | 10s01_02; 11s02 |
 
 (All begin with `ctaw`.) Ours: that three enemies near him surround him (04s02); that 16s05 is at its most after ten hits, and 11s02 for two kills in three seconds;
-that 05s03 fills the whole magazine; and that the time without a shot counts from half a second on (03s02). Not there: the three bullets that 03s02 gives each
-second, the shorter charge time of 04s02 and 11s02. Tested with simulated fights, not in the game yet.
+that 05s03 fills the whole magazine; and that the time without a shot counts from half a second on (03s02). Tested with simulated fights, not in the game yet.
 
 **What exotic weapons do by themselves** (`server/exotics.py`, tested by `tools/test_exotics.py`). `WeaponData.fixPerkPropID` names the perk that is the
 weapon itself, `perkList` may have a second one. With them the nodes of the catalyst that change them, and the talent of the third resonance slot
@@ -573,14 +683,32 @@ weapon itself, `perkList` may have a second one. With them the nodes of the cata
 | 08s05 | each precise hit makes the enemy take 20 % more from it, up to 5 times, for 8 seconds. Node: when the enemy dies, up to 3 of them go over to those within 6 m |
 | SUROS Regime (01s02) | 50 % more with the second half of the magazine, and such a kill may bring his health back. Node: after such a kill the first half of the next magazine is as strong |
 | 01s01, 08s02, 10s04 | nodes: more after 2 and 4 seconds of firing; more with the last shot of three (talent: and with the others after three precise ones); more precise damage after a lightning bolt |
+| 02s02 | each kill fills the magazine and does 20 % more damage for 5 seconds, up to 5 times. Nodes: 6 times and 10 seconds; 2 or 3 of them stay. e221: at the most, twice the magazine and a quarter less between two shots (`intervalRatio`) |
+| 06s02, 01s01 | a kill fills the magazine; so does ammunition that he picks up |
+| e189, e217 | the heavy weapon that he takes gets a full magazine and up to 2 stacks of Concerto; a reload makes the fires of 07s02 hurt 50 % more |
 | e218, e219, e180 | a precise kill brings a bullet, and the rest of the magazine does twice the precise damage; a reload after kills makes it stronger, up to 45 %, and loads the other weapons; two kills in a row load all of them |
 
-Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several"; that
-half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
+Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several";
+that the shares of e189 are those of the first weapon; that half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
 
-**Not there, because the texts have no number for it:** the lightning of 08s05, 10s04 and 16s06, the void projectiles of 02s01, the poison of 11s02, the chains of
-05s01, 06s01 and 11s01, the explosions of 03s01 and 08s03, and what the reload of 07s02 sets off. **Because the server does not know it:** hip fire or aiming
-(08s04, 20s01, e209), and the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.
+**What makes each exotic weapon its own** (`server/arms.py`, tested by `tools/test_arms.py`): its two ways to shoot, the part of its perks that the client does, the nodes
+of its catalyst and the three tiers of its talent.
+
+*The client's part.* `PerkProData` names a passive skill for many perks (`funcName` "WeaponPassive", the skill in `customParam`). The client has its code, but runs it only if the
+skill is in `SkillLite_skillData` with a number (`cid`). `Arms.loadout` puts those of the weapon in his hands there. They give the bursts, the rates and the shots that explode;
+the damage is the server's. `arms.DONE` has the perks whose effect the server gives in another way, so that nothing counts twice.
+
+*Two ways to shoot.* Holding the reload button makes the client play the change and tell it with `cs_State__Handle` (264, 268, 266). The server says which way the weapon is
+in: with another perk in its record (`WeaponData.switchFireModePerk`), or with a buff (`switchFireModeBuff`).
+
+| | |
+|---|---|
+| Royal Contravene (05s01) | a800: one hard shot whose lightning goes over to others. a801: a burst of three for one bullet, 72 % each; a burst that hits three times makes the next ones stronger |
+| 03s04, 06s03, 09s01, 09s03, 10s02, 13s02 | their second way to shoot, what charges it, and how many rounds it has |
+| 03s01, 03s02, 03s03, 04s02, 06s01, 11s01, 16s01, 16s05, 16s06 | explosions, flames, chains, lightning, grenades and shields that their perks set off |
+
+Ours, because no text and no table has a number: see the constants at the top of `arms.py`, each marked OURS.
+Tested with simulated fights; 05s01, 03s01, 03s02, 03s04, 04s02, 10s02, 13s02 and 16s01 also in the game, on 0.1.1.
 
 **Telesto (04s01)**, an exotic fusion rifle that live never gave out (`server/telesto.py`, tested by `tools/test_telesto.py`). The game has all of it (model,
 animations, sounds, icons, `BulletData` 1304, `FixPerkData`, its perk Unplanned Reprieve and the name in every language) except the two rows that make a

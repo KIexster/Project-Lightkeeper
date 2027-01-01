@@ -26,14 +26,22 @@ import prologue
 import pvp
 import surprises
 import telesto
+import traits
 
-KEY_ID, KEY_CASTER, KEY_PARENT, KEY_SPELL, KEY_OWNER = 1, 2, 3, 11, 50  # USkillLiteContextKey.LogicContextKeyCode
+KEY_ID, KEY_CASTER, KEY_PARENT, KEY_HIT, KEY_PLACE, KEY_SPELL, KEY_OWNER = 1, 2, 3, 4, 7, 11, 50  # USkillLiteContextKey.LogicContextKeyCode
 CMD_END = 15  # as prologue.CMD_EFFECT: an effect is over
 SUPER_ENERGY, SUPER_SHOOT = 10, 60  # UConst.FireTypeEnum.TRANSFORM_POWER and SUPER_POWER_SHOOT: what the buttons of the Super
 # and of the shots are while a Super lasts
 LATER = 53, 54, 55  # UConst.SECOND_RELIQUARY_FIRETYPE: a second use that the server offers for a moment. Not yet
 ABILITY_BUTTONS = 9, 10  # UConst.UIEnum
 HEAVY, PARRY = 5, 14  # the same: the heavy blow with a sword and the parry
+# SkillEventEnum: how far the use of a skill is (key 57 of a CMD_SKILL). A skill that can be held begins (CMD_START) when the button goes down; LET_GO is when
+# it comes up again, and at REAL it happens. One that he takes back while he holds it ends with one of BACK, and never had a REAL
+KEY_PHASE, LET_GO, REAL, OVER, BACK = 57, 2, 3, 5, (6, 7, 8)
+GONE = 10, 11, 13, 15  # the commands with which an effect ends
+# SkillInfo.costType (UConst.SkillLiteUseEnergyType): when a use takes its energy. 1: at REAL, 2: at the end, 3: when the button comes up; 0: it has its own way.
+# The client takes one use off by itself at REAL, so what we say before that is taken off twice (the two uses of Jaren's Emergency Evasion)
+AT_ONCE, AT_LET_GO = 0, 3
 EXIT_AFTER = 3.0  # seconds the client has to come out of a Super; it finishes a blow first
 # The effects (spells) that hurt whom they hit: the number that says how much -> their ids. The others fly, look for a target
 # or push. The client's copy of the spells does not say it; it follows from their names and from the descriptions.
@@ -52,8 +60,8 @@ HURTS = {spell: "@" + name for name, spells in {
     "206_a2_02": [947], "206_a2_06": [952], "206_s1_02": [1067, 1107],  # Maru: her cannon
     "207_a2_02": [1572], "207_s1_04": [2173],  # Finnala
     "210_a1_04": [675], "210_s1_01": [664],  # Cassian: his hammer
-    "211_a2_02": [748, 905], "211_s1_02": [1090],  # Kabr (211): the end of his beam
-    "301_b2_01": [596, 835], "301_s1_01": [404],  # Siorra
+    "211_a2_02": [748, 905], "211_s1_02": [1072],  # Kabr (211): the end of his beam, and the shot of his Super
+    "301_b2_01": [596], "301_b1_03": [835], "301_s1_01": [404], "301_s1_02": [590],  # Siorra
     "303_a1_05": [1475, 1622, 1623, 1624, 1625, 1855], "303_a2_09": [1148], "303_s1_08": [189, 1121],  # Jaren: Blazing Shot, the Duel
     "305_a2_04": [940, 1316], "305_s1_04": [426, 427, 1070, 1104],  # Ning Fei: his staff
     "308_a1_04": [1284, 1283], "308_a2_03": [1143, 1425, 1423], "308_s1_04": [1245],  # Wolf: strike, Flames, blow of the Super
@@ -85,7 +93,12 @@ def number(name, level=1):
 VOWS, VOW, AIMS = 1896, 1475, math.radians(17)
 # His Super, High Noon Duel (TransformData): the effect that looks for his target and marks it. It does not begin by itself
 DUEL, DUEL_AIM = 8, 283
+# Estela's: where what she has thrown comes to rest. effect -> the skill (Abilities.lands)
+LANDS = {1547: 2212, 1652: 2374}
+SHOWN = 1771, 1770  # the beam of her Violent Reverie and the flash at its end: only to be seen, the server counts what it does (kits_warlocks.py)
 OURS = 9000000  # the numbers of the effects that we begin: far from those that the client counts
+
+BESIDES = {952: 1160}  # a Super -> a skill that it brings along, which SkillLiteTransformData does not name: Shadow Cross
 
 MOVES = 8  # SkillInfo.funcTagsList: a movement ability. The client has no name for it that we know, but all 13 with it move the character
 
@@ -110,6 +123,9 @@ def of(role):
             if info(skill) and info(skill)["FireType"] not in taken:
                 taken.add(info(skill)["FireType"])
                 buttons[skill] = info(skill).get("buttonEnum", 0)
+    for skill in [BESIDES[skill] for skill in buttons if skill in BESIDES]:
+        if info(skill) and info(skill)["FireType"] not in taken:
+            buttons[skill] = info(skill).get("buttonEnum", 0)
     first = [int(character[name][0]) for name in ("activeSkill_1", "activeSkill_2") if character.get(name)]
     for skill in first:  # Tan-2 has three for one button, and which one it is depends on her passive skill
         if buttons.get(skill, 0) < 0:
@@ -136,6 +152,8 @@ class Abilities:
         self.session = session
         self.own, self.known = {}, {}  # the skills of the character, and those that the client has got from us
         self.spells, self.skills = {}, {}  # the number of an effect -> its spell, and the skill it comes from
+        self.uses = {}  # the number of an effect -> that of the use of a skill (CMD_START) which it comes from
+        self.waiting = {}  # skill -> [the number of its use, the phase in which it counts]
         self.blasts = set()  # the numbers of those that are explosions of the weapon (telesto.py)
         self.began = {}  # spell -> when he has done it last
         self.swung, self.blow = 0.0, 1.0  # the last heavy blow with a sword, and how much of a light one it was
@@ -145,6 +163,10 @@ class Abilities:
         self.blows = {}  # enemy -> how many in a row he has got, and when the last one
         self.form, self.until, self.leaving = None, 0.0, False  # the Super he is in, and when it ends
         self.charged = {}  # button -> (its energy, when that was so)
+        self.early = {}  # skill in use -> whether something has given back energy meanwhile
+        self.part = None  # which part of an enemy the last hit has struck
+        self.rates = {}  # button -> how fast its energy comes back when nothing uses it up (drain)
+        self.silent, self.shown = 0.0, 0.0  # until when he is suppressed, and until when the client thinks so
         self.osiris = osiris_fight.Fight(session)
         self.corruption = corruption.Corruption(session)
         self.inborn = inborn.Inborn(session)
@@ -155,6 +177,7 @@ class Abilities:
     def first(self, role, weapon):
         """The skills for the login."""
         self.own = of(role)
+        self.rates = {}
         self.known = self.session.talents.quicken(prologue.skills([*shots(weapon), *self.own], buttons=self.own))
         if role == cn_tarik.ROLE:
             cn_tarik.loadout(self, self.known)
@@ -164,9 +187,11 @@ class Abilities:
             self.corruption.loadout(self.known)
         self.inborn.gun = telesto.passive(weapon)
         self.inborn.loadout(self.known)
+        self.session.arms.loadout()
         return self.known
 
     def become(self, role, weapon):
+        self.speak()
         if cn_tarik.PASSIVE in self.own:
             cn_tarik.reset(self.session.feats)
         if osiris_fight.PASSIVE in self.own:
@@ -175,6 +200,8 @@ class Abilities:
             self.corruption.reset()
         self.inborn.reset()
         self.own = of(role)
+        self.rates = {}
+        self.waiting.clear()
         self.charged.clear()
         self.hold(weapon)
 
@@ -190,6 +217,8 @@ class Abilities:
         self.inborn.gun = telesto.passive(weapon)
         self.inborn.loadout(new)
         self.session.research.quicken(new)
+        self.session.arms.loadout()
+        self.hone(new)
         maps = [(name, new.get(name, {}), self.known.get(name, {})) for name in ("SkillLite_skillData", "Slot_slotData")]
         for name, now, before in maps:
             for key in before:
@@ -200,6 +229,8 @@ class Abilities:
                 if key not in before or any(now[key].get(part) != before[key].get(part) for part in ("skillID", "rateData", "maxEnergy")):
                     self.set(name, key, value=now[key])
         self.known = new
+        if self.silent:
+            self.disable(True)
 
     def number(self, name):
         """The same, at the level of the ability that it belongs to (relics.py). In a match all have the number that is meant against players."""
@@ -219,17 +250,52 @@ class Abilities:
                 self.blasts.add(number)  # what the rifle has fired goes off: an explosion of the weapon
                 return
             self.spells[number], self.skills[number] = data[KEY_SPELL], self.skills.get(data.get(KEY_PARENT))
+            self.uses[number] = self.uses.get(data.get(KEY_PARENT), data.get(KEY_PARENT))
             self.began[data[KEY_SPELL]] = time.monotonic()
+            if data[KEY_SPELL] in LANDS:
+                self.lands(LANDS[data[KEY_SPELL]], data)
             if data[KEY_SPELL] == VOW:
                 self.marked = self.mark()
-            for known in self.spells, self.skills:
+            for known in self.spells, self.skills, self.uses:
                 known.pop(number - 1000, None)  # long gone
+            if traits.fine(place := (data.get(KEY_HIT) or {}).get(KEY_PLACE)):
+                self.session.traits.kit.lands(data[KEY_SPELL], tuple(place))
+
+    def armed(self, effect):
+        """Whether an effect that has hit is the weapon in his hands: a shot, or a blow with a sword. Not an ability."""
+        return effect not in self.spells or info(self.skills.get(effect)).get("clsName") == "SkillSword"
+
+    def wields(self, effect):
+        """Whether a skill is a blow with a sword, light or heavy and not its parry. What it takes of the ammunition is in blades.price."""
+        skill = info(self.skills.get(effect))
+        if skill.get("clsName") != "SkillSword" or skill["FireType"] == PARRY:
+            return False
+        self.session.perks.heavy = skill["FireType"] == HEAVY
+        return True
+
+    def wield(self, effect):
+        """The blow of a sword that has hit: how much of the sword's damage it does. All of it if it is something else."""
+        skill = info(self.skills.get(effect))
+        blow = skill.get("clsName") == "SkillSword"
+        self.session.perks.heavy = blow and skill["FireType"] == HEAVY
+        return (self.blow if self.session.perks.heavy else 1.0) * (self.session.blades.dull if blow else 1.0)
+
+    def lands(self, skill, data):
+        """Where something of a skill has come to rest: the place that the effect is for, or that of its parent."""
+        above = data.get(4) if isinstance(data.get(4), dict) else {}
+        spot = next((one for one in (data.get(22), above.get(7), above.get(22), data.get(27), data.get(7), data.get(106)) if traits.fine(one)), None)
+        if spot and 1.0 < math.dist(spot, self.session.position) <= traits.FAR and self.session.traits.usable:
+            self.happens(data[KEY_ID])
+            self.session.traits.kit.placed(skill, tuple(spot), None)
 
     def hit(self, effect, enemy, hit):
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an
         effect of an ability, because those have their own numbers."""
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
-        self.session.perks.heavy = skill.get("clsName") == "SkillSword" and skill["FireType"] == HEAVY
+        alive, self.part = self.session.monsters.get(enemy, 0) > 0, hit.get(combat.KEY_HIT_PART)
+        if spell in HURTS:
+            self.happens(effect)
+        part = self.wield(effect)
         if self.skills.get(effect) in osiris_fight.SKILLS:
             self.osiris.hit(effect, enemy, hit)
             return 0.0
@@ -245,10 +311,12 @@ class Abilities:
             return 0.0
         if spell is None:
             return 1.0
+        if spell in SHOWN:
+            return 0.0
         if self.session.characters.role == cn_tarik.ROLE and cn_tarik.contact(self, effect, enemy, hit):
             return 0.0
         if skill.get("clsName") == "SkillSword":
-            return self.blow if skill["FireType"] == HEAVY else 1.0
+            return part
         cost = self.number(HURTS.get(spell)) or prologue.FIST_DAMAGE
         if spell in GROWS:
             more, most, seconds = map(self.number, GROWS[spell])
@@ -267,7 +335,7 @@ class Abilities:
                 if self.session.characters.role == osiris.ROLE and self.form:
                     self.osiris.slash(enemy, hit, cost * stronger)
         self.session.traits.landed(enemy, self.skills.get(effect), cost * (spell in HURTS), spell)
-        if spell in AGAIN and self.session.monsters.get(enemy, 0) <= 0:
+        if spell in AGAIN and alive and self.session.monsters.get(enemy, 0) <= 0:  # not for a body, or for what is no enemy
             self.refund(AGAIN[spell], 1.0)
         if spell in BURNS:
             cost, seconds = map(self.number, BURNS[spell])
@@ -280,6 +348,8 @@ class Abilities:
         if info(sid).get("clsName") == "SkillSword":
             return pvp.sword(self.session.ammo.get(self.session.slot, (None, None))[1]) * (self.blow if info(sid)["FireType"] == HEAVY else 1.0), None
         cost = self.number(HURTS.get(spell))
+        if cost:
+            self.happens(effect)
         if cost and spell in GROWS:
             more, most, seconds = map(self.number, GROWS[spell])
             row, last = self.blows.get(who, (0, 0.0))
@@ -323,6 +393,35 @@ class Abilities:
         if share and slot and conf["FireType"] in self.charged:  # without a use it is full
             one = conf.get("useEnergy") or conf["maxEnergy"]
             self.recharge(skill, min(slot["maxEnergy"], self.energy(conf["FireType"]) + share * one))
+            if skill in self.early:
+                self.early[skill] = True
+
+    def hasten(self, share, seconds, *skills):
+        """For so long these have come back so much faster. Not the Super while he is in it."""
+        slots = self.known.get("Slot_slotData", {})
+        for kind in {info(skill).get("FireType") for skill in skills}:
+            if kind in self.charged and kind in slots and not self.form and (energy := self.energy(kind)) < slots[kind]["maxEnergy"]:
+                more = slots[kind]["rateData"]["base"]["rate"] * share * seconds
+                self.charge({"FireType": kind}, min(slots[kind]["maxEnergy"], energy + more))
+
+    def ended(self, effect):
+        """The use of a skill is over. The client takes its energy off once more then, by itself: what was given back before that it has forgotten."""
+        skill = self.skills.get(effect)
+        if effect == self.session.mythics.parrying:
+            self.session.mythics.parrying = None
+        self.session.traits.kit.let_go(skill)
+        if self.early.pop(skill, False):
+            self.recharge(skill, self.energy(info(skill)["FireType"]))
+
+    def drain(self, skill, seconds):
+        """While it is used the energy of this one runs out, all of it in so many seconds. 0: from now on it comes back again."""
+        kind = info(skill)["FireType"]
+        slot, energy = self.known["Slot_slotData"][kind], max(0.0, self.energy(kind))
+        usual = self.rates.setdefault(kind, slot["rateData"]["base"]["rate"])
+        rate = -slot["maxEnergy"] / seconds if seconds else usual
+        slot["rateData"]["base"]["rate"] = rate
+        self.set("Slot_slotData", kind, "rateData", "base", "rate", value=rate)
+        self.charge(info(skill), energy)
 
     def faster(self, share):
         """All that he has used get so much of their energy back, but not the Super."""
@@ -354,7 +453,7 @@ class Abilities:
             skills = character.get(name) or []
             if skill in map(int, skills if isinstance(skills, list) else [skills]):
                 return name
-        return "superAbility" if self.form and skill in self.form["ReplaceSkills"] else None
+        return "superAbility" if self.form and skill in self.form["ReplaceSkills"] or skill in BESIDES.values() else None
 
     def cast(self, skill, effect):
         """The player uses a skill."""
@@ -366,10 +465,55 @@ class Abilities:
             return
         if skill in osiris_fight.SKILLS and not self.osiris.cast(skill, effect) or skill == corruption.PASSIVE:
             return
-        self.corruption.cast(skill, self.place(skill))
         conf = info(skill)
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
+        if conf.get("clsName", "").startswith("SkillSword") and conf["FireType"] == PARRY:
+            self.session.mythics.parrying = effect
+        self.session.traits.kit.pressed(skill)
+        if (phase := self.counts_at(skill)) is None:
+            self.use(skill)
+        else:
+            self.waiting[skill] = [effect, phase]
+
+    def counts_at(self, skill):
+        """In which phase the use of a skill counts; None if it does at once: that of a weapon, the attacks in a Super, those with a way of their own."""
+        place, kind = self.place(skill), info(skill).get("costType", 1)
+        if self.session.characters.role in (cn_tarik.ROLE, osiris.ROLE) or kind == AT_ONCE or place not in (*kits.SIGNATURES, kits.SUPER):
+            return None
+        if place == kits.SUPER and self.form:
+            return None
+        return LET_GO if kind == AT_LET_GO or form(skill) else REAL  # OURS: a Super that lasts begins as soon as he lets go
+
+    def phase(self, command, data):
+        """The client says how far the use of a skill is (CMD_SKILL), or that an effect is over."""
+        effect, phase = data.get(KEY_ID), data.get(KEY_PHASE)
+        for skill, (waits, needs) in list(self.waiting.items()):
+            if waits == effect:
+                if command in GONE or phase in BACK:
+                    del self.waiting[skill]  # he has taken it back
+                elif phase in (needs, REAL, OVER):
+                    self.happens(effect)
+
+    def happens(self, effect):
+        """A use counts now, if it has not yet: also when something of it does before the client has said so."""
+        effect = self.uses.get(effect, effect)
+        for skill in [skill for skill, one in self.waiting.items() if one[0] == effect]:
+            del self.waiting[skill]
+            self.use(skill)
+
+    def use(self, skill):
+        """The skill happens."""
+        conf = info(skill)
+        self.corruption.cast(skill, self.place(skill))
+        if self.place(skill):
+            self.session.arms.ability()
+        if self.session.traits.kit.repeated(skill):
+            return
+        if self.form and self.form.get("minUseEnergy") and form(skill) is self.form:  # Cassian's Super ends when he presses it again
+            self.leave()
+            return
+        had = self.energy(conf["FireType"]) if form(skill) and not self.form else 0.0
         self.spend(skill)
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
@@ -378,7 +522,43 @@ class Abilities:
         if mutated.tag(skill):
             self.session.emanare.cast()
         if form(skill) and not self.form:
-            self.enter(form(skill))
+            self.enter(form(skill), had / conf["maxEnergy"] if form(skill).get("minUseEnergy") else 1.0)
+
+    def silence(self, seconds):
+        """Something suppresses the player: for so long he cannot use his abilities or his Super. That he can still hit, and that a Super he is in goes
+        on, is ours. The client has a state for it, too (ForbidSkill), but that one takes his weapons as well."""
+        now, me = time.monotonic(), self.session.avatar_id
+        if not self.silent:
+            self.disable(True)
+        self.silent = max(self.silent, now + seconds)
+        if self.silent > self.shown + 0.5:  # a beam hits many times in a second
+            self.unmark()
+            self.shown, begin, seconds = self.silent, time.time(), self.silent - now
+            self.set("BuffLite_syncBuffData", combat.SUPPRESSION, value={
+                "cid": combat.SUPPRESSION, "buffID": combat.SUPPRESSION, "buffLevel": 1, "stackNum": 1, "casterID": me.decode()})
+            self.set("BuffLite_detailBuffData", combat.SUPPRESSION, value={
+                "cid": combat.SUPPRESSION, "maxStackNum": 1, "startTime": begin, "endTime": begin + seconds, "duration": seconds,
+                "effectInterval": 0.0, "targetID": me.decode()})
+
+    def speak(self):
+        """He can use them again."""
+        if self.silent:
+            self.silent = 0.0
+            self.disable(False)
+            self.unmark()
+
+    def unmark(self):
+        if self.shown:
+            self.shown = 0.0
+            for name in ("BuffLite_syncBuffData", "BuffLite_detailBuffData"):  # in this order: the client looks at the second when the first goes
+                self.set(name, combat.SUPPRESSION, value=None)
+
+    def disable(self, on):
+        """The client greys out the button of such a slot and does not use its skill."""
+        for kind, slot in self.known.get("Slot_slotData", {}).items():
+            if self.place(slot["skillID"]) in ("activeSkill_1", "activeSkill_2", "superAbility"):
+                slot["disable"] = on
+                self.set("Slot_slotData", kind, "disable", value=on)
 
     def mark(self):
         """Whom Jaren has marked, as far as we can tell: the client shoots at them, but does not say how many they are."""
@@ -420,33 +600,78 @@ class Abilities:
         if conf.get("useEnergy") and skill not in osiris_fight.SKILLS:
             full = self.energy(conf["FireType"]) or float(conf["maxEnergy"])
             self.recharge(skill, max(0.0, full - conf["useEnergy"]))
+            self.early[skill] = False
 
     def swing(self):
         """A heavy blow with a sword. It takes all the energy of the sword (the bar under the crosshair, which is that of the
         parry); if that was full, it hurts much more."""
         parry, now = info(self.known["Slot_slotData"][PARRY]["skillID"]), time.monotonic()
-        full = now - self.swung > number(parry["cd"])
+        full = now - self.swung > self.whets
         arm, _ = combat.weapon(self.session.ammo[self.session.slot][1])
         name = "maxChargedDamageRatio" if full else "maxNonChargedDamageRatio"
         self.swung, self.blow = now, arm.get(name + "PVE" if not self.session.others.pvp.equal else name, 1.0)
         self.session.perks.swing(full)
+        self.hone(self.known)
         self.charge(parry, 0.0)
+
+    @property
+    def sharp(self):
+        """Whether a sword is in his hands and has all its energy."""
+        slot = self.known.get("Slot_slotData", {}).get(PARRY)
+        return bool(slot) and time.monotonic() - self.swung > self.whets
+
+    def sharpen(self, points=None):
+        """The sword gets so much of its energy back, or all."""
+        if slot := self.known.get("Slot_slotData", {}).get(PARRY):
+            parry, now = info(slot["skillID"]), time.monotonic()
+            seconds, most = self.whets, float(slot["maxEnergy"])
+            has = most if points is None else min(most, most * min(1.0, (now - self.swung) / seconds) + points)
+            self.swung = now - seconds * has / most - (0.01 if has >= most else 0.0)
+            self.charge(parry, has)
+
+    @property
+    def whets(self):
+        """How many seconds a sword takes to get all its energy back: the cd of its parry. OURS: that Charge Efficiency makes it faster in the
+        measure in which it makes the energy of the parry come back faster (FixPerkData), and that the cd is that of the sword without anything."""
+        slot = self.known.get("Slot_slotData", {}).get(PARRY)
+        if not slot:
+            return math.inf
+        ammo = self.session.ammo.get(self.session.slot) or (None, None)
+        arm, own = combat.weapon(ammo[1])[0], combat.table("WeaponData").get(ammo[1], {}).get("advChargeEfficiency", 0.0)
+        base, each = arm.get("swordDefenseEnergyRecoveryRate", 0.0), arm.get("swordDefenseEnergyRecoveryRateCoe", 0.0)
+        rate = base + each * own
+        more = self.session.fittings.sum(ammo[0], "advChargeEfficiency")
+        return number(info(slot["skillID"])["cd"]) / (1 + each * more / rate if rate else 1.0) / self.session.mythics.whet()
+
+    def hone(self, made):
+        """So fast the bar of a sword fills up for the client. made: the skills that he has or is about to get. Returns them."""
+        slot = made.get("Slot_slotData", {}).get(PARRY)
+        if slot and slot.get("maxEnergy") and "rateData" in slot:
+            before, self.known = self.known, made
+            rate = slot["maxEnergy"] / self.whets
+            self.known = before
+            if abs(rate - slot["rateData"]["base"]["rate"]) > 1e-3:
+                slot["rateData"]["base"]["rate"] = rate
+                if made is before:
+                    self.set("Slot_slotData", PARRY, "rateData", value={"base": {"rate": rate, "endTime": -1.0}})
+        return made
 
     @property
     def guard(self):
         """How much of a hit gets through to the player."""
         return (SUPER_GUARD if self.form else 1.0) * self.osiris.guard
 
-    def enter(self, new):
-        """The Super begins. A button shows the last skill it was given, so the fire button now has its attack."""
+    def enter(self, new, share=1.0):
+        """The Super begins. A button shows the last skill it was given, so the fire button now has its attack. share: of its energy, for
+        one that can begin before it is full."""
         self.osiris.mode = 0
         self.osiris.begin()
-        self.form, self.until = new, time.monotonic() + new["keepEnergy"]
+        self.form, self.until = new, time.monotonic() + new["keepEnergy"] * share
         if self.session.characters.role == osiris.ROLE:
             self.osiris.arrange()  # before the Super has the buttons: later it would take them back
         full = float(new["maxEnergy"])
         self.set("Slot_slotData", SUPER_ENERGY, value={
-            "fireType": SUPER_ENERGY, "skillID": 0, "curEnergy": full, "maxEnergy": full, "useEnergy": 0.0,
+            "fireType": SUPER_ENERGY, "skillID": 0, "curEnergy": full * share, "maxEnergy": full, "useEnergy": 0.0,
             "rateData": {"base": {"rate": -full / new["keepEnergy"], "endTime": -1.0}}, "refreshTime": time.time(),
             "disable": False, "forbid": False, "stopRecover": False})
         attacks = prologue.skills(new["ReplaceSkills"])
@@ -459,6 +684,8 @@ class Abilities:
 
     def tick(self, now):
         """Ten times a second."""
+        if self.silent and now > self.silent:
+            self.speak()
         self.osiris.tick(now)
         self.corruption.tick(now)
         self.inborn.tick()
@@ -482,6 +709,9 @@ class Abilities:
         """The Super is over: the client has said so, or did not answer."""
         if self.form:
             old, self.form, self.leaving = self.form, None, False
+            left = max(0.0, self.until - time.monotonic()) / old["keepEnergy"]
+            if left and old.get("minUseEnergy"):  # what is left stays for the next one
+                self.recharge(old["skillID"], left * info(old["skillID"])["maxEnergy"])
             self.osiris.hover(time.monotonic())  # at once: until then he hangs in the air with his gun
             self.blows.clear()
             if old["TransformID"] == DUEL:

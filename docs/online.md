@@ -23,6 +23,8 @@ a second computer: Online > *Log in* with the same invite (its code may be used 
 **Look after somebody else's server:** who has a role there finds *Moderate* beside it in the list: the players and the reports, with what his role allows. The host decides each time
 again whether he may; the launcher only shows it.
 
+**Step by step for the day you open:** [opening-day.md](opening-day.md).
+
 **Friends in the same home** can come in at once, if Windows allows it. The first time Windows asks whether Python may accept connections: only the person at the computer
 should answer that. Allow *private networks*; never turn the firewall off.
 

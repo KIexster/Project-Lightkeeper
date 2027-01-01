@@ -35,7 +35,10 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 Like the normal mode of the live game, after [a run of it on YouTube](https://www.youtube.com/watch?v=5_eodwoVrUU) (the times are from there; the whole list is in issue 358).
 Code: `crota.crossing` (the steps), `crota.Totems`, `deathsingers.Crossing` and `deathsingers.Gatekeepers`.
 
-1. **The near bank.** Its waves, then 20 seconds on the plate (ours), and the bridge grows. It stays, also when nobody stands on the plate: live needs one who does.
+1. **The near bank.** Its waves, then 20 seconds on the plate (ours), and the bridge grows. Then somebody has to stay on the
+   plate (5:08), on this side or over there (`moreUnitPosList` of the plate; "start getting off their plates" in the other guide, 17:09). If nobody does the bridge goes, piece
+   by piece, and who is on it falls. It comes again from where it was (`deathsingers.Plate`). The guides only say that somebody has to
+   stay; that it goes back bit by bit is from the client (`HiveGroupBridge.DoChangeShaderLogic`, `leaveActiveTime`). How fast is ours: 10 seconds. For who is alone, or the only one on his feet, it stays.
 2. **The swords.** A bearer comes, one for each player who can carry a sword (*负剑者* in the script), and leaves his sword where he dies. With the light of the
    Chalice one takes it and carries it across (6:51). Over there a Gatekeeper comes for it, whom only a sword hurts: two heavy or four light blows (ours). Then it
    goes on a pedestal, in this mode on any (5:49). Live: five swords. Ours: as many as there are players, five at most, and **two for one player alone**.
@@ -62,7 +65,7 @@ bearer comes, then two at a time, and only one of the two has the symbol of a pe
 - **Ours**: only as many pedestals have a symbol as there are swords to come. The next round begins when the sword is in its place, and then the other bearer and
   his sword go. Nobody gets stuck: who has died with the wrong sword finds only the right bearer there. Alone one has two rounds, so one pair.
 
-**Not there yet**: that somebody has to keep the plate. The script of the harder form says nothing of the Knights for the totems; they come where the bearers come.
+The script of the harder form says nothing of the Knights for the totems; they come where the bearers come.
 
 SpaceData starts over 1100 metres below the near plate, and on hard the general course visits the far bank first: both have a course of their own.
 

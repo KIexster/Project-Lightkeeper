@@ -4,7 +4,7 @@
 a fan wiki about this game (as of 2026-11-19), in our own words. A raid is for six players. Here one can play it alone, so each part needs a
 way for one player, which should help less the more players there are. How the parts work is in [strikes.md](strikes.md) and [crota.md](crota.md).
 
-## Fall of the Great Spire (built from a video)
+## Gauntlet: Onslaught, the raid on the Eclipse Monolith (built from a video; a fan wiki calls it "Fall of the Great Spire")
 
 | Part | Live | Missing here |
 |---|---|---|

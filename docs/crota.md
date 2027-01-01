@@ -113,9 +113,19 @@ Enlightened players kill with swords (10:11), and then Ir Yut can be hurt. Its e
 they come from the level script. That has one rune at each of the four chains of the gate, where the harder form has three, and one at each room. So here the
 four runes at the gate are all different and show from the start, and each Knight brings one of those that are left.
 
-**Ours in both forms**: one Knight after the other, one Wizard after the other, and a line on the left of the screen that tells each player what to do next.
+**Three rooms at once** (both forms): three Knights with runes, three swords, three Wizards
+([10:11](https://www.youtube.com/watch?v=5_eodwoVrUU&t=611s), [25:41](https://www.youtube.com/watch?v=dVvSBWIhogE&t=1541s)). In the harder form the first open
+door begins the Deathsong, and ten seconds later all three Wizards have to be dead, or the team dies
+([11:00](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=660s)). The client has the line for it, gt02064 "The Shield Singers chant the Deathsong.", and its
+objective of that name exists only for the harder form. A player cannot have a rune and a sword there, so each room needs two.
+- **Ours**: with fewer than six players fewer rooms at once in the harder form (four: two, then one; two or three: one after the other, without the clock). In the normal
+  form as many as there are players, up to three. After a Deathsong the same rooms are shut again; the live game may begin from further back. If so many leave
+  that two players for each room are no longer there, the clock does not start, and if only those with a sword are left, one of the swords goes.
+  In the live game a rune can be at two doors; here it is at one.
+
+**Ours in both forms**: at the gate one Knight after the other, and a line on the left of the screen that tells each player what to do next.
 A line of his own has a node that begins with `own` (`lines.ALONE`); every other line of the host goes to all (`Crew.set`), so it is sent to the host only.
-**Missing**: three rooms at the same time.
+**Missing**: the Knights at the gate at the same time, and the Shriekers and the short time there that the guide to the harder form tells of (8:46).
 
 **Harder form (200607)**: its list has the seven Knights with runes and the six bearers of swords. It was
 played in the game on 2026-12-30: the Chalice, the swords and the blows with real taps, the locks partly; a script moved the player and killed the Knights and bearers.
@@ -128,7 +138,7 @@ played in the game on 2026-12-30: the Chalice, the swords and the blows with rea
   with a rune (`Dungeon3InteractWeaponCondition`), and only who is Enlightened sees the button of a sword.
 - **The runes at the locks need a model** (`charid`) that the level script does not name. Without one `Destructible.InitLogic` fails, and the client does not show them. Ours
   is `s3127`, an empty one: the rune itself is an effect.
-- **Ours**: one Wizard after the other, without the ten seconds that a team has for all three. A mark shows the right
+- **Ours**: a mark shows the right
   rune at the lock. A wrong one costs nothing. Which rooms, which Knight and which rune are random. Four light blows or two heavy ones kill a Wizard. The button
   of the rune (84), as the client has no number for it. After half an hour it goes on without the choir.
 

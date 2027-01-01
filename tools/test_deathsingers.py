@@ -97,62 +97,68 @@ shut = [key for lock in (gate, *rooms) for key in lock["doors"]]
 check("all doors are shut", all(key in acts.scene for key in shut), True)
 
 
+def now():
+    """The room that is next."""
+    return song.rooms[0]
+
+
 def rune():
-    """The Knight dies, he takes the rune and shoots the right one."""
+    """The Knight dies, and he takes the rune."""
     die(there(deathsingers.KNIGHT))
-    eid = song.rune
+    eid = now().rune
     song.use(eid, session)
     return eid
 
 
 eid = rune()
 check("he carries the rune, and the lock shows three with his among them", props_of[eid]["carryOwnerID"] == session.avatar_id.decode() and
-      len(song.shots) == 3 and list(song.shots.values()).count(song.index) == 1, True)
+      len(now().shots) == 3 and list(now().shots.values()).count(now().index) == 1, True)
 check("each rune at the lock has a model: else the client does not show it", all(
     props["charid"] == crota.RUNE_MODEL for kind, _, props, _ in made if kind == deathsingers.SHOT), True)
-wrong = next(thing for thing, index in song.shots.items() if index != song.index)
-check("a wrong one does nothing but a sound", acts.hit(wrong, None) and calls[-1] == ("RuneHitFailure", wrong) and len(song.rooms) == 4, True)
+wrong = next(thing for thing, index in now().shots.items() if index != now().index)
+check("a wrong one does nothing but a sound", acts.hit(wrong, None) and calls[-1] == ("RuneHitFailure", wrong) and song.total - song.locked() == 0, True)
 session.combat.dead = False
 song.dead(friend)
-check("another one dies: he keeps the rune", song.holding and len(song.shots) == 3, True)
+check("another one dies: he keeps the rune", now().holding and len(now().shots) == 3, True)
 song.dead(session)
-check("he dies: the rune lies there again, and the lock is dark", song.rune is not None and not song.holding and not song.shots, True)
-song.use(song.rune, session)
-acts.hit(next(thing for thing, index in song.shots.items() if index == song.index), None)
+check("he dies: the rune lies there again, and the lock is dark", now().rune is not None and not now().holding and not now().shots, True)
+song.use(now().rune, session)
+acts.hit(next(thing for thing, index in now().shots.items() if index == now().index), None)
 check("the gate is open, and the Chalice there", not any(key in acts.scene for key in (*gate["doors"], *gate["chains"])) and song.cup.eid is not None, True)
 check("the rooms are still shut", all(key in acts.scene for room in rooms for key in room["doors"]), True)
 for turn in range(deathsingers.ROOMS):
     rune()
-    acts.hit(next(thing for thing, index in song.shots.items() if index == song.index), None)
-    singer = song.singer
+    acts.hit(next(thing for thing, index in now().shots.items() if index == now().index), None)
+    singer = now().singer
     check("the room is open: a Wizard, whom a shot does not hurt", foes[singer].prefab_id == deathsingers.SINGER and
           acts.struck(singer, foes[singer], {"hit": True}, 50.0) == 0.0, True)
     die(there(crota.BEARER))
-    song.use(song.sword, session)
-    check("without the light he cannot take the sword", song.own is None, True)
-    lay = song.sword
+    song.use(song.swords[0].sword, session)
+    check("without the light he cannot take the sword", song.held_by(session) is None, True)
+    lay = song.swords[0].sword
     next(what for seconds, what in reversed(waits) if seconds == deathsingers.LIES)()
-    check("nobody takes it for a while: it lies where the script has the bearer", song.sword != lay and made[-1][3] in {tuple(one[1]) for one in crew[crota.BEARER]}, True)
+    check("nobody takes it for a while: it lies where the script has the bearer", song.swords[0].sword != lay and
+          made[-1][3] in {tuple(one[1]) for one in crew[crota.BEARER]}, True)
     song.cup.lit = [session]
-    song.use(song.sword, session)
+    song.use(song.swords[0].sword, session)
     if turn == 1:
         song.dead(session)
-        check("he dies with the sword: another bearer comes, the Wizard is still there", song.sword is None and song.singer == singer, True)
+        check("he dies with the sword: another bearer comes, the Wizard is still there", not song.swords and now().singer == singer, True)
         die(there(crota.BEARER))
         song.cup.lit = [session]
-        song.use(song.sword, session)
+        song.use(song.swords[0].sword, session)
     if turn == 2:
         song.cup.lit.append(friend)
-        song.use(song.sword, friend)
+        song.use(song.swords[0].sword, friend)
         song.strike(singer, {"hit": True}, 2101, friend)
-        check("only one of them has the sword, and only his blows count", song.holder is session and session.monsters[singer] == 100.0, True)
+        check("only one of them has the sword, and only his blows count", song.held_by(friend) is None and session.monsters[singer] == 100.0, True)
         song.dead(friend)
-        check("another one dies: the sword stays where it is", song.own is not None and song.cup.lit == [session], True)
+        check("another one dies: the sword stays where it is", song.held_by(session) is not None and song.cup.lit == [session], True)
     song.strike(singer, {"hit": True}, 2101, session)
     check("a heavy blow takes half of its health", session.monsters[singer], 50.0)
     song.strike(singer, {"hit": True}, 2100, session)
     song.strike(singer, {"hit": True}, 2100, session)
-    check("it is dead, and the sword used up", song.singer is None and song.own is None and song.sword is None and not song.cup.lit, True)
+    check("it is dead, and the sword used up", singer not in {room.singer for room in song.rooms} and not song.swords and not song.cup.lit, True)
 check("not over before the third", len(ended), 0)
 waits[-1][1]()
 check("after the third Wizard it goes on", len(ended), 1)
@@ -168,23 +174,23 @@ acts.duel = song = deathsingers.Song(session, crew)
 check("he is told what to do", told == [("Kill the Knight with the rune.", 0, 7)], True)
 check("the four runes show from the start, all different", len(song.signs) == 4 == len(set(song.signs.values())) and all(key in acts.scene for key in song.signs), True)
 for left in (3, 2, 1, 0):
-    check("the rune of the Knight is one of them", song.index in song.signs.values(), True)
+    check("the rune of the Knight is one of them", now().index in song.signs.values(), True)
     rune()
-    check("the lock shows those that are left", len(song.shots), left + 1)
-    for wrong in [thing for thing, index in song.shots.items() if index != song.index]:
+    check("the lock shows those that are left", len(now().shots), left + 1)
+    for wrong in [thing for thing, index in now().shots.items() if index != now().index]:
         acts.hit(wrong, None)
     check("wrong ones open nothing", len(song.signs), left + 1)
     if left == 3:
         song.dead(session)
-        check("he dies: the runes at the gate stay", len(song.signs) == 4 and not song.shots and all(key in acts.scene for key in song.signs), True)
-        song.use(song.rune, session)
-    acts.hit(next(thing for thing, index in song.shots.items() if index == song.index), None)
+        check("he dies: the runes at the gate stay", len(song.signs) == 4 and not now().shots and all(key in acts.scene for key in song.signs), True)
+        song.use(now().rune, session)
+    acts.hit(next(thing for thing, index in now().shots.items() if index == now().index), None)
     check("one chain less", sum(key in acts.scene for key in gate["chains"]), left)
     check("the Chalice only when all are open", (song.cup.eid is not None) == (not left) == (not any(key in acts.scene for key in gate["doors"])), True)
 rune()
-check("a room has only the right rune", list(song.shots.values()) == [song.index], True)
-acts.hit(next(iter(song.shots)), None)
-check("and its Wizard", foes[song.singer].prefab_id == deathsingers.SINGER, True)
+check("a room has only the right rune", list(now().shots.values()) == [now().index], True)
+acts.hit(next(iter(now().shots)), None)
+check("and its Wizard", foes[now().singer].prefab_id == deathsingers.SINGER, True)
 told.clear()
 song.watch()
 check("the four at the gate are done, this one when she is dead", told == [("Kill the Knight who carries a sword.", 4, 7)], True)
@@ -203,24 +209,143 @@ told.clear()
 acts.duel = song = deathsingers.Song(session, crew, rounds)
 check("first the Zealots", told == [("Defeat the Shinka Zealots.", 0, 2)] and len(foes) == before, True)
 check("the gate is open, and the Chalice there", not any(key in acts.scene for key in (*gate["doors"], *gate["chains"])) and song.cup.eid is not None, True)
-check("nobody is shut in", not any(key in acts.scene for key in busy["doors"]) and busy["singer"] not in {room["singer"] for room in song.rooms}, True)
-check("three rooms", len(song.rooms) == song.total == 3, True)
+check("nobody is shut in", not any(key in acts.scene for key in busy["doors"]) and
+      busy["singer"] not in {lock["singer"] for lock in (*song.locks, *(room.lock for room in song.rooms))}, True)
+check("three rooms", song.locked() == song.total == 3, True)
 song.gone(SimpleNamespace(eid=b"one", prefab_id="", pos=(0, 0, 0)))
 check("one of them is not enough", len(foes), before)
 song.gone(SimpleNamespace(eid=b"two", prefab_id="", pos=(0, 0, 0)))
 check("then the first Knight with a rune", foes[there(deathsingers.KNIGHT)].prefab_id == deathsingers.KNIGHT and len(foes) == before + 1, True)
 for turn in range(deathsingers.ROOMS):
     rune()
-    acts.hit(next(thing for thing, index in song.shots.items() if index == song.index), None)
+    acts.hit(next(thing for thing, index in now().shots.items() if index == now().index), None)
     die(there(crota.BEARER))
     song.cup.lit = [session]
-    song.use(song.sword, session)
-    song.strike(song.singer, {"hit": True}, 2101, session)
-    song.strike(song.singer, {"hit": True}, 2101, session)
+    song.use(song.swords[0].sword, session)
+    singer = now().singer
+    song.strike(singer, {"hit": True}, 2101, session)
+    song.strike(singer, {"hit": True}, 2101, session)
 waits[-1][1]()
 check("after three Wizards she can be hurt again", len(over), 1)
 song.leave()
 waits.clear()
 song.watch()
 check("its lines are over", not waits, True)
+# The harder form for six: three rooms at once, and ten seconds for all three Wizards
+session.dungeon, waits[:], made[:], ended[:], calls[:] = 200607, [], [], [], []
+things, acts.scene = missions.script(200607), {}
+gate, *rooms = deathsingers.locks(things)
+crew = next(step for step in missions.plan(200607) if "song" in step)["song"]
+falls = []
+
+
+def player(name):
+    one = simfight.session()
+    one.combat.dead, one.position = False, (0.0, 0.0, 0.0)
+    one.avatar_id, one.leviathan, one.damage = name.encode(), session.leviathan, damage
+    return one
+
+
+team = [session, *(player(f"p{number}") for number in range(5))]
+session.crew.members = session.crew.standing = lambda: team
+session.crew.wipe = lambda: (falls.append(True), [song.dead(one) for one in team])
+
+
+def begins():
+    """The gate opens, and the first three Knights and bearers are there."""
+    acts.duel = song = deathsingers.Song(session, crew)
+    globals()["song"] = song
+    rune()
+    acts.hit(next(thing for thing, index in now().shots.items() if index == now().index), None)
+    return song
+
+
+def fetch(runes, swords):
+    for room, one in zip(song.rooms, runes):
+        if room.knight:
+            die(room.knight)
+        song.use(room.rune, one)
+    for bearer in [*song.coming]:
+        die(bearer)
+    for sword, one in zip([*song.swords], swords):
+        song.cup.lit.append(one)
+        song.use(sword.sword, one)
+
+
+def shoot(room):
+    return acts.hit(next(thing for thing, index in room.shots.items() if index == room.index), None)
+
+
+def slay(room, who):
+    singer = room.singer
+    song.strike(singer, {"hit": True}, 2101, who)
+    song.strike(singer, {"hit": True}, 2101, who)
+
+
+song = begins()
+check("three rooms, Knights and bearers at once", len(song.rooms) == len({room.knight for room in song.rooms}) == len(song.coming) == 3, True)
+fetch(team[:1], [])
+song.cup.lit.append(team[0])
+song.use(song.swords[0].sword, team[0])
+check("who has a rune gets no sword", song.held_by(team[0]) is None, True)
+check("he is told to wait for the others", "Shoot only when" in song.next(team[0])[0], True)
+fetch(team[:3], team[3:])
+check("six hands, six things", all(song.carries(one) for one in team[:3]) and all(song.held_by(one) for one in team[3:]), True)
+song.use(song.rooms[1].rune, team[3])
+check("who has a sword gets no rune", song.carries(team[3]) is None, True)
+check("each rune is at one door only", sorted(index for room in song.rooms for index in room.shots.values() if index in {one.index for one in song.rooms}) ==
+      sorted(room.index for room in song.rooms), True)
+check("now he may shoot, and no clock runs yet", song.ready() and song.song is None, True)
+three = [*song.rooms]
+told.clear()
+crota.strikes.objective = lambda player, node, title, text, done, total, *more, seconds=0.0: told.append(seconds)
+shoot(three[0])
+check("the first door begins the Deathsong: ten seconds", told[-1:] == [deathsingers.SINGS] and ("ShowTipsByMessageID", session.avatar_id) in calls, True)
+clock = next(what for seconds, what in waits if seconds == deathsingers.SINGS)
+shoot(three[1])
+shoot(three[2])
+check("one clock for all", told.count(deathsingers.SINGS), 1)
+for room, one in zip(three, team[3:]):
+    slay(room, one)
+check("all three in time: it goes on", song.song is None and not song.rooms and not song.swords and not falls, True)
+clock()
+check("and the clock does nothing more", not falls, True)
+waits[-1][1]()
+check("after one round it is over", len(ended), 1)
+song.leave()
+
+waits.clear()
+song = begins()
+fetch(team[:3], team[3:])
+three = [*song.rooms]
+shoot(three[0])
+slay(three[0], team[3])
+shoot(three[1])
+alive = three[1].singer
+next(what for seconds, what in waits if seconds == deathsingers.SINGS)()
+check("too late: the team dies", len(falls), 1)
+check("the Wizards who live are gone, and their doors are shut again", alive not in session.guids and len(song.rooms) == 2 and all(
+    key in acts.scene for room in song.rooms for key in room.lock["doors"]), True)
+check("new Knights bring their runes", all(room.knight in session.guids and not room.holding for room in song.rooms) and song.song is None, True)
+del team[3:]
+fetch(team[:1], team[1:])
+check("half of them have left: whoever is there can go on", song.carries(team[0]) is not None, True)
+last = [*song.rooms]
+shoot(last[0])
+check("with too few of them there is no clock", song.song is None, True)
+song.leave()
+
+team[:] = [session, *(player(f"q{number}") for number in range(3))]
+song = begins()
+check("four of them: two rooms at once", len(song.rooms), 2)
+fetch([], team[2:])
+del team[:2]
+check("only those with a sword are left", all(song.held_by(one) for one in team), True)
+song.unstick()
+check("one of them has his hands free for the runes", sum(song.held_by(one) is not None for one in team), 1)
+song.leave()
+team[:] = [session, player("r")]
+song = begins()
+check("two of them: one after the other, and no clock", len(song.rooms) == 1 and not song.clocked, True)
+song.leave()
 simfight.done()

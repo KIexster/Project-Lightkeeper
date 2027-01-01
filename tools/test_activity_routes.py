@@ -2276,21 +2276,21 @@ class Routes(unittest.TestCase):
             eid = next(eid for eid in session.helpers if session.monsters.get(eid, 0) > 0 and session.enemies.find(eid).prefab_id == kind)
             session.damage(eid, {}, 1e9)
 
-        locks = song.total
-        self.assertEqual(locks, 7 if session.dungeon == 200603 else 4)
+        self.assertEqual(song.total, 7 if session.dungeon == 200603 else 4)
         for door in range(-len(song.signs) + bool(song.signs), 4):  # in the normal form each chain at the gate has a rune
             kill(deathsingers.KNIGHT)
-            session.acts.use(song.rune)
-            shot = next(eid for eid, rune in song.shots.items() if rune == song.index)
+            room, = song.rooms
+            session.acts.use(room.rune)
+            shot = next(eid for eid, rune in room.shots.items() if rune == room.index)
             self.assertTrue(session.acts.hit(shot, None))
             if door > 0:
                 kill(crota.BEARER)
                 self.charge(session, song.cup)
-                session.acts.use(song.sword)
-                self.assertTrue(song.own)
+                session.acts.use(song.swords[0].sword)
+                self.assertTrue(song.held_by(session))
                 for _ in range(2):
-                    song.strike(song.singer, {}, 2101, session)
-                self.assertIsNone(song.singer)
+                    song.strike(room.singer, {}, 2101, session)
+                self.assertNotIn(room, song.rooms)
         self.assertEqual(session.later.call_args.args[-1], session.held)
         session.held()
 

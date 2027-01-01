@@ -42,7 +42,6 @@ from simfight import clock  # noqa: E402
 import abilities  # noqa: E402
 import combat  # noqa: E402
 import crota  # noqa: E402
-import deathsingers  # noqa: E402
 import gate  # noqa: E402
 import kits  # noqa: E402
 import missions  # noqa: E402
@@ -287,12 +286,13 @@ class Robot:
             return acts.totems.places[next(iter(acts.totems.since))][0]
         if not duel:
             return None
-        self.uses(duel.sword)
-        if isinstance(duel, deathsingers.Song):
-            self.uses(duel.rune)
-            if duel.holding and dice.random() < 0.1:
-                acts.hit(next((eid for eid, rune in duel.shots.items() if rune == duel.index or dice.random() < 0.2), None), None, me)
-        if duel.own and duel.holder is me:
+        for sword in getattr(duel, "swords", None) or getattr(duel, "blades", None) or [duel]:
+            self.uses(getattr(sword, "sword", None))
+        for room in getattr(duel, "rooms", ()):  # the choir
+            self.uses(room.rune)
+            if room.holding and (duel.ready() or dice.random() < 0.01) and dice.random() < 0.1:
+                acts.hit(next((eid for eid, rune in room.shots.items() if rune == room.index or dice.random() < 0.2), None), None, me)
+        if duel.held_by(me) if hasattr(duel, "held_by") else duel.own and duel.holder is me:
             foe = next((eid for eid in alive if duel.holds(eid)), None) or next(iter(alive), None)
             if foe and dice.random() < 0.2:
                 blow = self.new()

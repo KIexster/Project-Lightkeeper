@@ -6,8 +6,8 @@ A Knight with a rune over his head leaves it when he dies. Who carries it sees t
 The first lock is that of the Chalice. Behind three others, in rooms, there are Wizards of the choir, whom only a sword hurts. After them Ir Yut can be hurt.
 
 From the level script: the Knights, the runes, the locks with three runes each, the doors, the rooms and who is in them. From videos and the wiki
-(issue 358): the order. In the live game all three Wizards have to die within ten seconds, by three players with three swords. Ours: one Wizard comes
-after the other without a clock, one player at a time has a rune or the sword, a mark shows him the lock, and a wrong rune costs nothing.
+(issue 358): the order, and that all three Wizards have to die within ten seconds, by three players with three swords. Ours: a team that is too small for
+that has fewer rooms at once, one player alone has one after the other without a clock. A mark shows the lock, and a wrong rune costs nothing.
 
 In the normal form (200603) each of the four chains of the Chalice has one rune, and its Knight; each room has only the right rune."""
 import itertools
@@ -63,6 +63,7 @@ WINDOW = 40.0
 ABATED, VULNERABLE, SHADES, AGAIN = "gt02060", "gt02061", "gt02062", "gt02063"
 SOON = 3.0  # seconds from "about to become vulnerable" until she is. Ours
 ZEALOT = re.compile("_Shinka_IMP")  # "Defeat the Shinka Zealots." (the client's words): they begin each further round
+DEATHSONG, SINGS = "gt02064", 10.0  # "The Shield Singers chant the Deathsong.", and its seconds (videos)
 INSIDE = 12.0  # metres from the Wizard's place: who is so near is in the room. Ours
 
 
@@ -496,198 +497,346 @@ class Crossing(Gatekeepers):
                 self.session.remove_entity(eid)
 
 
-class Song(Sword, Told):
-    """For the team of a session. It is in the place of crota.Duel (courses.Acts.duel), and answers the same questions."""
+class Room:
+    """A lock on the way, and the rune for it: that of the Chalice, or that of a room with a Wizard."""
+    def __init__(self, lock, index):
+        self.lock, self.index = lock, index
+        self.knight = self.rune = self.key = None  # the one who brings the rune, the rune that lies there, and its key in the script
+        self.holding, self.carrier = False, None  # whether somebody carries it, and the session of who has it or had it last
+        self.shots = {}  # what one can shoot at the lock: entity -> the rune it shows
+        self.singer = None  # the Wizard, when the room is open
+
+
+class Relic(Sword):
+    """One of the swords of the choir."""
+    def __init__(self, song, relic, spot, safe):
+        self.session, self.script, self.cup, self.song, self.relic = song.session, song.script, song.cup, song, relic
+        self.sword = self.own = None
+        self.holder = song.session
+        self.lay(spot, safe)
+
+    def holds(self, monster):
+        return self.song.holds(monster)
+
+
+class Song(Told):
+    """For the team of a session. It is in the place of crota.Duel (courses.Acts.duel), and answers the same questions.
+
+    The rooms come in rounds of `together`: one alone has one after the other. A team has as many at once as it can, up to three. In the harder form the
+    first open door begins the Deathsong: ten seconds later all Wizards of the round have to be dead, or the team dies. Who carries a rune cannot take a
+    sword there, so a room needs two players."""
     TITLE = "The Deathsingers"
+    bring, win, lose = Sword.bring, Sword.win, Sword.lose
 
     def __init__(self, session, crew, rounds=None):
         """rounds: she sings again, in the middle of Ir Yut's fight. The gate of the Chalice is still open then."""
         self.session, self.script, self.rounds = session, missions.script(session.dungeon), rounds
         self.cup = crota.Chalice(session, next(key for key, thing in self.script.items() if thing["Type"] == crota.CUP))
         gate, *rooms = locks(self.script)
+        self.hard = len(rooms[0]["shots"]) > 1
         if rounds:  # a room with somebody in it stays as it is
             spots = [player.position for player in session.crew.members() if player.position is not None]
             rooms = [room for room in rooms if all(math.dist(missions.place(self.script[room["singer"]]), spot) > INSIDE for spot in spots)]
-        self.rooms = [*([] if rounds else [gate]), *random.sample(rooms, min(ROOMS, len(rooms)))]  # in this order
+        self.gate, self.locks = None if rounds else gate, random.sample(rooms, min(ROOMS, len(rooms)))  # those that are still to come
         self.knights, self.bearers = random.sample(crew[KNIGHT], len(crew[KNIGHT])), list(crew[crota.BEARER])
-        self.relic = next(key for key, thing in self.script.items() if thing.get("PrefabID") == crota.RELIC)
+        self.relics = itertools.cycle([key for key, thing in self.script.items() if thing.get("PrefabID") == crota.RELIC])
+        self.rooms = []  # of this round, until its Wizard is dead
+        self.swords, self.coming = [], {}  # coming: a bearer -> where the script has him
+        self.clocked, self.song = False, None  # whether the next open door begins the Deathsong, and the line with its clock
+        self.round = 0
         self.left = False  # its lines look by themselves, and Ir Yut's fight goes on after it
-        self.index, self.rune, self.key, self.holding = 0, None, None, False  # which rune it is, the thing, its key, whether he carries it
-        self.shots = {}  # what he can shoot at the lock: entity -> the rune it shows
-        self.singer = None  # the Wizard of the room that is open
-        self.sword = self.own = None  # as in crota.Duel
-        self.carrier = self.holder = session  # the sessions of those who have the rune and the sword, or had them last
         for lock in rooms if rounds else [gate, *rooms]:
-            for key in (*lock["chains"], *lock["doors"]):
-                session.acts.set(key, crota.OPENED if key in lock["doors"] else None)
+            self.shut(lock)
         # The normal form: each chain at the gate has a rune of its own, {the key of the rune: which one}. They show all the time
         signs = gate["shots"] if not rounds and len(gate["shots"]) == len(gate["chains"]) else []
         self.signs = dict(zip(signs, random.sample(crota.RUNES, len(signs))))
         for key, rune in self.signs.items():
             crota.show_rune(session.acts, key, rune, False)
-        self.total = self.locked()
+        self.total = len(self.locks) + (0 if rounds else max(1, len(self.signs)))
         if rounds:
             self.cup.lay()
         if not rounds or not rounds.zealots:
             self.call()
         self.watch()
 
-    def locked(self):
-        return len(self.rooms) + max(0, len(self.signs) - 1)
+    def shut(self, lock):
+        for key in (*lock["chains"], *lock["doors"]):
+            self.session.acts.set(key, crota.OPENED if key in lock["doors"] else None)
 
+    def locked(self):
+        """How many locks and Wizards there are still."""
+        return len(self.locks) + len(self.rooms) + max(0, len(self.signs) - 1)
+
+    @property
+    def at_gate(self):
+        return bool(self.rooms) and self.rooms[0].lock is self.gate
+
+    # ---- what each of them sees on the left ----
     def watch(self):
         if not self.left:
-            super().watch()
+            self.unstick()
+            if self.song:  # the clock is for all, and the newest line hides the others
+                self.session.later(0.5, self.session.step, self.watch)
+            else:
+                super().watch()
+
+    def unstick(self):
+        """Those who could take the runes have left, and all others have a sword: one of them goes, and its bearer comes again."""
+        team = self.session.crew.members()
+        if self.clocked and self.swords and all(self.held_by(one) for one in team) and not any(room.singer for room in self.rooms):
+            self.used(self.held_by(team[-1]))
+            self.arm()
 
     def next(self, player):
         if self.rounds and self.rounds.zealots:
             return "Defeat the Shinka Zealots.", len(self.rounds.step["zealots"]) - len(self.rounds.zealots), len(self.rounds.step["zealots"])
-        if self.holding and self.carrier is player:
-            text = "Shoot your rune at the marked lock."
-        elif self.own and self.holder is player:
-            text = "Kill the Wizard of the choir. Only the sword hurts her."
-        elif self.rune and not self.holding:
+        runes = [room for room in self.rooms if room.rune and not room.holding]
+        knights = any(room.knight for room in self.rooms)
+        singers = any(room.singer for room in self.rooms)
+        lying = any(sword.sword and not sword.own for sword in self.swords)
+        if self.carries(player):
+            text = "Shoot your rune at the marked lock." if self.ready() else "Find the marked lock. Shoot only when every rune and sword has somebody."
+        elif self.held_by(player):
+            text = "Kill the Wizard of the choir. Only the sword hurts her." if singers else "Go with somebody who has a rune. Your sword is for the Wizard."
+        elif runes:
             text = "Take the rune."
-        elif self.singer and self.sword and not self.own:
+        elif lying:
             text = "Take the sword." if player in self.cup.lit else "Lift the Chalice, wait for its light, then take the sword."
-        elif self.singer and not self.sword:
+        elif self.coming:
             text = "Kill the Knight who carries a sword."
         else:
-            text = "Kill the Knight with the rune." if self.rooms and not self.rune and not self.singer else "Protect the one who carries it."
-        return text, self.total - self.locked() - bool(self.singer), self.total
+            text = "Kill the Knight with the rune." if knights else "Protect the one who carries it."
+        return text, self.total - self.locked(), self.total
 
-    # ---- the rune ----
+    def carries(self, who):
+        return next((room for room in self.rooms if room.holding and room.carrier is who), None)
+
+    def held_by(self, who):
+        return next((sword for sword in self.swords if sword.own and sword.holder is who), None)
+
+    def ready(self):
+        """Whether the team can begin the Deathsong: every rune and every sword has somebody."""
+        return not self.clocked or all(room.holding for room in self.rooms) and sum(bool(sword.own) for sword in self.swords) >= len(self.rooms)
+
+    # ---- the runes ----
+    def together(self):
+        """How many rooms at once. In the harder form each needs somebody with the rune and somebody with the sword."""
+        team = len(self.session.crew.members())
+        return max(1, min(ROOMS, team // 2 if self.hard else team))
+
     def call(self):
-        """The next Knight with a rune."""
-        self.index = random.choice(list(self.signs.values()) or crota.RUNES)
-        knight = self.knights.pop(0)
-        self.knights.append(knight)
-        self.bring(knight)
+        """The next Knights with runes: one for the gate, or for a chain of it, or one for each room of the next round."""
+        if self.gate:
+            locks_, runes = [self.gate], [random.choice(list(self.signs.values()) or crota.RUNES)]
+        else:
+            locks_, self.locks = self.locks[:self.together()], self.locks[self.together():]
+            runes = random.sample(crota.RUNES, len(locks_))
+        self.rooms = [Room(lock, rune) for lock, rune in zip(locks_, runes)]
+        self.round += 1
+        self.clocked = self.hard and len(self.rooms) > 1
+        for room in self.rooms:
+            knight = self.knights.pop(0)
+            self.knights.append(knight)
+            room.knight = self.bring(knight)
+        self.arm()
 
-    def lay_rune(self, spot):
-        near = {key: missions.place(thing) for key, thing in self.script.items() if thing["Type"] == RUNE}
-        self.key = min(near, key=lambda key: math.dist(near[key], spot))
-        self.rune, self.holding = self.session.create_in_space(RUNE, {
-            **missions.ids(self.script, self.key), "runeIndex": self.index, "carryOwnerID": "", **MARK,
-            **strikes.usable(PICK, 0, None)}, near[self.key]), False
+    def lay_rune(self, room, spot):
+        taken = {one.key for one in self.rooms if one.rune}
+        near = {key: missions.place(thing) for key, thing in self.script.items() if thing["Type"] == RUNE and key not in taken}
+        room.key = min(near, key=lambda key: math.dist(near[key], spot))
+        room.rune, room.holding = self.session.create_in_space(RUNE, {
+            **missions.ids(self.script, room.key), "runeIndex": room.index, "carryOwnerID": "", **MARK,
+            **strikes.usable(PICK, 0, None)}, near[room.key]), False
 
-    def reveal(self):
-        """He carries it: the lock shows its runes, and a mark."""
-        lock = self.rooms[0]
-        if self.signs:
+    def reveal(self, room):
+        """Somebody carries it: the lock shows its runes, and a mark."""
+        if self.at_gate and self.signs:
             for key, rune in self.signs.items():
-                self.shots[crota.show_rune(self.session.acts, key, rune, rune == self.index)] = rune
+                room.shots[crota.show_rune(self.session.acts, key, rune, rune == room.index)] = rune
             return
-        places = random.sample(lock["shots"], min(3, len(lock["shots"])))
-        others = random.sample([rune for rune in crota.RUNES if rune != self.index], len(places) - 1)
-        for key, rune in zip(places, [self.index, *others]):
-            eid = crota.show_rune(self.session.acts, key, rune, rune == self.index)
-            self.shots[eid] = rune
+        places = random.sample(room.lock["shots"], min(3, len(room.lock["shots"])))
+        mine = {one.index for one in self.rooms}  # no rune is at two doors. In the live game one is, now and then
+        others = random.sample([rune for rune in crota.RUNES if rune not in mine], len(places) - 1)
+        for key, rune in zip(places, [room.index, *others]):
+            room.shots[crota.show_rune(self.session.acts, key, rune, rune == room.index)] = rune
 
-    def hide(self):
-        for key in self.rooms[0]["shots"]:
+    def hide(self, room):
+        for key in room.lock["shots"]:
             self.session.acts.set(key, {"GuideUI_visible": 0} if key in self.signs else crota.GONE)
-        self.shots = {}
+        room.shots = {}
 
     def shot(self, thing):
-        """He has hit something. Returns whether it is such a rune."""
-        if thing not in self.shots:
+        """Somebody has hit something. Returns whether it is such a rune."""
+        room = next((room for room in self.rooms if thing in room.shots), None)
+        if not room:
             return False
-        if self.shots[thing] != self.index:
+        if room.shots[thing] != room.index:
             self.session.entity_call("RuneHitFailure", eid=thing)
             return True
-        opened = next((key for key, rune in self.signs.items() if rune == self.index), None)
-        self.signs.pop(opened, None)
-        self.hide()
-        self.spend()
-        if opened:
-            spots = {key: missions.place(self.script[key]) for key in (opened, *self.rooms[0]["chains"])}
-            self.session.acts.set(min(self.rooms[0]["chains"], key=lambda key: math.dist(spots[key], spots[opened])), crota.GONE)
+        chain = next((key for key, rune in self.signs.items() if rune == room.index), None) if self.at_gate else None
+        self.signs.pop(chain, None)
+        self.hide(room)
+        self.spend(room)
+        if chain:
+            spots = {key: missions.place(self.script[key]) for key in (chain, *room.lock["chains"])}
+            self.session.acts.set(min(room.lock["chains"], key=lambda key: math.dist(spots[key], spots[chain])), crota.GONE)
         if self.signs:
             self.call()
             return True
-        lock = self.rooms.pop(0)
-        for key in (*lock["chains"], *lock["doors"]):
+        for key in (*room.lock["chains"], *room.lock["doors"]):
             self.session.acts.set(key, crota.GONE)
-        if lock["singer"]:
-            thing = self.script[lock["singer"]]
-            self.singer = self.bring((SINGER, tuple(missions.place(thing)), missions.turn(self.script, thing)))
+        if room.lock["singer"]:
+            thing = self.script[room.lock["singer"]]
+            room.singer = self.bring((SINGER, tuple(missions.place(thing)), missions.turn(self.script, thing)))
             self.arm()
+            self.chant()
         else:
+            self.gate, self.rooms = None, []
             self.cup.lay()
             self.call()
         return True
 
-    def spend(self):
+    def spend(self, room):
         """The rune is used up."""
-        if self.rune in self.session.guids:
-            self.session.remove_entity(self.rune)
-        self.rune, self.holding = None, False
+        if room.rune in self.session.guids:
+            self.session.remove_entity(room.rune)
+        room.rune, room.holding = None, False
 
-    # ---- the sword ----
+    # ---- the Deathsong ----
+    def chant(self):
+        """The first door is open. Who is left of a team that has become too small has no clock."""
+        session = self.session
+        if not self.clocked or self.song or len(session.crew.members()) < 2 * len(self.rooms):
+            return
+        tell(session, DEATHSONG)
+        self.song, turn = f"Deathsong{next(numbers)}", self.round
+        strikes.objective(session, self.song, self.TITLE, "Kill all Wizards of the choir before the Deathsong ends.", 0, 1, False, seconds=SINGS)
+        session.later(SINGS, session.step, lambda: self.round == turn and self.sung())
+
+    def still(self):
+        """The clock goes."""
+        if self.song:
+            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.song], None)
+            self.song = None
+            self.again()
+
+    def sung(self):
+        """The Deathsong is over and a Wizard lives: the team dies, and these rooms are shut again."""
+        session = self.session
+        if self.left or not self.song or not self.rooms:
+            return
+        self.still()
+        session.crew.wipe()
+        if self.left:  # that was the last time they could come back
+            return
+        for room in self.rooms:
+            self.spend(room)
+            self.hide(room)
+            for eid in (room.singer, room.knight):
+                if eid in session.helpers:
+                    session.helpers.remove(eid)
+                if session.monsters.pop(eid, 0) > 0 or eid in session.guids:
+                    session.remove_entity(eid)
+            self.shut(room.lock)
+        self.locks = [*(room.lock for room in self.rooms), *self.locks]
+        self.call()
+
+    # ---- the swords ----
     def arm(self):
-        """Somebody with a sword comes, as long as there is a Wizard for it."""
-        if self.singer and not self.sword:
+        """Who carries a sword comes: one for each Wizard that one can reach, and with the Deathsong before the doors are open."""
+        wanted = len(self.rooms) if self.clocked else sum(bool(room.singer) for room in self.rooms)
+        while not self.at_gate and len(self.swords) + len(self.coming) < wanted:
             bearer = self.bearers.pop(0)
             self.bearers.append(bearer)
-            self.safe = tuple(bearer[1])
-            self.bring(bearer)
+            self.coming[self.bring(bearer)] = tuple(bearer[1])
+
+    def strike(self, monster, hit, skill, who):
+        if sword := self.held_by(who):
+            sword.strike(monster, hit, skill, who)
+
+    def used(self, sword):
+        """She is dead, and with her the sword and the light."""
+        sword.drop()
+        self.swords.remove(sword)
 
     def gone(self, enemy):
         """An enemy is dead."""
         if self.rounds and self.rounds.gone(enemy.eid):
             self.call()
-        elif enemy.prefab_id == KNIGHT and not self.rune and not self.singer and self.rooms:
-            self.lay_rune(tuple(enemy.pos))
-        elif enemy.prefab_id == crota.BEARER and self.singer and not self.sword:
-            self.lay(tuple(enemy.pos), self.safe)
-        elif enemy.eid == self.singer:
-            self.singer = None
-            self.drop()
-            if len(self.rooms) > 0:
-                self.call()
-            elif self.rounds:
-                self.session.later(1.5, self.session.step, self.rounds.silent)
-            else:
-                tell(self.session, ABATED)
-                self.session.later(1.5, self.session.step, self.session.held)
+            return
+        for room in self.rooms:
+            if enemy.eid == room.knight:
+                room.knight = None
+                self.lay_rune(room, tuple(enemy.pos))
+                return
+            if enemy.eid == room.singer:
+                self.dies(room)
+                return
+        if safe := self.coming.pop(enemy.eid, None):
+            self.swords.append(Relic(self, next(self.relics), tuple(enemy.pos), safe))
+
+    def dies(self, room):
+        """A Wizard is dead. Her sword goes: that of the player who is nearest to her."""
+        session, spot = self.session, missions.place(self.script[room.lock["singer"]])
+        self.rooms.remove(room)
+        held = [sword for sword in self.swords if sword.own] or self.swords
+        if held:
+            self.used(min(held, key=lambda sword: math.dist(sword.holder.position, spot) if sword.holder.position else math.inf))
+        if self.rooms:
+            return
+        self.still()
+        if self.locks:
+            self.call()
+        elif self.rounds:
+            session.later(1.5, session.step, self.rounds.silent)
+        else:
+            tell(session, ABATED)
+            session.later(1.5, session.step, session.held)
 
     def use(self, eid, who):
-        """One of them takes the rune, the Chalice or the sword."""
-        session = self.session
-        if self.own and self.holder is who:
+        """One of them takes a rune, the Chalice or a sword. Nobody has a rune and a sword."""
+        if self.held_by(who):
             return
-        if eid == self.rune and not self.holding:
-            self.holding, self.carrier = True, who
-            session.set_props(eid, {"carryOwnerID": who.avatar_id.decode(), "GuideUI_visible": 0})
-            self.reveal()
-        elif eid == self.sword:
-            if self.take(who) and self.singer:
-                session.set_props(self.singer, {"GuideUI_visible": 1})
-        else:
-            self.cup.use(eid, who)
+        for room in self.rooms:
+            if eid == room.rune and not room.holding:
+                if not self.carries(who):
+                    room.holding, room.carrier = True, who
+                    self.session.set_props(eid, {"carryOwnerID": who.avatar_id.decode(), "GuideUI_visible": 0})
+                    self.reveal(room)
+                return
+        for sword in self.swords:
+            if eid == sword.sword:
+                if not self.carries(who) and sword.take(who):
+                    for room in self.rooms:
+                        if room.singer:
+                            self.session.set_props(room.singer, {"GuideUI_visible": 1})
+                return
+        self.cup.use(eid, who)
 
     def holds(self, monster):
         """Whether only a sword hurts it."""
-        return monster == self.singer
+        return monster is not None and any(room.singer == monster for room in self.rooms)
 
     def dead(self, who):
         """One of them has died, or has left. What he had in his hands they have to get once more; what is open stays open."""
         if self.cup.who is who:
             self.cup.back()
         self.cup.dim(who)
-        if self.own and self.holder is who:
-            self.drop()
+        if sword := self.held_by(who):
+            self.used(sword)
             self.arm()
-        if self.holding and self.carrier is who:
-            self.hide()
-            spot = missions.place(self.script[self.key])
-            self.spend()
-            self.lay_rune(spot)
+        if room := self.carries(who):
+            self.hide(room)
+            spot = missions.place(self.script[room.key])
+            self.spend(room)
+            self.lay_rune(room, spot)
 
     def leave(self):
-        self.drop()
-        self.spend()
+        self.left = True
+        self.still()
+        for sword in self.swords:
+            sword.drop()
+        for room in self.rooms:
+            self.spend(room)
         self.cup.leave()
         self.quiet()
-        self.left = True

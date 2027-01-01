@@ -73,7 +73,7 @@ class Cannons:
         things = steps.level(self.plan.script)
         for lines in self.plan.front.people:
             one = lines.session
-            if one in self.held and (one.combat.dead or self.held[one][0] != one.space_id or one.ammo.get(strikes.HAND, (0, 0, 0))[2] <= 0):  # or it is empty
+            if one in self.held and (one.combat.dead or self.held[one][0] != one.space_id or one.ammo.get(strikes.HAND, (0, 0, 0))[2] <= 0):  # empty: it is full when he takes it again
                 self.drop(one)
             if lines.there() and self.there.get(one, (None,))[0] != one.space_id:
                 self.there[one] = one.space_id, {one.create_in_space("InteractWeaponEntity", {
@@ -92,13 +92,13 @@ class Cannons:
             session.set_props(eid, {"visible": False, "GuideUI_visible": 0})
 
     def fires(self, session):
-        """Whether what he shoots with now is one of them."""
-        return session in self.held and session.slot == strikes.HAND
+        """Whether what he has hit something with is one of them."""
+        return session in self.held and session.slot == strikes.HAND and session.frontlines.armed
 
     def record(self, session):
         """It is as good as the best weapon that he wears: on level 1 it would do next to nothing to a boss of his level. Ours."""
         worn = [session.weapons[uid].get("level", 1) for uid, _ in session.equipped.values() if uid in session.weapons]
-        return {"level": max(worn, default=1)} if self.fires(session) else {}
+        return {"level": max(worn, default=1)} if session in self.held else {}
 
     def drop(self, session):
         """He has his own weapon in his hands again, and it lies where it was."""

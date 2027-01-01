@@ -265,6 +265,41 @@ class Urusius(Lent):
         self.assertIsNone(self.ana.frontlines.front.task)
 
 
+    def test_his_minotaurs_come_once_more(self):
+        """Whoever has the enemies leaves while the other one is still loading. All four Minotaurs are alike, and two and two come at one place: each stays who he is."""
+        ben = self.player("2")
+        self.watch(ben)
+        ben.position = self.ana.position
+        self.wait()
+        space, ben.filled = ben.filled, None
+        self.strike()
+        first = list(self.task.guards)
+        self.assertEqual({fights.name(steps.level(self.script)[key]) for key in first}, {"米诺陶1", "米诺陶2"})
+        self.ana.damage(self.task.living(self.ana.frontlines.alive())[0][first[0]].eid, {}, 1e9)  # the first of them is dead, the other one comes again
+        self.wait()
+        self.go_away(self.ana)
+        ben.filled, self.ana = space, ben
+        self.wait(12)
+        self.assertEqual(list(self.task.living(ben.frontlines.alive())[0]), first[1:])
+        self.take(ben)
+        for target in self.nodes(ben):
+            for _ in range(frontboss.RAYS):
+                ben.frontlines.hit(target)
+        self.wait()
+        cleo = self.player("3")
+        cleo.position = ben.position
+        self.wait()
+        space, cleo.filled = cleo.filled, None
+        self.strike()
+        later = set(self.task.guards)
+        self.assertEqual({fights.name(steps.level(self.script)[key]) for key in later}, {"米诺陶3", "米诺陶4"})
+        self.go_away(ben)
+        cleo.filled, self.ana = space, cleo
+        self.wait(12)
+        self.assertEqual(set(self.task.living(cleo.frontlines.alive())[0]), later)  # both again
+        self.assertIsNone(self.task.cannons)
+
+
 class Kiiros(Lent):
     NUMBER, PLACE = 10020307, 100203
     LATER = "侦察机掉球[24]", "侦察机掉球补充", "球补充"  # docs/frontlines.md
@@ -329,6 +364,25 @@ class Kiiros(Lent):
         self.assertEqual([self.there(kind, one) for one in both for kind in ("InteractWeaponEntity", "InteractSubmitorEntity", "SceneModelEffect")], [[]] * 6)
         self.assertNotEqual(ben.slot, "hand")
 
+    def test_a_punch_does_not_break_the_shield(self):
+        """Nor any other ability, though he has a cannon in his hands. An empty cannon lies where it was, and is full again."""
+        self.opens(self.ana)
+        self.take(self.ana)
+        self.ana.abilities.spells["5"] = 1
+
+        def hits(number):
+            self.ana.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.ana.avatar_id, [[self.ana.avatar_id.decode(), prologue.CMD_HIT, {
+                combat.KEY_ID: number, 0: [{prologue.KEY_TARGET_ID: self.boss().eid.decode(), combat.KEY_HIT_POS: list(self.boss().pos)}]}]])
+        hits("5")
+        self.assertFalse(self.task.struck)
+        self.ana.ammo[self.ana.slot][2] = 0
+        self.wait()
+        self.assertEqual(self.task.cannons.held, {})
+        self.take(self.ana)
+        self.assertEqual(self.ana.ammo[self.ana.slot][2], 99)
+        hits("6")
+        self.assertTrue(self.task.struck)
+
     def test_a_cannon_is_as_good_as_his_own_weapons(self):
         self.opens(self.ana)
         self.take(self.ana)
@@ -373,6 +427,22 @@ class Kiiros(Lent):
         ben.frontlines.hit(self.boss().eid)
         self.wait()
         self.assertFalse(self.boss().immune)
+
+    def test_those_with_a_cell_come_once_more(self):
+        """Whoever has the enemies leaves. They are still those with a cell, and it does not fall."""
+        ben = self.player("2")
+        self.watch(ben)
+        ben.position = self.ana.position
+        self.wait()
+        keys = set(self.task.guards)
+        for enemy in self.shanks():
+            enemy.pos = [enemy.pos[0] + 5, *enemy.pos[1:]]
+        self.go_away(self.ana)
+        self.ana = ben
+        for _ in range(30):
+            self.wait(1)
+            self.assertIsNone(self.task.batteries.spot)
+        self.assertEqual(set(self.task.living(ben.frontlines.alive())[0]), keys)
 
 
 if __name__ == "__main__":

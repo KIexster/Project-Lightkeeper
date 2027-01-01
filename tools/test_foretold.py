@@ -132,6 +132,22 @@ mine.wield(one)
 check("nor does the leader, when the mission is over", bool(mine.swords), False)
 one.acts = mine
 
+# One of two is down while the other goes on into the next part
+lead, mate = simfight.session(), simfight.session()
+for who in (lead, mate):
+    who.dungeon, who.position, who.arrived = 604701, (0.0, 0.0, 0.0), True
+    for name in ("set_props", "entity_call", "say", "end_node", "start_node", "set_attr", "remove_entity", "pick", "later", "enter", "play_movie"):
+        setattr(who, name, lambda *what, **more: None)
+    who.create_in_space = lambda *what: b"thing"
+    who.teleport = lambda spot, yaw=0.0, who=who: setattr(who, "position", tuple(spot))
+lead.mission, lead.settled, lead.step, mate.crew.host, lead.crew.guests = 604701, True, 0, lead, [mate]
+for number in [number for number, step in enumerate(plan) if step in last and "take" in step]:
+    lead.next_step(number - 1)
+    mate.combat.dead, mate.combat.back = True, ((0.0, 0.0, 0.0), 0.0)
+    lead.next_step(number)
+    mate.combat.revive()
+    check(f"whoever is down gets up where the others are now ({number})", not mate.combat.dead and math.dist(mate.position, plan[number]["take"][0]) < 1.0, True)
+
 # It can always be finished
 general = [{"movie": "gc_iec_m13_intro"}, {"go": "", "at": (0.0, 0.0, 0.0)}, {"movie": foretold.OUTRO}]
 names = foretold.named(things)

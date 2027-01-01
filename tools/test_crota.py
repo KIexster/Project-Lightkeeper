@@ -442,7 +442,8 @@ for dungeon in crota.CROSSING:
 
 for dungeon in crota.ABYSS:
     plan = missions.plan(dungeon)
-    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *filter(None, [step.get("champion")])))
+    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *filter(None, [step.get("champion")]),
+                              *step.get("throne", {}).get("begin", ()), *step.get("throne", {}).get("stop", ())))
     check("everybody of the game's list, and nobody else", who == collections.Counter(missions.listed(dungeon)), True)
     lit = [step for step in plan if any(state == crota.LIT for _, state in step.get("sets", ()))]
     check("16 lanterns", len(lit), 16)
@@ -463,7 +464,7 @@ for dungeon in crota.ABYSS:
     check("everybody is near", max(far) < 75, True)
     check("the bridge is there at the end", plan[-1]["sets"][0][1] == crota.BRIDGE and "enemies" not in plan[-1], True)
     door = next(key for key, thing in missions.script(dungeon).items() if thing["Type"] == "HiveDungeon1AnimationDoor")
-    check("the last fight opens the exit", (door, {"Status_state": 1}) in plan[-2]["sets"] and (door, crota.OPENED) in plan[-1]["sets"], True)
+    check("the last fight opens the exit", (door, {"Status_state": 1}) in plan[-2]["sets"] and "throne" in plan[-2] and (door, crota.OPENED) in plan[-1]["sets"], True)
     check("no more lantern at the exit", "lantern" not in plan[-1] and not plan[-1].get("darkness"), True)
     check("places that courses.py can use as keys", all(isinstance(enemy[1], tuple) for step in plan for enemy in step.get("enemies", ())), True)
 
@@ -601,6 +602,30 @@ for dungeon in crota.ABYSS:
     timers.clear()
     fresh.acts.begin({})
     check("handoff lights one lamp and clears both buffs", len(advances) == 6 and counts[-1] == 1 and not cup.lit and not cup.light, True)
+    fresh.acts.begin(plan[-2])  # the last plate
+    throne, last, said = fresh.acts.altar, plan[-2]["throne"], []
+    fresh.reinforce = lambda enemies: fresh.helpers.extend(f"{n} of {len(enemies)}".encode() for n in range(len(enemies)))
+    throne.say, fresh.helpers = said.append, []
+    check("the Knights stop the bridge", sum("Knight" in enemy[0] for enemy in last["stop"]) == 6 and len(last["begin"]) > 5, True)
+    fresh.acts.use(throne.button)
+    check("nobody has the light yet", throne.on, False)
+    fresh.acts.use(throne.eid)
+    for _ in range(crota.FULL - 1):
+        timers.pop()()
+    fresh.acts.use(throne.podium)
+    check("placing it goes on with nothing", throne.lit == [fresh] and not throne.on and len(advances) == 6, True)
+    fresh.acts.use(throne.button)
+    check("the light goes into the plate", throne.on and not throne.lit and len(fresh.helpers) == len(last["begin"]), True)
+    timers.pop()()
+    check("halfway the bridge stops", len(throne.stops) == len(last["stop"]) and not timers, True)
+    for eid in [*throne.stops]:
+        check("until all of them are dead", bool(timers), False)
+        fresh.acts.gone(eid)
+    timers.pop()()
+    check("then it is there", len(advances) == 7 and len(said) == 3, True)
+    fresh.acts.begin(plan[-1])
+    check("nothing stays but the bridge", fresh.acts.altar is None and last["slate"] not in fresh.acts.scene and last["bridge"] in fresh.acts.scene, True)
+    timers.clear()
     timed = [step for step in plan if step.get("darkness")]
     check("fifteen crossings in darkness", len(timed), 15)
     other.dungeon, other.crew.host = dungeon, fresh

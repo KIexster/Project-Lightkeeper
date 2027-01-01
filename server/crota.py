@@ -25,6 +25,10 @@ IR_YUT = 200607  # only the harder roster includes the two phantoms
 WIZARD, PHANTOM = "CE_Hive_Wizard_Default_Boss", "Wizard_Hive_Incarnation"
 # The podium, and what one sees while it is locked and when it no longer is
 PODIUM = {"place": "Hive光能领奖台{}", "closed": "领奖台封闭特效{}", "open": "领奖台解除特效{}"}
+# The last plate: its podium, what shows the percentage, its button and what one sees when it is on
+THRONE = {"place": "Hive光能领奖台16", "slate": "Hive石板占领点-结尾", "button": "桥塞启迪交互-结尾", "on": "桥占领激活特效-结尾"}
+STOPPERS = re.compile("Knight|_Shinka_")  # of the last fight: who stops the bridge. Ours
+SUBMIT, BUILDS = 203, 40.0  # InteractData, "Submit Enlightenment" (Interact_Save_Enlightened); seconds until the last bridge is there, ours
 # MessageData: "The Podium has been locked. Defeat the combatants to unlock it.", "A Podium of Light has been activated, temporarily dispelling the Darkness."
 LOCKED, LIGHTS = "gt02076", "gt02075"
 PUT, BESIDE_IT = 201, 3.0  # InteractData, "Place Chalice" (Interact_Save_Chalice); metres from the podium to the Chalice, ours
@@ -303,6 +307,17 @@ def champions(who, stops, groups):
     return {n: (enemy[0], spot, look) for n, enemy, (spot, look) in zip(stops[1:], found, places)}
 
 
+def throne(fight, things, cup, bridge, back):
+    """The last plate. Part of the last fight comes when the bridge begins to grow, and those who stop it halfway: the Knights, and on hard the champions, too."""
+    found = {what: next((key for key, thing in things.items() if name(thing) == label), None) for what, label in THRONE.items()}
+    spot = tuple(missions.place(things[found["slate"]]))
+    stop = [enemy for enemy in fight["enemies"] if STOPPERS.search(enemy[0])]
+    rest = [enemy for enemy in fight["enemies"] if not STOPPERS.search(enemy[0])]
+    fight["enemies"] = rest[::2]
+    return {"hold": 900, "text": "Consume Enlightenment to activate the stone plate.", "at": spot, "waves": [], "lamp": spot,
+            "podium": {"place": found.pop("place")}, "throne": {**found, "cup": cup, "bridge": bridge, "begin": rest[1::2], "stop": stop}, "back": (back, math.pi / 2), "floor": spot[1] - 40}
+
+
 def abyss(plan, things, dungeon):
     lanterns = {int(found[1]): (key, tuple(missions.place(thing))) for key, thing in things.items() if (found := LANTERN.match(name(thing)))}
     points = {missions.number(r"阶段复活点(\d+)", name(thing)): tuple(missions.place(thing)) for thing in things.values()
@@ -358,7 +373,8 @@ def abyss(plan, things, dungeon):
         steps += [way, {**fight, "enemies": who[n], "sets": [(key, LIT)]}]
     bridge, door = (next((key, tuple(missions.place(thing))) for key, thing in things.items() if name(thing) == label)
                     for label in ("Hive组合超灵桥-结尾", "Hive克洛塔第一关关底大门"))
-    steps[-1]["sets"].append((door[0], {"Status_state": 1}))
+    steps.append(throne(steps[-1], things, cup, bridge[0], back))
+    steps[-1]["sets"] = [(door[0], {"Status_state": 1})]
     return [*steps, {"go": "Cross the bridge to the exit.", "at": (door[1][0] - NEAR, *door[1][1:]), "range": 5.0,
                      "floor": door[1][1] - 40, "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE), (door[0], OPENED)]}]
 
@@ -638,6 +654,10 @@ class Altar(Chalice):
         for player in self.session.crew.members():
             player.entity_call("ShowTipsByMessageID", message, eid=player.avatar_id)
 
+    def died(self, monster):
+        if monster == self.champion:
+            self.unlock()
+
     def unlock(self):
         """The champion is dead."""
         self.champion = None
@@ -756,6 +776,82 @@ class Altar(Chalice):
         for key in self.things.values():
             self.session.acts.set(key, GONE)
         self.podium = None
+
+
+class Throne(Altar):
+    """The end of the Abyss. An Enlightened player gives his light to the plate, and the bridge grows. Halfway enemies stop it until they are dead
+    (https://www.youtube.com/watch?v=5_eodwoVrUU 3:41, dVvSBWIhogE 9:37). The Chalice can be left on the podium beside it."""
+    def __init__(self, session, parts, spot):
+        self.parts, self.on, self.stops = parts, False, None  # stops: who stops the bridge now
+        super().__init__(session, parts["cup"], 0, spot)
+        self.button = session.acts.set(parts["button"], strikes.usable(SUBMIT, 0, None))
+
+    def use(self, eid, who):
+        if eid and eid == self.button:
+            if who in self.lit and not self.on and not who.combat.dead:
+                self.start(who)
+            return
+        super().use(eid, who)
+
+    def take(self, who):
+        self.session.set_props(self.podium, {"placeChaliceEntityID": ""})
+        super().take(who)
+
+    def complete(self):
+        """It stands there, and can be taken again."""
+
+    def start(self, who):
+        session, self.on = self.session, True
+        self.dim(who)
+        session.acts.set(self.parts["button"], GONE)
+        session.acts.set(self.parts["on"], {})
+        session.reinforce(self.parts["begin"])
+        self.say("Build the Oversoul Throne Bridge.")
+        self.build(0.0)
+
+    def say(self, text):
+        session = self.session
+        kind, title, _, more = session.told
+        session.end_node()
+        session.start_node(kind, title, text, **more)
+
+    def build(self, done):
+        """It grows, to the half and then to the end."""
+        import contracts
+        session, now = self.session, time.time()
+        for props in ({"CProgress_refreshTime": now, "CProgress_point": 100.0 * done}, {"CProgress_rate": 100.0 / BUILDS}, {"statusCode": contracts.OCCUPYING}):
+            session.acts.set(self.parts["slate"], props)
+        session.acts.set(self.parts["bridge"], {**BRIDGE, "enterActiveTime": now, "beginChangeProgress": done, "maxChangeTime": BUILDS})
+        session.later(BUILDS / 2, session.step, self.end if done else self.halt)
+
+    def halt(self):
+        session = self.session
+        before = set(session.helpers)
+        session.reinforce(self.parts["stop"])
+        self.stops = {eid for eid in session.helpers if eid not in before}
+        if not self.stops:
+            self.build(0.5)
+            return
+        session.acts.set(self.parts["slate"], {"CProgress_rate": 0.0, "CProgress_point": 50.0})
+        session.acts.set(self.parts["bridge"], {**BRIDGE, "enterActiveTime": time.time(), "beginChangeProgress": 0.5, "maxChangeTime": 1e6})
+        self.say("The bridge has stopped! Defeat the Knights.")
+
+    def died(self, monster):
+        if self.stops and monster in self.stops:
+            self.stops.discard(monster)
+            if not self.stops:
+                self.say("Build the Oversoul Throne Bridge.")
+                self.build(0.5)
+
+    def end(self):
+        import contracts
+        self.session.acts.set(self.parts["slate"], {"statusCode": contracts.FINISHED, "CProgress_rate": 0.0, "CProgress_point": 100.0})
+        self.session.held()
+
+    def leave(self):
+        super().leave()
+        for what in "button", "on", "slate":
+            self.session.acts.set(self.parts[what], GONE)
 
 
 class Duel:

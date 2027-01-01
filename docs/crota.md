@@ -37,6 +37,10 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
   checkpoint. Each attempt gets a fresh minute. Weight of Darkness slows walking and sprinting between lamps.
   A 20% penalty is our choice. The client gets it separately from equipment bonuses. Required fights and Chalice pickups
   have their own pacing. The last wave opens the exit door and brings up the bridge.
+- **The last plate** (`crota.Throne`). An Enlightened player gives his light to it ("Submit Enlightenment", InteractData 203; the client shows that button only
+  with the buff 2790), the bridge grows, and then enemies stop it until they are dead ([3:41](https://www.youtube.com/watch?v=5_eodwoVrUU&t=221s), harder form
+  [9:37](https://www.youtube.com/watch?v=dVvSBWIhogE&t=577s)). The Chalice can be left on the podium beside the plate. Ours: 40 seconds for the bridge, that it stops
+  once, at the half, and that the Knights of the last fight are those who stop it (harder form: its two Spread champions, too).
 - **Not done**: placing the Chalice after the runes (harder form), carrying one Chalice all the way, and suppressing abilities in darkness.
 
 ## The Bridge (200602 and 200606)

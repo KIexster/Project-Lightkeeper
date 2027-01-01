@@ -1475,6 +1475,18 @@ class Routes(unittest.TestCase):
                 session.held()
             elif "song" in step:
                 self.choir(session)
+            elif "throne" in step:
+                altar = session.acts.altar
+                session.acts.use(altar.eid)
+                for _ in range(crota.FULL - 1):
+                    session.later.call_args.args[-1]()
+                session.acts.use(altar.podium)
+                session.acts.use(altar.button)
+                session.later.call_args.args[-1]()
+                self.assertTrue(altar.stops)
+                for eid in [*altar.stops]:
+                    session.damage(eid, {}, 1e9)
+                session.later.call_args.args[-1]()
             elif "altar" in step:
                 session.position = step["at"]
                 altar = session.acts.altar

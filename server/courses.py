@@ -537,6 +537,9 @@ class Acts:
             if step["altar"][1] == 1:
                 self.lamps = 0
             self.altar = crota.Altar(session, *step["altar"], step["at"])
+        elif "throne" in step:
+            place = missions.place(missions.script(session.dungeon)[step["podium"]["place"]])
+            self.altar = crota.Throne(session, step["throne"], tuple(place))
         if self.duel and not step.keys() & {"swords", "song", "crossing", "gatekeepers"}:
             self.duel.leave()
             self.duel = None
@@ -781,7 +784,7 @@ class Acts:
         if self.gun:
             if not self.busy(who):
                 self.gun.use(eid, who)
-        if self.altar and not self.altar.ready and not self.altar.shots and not self.altar.guardian and "altar" in self.step:
+        if self.altar and not self.altar.ready and not self.altar.shots and not self.altar.guardian and self.step.keys() & {"altar", "throne"}:
             self.altar.use(eid, who)
         if self.duel:
             self.duel.use(eid, who)
@@ -1348,8 +1351,8 @@ class Acts:
         if self.arena:
             self.arena.gone(monster)
         enemy = self.session.enemies.find(monster)
-        if self.altar and monster == self.altar.champion:
-            self.altar.unlock()
+        if self.altar:
+            self.altar.died(monster)
         if self.altar and monster == self.altar.guardian and "altar" in self.step:
             self.altar.guardian = None
             if not self.altar.shots:

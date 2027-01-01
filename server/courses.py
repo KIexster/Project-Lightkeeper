@@ -332,7 +332,7 @@ class Acts:
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
         self.rounds = None  # of Ir Yut (deathsingers.Rounds)
-        self.secret = None  # the hidden chest of the Abyss (crota.Secret)
+        self.secret = None  # the way to a hidden chest (crota.Secret, crota.Passage)
         self.room = None  # the one whose walls come closer
         self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
         self.data = None  # the entity that says which parts of the map are there
@@ -531,7 +531,7 @@ class Acts:
             if session.strikes.data and before.get("lantern") == self.altar.count and self.altar.ready:
                 self.lamps += 1
                 for reader in self.altar.lit:
-                    reader.triumphs.happened("CustomEnumTrigger", crotaLightLamp=1)
+                    reader.strikes.feats["lanterns"] += 1  # crota.feat judges them at the end
                 session.set_props(session.strikes.data, {"afterActiveAltarNum": self.lamps})
             self.altar.leave()
             self.altar = None
@@ -1135,6 +1135,8 @@ class Acts:
         self.sheathe(who)
         if self.altar:
             self.altar.dead(who)
+        if self.secret:
+            self.secret.dead(who)
         if self.duel:
             self.duel.dead(who)
         if self.orbs:

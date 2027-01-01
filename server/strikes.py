@@ -46,7 +46,7 @@ CARRY = "10001"  # SkillLiteTransformData: the player carries an orb. It is a we
 HAND = "temporary_weapon"  # its slot
 CLOSED, OPENED = 2 << 16, 3 << 16  # Status_state of a chest
 FILM = 60.0  # seconds after which the strike begins even if the client does not say that the film is over
-HAVEN, LEAVE = 100101, 220.0  # the space; seconds until the client leaves a strike by itself
+HAVEN, LEAVE, SECRET = 100101, 220.0, 600.0  # the space; seconds until the client leaves a strike by itself; for the way to the hidden chest of the Bridge, ours
 FAR = 40.0  # metres: the player would not see a chest that is farther away
 AWAY = 100.0  # metres from the chest: another player of the mission gets what is in it at once. Ours
 IDLE, MATCHING, CONFIRMING, STARTING, PLAYING, FOUND = 0, 1, 2, 4, 5, 12  # UConst.ActivityStateEnum
@@ -566,6 +566,7 @@ class Strikes:
         self.burnt = 0.0  # when the floor hurt him last
         self.things = {}  # name -> entity id
         self.kills, self.deaths, self.started = 0, 0, 0.0
+        self.feats = collections.Counter()  # what he has done for the Triumphs of a raid (crota.feat)
         self.counts = collections.Counter()  # damage and healing (combat.DEALT, HEALED, TAKEN)
         self.orbs, self.filled = {}, 0  # orb -> the terminal it belongs in; how many are there
         self.slips = None, 0  # a step of the mission, and the revives that falls have cost there
@@ -1027,7 +1028,7 @@ class Strikes:
         guest.strikes.join(self)
         guest.back = self.session.back
         if old and self.game is not self.ironbar:  # he has logged in again. A match does this itself (Match.welcome)
-            for name in "kills", "deaths", "counts":
+            for name in "kills", "deaths", "counts", "feats":
                 setattr(guest.strikes, name, getattr(old.strikes, name))
             self.session.set_attr(self.data, ["avatarInfo", old.avatar_id.decode()], None)
         self.session.set_attr(self.data, ["avatarInfo", guest.avatar_id.decode()], guest.strikes.player())
@@ -1259,6 +1260,10 @@ class Strikes:
             self.lost()
             return
         self.done = True
+        import crota
+        if feat := crota.feat(session.dungeon, [one.feats for one in team], session.acts.lamps):  # before the others give up: that counts for nobody
+            for one in team:
+                one.session.triumphs.happened("CustomEnumTrigger", **{feat: 1})
         if self.pack_target:
             session.hunt.victory(self.pack_target)
             self.pack_target = None
@@ -1284,6 +1289,8 @@ class Strikes:
             self.treasure()
         for one in team:
             one.succeed(seconds)
+        if session.story and "passage" in session.story[-1]:
+            session.acts.secret = crota.Passage(session.acts, session.story[-1]["passage"])
         self.course, self.events = None, []
 
     def succeed(self, seconds):
@@ -1346,6 +1353,9 @@ class Strikes:
         if not practice:
             gate.DB.save()
         wait = 5.0 if self.game and not self.game.box else LEAVE - 120.0  # until the page with the result comes by itself: time for the chest
+        story = self.lead.session.story
+        if won and story and "passage" in story[-1]:
+            wait = SECRET  # and for the hidden one
         return {"isSucceed": won, "mvp": self.best().session.avatar_id.decode(), "gameplayID": self.gameplay, "logicEndTime": time.time(),
                 "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": wait, "hightRewrad": self.better, "taskFlag": False,
                 "recordResultData": {int(kind) if kind.isdigit() else kind: n for kind, n in best.items()},

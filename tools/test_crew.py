@@ -405,6 +405,7 @@ class Crew(Players):
         goal = {"go": "there", "at": (50.0, 2.0, 3.0), "brings": True}
         acts, went = self.carry({"cell": ("key", "Kind", SPOT)}, goal)
         acts.cell, acts.step = self.thing(self.a)[0], self.a.story[0]
+        acts.kind = acts.step["cell"]
         self.b.crew.lead.acts.use(acts.cell, self.b)
         self.assertEqual((acts.carrier, self.a.arm_calls, self.b.arm_calls), (self.b, [], [("arm", courses.CARRY)]))
         went.reset_mock()
@@ -429,6 +430,7 @@ class Crew(Players):
     def test_who_leaves_leaves_the_cell(self):
         acts, went = self.carry({"cell": ("key", "Kind", SPOT)}, {"go": "there", "at": (50.0, 2.0, 3.0), "brings": True})
         acts.cell, acts.step = self.thing(self.a)[0], self.a.story[0]
+        acts.kind = acts.step["cell"]
         self.b.crew.lead.acts.use(acts.cell, self.b)
         self.a.step = 1
         self.b.crew.leave()

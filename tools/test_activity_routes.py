@@ -1434,12 +1434,14 @@ class Routes(unittest.TestCase):
             elif "breaks" in step:
                 self.assertFalse(session.acts.keyed)
                 self.assertFalse(session.acts.cannon)
-                target, = session.acts.things
-                gunner = next(eid for eid in session.helpers if "Vandal_Cannon" in session.enemies.find(eid).prefab_id)
-                session.damage(gunner, {}, 1e9)
-                session.acts.use(next(iter(session.acts.cannons)))
-                self.assertTrue(session.acts.cannon)
-                self.assertTrue(session.acts.hit(target, lambda kind: 0))
+                gunners = [eid for eid in session.helpers if "Vandal_Cannon" in session.enemies.find(eid).prefab_id]
+                self.assertGreaterEqual(len(gunners), len(session.acts.things))  # a cannon for each
+                for target, gunner in zip(list(session.acts.things), gunners):
+                    session.damage(gunner, {}, 1e9)
+                    if not session.acts.cannon:
+                        session.acts.use(next(iter(session.acts.cannons)))
+                    self.assertTrue(session.acts.cannon)
+                    self.assertTrue(session.acts.hit(target, lambda kind: 0))
                 self.assertFalse(session.acts.things)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
@@ -1954,14 +1956,84 @@ class Routes(unittest.TestCase):
                 run.arrive()
                 story = session.story
                 self.assertEqual(sum("key" in step for step in story), 3)
-                self.assertEqual(sum(step.get("go") == breakin.BRIDGE for step in story), 3)
+                harder = session.dungeon == 200103
+                self.assertEqual(sum("brings" in step if harder else step.get("go") == breakin.BRIDGE for step in story), 3)
                 self.assertEqual(sum(step.get("go") == breakin.CONSOLE for step in story), 8)
                 self.assertEqual(sum("paired" in step for step in story), 4)
                 self.assertEqual(sum("take" in step for step in story), 2)
                 cores = [step["breaks"][0][0] for step in story if "breaks" in step]
                 self.assertEqual(len(set(cores)), 3)
+                self.assertEqual({len(step["breaks"]) for step in story if "breaks" in step}, {2 if harder else 1})
+                self.assertEqual(any("burns" in step for step in story), harder)
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.cannon)
+
+    def test_battery(self):
+        """The harder form: who carries the battery gets a stack each second and dies with the eleventh. He can put it down and take it again. With more
+        than one of them it must not lie there for long, and who stands on an altar gets stacks, too."""
+        async def go():
+            session = player()
+            run = session.strikes
+            run.requested = 1040101
+            run.tick(0)
+            list(run.plan)
+            run.arrive()
+            index = next(i for i, step in enumerate(session.story) if "cell" in step)
+            session.position = session.story[index]["at"]
+            session.next_step(index)
+            acts, load = session.acts, session.acts.load
+            acts.use(acts.cell)
+            session.next_step(index + 1)
+            self.assertIs(acts.load, load)
+            session.combat.wound = Mock()
+
+            def beats(number):
+                for _ in range(number):
+                    load.beat(load.turn)
+            beats(10)
+            self.assertEqual(load.stacks[session], 10)
+            session.combat.wound.assert_not_called()
+            session.cs_InteractAvatar__ExitTransform(session.avatar_id)
+            self.assertFalse(acts.own)
+            self.assertEqual(acts.laid, tuple(session.position))
+            self.assertFalse(acts.brings(acts.step, session))  # it has to be with him
+            with patch.object(session.crew, "wipe") as wipe:
+                beats(30)  # who is alone has time
+                wipe.assert_not_called()
+                self.assertEqual(load.stacks[session], 0)
+                acts.use(acts.cell)
+                self.assertTrue(acts.own)
+                self.assertIsNone(acts.laid)
+                self.assertTrue(acts.brings(acts.step, session))
+                beats(11)
+                session.combat.wound.assert_called_once()
+                other = Mock()
+                other.combat.dead, other.position = False, (0.0, 0.0, 0.0)
+                with patch.object(session.crew, "members", return_value=[session, other]), patch.object(
+                        session.crew, "standing", return_value=[session, other]):
+                    acts.lets_go(session)
+                    beats(breakin.LIES)
+                    wipe.assert_not_called()
+                    beats(1)
+                    wipe.assert_called_once()
+                    self.assertTrue(acts.fell)
+                    self.assertIsNone(acts.cell)
+                    acts.fell = False
+                    session.next_step(index)  # from the start: it is there again, and his teammate takes it from where he dies
+                    acts.use(acts.cell)
+                    session.next_step(index + 1)
+                    session.combat.dead = True
+                    acts.dead(session)
+                    self.assertTrue(acts.cell and acts.laid and not acts.fell)
+                    session.combat.dead = False
+                    session.next_step(next(i for i, step in enumerate(session.story) if "paired" in step))
+                    other.position = acts.step["paired"]
+                    beats(3)
+                    load.beat(load.turn - 1)  # the clock of the step before does nothing
+                    self.assertEqual(load.stacks[other], 3)
+            session.next_step(index + 2)
+            self.assertIsNone(acts.load)
+        asyncio.run(go())
 
     def charge(self, session, cup):
         import crota

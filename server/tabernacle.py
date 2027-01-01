@@ -44,8 +44,8 @@ def targets(spots):
 
 class Line:
     """A line on the left of the screen whose text changes. For the whole team: the guests have each line of the host (Crew.set)."""
-    def __init__(self, session, name):
-        self.session, self.name, self.node, self.texts = session, name, None, 0
+    def __init__(self, session, name, title="Issakis"):
+        self.session, self.name, self.title, self.node, self.texts = session, name, title, None, 0
 
     def tell(self, text):
         if self.node:  # the client reports an error for a line that is not there
@@ -54,7 +54,7 @@ class Line:
         if text:
             self.texts += 1  # the client does not show another text in the same node
             self.node = f"{self.name}{self.texts}"
-            strikes.objective(self.session, self.node, "Issakis", text, 0, 1, False)
+            strikes.objective(self.session, self.node, self.title, text, 0, 1, False)
 
 
 # The harder form (200303): the Overseers cannot be hurt, but by who has taken a blue orb. The names are those of the client's BuffInfo, the seconds from
@@ -129,12 +129,13 @@ class Orbs:
         self.holds_it[who] = loop.call_later(LASTS, self.spend, who)
         loop.call_later(LASTS, self.again, self.places, number)
 
-    def spend(self, who):
+    def spend(self, who, tires=True):
         """It is over: now he is full of ether."""
         if timer := self.holds_it.pop(who, None):
             timer.cancel()
             who.leviathan.buff(who.avatar_id, OSMOSIS, 0)
-            self.tire(who)
+            if tires:
+                self.tire(who)
 
     def tire(self, who):
         """For a minute. Not for one who is alone: in the live game others take the next one."""
@@ -152,7 +153,10 @@ class Orbs:
         return monster in self.eyes and who not in self.holds_it and (who in self.session.crew.members() or not self.holds_it)
 
     def dead(self, who):
-        self.spend(who)
+        """He is dead, or he leaves: then he takes no sign home."""
+        self.spend(who, who.combat.dead)
+        if not who.combat.dead:
+            self.rest(who)
 
     def leave(self):
         self.clear()

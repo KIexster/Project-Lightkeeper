@@ -1,6 +1,10 @@
 """The first part of the raid "Gauntlet: Onslaught", "Break In" (dungeon 200101): over the drawbridge into the outpost of the Eclipse Monolith.
 Read off a video like fulminator.py (docs/missions.md). There six players shared the tasks; here one does all of them, one after the other."""
+import math
+
 import courses
+import menace
+import tabernacle
 
 # Texts by their number, as in rescue.py
 MONOLITH, CAPTURE, BREAKER, BARRIER, BREAKOUT = "2931382293", "319608571", "2583396080", "3018862237", "3792387158"  # the titles
@@ -13,7 +17,70 @@ DREG, WRETCH, SHANK, SNIPER, VANDAL, STRONG, OFFICER, WELDER, BLADE, HEAVY = (
     "Common_Fallen_Captain_MoltenWelder_Elite", "Common_Fallen_Captain_Blade_Elite", "Common_Fallen_HeavyShank_Turret_Elite")
 CLOSED, OPEN, KEYED = 1, 2, 4  # Status_state (UConst.SceneEntityStatus). A FilterDoor with 1 is not there, with 2 it is closed, else the key opens it
 ACTIVE = "gt01102"  # MessageData: the drawbridge console is activated
+CHARGED, MOST = 2216, 10  # BuffInfo "Raid1 battery": what the harder form does to who carries the battery or stands on an altar; its stacks
+LIES, LETHAL = 10, 1e9  # seconds until the battery that lies there kills a team, as in the video; more than anybody bears
+LET_GO = "Put the battery down before 10 (the round button beside its card). Take it again when the number is low."  # ours
 CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
+
+
+class Load:
+    """The harder form (200103), from https://www.youtube.com/watch?v=MoVkISMbXNk (1:53 to 3:38): who carries the battery gets a stack each second, and so does
+    who stands on an altar. With more than ten he dies. Without it they go down again. Lying on the ground it kills the team after a while."""
+    def __init__(self, acts):
+        self.acts, self.session = acts, acts.session
+        self.stacks, self.lies = {}, 0  # player -> how many; for how long it has been lying there
+        self.turn, self.line = 0, tabernacle.Line(self.session, "raidBattery", "Battery")
+
+    def watch(self):
+        """A step begins."""
+        self.turn += 1
+        self.lies = 0
+        self.line.tell(LET_GO if "brings" in self.acts.step else None)
+        self.next(self.turn)
+
+    def next(self, turn):
+        self.session.later(1.0, self.session.step, lambda: self.beat(turn))
+
+    def charges(self, who, alone):
+        """Alone one stands on the altars one after the other, and only the battery counts."""
+        acts, step = self.acts, self.acts.step
+        return bool(acts.own and acts.carrier is who or not alone and "paired" in step and who.position and any(
+            math.dist(who.position, altar) < step["range"] for altar in (step["at"], step["paired"])))
+
+    def beat(self, turn):
+        if turn != self.turn or self.acts.load is not self:
+            return
+        acts, members = self.acts, self.session.crew.members()
+        for who in members:
+            had = self.stacks.get(who, 0)
+            now = 0 if who.combat.dead else had + 1 if self.charges(who, not members[1:]) else max(0, had - 1)
+            if now > MOST:
+                who.combat.wound(None, LETHAL, None)
+                now = 0 if who.combat.dead else MOST  # just after a hit or a revive nothing hurts him
+            self.show(who, now)
+        self.lies = self.lies + 1 if acts.laid else 0
+        if self.lies > LIES and members[1:]:  # who is alone may wait until he can take it again
+            self.lies, acts.fell = 0, True
+            acts.put_down()
+            acts.carrier = next(iter(self.session.crew.standing()), self.session)
+            self.session.crew.wipe()
+            return
+        self.next(turn)
+
+    def show(self, who, number):
+        if number != self.stacks.get(who, 0):
+            who.leviathan.buff(who.avatar_id, CHARGED, number)
+        self.stacks[who] = number
+
+    def dead(self, who):
+        self.show(who, 0)
+        self.stacks.pop(who)
+
+    def leave(self):
+        self.turn += 1
+        self.line.tell(None)
+        for who in list(self.stacks):
+            self.dead(who)
 
 
 def story(dungeon):
@@ -47,16 +114,27 @@ def story(dungeon):
         c.way(CONSOLE, "祭坛3复活点 (特殊)", 5, back(10), around=around(("A3针对祭坛怪物（右）高压2人", WELDER, VANDAL), ("A3针对祭坛怪物（右）低压", SHANK, SHANK)),
               message=ACTIVE, sets=c.sets(**{"祭坛-本岸左": OPEN}))]
     shore[-1]["paired"] = shore[-2]["at"]
+    harder = "电池" in c.by
     c.title = BARRIER
     shore += [c.way(BRIDGE, "扫描门-对岸", 8, back(10), message=ACTIVE, sets=c.sets(**{"祭坛-本岸右": OPEN, "卷帘桥": OPEN}),
                     around=around(("A4密钥后近战怪物（左）2人", BLADE, WRETCH), ("A4密钥后近战怪物（右）2人", BLADE, WRETCH)))]
+    if harder:  # the battery goes across, and opens the door in the middle of the other side
+        # The door rises as soon as it has a state (RaidHopeDoor), so a closed one is a new one
+        for name, state in (("对岸中间门", courses.GONE), ("对岸中间门", None), ("电池底座1", None), ("电池底座2", None), ("电池罩子", None), ("移动模型", None)):  # the last one: its socket
+            shore[0]["sets"] += c.sets(**{name: state})
+        for altar in shore[-3:-1]:
+            altar["burns"] = True
+        over = shore.pop()
+        shore += [c.fetch(menace.CELL, "电池", back(10), message=ACTIVE, burns=True, sets=[*over["sets"], *c.sets(**{"电池罩子": courses.GONE})]),
+                  c.way(menace.INSERT, "充能装置", 5, back(10), brings=True, burns=True, around=over["around"])]
     c.title = CAPTURE
     side = "对岸-祭坛魔眼"
     outpost = [
         c.fight(REMAINING, ("B1对岸门前怪", DREG, DREG, DREG), ("B1狙击怪（左）", SNIPER, SNIPER), ("B1狙击怪（右）", SNIPER, SNIPER),
                         ("B2对岸冲脸怪（左）低压", DREG, DREG, DREG),
                 ("B2对岸冲脸怪（右）低压", DREG, DREG, DREG), back=there, loses=True,
-                sets=c.sets(**{"祭坛-对岸左": CLOSED, "祭坛-对岸右": CLOSED, "Raid门（新）": None})),
+                sets=c.sets(**{"祭坛-对岸左": CLOSED, "祭坛-对岸右": CLOSED, "Raid门（新）": None, **(
+                    {"对岸中间门": OPEN, "移动模型": courses.GONE} if harder else {})})),
         c.fight(SERVITORS, side + "（左）", side + "（右）", ("B3祭坛初始怪物（左侧）", VANDAL, VANDAL, STRONG),
                         ("B3祭坛初始怪物（右侧）", VANDAL, VANDAL, STRONG), back=there),
         c.way(CONSOLE, "祭坛5复活点 (特殊)", 5, back(13), around=around(("B3针对祭坛怪物（左侧）低压", SHANK, SHANK), ("B3祭坛初始怪物（左侧）Elite", WELDER))),
@@ -71,7 +149,8 @@ def story(dungeon):
         rounds.append(outpost[0])
         if index == 2:
             rounds.extend(outpost[1:])
-        rounds.append(c.smash(DESTROY, OFFICER, CRYSTAL, core, back=there,
+        both = [core, core.replace("0", "")] if harder else [core]  # two in each round, one in the middle and one beside it
+        rounds.append(c.smash(DESTROY, OFFICER, CRYSTAL, *both, back=there,
                               **({"message": ACTIVE, "sets": c.sets(**{"祭坛-对岸右": OPEN})} if index == 2 else {}),
                               around=around("火箭筒队长（左）", "火箭筒队长（右）", ("B2中间精英2人", OFFICER, OFFICER),
                                             ("B2斜坡怪物（左侧）低压", VANDAL, VANDAL), ("B2斜坡怪物（右侧）低压", VANDAL, VANDAL))))

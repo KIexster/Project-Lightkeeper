@@ -14,9 +14,20 @@ way for one player, which should help less the more players there are. How the p
 
 **The harder form (200103, 200203, 200303)** runs on the same three files. Its level scripts are of the same places and have other names for some
 things (`courses.Script.called`). Before, its steps were worked out by `missions.py` alone: no portals, no screens, and Issakis behind a wall.
-**Missing there** ([guide](https://www.youtube.com/watch?v=MoVkISMbXNk)): a battery instead of the key (1:40), and whoever carries it or stands on a
-platform dies after about ten seconds, so they take turns (2:14); codes that the two sides enter in turn, dot by dot (15:13); three shock waves in a
+**Missing there** ([guide](https://www.youtube.com/watch?v=MoVkISMbXNk)): codes that the two sides enter in turn, dot by dot (15:13); three shock waves in a
 row (24:33).
+
+**The battery of Break In, harder form** (`breakin.Load`, from [this video](https://www.youtube.com/watch?v=MoVkISMbXNk) 1:33-5:44). After the bridge is
+there somebody takes the battery in front of it across and puts it into the door in the middle of the other side, which then opens. Each second with it
+is one more "Charged Up" (BuffInfo 2216, at most 10); with the eleventh he dies. Without it the number goes down again, so two take turns: the round button
+beside its card puts it down. On the ground it must not stay for more than ten seconds (2585 and 2587 name ten), or the team dies. Who stands on an
+altar of this side is charged, too. In each round there are two circuit breakers (the level script has six), so it takes two Scorch Cannons.
+
+- Ours: one less each second; who is alone is charged by the battery only, and it may lie there as long as he needs: with two stops he is across in 36 seconds
+  (walked with the keys). The altars need not be held while somebody crosses, since our whole team goes across; that the two on the other side are shut in
+  (5:04) is missing. When he who carries it dies, it lies there for the others.
+- **Putting things down**: the client shows that button only if `InteractAvatar_transformID` is set, and then says `InteractAvatar.ExitTransform`. Before, nobody
+  could put down a battery, also not in The Menace Above and in Lift Chase, and it was seen twice, in his hands and above its base.
 
 **The blue orb of Issakis's Tabernacle, harder form** (`tabernacle.Orbs`, from [this video](https://www.youtube.com/watch?v=MoVkISMbXNk) 26:12-29:30 and
 [this one](https://www.youtube.com/watch?v=KHZuWgxXDvw) 29:05-32:25). Two orbs lie in the arena from the first Scorch Cannons on. Who takes one has "Ether

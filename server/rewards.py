@@ -740,6 +740,8 @@ class Rewards:
 
     def add_record(self, bag, item, gear, perks=None):
         saved, name, grids, _ = RECORDS[bag]
+        if bag in (WEAPON, ARTIFACT):  # out of a letter they have no level, and the client cannot read a weapon without one
+            gear = gear or self.gear()
         if bag == ARTIFACT:
             item = self.session.artifacts.granted(item)
         record = {WEAPON: new_weapon, ARTIFACT: new_artifact, MOD: lambda item, gear: new_mod(item),

@@ -150,6 +150,7 @@ class Watched(unittest.TestCase):
             self.assertEqual(players.command(wish, self.ben), {"done": True})
         letter, = gate.DB.data["avatars"]["7"]["letters"].values()
         self.assertEqual(letter["items"], {"2200001": 3})
+        self.assertTrue(letter["from"])  # the client does not show one without (seen in the game)
         self.assertEqual([(one["by"], one["do"], one["who"]) for one in gate.DB.data["acts"]], [("Ben", "give", "Ana")])
 
     def test_for_an_admin_on_discord(self):

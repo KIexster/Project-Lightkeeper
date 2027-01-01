@@ -34,7 +34,7 @@ So the course is written down in `COURSES`, one step after another, from a recor
 ([recordings.md](recordings.md)). What the recording does not show is ours, and marked so in the code.
 
 Three more strikes and three operations are read off a video ([below](#strikes-and-operations-from-a-video)). The others have neither. Their course
-is worked out from the level script, with guesses ([below](#the-strikes-operations-and-raids-that-nobody-has-recorded)). A recording, from the start to the chest, would
+is worked out from the level script, with guesses ([below](#the-strikes-operations-and-raids-worked-out-from-the-level-script)). A recording, from the start to the chest, would
 replace those guesses with facts. The live servers close on February 21, 2027. After that nobody can make one.
 
 ## Getting the data
@@ -307,7 +307,23 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
 - **Not there yet**: the last fight with Kalviks is at the top, not on the way up. The elevator of the raid that one charges is
   missing, Break In has none of its time limits, and nobody has to help him.
 
-## The strikes, operations and raids that nobody has recorded
+## The strikes, operations and raids worked out from the level script
+
+**There are videos of most of them.** Until 2027-01-01 this page said that nobody had recorded them, because nobody had searched YouTube for their English names. So what follows is
+what we built without a source. Before changing one of them, watch its video, and say there what is from it:
+
+| Ours, below | Called | Video |
+|---|---|---|
+| raid `200501` | Elivagar: Ginunaga | [guide, 0:41](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=41s), [another one](https://www.youtube.com/watch?v=xDHfDMYw6LA) |
+| raid `200502`, Zau'ul | Elivagar: Gladsheim | [guide, 6:50](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=410s), [whole fight](https://www.youtube.com/watch?v=YmW9l3qa5gg) |
+| raid `200503`, Njorun | Elivagar: Hvergelmir | [guide, 9:45](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=585s), [whole fight](https://www.youtube.com/watch?v=ea08NzlCNTg) |
+| strike `998501` | Coliseum | [whole strike](https://www.youtube.com/watch?v=nfdtbH1aLUo) |
+| strike `300701` | Apadana | [whole strike](https://www.youtube.com/watch?v=oo2Y07fmtI8) |
+| operation `210701`, Ogrom | Legion Vault | [guide](https://www.youtube.com/watch?v=zHTdmF0fnEw) |
+| operation `210801`, Halimedron | Incomplete Domain | [guide](https://www.youtube.com/watch?v=GrQLDlpNkV8) |
+| operation `210901`, the train | Thundering Rails | [guide](https://www.youtube.com/watch?v=WiX-lpDrxtE) |
+
+Of `210401`, `210501` and `210601` only guides to the Lumiflies came up, not yet watched.
 
 "The Pit" has its course from a recording (`strikes.COURSES`). For all others `missions.plan` works one out from the level script, as
 for the missions ([missions.md](missions.md) says how, and what of it is a guess). That covers the kinds of
@@ -320,7 +336,7 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - The order in an operation is that of the names: "2楼" (floor 2), "P2", "房间2" (room 2), "刷怪笼2-" (cage 2), and in each of these parts
   "波次3-1" (wave 3). The return points are called "阶段3" (phase 3). A boss comes at the end of his part, and the greatest one at the end
   of all, or the one at the chest if there are several (`ending()`). Where a boss belongs is ours.
-- **Coliseum** (`998501`) has a last fight of its own (`server/coliseum.py`, `missions.ENDS`). Nobody has recorded it. From the client are: the
+- **Coliseum** (`998501`) has a last fight of its own (`server/coliseum.py`, `missions.ENDS`), not yet compared with the video. From the client are: the
   order, out of the commentator's lines (`game_Strike_Strike5_Strike05_part7_1` to `_10`: the War Beast begins, its tamer joins, each falls by
   itself); the traps (`CabalTrap` tells the server with `ReqEntityEnterClientRadar` when that beast steps into one, and only then); the beast's five
   weak spots, legs and tail; and who stands on the terraces in which phase (names in the level script). Ours: when a phase begins (75 and 40
@@ -393,7 +409,7 @@ come is ours, and who plays past that hour has the old ones until the next login
 ## The Legendary Campaign
 
 `ActivityRuleData.gameplayType` 27: sixteen missions of the story in a hard form, alone. They have their own level scripts and run like the
-strikes that nobody has recorded.
+strikes worked out from the level script.
 
 | Property of the player | |
 |---|---|

@@ -1,4 +1,4 @@
-"""The operation of the torches (dungeon 210801) and its Minotaur. Nobody has recorded it.
+"""The operation of the torches (dungeon 210801) and its Minotaur. Not yet compared with a video: https://www.youtube.com/watch?v=GrQLDlpNkV8
 From the client: three places with a big candelabrum each, a respawn point at two of them, and the names of the groups: "0-1" to "0-7" are there first,
 "1-1" and so on belong to one of the places. The Minotaur has two arenas above them, with a spot to fight in each (boss战斗路径点).
 Ours: the order of the places, that their groups come in three waves, that he is put at the beginning of each, and that the Minotaur is only in the

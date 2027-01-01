@@ -1,4 +1,4 @@
-"""The last part of the raid with the Ahamkara (dungeon 200503, 200506 is the harder form). Nobody has recorded it.
+"""The last part of the raid with the Ahamkara (dungeon 200503, 200506 is the harder form). Not yet compared with a video: https://www.youtube.com/watch?v=ea08NzlCNTg
 From the client: the Ahamkara and the chest are in the middle of the first hall, and there are two rooms high above it and a place that the level
 script calls "inside the ball", with six waves. The general plan left the Ahamkara out, because the game's list has his name with "Test" at its end.
 Ours: that one meets him first and last, at what health he goes, and that the player is put in the hall again. Not done: the six places to

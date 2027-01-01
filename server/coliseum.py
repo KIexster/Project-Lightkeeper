@@ -1,6 +1,6 @@
 """The last fight of the strike "Coliseum" (dungeon 998501, level script `Strike5`): a War Beast in the arena of the Cabal, and its tamer.
 
-Nobody has recorded it. What is known is from the client:
+Not yet compared with a video: https://www.youtube.com/watch?v=nfdtbH1aLUo What is known is from the client:
 - The commentator's lines (DialogData, game_Strike_Strike5_Strike05_part7_1 to 10) say what happens: the champion and his War Beast are welcomed,
   the beast begins, "The War Beast stepped into a trap! Let's see if the Lightbearer can seize the opportunity!", "The Beast Tamer has joined the
   Combat!", and each of the two falls by itself.

@@ -1,4 +1,4 @@
-"""The operation of the collapse (dungeon 210701) and its two Gladiators. Nobody has recorded it.
+"""The operation of the collapse (dungeon 210701) and its two Gladiators. Not yet compared with a video: https://www.youtube.com/watch?v=zHTdmF0fnEw
 From the client: two ways, each with numbered respawn points, turrets along it, a hall with enemies and a Gladiator at its end.
 Ours: which group waits at which point, and that one is put at the beginning of each way: nothing in the level script leads there.
 The floor in the middle of both arenas (BrokenAnimFloor) is missing: whatever state it gets, one falls through (docs/strikes.md). So the fights are

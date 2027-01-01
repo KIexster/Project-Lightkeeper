@@ -46,7 +46,7 @@ URUSIUS = Part(Step("NSsRSWmpq7yYtewAJTWkb2", ("boss-.*", "刷怪笼1-[01].*")),
     Step("YxsP6raPvMxwTeuDvomRfb", ("刷怪笼3-.*",), shoot=("L1vex节点[4-8]",), beam="连线特效管理器2"), cranium="米诺陶[34]", to=("bb-二阶段boss15",)), Part(
     Step("xzuGXmKysboZCR4Ma82TmX", ("刷怪笼4-.*",)))
 RAYS = 8  # so many hits of the ray break a node, as with the lenses of a strike (courses.ARMS). Ours
-BROKEN = "The boss's shield is broken."  # as the script's own message; its key in the client's texts is not known
+BROKEN = "TID_ETS_JSM_Frontline_campus_Boss_01_NOD.DEV4X68pjCzqpoABoURaBb.Data.content"  # "The boss's shield is broken."
 BOSSES = {"JSM_Frontline_campus_Boss_01": ("Destination_FlashPoint_Fallen_PrimeServitor_Default_Boss", KIIROS),
           "RedSea_Frontline_human_Boss_01": ("Destination_FlashPoint_Vex_Minotaur_SlapRifle_Boss", URUSIUS),
           "RedSea_Frontline_cabal_Boss_01": ("Destination_FlashPoint_Cabal_Colossus_SlugLauncher_Boss", GUROM),

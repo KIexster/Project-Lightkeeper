@@ -410,6 +410,9 @@ class Fight(test_frontlines.Players):
                         self.fault("a dead player has a bomb")
                     if bool(self.hands.get(other)) != bool(his and his.own):
                         self.fault("another one has a bomb in his hands")
+            elif cannons:
+                if any(bool(self.hands.get(other)) != (other in cannons.held) for other in self.there):
+                    self.fault("another one has the weapon in his hands")
             elif any(self.hands.values()):
                 self.fault("still has a battery or a bomb in his hands")
             if bombs:

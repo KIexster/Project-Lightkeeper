@@ -176,7 +176,7 @@ which groups come when, and that he goes to the generator that protects him, ove
 **Kiiros-6** (10020307, `server/frontboss.py`, `server/frontcannons.py`): nothing hurts him at first. Two Shanks come; where the first of them dies lies a Power Cell. Carried to the
 socket it takes the dome away that is over three Scorch Cannons. The first shot of a cannon that hits him breaks his shield ("The boss's shield is broken."), and from then on everything hurts
 him. Searched the web twice for him (2027-01-01), found nothing. Ours: that this order of the texts is the order of the fight, that one cell is enough, that the shield needs one hit, that everybody has cannons of his own, that a cannon is as good as the best weapon that he wears (on level 1 it would need 400 shots), and which
-groups come when. The message is in English for everybody, because we do not know its key. Not done: the other three Shanks with a cell (two at the same places, one that makes up for a lost one; the Heavy Shank is there, but without its three
+groups come when. Not done: the other three Shanks with a cell (two at the same places, one that makes up for a lost one; the Heavy Shank is there, but without its three
 cells), the cage that brings cells, and the two skiffs.
 
 **Beams** (`server/frontbeams.py`): a `LinkEffectMgrEntity` names two things by their keys. The client waits until both are there and takes the beam away when one of them dies

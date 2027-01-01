@@ -242,11 +242,13 @@ class Urusius(Lent):
                 self.assertTrue(ben.frontlines.hit(self.nodes(ben)[0]))  # no other weapon does anything
             self.assertEqual((len(self.nodes(ben)), self.there("InteractWeaponEntity", ben)), (nodes, []))
             fallen = self.minotaurs()[0]
+            came, fallen.pos = tuple(fallen.pos), [fallen.pos[0] + 9, fallen.pos[1], fallen.pos[2]]  # he walks, maybe to where nobody can follow
+            self.wait()
             self.ana.damage(fallen.eid, {}, 1e9)
             self.wait()
             self.assertEqual([len(self.there("InteractWeaponEntity", one)) for one in (self.ana, ben)], [1, 1])
             eid = self.take(ben)
-            self.assertEqual(tuple(self.spots[eid]), tuple(fallen.pos))
+            self.assertEqual(tuple(self.spots[eid]), came)
             self.assertEqual(ben.ammo[ben.slot][1], "o1031")
             ben.ammo[ben.slot][2:] = 0, 0  # empty: it lies there again, and is full
             self.wait()

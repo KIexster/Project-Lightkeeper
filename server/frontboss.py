@@ -140,7 +140,7 @@ class Boss(Plan):
         if self.part.cranium:
             self.show()
             if dead and not self.cannons:
-                self.cannons = frontcannons.Cannons(self, frontcannons.CRANIUM, self.guards[dead[0]], 1)
+                self.cannons = frontcannons.Cannons(self, frontcannons.CRANIUM, self.came[dead[0]][1], 1)  # where he came from: a Minotaur can die inside a rock
             return self.row is not None
         if not self.bombs and dead:
             self.bombs = frontbombs.Bombs(self, self.guards[dead[0]])

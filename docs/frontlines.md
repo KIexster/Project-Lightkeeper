@@ -149,13 +149,9 @@ The other tasks (those of the bosses) are not done yet.
 
 ## The bosses: what their scripts have and we do not use yet
 
-Except for the Devil Shank, Gur'om, Kiiros-6, Urusius and Vathaal (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
+All six have the parts of their level scripts now (below). Searched the web three times for their names and for the title of
 the fight, "Cull the Leader" (2026-12-31), found nothing. The texts are in the order that they seem to have; the script does not say it, and never how much health
-he has left when something begins. Sorted by how much work it looks like, the least first.
-
-| Fight | Its texts | Its things that are not used | What we have for it |
-|---|---|---|---|
-| 10030307 a Bracus | "Shoot the tank to detonate it and destroy the Cabal's device.", "Wait for the right moment, then use the device to blow the Cabal leader's shield.", "Defeat the boss." (twice), messages "Defeat the Decurion to acquire a Cabal bomb.", "The boss's shield has been destroyed." | four Decurions, four bombs, four containers with a trap each, a tank to shoot, four areas that explode after a warning | carrying a bomb; containers, tank and areas are new |
+he has left when something begins.
 
 All six also have four places with `赞美太阳` ("praise the sun") in their names, and five of them something hidden: "Draw the Sword..." in 10020161, "Admire the Crystal" in the
 others but 10030307. What it was for is not known.
@@ -189,6 +185,12 @@ then nine swords in a ring, and the boss again. Nothing hurts him from the first
 an ability with the sword in hand does not do it. He does not count as an enemy near a rift, as nobody could hold it then. Ours: 60 %, the order left, right, middle, that the crystals come when the rift is
 held, which groups come when, that one blow is enough and that everybody has swords of his own. Not done: the pillar of light in the air, and the trigger with two seconds in the middle of the swords.
 Searched on 2027-01-01 for his name with the Front Lines: found nothing.
+
+**The Bracus** (10030307, `server/frontboss.py`, `server/frontcharges.py`): the boss; a keg beside his device, which has to be shot; the boss; four Decurions; the boss. Where a Decurion came from lies a bomb
+when he is dead. Carried into the container of one of the four devices (`s4804`, "shield breaker" in the model table) it sets that off: a warning, then an explosion (`ExplodeArea`: the client plays `warnEffect`
+as long as `explodeDelay` says, and `explodeEffect` when `active` changes). If the Bracus stands there at that moment his shield is gone. He goes from one device to the next, over the points of the script.
+Ours: 70 % and 35 %, three seconds of warning, nine metres, eight seconds at each device, that everybody has bombs of his own and that one is there again when it was for nothing, which groups come when, and the
+looks of keg (`s4404`), bomb (`o3951`) and explosion (`me20847`). Not done: the ship that brings enemies (`SpawnShip`). Searched on 2027-01-01 for his name with the Front Lines: found nothing.
 
 **Beams** (`server/frontbeams.py`): a `LinkEffectMgrEntity` names two things by their keys. The client waits until both are there and takes the beam away when one of them dies
 (`LinkEffectMgrEntity.UseWaitAttachDataSet`, `_OnEntityInDeathState`), so the server only says that there is one, and gives enemies the key that they have in the script.

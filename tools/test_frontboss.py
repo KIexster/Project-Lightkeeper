@@ -1,5 +1,6 @@
 """The bosses of the Front Lines whom others protect (server/frontboss.py), and the beams (server/frontbeams.py): python -I tools/test_frontboss.py
 It needs the tables and the level scripts of your copy."""
+import math
 import os
 import sys
 import unittest
@@ -9,6 +10,7 @@ import test_frontlines  # noqa: E402
 import fights  # noqa: E402
 import combat  # noqa: E402
 import frontboss  # noqa: E402
+import frontcharges  # noqa: E402
 import frontlines  # noqa: E402
 import prologue  # noqa: E402
 import steps  # noqa: E402
@@ -68,7 +70,7 @@ class Boss(test_frontlines.Players):
     def everybody_comes_once(self, *later):
         parts = frontboss.BOSSES[self.script][1]
         for name in [fights.name(thing) for thing in steps.level(self.script).values() if thing["Type"] in ("Monster", "BatchSpawn")]:
-            used = [pattern for pattern in (*(pattern for part in parts for pattern in (*part.step.foes, part.guards, part.bomb, part.cell, part.cranium)), *later) if
+            used = [pattern for pattern in (*(pattern for part in parts for pattern in (*part.step.foes, part.guards, part.bomb, part.cell, part.cranium, part.charges)), *later) if
                     pattern and frontboss.re.fullmatch(pattern, name)]
             self.assertEqual(len(used), 1, name)
         for name in [name for part in parts for name in part.to]:
@@ -521,6 +523,117 @@ class Vathaal(Lent):
         self.assertIsNone(self.ana.frontlines.front.task)
         self.assertEqual([self.there(kind, one) for one in (self.ana, ben) for kind in ("InteractWeaponEntity", "Destructible", "SceneModelEffect", "OccupyPointPVE")], [[]] * 8)
         self.assertNotIn("o1028", str(ben.ammo))
+
+
+class Bracus(Lent):
+    NUMBER, PLACE = 10030307, 100303
+
+    def begin_traps(self):
+        """Until the Decurions are there."""
+        self.ben = self.player("2")
+        self.watch(self.ben)
+        self.ben.position = self.ana.position
+        self.wait()
+        self.strike()
+        self.assertTrue(self.boss().immune)
+        keg = [self.there("Destructible", one) for one in (self.ana, self.ben)]
+        self.assertEqual([len(one) for one in keg], [1, 1])
+        self.assertTrue(self.ana.frontlines.hit(keg[0][0]))
+        self.wait()
+        self.assertEqual([self.there("Destructible", one) for one in (self.ana, self.ben)], [[], []])
+        self.assertFalse(self.boss().immune)
+        self.strike()
+        self.assertEqual(len(self.task.living(self.ana.frontlines.alive())[0]), 4)
+        self.assertEqual([len(self.there("InteractSubmitorEntity", one)) for one in (self.ana, self.ben)], [4, 4])
+        self.assertEqual(self.there("InteractWeaponEntity"), [])
+
+    def fall(self):
+        """One of the Decurions."""
+        self.ana.damage(next(iter(self.task.living(self.ana.frontlines.alive())[0].values())).eid, {}, 1e9)
+        self.wait()
+
+    def take_bomb(self, who):
+        bomb = self.there("InteractWeaponEntity", who)[0]
+        who.position = tuple(next(iter(self.task.charges.spots.values())))
+        who.frontlines.use(bomb)
+        self.assertIn(who, self.task.charges.held)
+
+    def passes(self, seconds):
+        """The boss stays where he is meanwhile."""
+        end, spot = self.task.now + seconds, self.boss().pos
+        while self.task.now < end and not self.task.struck:
+            self.wait(1)
+            self.boss().pos = list(spot)
+
+    def put(self, who, number):
+        """His bomb into a container."""
+        who.position = tuple(self.task.charges.spot(number))
+        who.frontlines.use(next(eid for eid, one in self.task.charges.there[who][2].items() if one == number))
+
+    def test_everybody_comes_once(self):
+        self.everybody_comes_once()
+
+    def test_the_right_moment(self):
+        self.begin_traps()
+        self.put(self.ana, 0)
+        self.assertEqual(self.task.charges.lit, {})  # without a bomb
+        self.fall()
+        self.assertEqual([len(self.there("InteractWeaponEntity", one)) for one in (self.ana, self.ben)], [1, 1])
+        self.take_bomb(self.ana)
+        self.take_bomb(self.ben)  # everybody has his own
+        self.boss().pos = list(self.task.charges.spot(0))
+        self.put(self.ana, 2)  # the wrong one
+        self.assertNotIn(self.ana, self.task.charges.held)
+        self.put(self.ben, 2)
+        self.assertIn(self.ben, self.task.charges.held)  # somebody was faster: he keeps his
+        self.assertEqual([len(self.there("ExplodeArea", one)) for one in (self.ana, self.ben)], [1, 1])
+        self.passes(frontcharges.DELAY + 1)
+        self.assertFalse(self.task.struck)
+        self.passes(frontcharges.SHOWN + 1)
+        self.assertEqual(self.there("ExplodeArea"), [])
+        self.boss().pos = list(self.task.charges.spot(0))
+        self.put(self.ben, 0)
+        self.wait(1)
+        self.assertFalse(self.task.struck)  # first the warning
+        self.boss().pos = list(self.task.charges.spot(0))
+        self.passes(frontcharges.DELAY)
+        self.assertTrue(self.task.struck)
+        self.wait()
+        self.assertFalse(self.boss().immune)
+        self.assertEqual([self.there(kind, one) for one in (self.ana, self.ben) for kind in ("InteractWeaponEntity", "InteractSubmitorEntity", "SceneModelEffect")], [[]] * 6)
+        self.assertEqual([len(self.there("ExplodeArea", one)) for one in (self.ana, self.ben)], [1, 1])  # they still see it
+        self.strike()
+        self.assertIsNone(self.ana.frontlines.front.task)
+        self.assertEqual([self.there("ExplodeArea", one) for one in (self.ana, self.ben)], [[], []])
+
+    def test_a_bomb_is_not_lost(self):
+        """He dies with it, puts it down or goes: there is one again."""
+        self.begin_traps()
+        self.fall()
+        for loses in (lambda: setattr(self.ana.combat, "dead", True), lambda: self.ana.frontlines.puts_down()):
+            self.take_bomb(self.ana)
+            loses()
+            self.wait()
+            self.assertEqual(self.task.charges.held, {})
+            self.assertNotIn(strikes.HAND, self.ana.ammo)
+            self.ana.combat.dead = False
+        self.take_bomb(self.ana)
+        self.go_away(self.ana)
+        self.ana = self.ben
+        self.assertEqual(self.task.charges.held, {})
+        self.wait()
+        self.take_bomb(self.ben)
+
+    def test_he_goes_from_one_to_the_next(self):
+        """So the right moment comes for each of them."""
+        self.begin_traps()
+        seen = set()
+        for _ in range(600):
+            if (way := self.boss().way):
+                self.boss().pos, self.boss().way = list(self.boss().post), None
+            self.wait(1)
+            seen |= {number for number in range(4) if math.dist(self.boss().pos, self.task.charges.spot(number)) <= frontcharges.REACH}
+        self.assertEqual(seen, {0, 1, 2, 3})
 
 
 if __name__ == "__main__":

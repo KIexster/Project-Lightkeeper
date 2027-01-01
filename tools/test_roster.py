@@ -218,8 +218,9 @@ class RosterTests(unittest.TestCase):
         for wrong in "aw01c02", ["aw01c02"], ["aw01c02", 5], ["aw01c02", "sword"]:
             with self.assertRaises(ValueError):
                 roster.check({**GOOD, "weapons": wrong}, "h901")
-        with self.assertRaises(ValueError):
-            roster.check({**GOOD, "id": "h112"}, "h112")
+        for wrong in {"id": "h112"}, {"bareBack": 1}:
+            with self.assertRaises(ValueError):
+                roster.check({**GOOD, "id": "h111", **wrong}, wrong.get("id", "h111"))
         self.assertEqual([roster.games(n) for n in (1119003, 1110219, 9019003, 1120219, 1109999)], [9003, 219, 9003, 1120219, 1109999])
         guns = {"aw01c02": {"gunType": 1}, "aw16c01": {"gunType": 16}}
         self.assertEqual(roster.armament(said["weapons"], guns)["heavySlotGunType"], [16])
@@ -229,6 +230,18 @@ class RosterTests(unittest.TestCase):
             return roster.body(types.SimpleNamespace(characters=types.SimpleNamespace(role=role), abilities=types.SimpleNamespace(form=form, leaving=leaving)))
         with mock.patch.object(roster, "everybody", lambda: {"h111": said}):
             self.assertEqual([body("h111", {1: 1}), body("h111", {1: 1}, True), body("h111", None), body("h103", {1: 1})], ["-super", "", "", ""])
+
+    def test_bare_back(self):
+        """Without a model, but with everything else of the weapon; and nothing of that without "bareBack"."""
+        relics = {**TABLES["ReliquaryData"], "103": {**TABLES["ReliquaryData"]["103"], "weaponID": "relic103", "modelIDList": ["relic103"]}}
+        tables = {**TABLES, "ReliquaryData": relics, "WeaponData": {"relic103": {"weaponID": "relic103"}}, "BaseModel": {"relic103": {"charID": "relic103"}}}
+        for bare in False, True:
+            said = roster.check({**GOOD, "id": "h111", "bareBack": bare}, "h111")
+            with mock.patch.object(roster, "everybody", lambda: {"h111": said}):
+                made = roster.rows(lambda name: tables.get(name, {}))
+            (_, _, row), = made["ReliquaryData"]
+            models = [(like, key, more["modelFile"]) for like, key, more in made.get("BaseModel", ()) if key == "relic111"]
+            self.assertEqual((row.get("weaponID"), models), ("relic111", [("relic103", "relic111", [])]) if bare else (None, []))
 
     def test_rules(self):
         """When a rule does something, how often, for whom, and that the rules of the kits stay apart."""

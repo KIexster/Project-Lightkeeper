@@ -104,3 +104,6 @@ While a text field of the game is open, all keys type there (`docs/text_input.md
 The buttons are at their default places; if you move them in the game's settings, the keys miss them.
 
 For tests, the window message `WM_APP + 64` captures the next frame into `runtime\`, like `--capture-frame`.
+`--record FROM,TO` (seconds since the first picture) writes 30 pictures a second one after the other into `runtime\record.raw`, also with `--hidden`; 110 MB a second at
+1280x720, without sound. The log says the size and the format (37 is `rgba`, 44 `bgra`):
+`ffmpeg -f rawvideo -pix_fmt rgba -s 1280x720 -r 30 -i record.raw -pix_fmt yuv420p video.mp4`

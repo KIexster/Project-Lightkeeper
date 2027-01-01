@@ -21,6 +21,7 @@ Models and pictures taken out of a game stay on the PC of the player: never in t
 | `kit` | `{"like": "h102"}`: whose abilities, relic, element, weapons, talents and prices; more under Abilities |
 | `face` | whose pictures the menus show (left out: that of the kit) |
 | `weapons` | the two that he begins with, `["aw01c02", "aw16c01"]`; he can carry their kinds then (left out: those of the kit) |
+| `bareBack` | `true`: the relic of the kit has no model (`relic111` instead of `relic103`), so it is nowhere to be seen: on the back, in the hand, on the character screen |
 | `description`, `relic` | texts (left out: the name) |
 | `enabled` | `false` leaves the character out |
 

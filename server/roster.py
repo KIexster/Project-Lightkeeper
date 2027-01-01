@@ -160,7 +160,7 @@ def check(said, folder):
     """What character.json says, complete and in order; ValueError says what is wrong with it."""
     if not isinstance(said, dict):
         raise ValueError("character.json has to be one {...}")
-    if unknown := said.keys() - {"id", "name", "description", "relic", "kit", "face", "weapons", "enabled"}:
+    if unknown := said.keys() - {"id", "name", "description", "relic", "kit", "face", "weapons", "bareBack", "enabled"}:
         raise ValueError(f"unknown: {', '.join(sorted(unknown))}")
     role = said.get("id")
     if not isinstance(role, str) or not ROLE.fullmatch(role):
@@ -181,9 +181,11 @@ def check(said, folder):
     guns = said.get("weapons", [])
     if not isinstance(guns, list) or len(guns) not in (0, 2) or not all(isinstance(one, str) and re.fullmatch(r"aw\d\d[a-z]\d\d", one) for one in guns):
         raise ValueError("weapons has to be the two that he begins with, such as [\"aw01c02\", \"aw16c01\"]")
+    if type(said.get("bareBack", False)) is not bool:
+        raise ValueError("bareBack has to be true or false")
     name = text(said.get("name"), "name", most=40)
     return {"id": role, "name": name, "description": text(said.get("description", name), "description"), "relic": text(said.get("relic", name), "relic", most=40),
-            "kit": kit["like"], "parts": parts, "face": face, "weapons": guns, "enabled": said.get("enabled", True)}
+            "kit": kit["like"], "parts": parts, "face": face, "weapons": guns, "bareBack": said.get("bareBack", False), "enabled": said.get("enabled", True)}
 
 
 def read(path):
@@ -428,6 +430,12 @@ def rows(table):
             for name, row in ascend(n).items():
                 made[name].append(row)
             prime = {"passivePrimeSkill": [str(ASCEND * n + 7)]}
+        if said["bareBack"] and (weapon := own.get("weaponID")) in table("WeaponData") and weapon in table("BaseModel"):
+            # The same weapon without a model. There has to be one: without it in this row the client makes no player
+            thing = f"relic{n}"
+            made["WeaponData"].append((weapon, thing, {"weaponID": thing}))
+            made["BaseModel"].append((weapon, thing, {"charID": thing, "modelFile": [], "shadowModelFile": [], "idleEffectIDDict": {}}))
+            prime |= {"weaponID": thing, "modelIDList": [thing]}
         # The numbers of the skills stay those of the kit, and with them their texts, pictures and effects
         made["ReliquaryData"].append((number(said["kit"]), n, {
             "reliquaryID": n, "name": said["relic"], "getDesc": said["relic"], **others, **prime}))

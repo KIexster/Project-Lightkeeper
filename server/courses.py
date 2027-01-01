@@ -296,6 +296,7 @@ class Acts:
         self.intel = None
         self.materials = None
         self.issakis_extra = 0.0
+        self.issakis_clock = False  # whether his clock is on the screen
         self.stage = None  # Issakis while he stands at the side (tabernacle.Stage)
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)

@@ -63,10 +63,10 @@ for step in rounds:
     notes, orders = [], []
     s.show_fight = orders.append
     s.set_attr = lambda eid, path, value, *args: notes.append((path, value))
-    guest.set_attr = lambda eid, path, value, *args: notes.append((path, value))
+    guest.set_attr = None  # the guests have each line of the host (Crew.set): one of their own would be there twice
     s.acts.begin({"intel": tabernacle.SPOTS})
     clue = s.acts.intel
-    check("both see the same control room target", len(notes) == 2 and all(clue in value["startDataJs"]["bbList"][0]["nodeDesc"]
+    check("the team sees the control room target, once", len(notes) == 1 and all(clue in value["startDataJs"]["bbList"][0]["nodeDesc"]
                                                                          for path, value in notes), True)
     s.back = step["back"]
     s.acts.begin(step)
@@ -148,11 +148,11 @@ def says(who):
             nodes.remove((who, path[-1]))  # the client reports an error for one that is not there
         else:
             nodes.append((who, path[-1]))
-        shown[who] = value and value["startDataJs"]["bbList"][0]["nodeDesc"]
+        shown["host"] = shown["guest"] = value and value["startDataJs"]["bbList"][0]["nodeDesc"]
     return told
 
 
-s.reinforce, s.helpers, s.set_attr, guest.set_attr = reinforce, [], says("host"), says("guest")
+s.reinforce, s.helpers, s.set_attr, guest.set_attr = reinforce, [], says("host"), None  # as in the game: what the host has, the guests have (Crew.set)
 s.fight = []
 first, second, other = steps[:3]
 base = first["back"][0]
@@ -172,9 +172,11 @@ passes(tabernacle.EVERY - tabernacle.WARNING)
 check("they are told to jump", shown["guest"] == tabernacle.JUMP and not wounds, True)
 passes(tabernacle.WARNING)
 check("a low wave misses who stands higher", wounds == ["host"] and shown["host"] is None, True)
+passes(tabernacle.EVERY - tabernacle.WARNING)
 old = timers[-1][1]
 s.acts.stand(second)
 s.acts.step = second
+check("no warning stays when the step changes before the wave", shown["host"] is None and not nodes, True)
 check("he stays for the breakers", s.acts.stage.boss == boss and not gone, True)
 count = len(timers)
 old()
@@ -186,5 +188,13 @@ passes(tabernacle.LANDS)
 last = s.acts.stage.boss
 s.acts.stand({})
 check("and is gone from there when he goes to the middle", gone == [boss, last] and s.acts.stage is None, True)
+s.acts.issakis_clock = False
+for _ in range(2):
+    tabernacle.clear_clock(s)
+s.acts.step, s.show_fight = cores[0], lambda text: None
+nodes.clear()
+tabernacle.waves(s.acts, boss)
+for _ in range(2):
+    tabernacle.clear_clock(s)  # he dies, and the step ends
 check("no line is left on their screens", nodes == [], True)
 done()

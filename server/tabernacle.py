@@ -23,12 +23,11 @@ NODE = "issakisIntel"
 
 
 def intel(session, target):
-    """Relay the control room reading to everyone. Keep the clue through the return trip."""
-    for player in session.crew.members():
-        if target:
-            strikes.objective(player, NODE, "Issakis", f"Locate the weak spot on the {POSITIONS[target]} ({target}).", 0, 1, False)
-        else:
-            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", NODE], None)
+    """Relay the control room reading to everyone: the guests have each line of the host (Crew.set). Keep the clue through the return trip."""
+    if target:
+        strikes.objective(session, NODE, "Issakis", f"Locate the weak spot on the {POSITIONS[target]} ({target}).", 0, 1, False)
+    else:
+        session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", NODE], None)
 
 
 CORE = "neck"  # his energy core
@@ -44,8 +43,10 @@ WINDOW, CLOCK = 120.0, "issakisCore"  # seconds per damage phase, local timing f
 
 
 def clear_clock(session):
-    for player in session.crew.members():
-        player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", CLOCK], None)
+    """Only once: he dies, and then the next step begins. The client reports an error for a line that is not there."""
+    if session.acts.issakis_clock:
+        session.acts.issakis_clock = False
+        session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", CLOCK], None)
 
 
 def waves(acts, boss):
@@ -81,9 +82,9 @@ def waves(acts, boss):
             session.crew.wipe()
             session.strikes.lost()
 
-    for player in session.crew.members():
-        text = "Damage the core before it closes." if "until" in step else "Defeat Issakis before the core closes."
-        strikes.objective(player, CLOCK, "Issakis", text, 0, 1, False, seconds=WINDOW)
+    text = "Damage the core before it closes." if "until" in step else "Defeat Issakis before the core closes."
+    strikes.objective(session, CLOCK, "Issakis", text, 0, 1, False, seconds=WINDOW)
+    acts.issakis_clock = True
     session.later(WINDOW, session.step, close)
     session.later(EVERY - WARNING, session.step, warn)
 
@@ -97,12 +98,13 @@ class Stage:
     From a video (docs/raids.md); when he lands and how often a wave comes is ours."""
     def __init__(self, acts, prefab, spot, yaw, wave):
         self.acts, self.session, self.prefab, self.spot, self.yaw, self.wave = acts, acts.session, prefab, spot, yaw, wave
-        self.told, self.texts = {}, 0  # player -> the node of the line on the left of his screen
+        self.told, self.texts = None, 0  # the node of the line on the left of the screen
         self.boss, self.turn = None, 0  # turn: how many steps have had him there, or how often they began
 
     def goes_on(self):
         """To be called when a step with him begins, also once more: the timers belong to it."""
         self.turn += 1
+        self.tell(None)
         if self.boss:
             self.later(EVERY - WARNING, self.warn)
         else:
@@ -114,14 +116,14 @@ class Stage:
         self.session.later(seconds, self.session.step, lambda: self.session.acts is self.acts and self.acts.stage is self and self.turn == turn and what())
 
     def tell(self, text):
-        for player, node in self.told.items():  # only those who have it: the client reports an error for a line that is not there
-            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", node], None)
-        self.told = {}
+        """For all of them: the guests have each line of the host (Crew.set)."""
+        if self.told:  # the client reports an error for a line that is not there
+            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.told], None)
+        self.told = None
         if text:
             self.texts += 1  # the client does not show another text in the same node
-            for player in self.session.crew.members():
-                self.told[player] = f"{TOLD}{self.texts}"
-                strikes.objective(player, self.told[player], "Issakis", text, 0, 1, False)
+            self.told = f"{TOLD}{self.texts}"
+            strikes.objective(self.session, self.told, "Issakis", text, 0, 1, False)
 
     def land(self):
         self.tell(None)

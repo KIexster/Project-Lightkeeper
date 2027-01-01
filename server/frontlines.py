@@ -423,6 +423,12 @@ class FrontLines(Fights):
         """He has hit something that is not an enemy. Whether it belongs to the task."""
         return bool(self.task and self.joined and not self.session.combat.dead and self.task.hit(self.session, eid))
 
+    @property
+    def ball(self):
+        """The bomb that he carries or has thrown (frontbombs.py), or None."""
+        bombs = getattr(self.task, "bombs", None)
+        return bombs and bombs.of(self.session)
+
     def drop(self):
         """Nothing is left to do here."""
         if self.task:

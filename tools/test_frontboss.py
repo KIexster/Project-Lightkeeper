@@ -11,21 +11,21 @@ import frontboss  # noqa: E402
 import frontlines  # noqa: E402
 import steps  # noqa: E402
 
-DEVIL, PLACE = 10020207, 100202
-SCRIPT, SERVITOR = "JSM_Frontline_station_Boss_01", "Common_Fallen_Servitor_Default_Elite"
+SERVITOR = "Common_Fallen_Servitor_Default_Elite"
 
 
-@unittest.skipUnless(steps.level(SCRIPT), "its level script is missing: run Prepare again")
-class Devil(test_frontlines.Players):
-    PLACE = PLACE
+@unittest.skipUnless(all(map(steps.level, frontboss.BOSSES)), "their level scripts are missing: run Prepare again")
+class Boss(test_frontlines.Players):
+    NUMBER, PLACE = None, None
 
     def setUp(self):
         super().setUp()
         self.ana = self.player("1")
         self.made = []
         self.watch(self.ana)
-        self.ana.frontlines.open(DEVIL)
-        self.ana.position = tuple(frontlines.event(DEVIL)["position"])
+        self.ana.frontlines.open(self.NUMBER)
+        self.ana.position = tuple(frontlines.event(self.NUMBER)["position"])
+        self.script = frontlines.event(self.NUMBER)["etsName"]
         self.wait()
 
     def watch(self, one):
@@ -37,6 +37,10 @@ class Devil(test_frontlines.Players):
             return eid
         one.create_in_space = made
 
+    def there(self, kind, one=None):
+        """What the client of a player has of this kind."""
+        return [eid for who, what, _, eid in self.made if who is (one or self.ana) and what == kind and eid in who.guids]
+
     def wait(self, ticks=3):
         for _ in range(ticks):
             self.tick()
@@ -46,32 +50,37 @@ class Devil(test_frontlines.Players):
         return self.ana.frontlines.front.task
 
     def boss(self):
-        prefab = frontboss.BOSSES[SCRIPT][0]
+        prefab = frontboss.BOSSES[self.script][0]
         boss, = [enemy for enemy in self.ana.frontlines.alive() if enemy.prefab_id == prefab]
         return boss
 
-    def servitors(self):
-        return [enemy for enemy in self.ana.frontlines.alive() if enemy.prefab_id == SERVITOR]
-
     def part(self):
         return self.ana.monsters[self.boss().eid] / self.ana.full[self.boss().eid]
-
-    def beams(self, one=None):
-        return [eid for who, kind, _, eid in self.made if who is (one or self.ana) and kind == "LinkEffectMgrEntity" and eid in who.guids]
 
     def strike(self):
         self.ana.damage(self.boss().eid, {}, 1e9)
         self.wait()
 
-    def test_everybody_comes_once(self):
-        things = steps.level(SCRIPT)
-        names = [fights.name(thing) for thing in things.values() if thing["Type"] in ("Monster", "BatchSpawn")]
-        for name in names:
-            used = [pattern for part in frontboss.BOSSES[SCRIPT][1] for pattern in (*part.step.foes, part.guards) if pattern and frontboss.re.fullmatch(pattern, name)]
+    def everybody_comes_once(self):
+        parts = frontboss.BOSSES[self.script][1]
+        for name in [fights.name(thing) for thing in steps.level(self.script).values() if thing["Type"] in ("Monster", "BatchSpawn")]:
+            used = [pattern for part in parts for pattern in (*part.step.foes, part.guards, part.bomb) if pattern and frontboss.re.fullmatch(pattern, name)]
             self.assertEqual(len(used), 1, name)
-        for part in frontboss.BOSSES[SCRIPT][1]:
-            if part.to:
-                self.assertEqual(len(self.task.point(part.to)), 3)
+        for name in [name for part in parts for name in part.to]:
+            self.assertEqual(len(self.task.point(name)), 3)
+
+
+class Devil(Boss):
+    NUMBER, PLACE = 10020207, 100202
+
+    def servitors(self):
+        return [enemy for enemy in self.ana.frontlines.alive() if enemy.prefab_id == SERVITOR]
+
+    def beams(self, one=None):
+        return self.there("LinkEffectMgrEntity", one)
+
+    def test_everybody_comes_once(self):
+        self.everybody_comes_once()
 
     def test_twice_his_servitors_protect_him(self):
         self.assertEqual((self.part(), self.servitors(), self.boss().immune), (1.0, [], False))
@@ -99,7 +108,7 @@ class Devil(test_frontlines.Players):
         ben.position = self.ana.position
         self.wait()
         self.assertEqual(len(self.beams(ben)), 3)
-        links = [link["Property"] for thing in steps.level(SCRIPT).values() if thing["Type"] == "LinkEffectMgrEntity" and fights.name(thing) in ("连线特效1", "连线特效2", "连线特效3")
+        links = [link["Property"] for thing in steps.level(self.script).values() if thing["Type"] == "LinkEffectMgrEntity" and fights.name(thing) in ("连线特效1", "连线特效2", "连线特效3")
                  for link in thing["Property"]["linkEffectDataList"]]
         ends = {link[end] for link in links for end in ("selectStartEntityKey", "selectEndEntityKey")}
         for one in (self.ana, ben):
@@ -110,6 +119,87 @@ class Devil(test_frontlines.Players):
         self.wait()
         self.assertEqual((len(self.servitors()), self.boss().immune), (3, True))
         self.assertAlmostEqual(self.part(), 0.7)
+
+
+class Gurom(Boss):
+    NUMBER, PLACE = 10030261, 100302
+
+    def bearers(self):
+        return list(self.task.living(self.ana.frontlines.alive())[0].values())
+
+    def take(self, one):
+        bomb = self.task.bombs.of(one)
+        one.position = bomb.spot
+        one.frontlines.use(bomb.eid)
+        return bomb
+
+    def generator(self, one):
+        eid, = self.task.targets[one][1]
+        return eid
+
+    def test_everybody_comes_once(self):
+        self.everybody_comes_once()
+
+    def test_a_bomb_breaks_each_generator(self):
+        ben = self.player("2")
+        self.watch(ben)
+        ben.position = self.ana.position
+        self.wait()
+        for least, thrower, other in ((0.7, self.ana, ben), (0.35, ben, self.ana)):
+            self.strike()
+            self.assertAlmostEqual(self.part(), least)
+            self.assertEqual((self.boss().immune, len(self.bearers()), self.task.bombs), (True, 2, None))
+            self.assertTrue(thrower.frontlines.hit(self.generator(thrower)))  # shots do nothing to it
+            self.wait()
+            self.assertTrue(self.boss().immune)
+            fallen = self.bearers()[0]
+            self.ana.damage(fallen.eid, {}, 1e9)
+            self.wait()
+            self.assertEqual(self.task.bombs.spot, tuple(fallen.pos))
+            self.assertEqual([len(self.there("InteractMissileEntity", one)) for one in (self.ana, ben)], [1, 1])  # each has his own
+            bomb = self.take(thrower)
+            self.assertTrue(bomb.own)
+            self.assertIs(thrower.thrown(bomb.eid), bomb)
+            self.assertIsNone(other.thrown(bomb.eid))
+            bomb.fly((0.0, 0.0, 0.0))
+            x, y, z = bomb.home
+            bomb.land((x + 3, y + 1, z))  # it hits nothing
+            self.assertTrue(self.boss().immune)
+            self.assertEqual(bomb.spot, (x + 3, y, z))
+            held = self.take(other)
+            self.take(thrower)
+            bomb.fly((0.0, 0.0, 0.0))
+            bomb.land((0.0, 0.0, 0.0), self.generator(thrower))
+            self.wait()
+            self.assertEqual((self.boss().immune, self.task.bombs, held.own, bomb.own), (False, None, None, None))
+            self.assertEqual([self.there(kind, one) for one in (self.ana, ben) for kind in ("InteractMissileEntity", "Destructible")], [[]] * 4)
+        self.strike()
+        self.assertIsNone(self.ana.frontlines.front.task)
+        self.assertEqual(self.ana.frontlines.alive(), [])
+
+    def test_who_has_the_bomb_dies_or_goes(self):
+        self.strike()
+        self.ana.damage(self.bearers()[0].eid, {}, 1e9)
+        self.wait()
+        bomb = self.take(self.ana)
+        self.ana.combat.dead = True
+        self.wait(1)
+        self.assertEqual((bomb.own, bomb.spot), (None, self.task.bombs.spot))
+        self.ana.combat.dead = False
+        late = self.player("2")
+        late.position = self.ana.position
+        self.wait()
+        self.take(self.ana)
+        self.take(late)
+        self.go_away(self.ana)
+        self.assertIsNone(bomb.own)
+        self.ana = late
+        self.wait()
+        bomb = self.task.bombs.of(late)
+        self.assertTrue(bomb.own)
+        bomb.land((0.0, 0.0, 0.0), self.generator(late))
+        self.wait()
+        self.assertFalse(self.boss().immune)
 
 
 if __name__ == "__main__":

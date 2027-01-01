@@ -137,14 +137,13 @@ The other tasks (mines, those of the bosses) are not done yet.
 
 ## The bosses: what their scripts have and we do not use yet
 
-Except for the Devil Shank (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
+Except for the Devil Shank and Gur'om (below), each of them is there from the beginning, waves come to his help, and he dies. The scripts have more. Searched the web three times for their names and for the title of
 the fight, "Cull the Leader" (2026-12-31), found nothing. The texts are in the order that they seem to have; the script does not say it, and never how much health
 he has left when something begins. Sorted by how much work it looks like, the least first.
 
 | Fight | Its texts | Its things that are not used | What we have for it |
 |---|---|---|---|
 | 10020307 Kiiros-6 | "Transport the Power Cell to disable the barrier and get a Scorch Cannon.", "Pick up a Scorch Cannon and defeat Kiiros-6.", "Defeat Kiiros-6.", message "The boss's shield is broken." | Shanks that leave a battery (`Strike2Ball`; the Heavy Shank three), its socket, the barrier (`罩子`, a `SceneModelEffect`), three cannons (`闪点火箭筒`) | `frontbatteries.py`, the cannons of the raids |
-| 10030261 Gur'om, the Towering | "Defeat Gur'om, the Towering." (three times), between them twice "Throw bombs to destroy the shield generator." | two bombs (`格纳库熔渣`, "Pick Up Bomb"), two generators (`护罩生成装置`) with an explosion each | `batteries.py` and `orbs.py` (carry and throw) |
 | 10030161 Urusius, Overloaded Terminus | "Defeat Urusius, Overloaded Terminus." (three times), between them twice "Pick up the Arc Cranium and use it to destroy Urusius's nodes." | four Arc Craniums (`电弧颅骨`), eight nodes (`L1vex节点`), beams | the Cranium of `trials.py`, things to destroy of `fronttasks.py` |
 | 10020161 Vathaal, Abettor | "Capture the Hive rift and destroy the ritual crystals.", "Head to the high-up spell array to conduct the ritual.", "Use the ritual sword to defeat Vathaal, Abettor.", "Defeat Vathaal, Abettor." (twice), message "The boss's shield has been destroyed." | four places to hold (left, right, middle, in the air), nine crystals in three rows, seven platforms, nine swords (`邪魔族刀剑`) | places and crystals of `fronttasks.py`, the sword of `crota.py`; the platforms are new |
 | 10030307 a Bracus | "Shoot the tank to detonate it and destroy the Cabal's device.", "Wait for the right moment, then use the device to blow the Cabal leader's shield.", "Defeat the boss." (twice), messages "Defeat the Decurion to acquire a Cabal bomb.", "The boss's shield has been destroyed." | four Decurions, four bombs, four containers with a trap each, a tank to shoot, four areas that explode after a warning | carrying a bomb; containers, tank and areas are new |
@@ -156,6 +155,12 @@ others but 10030307. What it was for is not known.
 hurts him, and a beam goes from each to him. Ours: that the Servitors come at 70 % and at 35 % of his health, numbers 1 to 3 first and then 4 to 6 (the script numbers them and
 the beams alike), that he goes to the left and then to the right meanwhile ("to the left", "to the right" in the script), and which helpers come when. Not done: the four
 guerrillas with their ways, the two skiffs, and the way for a retreat.
+
+**Gur'om, the Towering** (10030261, `server/frontboss.py`, `server/frontbombs.py`): the boss, a shield generator, the boss, the other generator, the boss. While the generator
+stands nothing hurts him. Two soldiers come who are in the script by themselves; where the first of them dies lies a bomb ("Pick Up Bomb"), the slag of the strikes, and thrown at
+the generator it breaks that. Shots do nothing to it. Ours: 70 % and 35 %, that these soldiers have the bomb (the script puts both bombs at the generators, and nothing says who
+brings them), that everybody has a bomb of his own, the model of the generator (the script names none; it is that of the overload stabilizer, at which slag is thrown in a strike),
+which groups come when, and that he goes to the generator that protects him, over the points of the script there. Not done: the explosion of a generator, the lamps and projections.
 
 **Beams** (`server/frontbeams.py`): a `LinkEffectMgrEntity` names two things by their keys. The client waits until both are there and takes the beam away when one of them dies
 (`LinkEffectMgrEntity.UseWaitAttachDataSet`, `_OnEntityInDeathState`), so the server only says that there is one, and gives enemies the key that they have in the script.

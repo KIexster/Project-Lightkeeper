@@ -91,8 +91,8 @@ def of(lines, script, race="Fallen"):
     if script == "JSM_Frontline_campus_03" and steps.level(script):
         import fronttransport  # which needs this file itself
         return fronttransport.Transport(lines.front, race)
-    if script == "JSM_Frontline_station_Boss_01" and steps.level(script):
-        import frontboss
+    import frontboss  # which needs this file itself
+    if script in frontboss.BOSSES and steps.level(script):
         return frontboss.Boss(lines.front, script, race)
     if script in PLANS and steps.level(script):
         return Plan(lines.front, script, race)

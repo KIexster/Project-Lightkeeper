@@ -122,7 +122,8 @@ played in the game on 2026-12-30: the Chalice, the swords and the blows with rea
   - **From the preview pictures** (one each 10 seconds): the line counts down. It says 20 and then 10 in two videos, and 23 is the highest seen. Ten seconds
     before the "20" it is not there. So it takes 23 to 30 seconds, and it comes within some 10 seconds after the shield has broken.
   - **From the client**: it shows the line (`MessageData` gt02074) for 30 seconds, measured in the game: still there after 29.0, gone after 30.2. So 30 it is.
-    Live has the number beside it; `ShowTipsByMessageID` shows only the text, so here the number is in the line on the left.
+    Live has the number beside it; `ShowTipsByMessageID` shows only the text, so here it is the clock of the line on the left. The text stays for its 30 seconds,
+    also when the Oversoul is dead before.
   - **Ours**: 5 seconds until it comes, and that his shield is up again when its time is over (35 seconds). One player alone has 60: his light is gone with the sword, so he has to fill the Chalice first.
     Crota's shield stays down until he has killed it, and then the 35 seconds to hurt him begin again.
     The line on the left, which says whether one can hurt it, and for how long it is still there.

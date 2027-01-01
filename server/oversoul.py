@@ -15,13 +15,14 @@ COMES, KILLS, ALONE = 5.0, 30.0, 60.0  # seconds after he can be hurt; until it 
 OPEN = COMES + KILLS  # so long Crota can be hurt. Ours
 FLEES = 0.15  # so much of his bar is left when he goes, in three videos of the live game (docs/crota.md)
 MESSAGE, NODE = "gt02074", lines.ALONE + "Oversoul"  # MessageData: "The Oversoul has appeared."
+SHOOT, FILL = "Shoot the Oversoul!", "Only the Chalice's light hurts the Oversoul. Fill it!"  # each in a node of its own: the client keeps the text of a node
 
 
 class Oversoul:
     """For the team of a duel (crota.Duel). who: its prefab, its place and where it looks."""
     def __init__(self, duel, who):
         self.duel, self.session, self.who = duel, duel.session, who
-        self.eid, self.ends, self.seconds, self.told = None, 0.0, 0.0, {}  # told: player -> what his line says
+        self.eid, self.ends, self.seconds, self.told = None, 0.0, 0.0, {}  # told: player -> the text of his line
 
     def after(self, seconds):
         """Crota can be hurt in so many seconds."""
@@ -60,18 +61,19 @@ class Oversoul:
                 self.duel.rise()
             return
         for player in session.crew.members():
-            self.tell(player, "Shoot the Oversoul!" if player in self.duel.cup.lit else "Only the Chalice's light hurts the Oversoul. Fill it!", int(left) + 1)
+            self.tell(player, SHOOT if player in self.duel.cup.lit else FILL, left)
         session.later(0.5, session.step, functools.partial(self.watch, eid))
 
     def tell(self, player, text, left):
-        known = self.told.get(player)
-        if known == (text, left):
-            return
-        self.told[player] = text, left
-        if known and known[0] == text:
-            player.crew.later(strikes.progress, player, NODE, left, int(self.seconds))
-        else:
-            player.crew.later(strikes.objective, player, NODE, "The Oversoul", text, left, int(self.seconds))
+        """The client counts the seconds by itself."""
+        if self.told.get(player) != text:
+            self.quiet(player)
+            self.told[player] = text
+            player.crew.later(functools.partial(strikes.objective, player, NODE + text[0], "The Oversoul", text, 0, 1, False, seconds=left))
+
+    def quiet(self, player):
+        if text := self.told.pop(player, None):
+            player.crew.later(player.set_attr, player.avatar_id, ["Task_taskUIControlNodes", NODE + text[0]], None)
 
     def shuts(self, monster, who):
         """Whether what he does to it does nothing."""
@@ -87,9 +89,8 @@ class Oversoul:
 
     def hush(self):
         self.eid = None
-        for player in self.told:
-            player.crew.later(player.set_attr, player.avatar_id, ["Task_taskUIControlNodes", NODE], None)
-        self.told = {}
+        for player in [*self.told]:
+            self.quiet(player)
 
     def leave(self):
         """It goes: the team is dead, or Crota has fled."""

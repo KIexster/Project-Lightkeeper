@@ -2169,12 +2169,14 @@ class Routes(unittest.TestCase):
 
     def oversoul(self, session, duel):
         """It comes while he can be hurt. Only the light hurts it, it kills the team at the end, and when Crota goes, it is there no more."""
+        import oversoul
         soul, health = duel.soul, session.monsters[duel.boss]
         for last in (False, True):
             soul.come()
             eid, hp = soul.eid, session.monsters[soul.eid]
             session.damage(eid, {}, 1e9)
             self.assertEqual(session.monsters[eid], hp)
+            self.assertEqual(soul.told[session], oversoul.FILL)
             if last:
                 break
             with patch.object(session.crew, "wipe") as wipe:
@@ -2186,6 +2188,12 @@ class Routes(unittest.TestCase):
             self.assertTrue(duel.holds(duel.boss))  # his shield is up again
             self.clashes(session, duel, duel.boss, 1)
         self.charge(session, duel.cup)
+        with patch.object(oversoul.strikes, "objective") as line:  # each text has a node of its own, with the time that is left
+            soul.watch(eid)
+            soul.watch(eid)
+            line.assert_called_once()
+            self.assertEqual((line.call_args.args[1], line.call_args.args[3]), (oversoul.NODE + "S", oversoul.SHOOT))
+            self.assertLessEqual(line.call_args.kwargs["seconds"], oversoul.ALONE)
         window = duel.window
         duel.close(window - 1)
         self.assertFalse(duel.holds(duel.boss))  # alone: it stays down meanwhile

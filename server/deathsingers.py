@@ -1,13 +1,15 @@
 """The sword of the Bridge and the Deathsingers in Crota's End. docs/crota.md
 
-The Deathsingers in the harder form (200607), for a team or one player: the runes, the locks, the Chalice, the choir.
+The Deathsingers, for a team or one player: the runes, the locks, the Chalice, the choir. This is the harder form (200607):
 
 A Knight with a rune over his head leaves it when he dies. Who carries it sees the same rune at a lock, among others, and shoots it: the lock opens.
 The first lock is that of the Chalice. Behind three others, in rooms, there are Wizards of the choir, whom only a sword hurts. After them Ir Yut can be hurt.
 
 From the level script: the Knights, the runes, the locks with three runes each, the doors, the rooms and who is in them. From videos and the wiki
 (issue 358): the order. In the live game all three Wizards have to die within ten seconds, by three players with three swords. Ours: one Wizard comes
-after the other without a clock, one player at a time has a rune or the sword, a mark shows him the lock, and a wrong rune costs nothing."""
+after the other without a clock, one player at a time has a rune or the sword, a mark shows him the lock, and a wrong rune costs nothing.
+
+In the normal form (200603) each of the four chains of the Chalice has one rune, and its Knight; each room has only the right rune."""
 import itertools
 import math
 import random
@@ -86,7 +88,8 @@ def story(plan, things):
     """The fights without those who belong to the song, and the song before Ir Yut's fight."""
     plan = crota.ir_yut(plan)
     boss = next(at for at, step in enumerate(plan) if step.get("enemies") and step["enemies"][0][0] == crota.WIZARD)
-    crew = {kind: [enemy for step in plan for enemy in step.get("enemies", ()) if enemy[0] == kind] for kind in (KNIGHT, crota.BEARER)}
+    crew = {kind: [enemy for step in plan for enemy in step.get("enemies", ()) if enemy[0] == kind] or [  # the list of the normal form leaves them out
+        (kind, tuple(missions.place(thing)), missions.turn(things, thing)) for thing in things.values() if thing.get("PrefabID") == kind] for kind in (KNIGHT, crota.BEARER)}
     steps, skipped = [], False
     for step in plan[:boss]:
         if "enemies" in step:
@@ -183,33 +186,42 @@ class Blade(Sword):
         self.lay(self.home)
 
 
-class Gatekeepers:
-    """The last of them on the Bridge. Whoever touches the Chalice makes the whole team Enlightened, and then everybody can take a sword."""
-    NODE = "crotaSwords"  # the line on the left of the screen; each text has a number behind it
+class Told:
+    """What stands on the left of the screen in a part of the raid: each player sees what he can do next. Ours"""
+    NODE, TITLE, told = "crotaSwords", "The Bridge", None  # told: player -> what he sees
 
-    def __init__(self, session, cup, spot, relics, guards):
-        self.session, self.script = session, missions.script(session.dungeon)
-        self.cup = crota.Chalice(session, cup)
-        self.cup.lay(spot)
-        self.blades = [Blade(self, relic, tuple(missions.place(self.script[relic]))) for relic in relics[:max(1, len(session.crew.members()))]]
-        self.left = {self.bring(guard) for guard in guards}
-        self.total, self.told, self.nodes = len(self.left), {}, {}  # told: player -> what stands on his screen; nodes: -> in which node
-        self.watch()
+    def watch(self):
+        """What they have and what is there change in many places, so this looks by itself."""
+        if self.told is None:
+            self.told, self.nodes = {}, {}  # nodes: player -> the node of his line
+        for player in self.session.crew.members():
+            text, done, total = self.next(player)
+            if self.told.get(player) != (text, done):
+                self.hush(player)
+                self.told[player], self.nodes[player] = (text, done), f"{self.NODE}{next(numbers)}"  # the client does not show another text in the same node
+                strikes.objective(player, self.nodes[player], self.TITLE, text, done, total)
+        self.session.later(0.5, self.session.step, self.watch)
 
     def hush(self, player):
         """His line goes."""
         if node := self.nodes.pop(player, None):
             player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", node], None)
 
-    def watch(self):
-        """Each of them sees what he can do next (ours). The light and the swords change in many places, so this looks by itself."""
+    def quiet(self):
         for player in self.session.crew.members():
-            text, done, total = self.next(player)
-            if self.told.get(player) != (text, done):
-                self.hush(player)
-                self.told[player], self.nodes[player] = (text, done), f"{self.NODE}{next(numbers)}"  # the client does not show another text in the same node
-                strikes.objective(player, self.nodes[player], "The Bridge", text, done, total)
-        self.session.later(0.5, self.session.step, self.watch)
+            self.hush(player)
+
+
+class Gatekeepers(Told):
+    """The last of them on the Bridge. Whoever touches the Chalice makes the whole team Enlightened, and then everybody can take a sword."""
+    def __init__(self, session, cup, spot, relics, guards):
+        self.session, self.script = session, missions.script(session.dungeon)
+        self.cup = crota.Chalice(session, cup)
+        self.cup.lay(spot)
+        self.blades = [Blade(self, relic, tuple(missions.place(self.script[relic]))) for relic in relics[:max(1, len(session.crew.members()))]]
+        self.left = {self.bring(guard) for guard in guards}
+        self.total = len(self.left)
+        self.watch()
 
     def next(self, player):
         text = ("Kill the last Gatekeepers. Only a sword hurts them." if self.held_by(player) else "Take a sword from a pedestal." if player in self.cup.lit else
@@ -257,8 +269,7 @@ class Gatekeepers:
         for blade in self.blades:
             blade.drop()
         self.cup.leave()
-        for player in self.session.crew.members():
-            self.hush(player)
+        self.quiet()
 
 
 class Crossing(Gatekeepers):
@@ -276,7 +287,6 @@ class Crossing(Gatekeepers):
         for key in self.stands:
             session.acts.set(key, {})
         self.safe = {}  # a bearer -> where the script has him
-        self.told, self.nodes = {}, {}  # player -> what stands on his screen, and in which node
         self.more()
         self.watch()
         if team > 1:
@@ -382,8 +392,10 @@ class Crossing(Gatekeepers):
                 self.session.remove_entity(eid)
 
 
-class Song(Sword):
+class Song(Sword, Told):
     """For the team of a session. It is in the place of crota.Duel (courses.Acts.duel), and answers the same questions."""
+    TITLE = "The Deathsingers"
+
     def __init__(self, session, crew):
         self.session, self.script = session, missions.script(session.dungeon)
         self.cup = crota.Chalice(session, next(key for key, thing in self.script.items() if thing["Type"] == crota.CUP))
@@ -399,12 +411,36 @@ class Song(Sword):
         for lock in [gate, *rooms]:
             for key in (*lock["chains"], *lock["doors"]):
                 session.acts.set(key, crota.OPENED if key in lock["doors"] else None)
+        # The normal form: each chain at the gate has a rune of its own, {the key of the rune: which one}. They show all the time
+        self.signs = dict(zip(gate["shots"], random.sample(crota.RUNES, len(gate["shots"])))) if len(gate["shots"]) == len(gate["chains"]) else {}
+        for key, rune in self.signs.items():
+            crota.show_rune(session.acts, key, rune, False)
+        self.total = self.locked()
         self.call()
+        self.watch()
+
+    def locked(self):
+        return len(self.rooms) + max(0, len(self.signs) - 1)
+
+    def next(self, player):
+        if self.holding and self.carrier is player:
+            text = "Shoot your rune at the marked lock."
+        elif self.own and self.holder is player:
+            text = "Kill the Wizard of the choir. Only the sword hurts her."
+        elif self.rune and not self.holding:
+            text = "Take the rune."
+        elif self.singer and self.sword and not self.own:
+            text = "Take the sword." if player in self.cup.lit else "Lift the Chalice, wait for its light, then take the sword."
+        elif self.singer and not self.sword:
+            text = "Kill the Knight who carries a sword."
+        else:
+            text = "Kill the Knight with the rune." if self.rooms and not self.rune and not self.singer else "Protect the one who carries it."
+        return text, self.total - self.locked() - bool(self.singer), self.total
 
     # ---- the rune ----
     def call(self):
         """The next Knight with a rune."""
-        self.index = random.choice(crota.RUNES)
+        self.index = random.choice(list(self.signs.values()) or crota.RUNES)
         knight = self.knights.pop(0)
         self.knights.append(knight)
         self.bring(knight)
@@ -419,6 +455,10 @@ class Song(Sword):
     def reveal(self):
         """He carries it: the lock shows its runes, and a mark."""
         lock = self.rooms[0]
+        if self.signs:
+            for key, rune in self.signs.items():
+                self.shots[crota.show_rune(self.session.acts, key, rune, rune == self.index)] = rune
+            return
         places = random.sample(lock["shots"], min(3, len(lock["shots"])))
         others = random.sample([rune for rune in crota.RUNES if rune != self.index], len(places) - 1)
         for key, rune in zip(places, [self.index, *others]):
@@ -427,7 +467,7 @@ class Song(Sword):
 
     def hide(self):
         for key in self.rooms[0]["shots"]:
-            self.session.acts.set(key, crota.GONE)
+            self.session.acts.set(key, {"GuideUI_visible": 0} if key in self.signs else crota.GONE)
         self.shots = {}
 
     def shot(self, thing):
@@ -437,8 +477,16 @@ class Song(Sword):
         if self.shots[thing] != self.index:
             self.session.entity_call("RuneHitFailure", eid=thing)
             return True
+        opened = next((key for key, rune in self.signs.items() if rune == self.index), None)
+        self.signs.pop(opened, None)
         self.hide()
         self.spend()
+        if opened:
+            spots = {key: missions.place(self.script[key]) for key in (opened, *self.rooms[0]["chains"])}
+            self.session.acts.set(min(self.rooms[0]["chains"], key=lambda key: math.dist(spots[key], spots[opened])), crota.GONE)
+        if self.signs:
+            self.call()
+            return True
         lock = self.rooms.pop(0)
         for key in (*lock["chains"], *lock["doors"]):
             self.session.acts.set(key, crota.GONE)
@@ -463,6 +511,7 @@ class Song(Sword):
         if self.singer and not self.sword:
             bearer = self.bearers.pop(0)
             self.bearers.append(bearer)
+            self.safe = tuple(bearer[1])
             self.bring(bearer)
 
     def gone(self, enemy):
@@ -470,7 +519,7 @@ class Song(Sword):
         if enemy.prefab_id == KNIGHT and not self.rune and not self.singer and self.rooms:
             self.lay_rune(tuple(enemy.pos))
         elif enemy.prefab_id == crota.BEARER and self.singer and not self.sword:
-            self.lay(tuple(enemy.pos))
+            self.lay(tuple(enemy.pos), self.safe)
         elif enemy.eid == self.singer:
             self.singer = None
             self.drop()
@@ -516,3 +565,4 @@ class Song(Sword):
         self.drop()
         self.spend()
         self.cup.leave()
+        self.quiet()

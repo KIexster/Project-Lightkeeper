@@ -555,6 +555,19 @@ class Characters(Case):
             one.failed("tick: ", e)
         self.assertEqual(["Traceback" in line for line in lines], [True, False, False, False, True])
         self.assertIn("1000 times", lines[3])
+        for n in range(2 * gate.KINDS):  # he may write what he likes into the error
+            try:
+                raise ValueError(n)
+            except ValueError as e:
+                one.failed("", e)
+        self.assertLessEqual(len(one.failures), gate.KINDS + 1)
+        one.failures.clear()
+        one.log = lambda line: False  # no line left for him: it is still to be written
+        try:
+            {}.get([])
+        except TypeError as e:
+            one.failed("", e)
+        self.assertEqual(one.failures, {})
         again = gate.GateSession(one.proto, one.addr, b"other!")  # a new session of his begins no new count
         again.log = lines.append
         try:

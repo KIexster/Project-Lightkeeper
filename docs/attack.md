@@ -78,3 +78,4 @@ three times and cost 30 minutes instead of 1.
 **What `odd` also left behind.** 513 of its 524 errors were one and the same: `Weapon.OnSetWeapon` kept whatever the client sent as the slot of the weapon in the hands, and the
 tick of that player then failed on it some ten times a second, with a whole traceback in the log each time. It hit nobody else. Only the slots that real games send are
 taken now, and one kind of error is written whole once, then as one line at the 10th, the 100th time and so on (`GateSession.failed`).
+`odd` played again with that and without a limit of lines: 0 failed ticks, each other kind of nonsense once in the log, and no call but the arrival took more than 0.1 s.

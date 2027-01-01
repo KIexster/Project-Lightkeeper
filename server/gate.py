@@ -350,6 +350,7 @@ PLACES_OF_ALL = 200  # of all guests together; a full server has some 60 players
 SILENT, SILENT_NEW = 120, 20  # seconds until a session that says nothing ends; the second for a guest who has not come in with a character
 OPENS, OPENS_IN = 10, 30.0  # new sessions of one guest, in so many seconds
 LINES, LINES_A_SECOND = 400, 20  # of one guest in the log
+KINDS = 300  # of errors of one guest that are told apart
 LINE = 4000  # characters of one of them
 SLOW = 0.05  # seconds that one call may take before the log says so
 
@@ -486,8 +487,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if guest:
             msg = str(msg)[:LINE]
             if not share(guest).line():
-                return
+                return False
         LOGF(f"[gate {self.name}] {msg}")
+        return True
 
     def failed(self, where, e):
         """An error of ours in the log: whole at the first time, then one line at the 10th, the 100th and so on. One bad value can fail at every tick."""
@@ -495,11 +497,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             guest = getattr(self.addr, "guest", None)
             self.failures = share(guest).failures if guest else collections.Counter()  # his, whatever session it is
         *_, (place, line) = traceback.walk_tb(e.__traceback__)
-        key = where, type(e).__name__, place.f_code.co_filename, line
+        key = where, type(e).__name__, place.f_code.co_filename, line, str(e)[:80]
+        if len(self.failures) >= KINDS and key not in self.failures:
+            key = "other"
         self.failures[key] += 1
         times = self.failures[key]
         if times == 1:
-            self.log(f"{where}error {type(e).__name__}: {e}\n{''.join(traceback.format_exception(e))}")
+            if self.log(f"{where}error {type(e).__name__}: {e}\n{''.join(traceback.format_exception(e))}") is False:  # too many lines of his just now
+                del self.failures[key]
         elif str(times).strip("0") == "1":
             self.log(f"{where}error {type(e).__name__} in {os.path.basename(place.f_code.co_filename)}:{line}, {times} times now")
 

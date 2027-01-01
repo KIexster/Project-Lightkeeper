@@ -490,7 +490,14 @@ class FrontLines(Fights):
         if prize and (not prize.get("conditionID") or self.session.conditions.unlocked(prize["conditionID"])):  # from team level 46 on
             self.chosen[eid] = kind
 
+    def touched(self, eid):
+        """A laser of the task has touched him (cs_TriggerInTrap)."""
+        if self.task:
+            self.task.touched(self.session, eid)
+
     def use(self, eid):
+        if self.task and self.joined and not self.session.combat.dead:
+            self.task.use(self.session, eid)
         if eid not in self.boxes:
             return
         (number, _), times = self.boxes.pop(eid), 1

@@ -1,7 +1,7 @@
 """What there is to do in a fight of the Front Lines besides defeating everybody (docs/frontlines.md, "The tasks").
 
 The game's own texts name the task of every fight (the nodes of its level script, TID_ETS_<script>_NOD), and what it needs stands in the level
-script. In which order things happen is what the texts say. So far there are places to hold, and things to destroy."""
+script. In which order things happen is what the texts say. So far there are places to hold, things to destroy, and terminals that switch off lasers."""
 import itertools
 import math
 import re
@@ -19,6 +19,8 @@ CONTEST, DISABLED = 2, 0  # UConst.OccupyStatus: enemies are there as well; Stat
 FLASH = 22  # TaskTypeEnum.FlashEventTask: in the open world the client shows an objective of the Front Lines only with this type, while Task_specialTopTask is the same
 AWHILE = 2.0  # seconds
 GUARDS, TASK, DONE = range(3)
+RAY_ON, VOLTAGE, EVERY = 2, 150.0, 0.5  # Status_state; what a laser costs, how often (seconds): ours, like the high voltage of a strike (courses.py)
+NEAR = 6.0  # metres from a terminal; ours, the client shows the button from 3
 # What the texts of a fight are, as the keys of its nodes. guards: first those who are there; without it the place can be taken at once. task: to hold it.
 # after: the others only come when he has it, and last: the last of them. Without these two they come while he takes it
 HOLDS = {
@@ -29,12 +31,14 @@ HOLDS = {
 
 
 class Step(typing.NamedTuple):
-    """A part of a fight. It is over when all of its enemies are defeated, what has to break is broken and the place is taken."""
+    """A part of a fight. It is over when all of its enemies are defeated, what has to break is broken, the place is taken and the terminal is used."""
     text: str  # the node with the text
     foes: tuple = ()  # its waves: each is what the names of the groups are like
     shoot: tuple = ()  # what has to be destroyed, one row after the other: the names, with that of the group they are in
     hold: str = ""  # the name of a place to take
     look: str = ""  # what else there is to see (SceneModelEffect): what the names are like
+    use: str = ""  # the name of a terminal that can be used when the enemies are defeated
+    off: str = ""  # the lasers that it switches off: what their names are like. They are on from the beginning of the fight
 
 
 # Fights that go step by step. Which groups and things belong together is what their numbers say. Ours: where a text leaves it open (docs/frontlines.md)
@@ -57,7 +61,12 @@ PLANS = {
         Step("r3aZ8jwXgFkbPjDTK799dc", ("Head欧格|欧格[左右]侧|欧格中央", "前线虫瘤_1|欧格半血补怪."))),
     "JSM_Frontline_icefield_06": (  # "Summoning Ritual"
         Step("SXR42YnkmgcViXE5jfFp53", ("侍僧.|巫师.|Hive初始.",), ("第一排/水晶.", "第二排/水晶.", "第三排/水晶.")),
-        Step("HRkSyovLbuVEh4QtKEHQfN", ("前线邪卫",)))}
+        Step("HRkSyovLbuVEh4QtKEHQfN", ("前线邪卫",))),
+    "JSM_Frontline_icefield_05": (  # "Laser Lockdown". Ours: which terminal has which lasers, but for the front door. So everyone can get to the next one
+        Step("KpjXrKjbmxgKjsnMFUYfGh", ("敌人初始|外部魔眼",)), Step("remysyTy8Y3WyGg6zgRSqS", use="外部交互物", off="激光正门.*"),
+        Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人下层|下层魔眼",), use="下层交互物", off="激光一楼.*"),
+        Step("NWDCFQtHRPQZ9a5eHqtnum", ("hive|左侧魔眼",), use="左侧交互物", off="激光二楼门.*"),
+        Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人二层|二层魔眼",), use="二层交互物", off="激光二楼窗户"))}
 numbers = itertools.count(1)
 
 
@@ -220,6 +229,12 @@ class Hold:
     def hit(self, session, eid):
         return False
 
+    def use(self, session, eid):
+        pass
+
+    def touched(self, session, eid):
+        pass
+
 
 class Plan(Hold):
     """A fight that goes step by step (PLANS)."""
@@ -228,6 +243,10 @@ class Plan(Hold):
         self.made, self.told, self.changed, self.asked, self.place = {}, {}, {}, set(), None
         self.key = self.thing = None
         self.scenery = {}  # session -> (space, [entities])
+        self.rays = {key: thing for key, thing in steps.level(script).items() if thing["Type"] == "GroupingRayTrap" and any(
+            step.off and re.fullmatch(step.off, fights.name(thing)) for step in self.steps)}  # those that are on
+        self.beams, self.again = {}, {}  # session -> (space, {entity: key}); session -> when a laser can hurt him once more
+        self.panels, self.used = {}, True  # session -> (space, the terminal)
         self.number, self.broken, self.targets = -1, set(), {}  # targets: session -> (space, {entity: its key in the script})
         self.go_on()
 
@@ -246,6 +265,7 @@ class Plan(Hold):
         self.rows = [row for pattern in step.shoot if (row := {key: thing for key, thing in things.items() if fights.fits(things, thing, pattern)})]
         if step.hold:
             self.key, self.thing = next((key, thing) for key, thing in things.items() if fights.name(thing) == step.hold)
+        self.used = not step.use
 
     def tick(self, now, alive, waiting, coming=False):
         step = self.steps[self.number]
@@ -255,7 +275,10 @@ class Plan(Hold):
                 self.taken = True
                 self.place.say({"Status_enabled": DISABLED, "GuideUI_visible": 0})
         self.show()
-        if (self.taken or not step.hold) and self.row is None and not (alive or waiting or coming):
+        self.lasers()
+        if not self.used and not (alive or waiting or coming):
+            self.terminal()
+        if self.used and (self.taken or not step.hold) and self.row is None and not (alive or waiting or coming):
             self.go_on()
         if not self.full:
             self.tell(self.steps[self.number].text)
@@ -290,6 +313,60 @@ class Plan(Hold):
                          "GuideUI_offset": [0, 1.0, 0], "maxhp": 1.0, "hp": 1.0, "camp": 3}
                 there[one.create_in_space("Destructible", props, frontlines.spot(self.script, thing))] = key
 
+    def ids(self, things, key):
+        x, _, z = things[key]["Edit"].get("localDirection") or (0.0, 0.0, 0.0)
+        return {"entityKey": key, "instanceID": key, "belongEtsName": self.script, "createTime": time.time(),
+                "rotation": [x, missions.turn(things, things[key]), z], "scale": things[key]["Edit"].get("localScale") or 1.0}
+
+    def lasers(self):
+        """Those that are still on, for everybody who is there and does not have them yet."""
+        import frontlines
+        things = steps.level(self.script)
+        for lines in self.front.people if self.rays else ():
+            one = lines.session
+            if lines.there() and self.beams.get(one, (None,))[0] != one.space_id:
+                self.beams[one] = one.space_id, {one.create_in_space("GroupingRayTrap", {
+                    **self.ids(things, key), "sunshinePrefabID": "FallenGroupRayTrapProto", "Status_state": RAY_ON}, frontlines.spot(self.script, thing)): key
+                    for key, thing in self.rays.items()}
+
+    def touched(self, session, eid):
+        """A laser has touched him. The client says it all the time while he is in it."""
+        space, there = self.beams.get(session, (None, {}))
+        now = time.monotonic()
+        if space == session.space_id and eid in there and now >= self.again.get(session, 0.0):
+            self.again[session] = now + EVERY
+            session.combat.wound(None, VOLTAGE, None)
+
+    def terminal(self):
+        """The terminal of this step, for everybody who is there and does not have it yet."""
+        import frontlines
+        things, step = steps.level(self.script), self.steps[self.number]
+        key, thing = next((key, thing) for key, thing in things.items() if fights.name(thing) == step.use)
+        for lines in self.front.people:
+            one = lines.session
+            if lines.there() and self.panels.get(one, (None,))[0] != one.space_id:
+                self.panels[one] = one.space_id, one.create_in_space("InteractEntity", {
+                    **self.ids(things, key), "charid": thing["Property"]["charid"], "materialIDOnCreate": "sm70332", "Status_state": strikes.READY, "Interact_enable": 1,
+                    "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 1.5, 0],
+                    **strikes.usable(thing["Interact"]["textMultiInteracts"], 0, None)}, frontlines.spot(self.script, thing))
+
+    def use(self, session, eid):
+        if self.full or self.used or self.panels.get(session) != (session.space_id, eid):
+            return
+        import frontlines
+        step = self.steps[self.number]
+        thing = next(thing for thing in steps.level(self.script).values() if fights.name(thing) == step.use)
+        if not session.position or math.dist(session.position, frontlines.spot(self.script, thing)) > NEAR:
+            return
+        self.used = True
+        gone = {key for key, ray in self.rays.items() if re.fullmatch(step.off, fights.name(ray))}
+        self.rays = {key: ray for key, ray in self.rays.items() if key not in gone}
+        for one, (space, there) in self.beams.items():
+            for eid in [eid for eid, key in there.items() if key in gone]:
+                del there[eid]
+                if one.space_id == space:
+                    one.remove_entity(eid)
+
     def hit(self, session, eid):
         space, there = self.targets.get(session, (None, {}))
         if space != session.space_id or eid not in there:
@@ -315,6 +392,10 @@ class Plan(Hold):
                 for eid in there:
                     one.remove_entity(eid)
         self.scenery = {}
+        for one, (space, eid) in self.panels.items():
+            if one.space_id == space:
+                one.remove_entity(eid)
+        self.panels = {}
         for one, (eid, space) in self.made.items():
             if one.space_id == space:
                 one.remove_entity(eid)
@@ -323,3 +404,8 @@ class Plan(Hold):
     def end(self):
         super().end()
         self.clear()
+        for one, (space, there) in self.beams.items():
+            if one.space_id == space:
+                for eid in there:
+                    one.remove_entity(eid)
+        self.beams = {}

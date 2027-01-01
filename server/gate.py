@@ -1288,6 +1288,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """An electric ray (GroupingRayTrap) has touched the player."""
         self.trove.hunt.touched(eid)
         self.crew.lead.acts.touched(self)
+        self.frontlines.touched(eid)
 
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
     def thrown(self, eid):

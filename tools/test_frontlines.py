@@ -31,7 +31,7 @@ class Alone(unittest.TestCase):
         self.session = simfight.session()
         self.session.spaceno, self.session.space_id = STATION, "space"
         self.session.filled = "space"
-        self.world, self.given, self.gone, self.made = {}, [], [], {}
+        self.world, self.given, self.gone, self.made, self.spots = {}, [], [], {}, {}
         self.session.set_attr, self.session.set_props = self.set_attr, self.set_props
         self.session.create_in_space = self.create
         self.session.remove_entity = self.gone.append
@@ -48,6 +48,7 @@ class Alone(unittest.TestCase):
     def create(self, cls, props, position, eid=None):
         eid = f"{cls}{next(self.numbers)}".encode()
         self.made[eid] = self.world[eid] = props
+        self.spots[eid] = position
         return eid
 
     def set_attr(self, eid, path, value, *rest):
@@ -571,12 +572,15 @@ class Tasks(Alone):
                 self.assertEqual(len(used), sum(thing["Type"] in ("Monster", "BatchSpawn") for thing in things.values()))  # everybody comes once
                 self.assertEqual(sum(fights.fits(things, thing, pattern) for thing in things.values() for step in plan for pattern in step.shoot),
                                  sum(thing["Type"] in fights.BREAKS for thing in things.values()))
+                self.assertEqual(sorted(step.use for step in plan if step.use), sorted(fights.name(thing) for thing in things.values() if plan[1].use and thing["Type"] == "InteractEntity"))
+                rays = [fights.name(thing) for thing in things.values() if thing["Type"] == "GroupingRayTrap"]
+                self.assertEqual(sorted(name for name in rays for step in plan if step.off and re.fullmatch(step.off, name)), sorted(rays))  # each goes out once
                 self.assertEqual(sum(bool(step.hold) for step in plan), sum(thing["Type"] == "OccupyPointPVE" for thing in things.values()))
                 for step in plan:
                     self.assertTrue(all(frontlines.groups(script, usual, pattern) for pattern in step.foes))
 
     def test_every_plan_can_be_won(self):
-        for space, number in ((100301, 10030103), (100301, 10030104), (100201, 10020102), (100201, 10020106)):
+        for space, number in ((100301, 10030103), (100301, 10030104), (100201, 10020102), (100201, 10020106), (100201, 10020105)):
             with self.subTest(number):
                 self.session.spaceno = space
                 self.mine.leave()
@@ -592,6 +596,9 @@ class Tasks(Alone):
                     task = self.mine.front.task
                     if task.place:
                         self.session.position = task.place.spot
+                    for _, panel in list(getattr(task, "panels", {}).values()):
+                        self.session.position = self.spots[panel]
+                        self.mine.use(panel)
                     for eid in self.aims()[:1]:
                         self.assertTrue(self.mine.hit(eid))
                         self.assertFalse(self.mine.hit(eid))
@@ -625,6 +632,42 @@ class Tasks(Alone):
                 if task.place:
                     self.session.position = task.place.spot
         self.assertTrue(all(eid in self.gone for eid in seen))
+
+    def test_lasers(self):
+        """A terminal comes when its Servitor is defeated, it works from near, and its lasers go out. The others stay, and hurt."""
+        self.session.spaceno = 100201
+        self.start(10020105)
+        self.wait()
+        task, hurt = self.mine.front.task, []
+        self.session.combat.wound = lambda who, amount, *rest: hurt.append(amount)
+
+        def rays():
+            return [eid for eid in self.made if eid.startswith(b"GroupingRayTrap") and eid not in self.gone]
+
+        def panel():
+            return next((eid for eid in self.made if eid.startswith(b"InteractEntity") and eid not in self.gone), None)
+        self.assertEqual((len(rays()), panel()), (7, None))
+        self.session.cs_TriggerInTrap(rays()[0])
+        self.session.cs_TriggerInTrap(rays()[0])
+        self.assertEqual(hurt, [fronttasks.VOLTAGE])  # the client says it all the time
+        self.session.cs_TriggerInTrap(b"another")
+        self.assertEqual(len(hurt), 1)
+        for left in (5, 3, 1, 0):
+            for _ in range(9):
+                if panel():
+                    break
+                self.kill()
+                self.wait()
+            terminal, x = panel(), self.spots[panel()]
+            self.session.position = (x[0] + 20, x[1], x[2])
+            self.mine.use(terminal)
+            self.assertFalse(task.used)
+            self.session.position = x
+            self.mine.use(terminal)
+            self.assertEqual(len(rays()), left)
+            self.wait()
+            self.assertIn(terminal, self.gone)
+        self.assertTrue(task.full)
 
     def test_beacon_after_beacon(self):
         self.session.spaceno = 100301

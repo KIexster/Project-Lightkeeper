@@ -1582,7 +1582,7 @@ class Prologue:
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if armed else None):
                         pass
-                    elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.frontlines.hit(monster) or self.crew.lead.mutated.hit(monster):
+                    elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.frontlines.hit(monster, armed) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if armed else None, self, hit.get(KEY_HIT_POS)):
@@ -1640,7 +1640,7 @@ class Prologue:
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
             closed = enemy.walker.closed if enemy.walker else self.crew.lead.acts.closed(monster)
-            mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
+            mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid) or {"weaponID": weapon, **self.frontlines.lent}  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             if not weak and not grenade and self.traits.usable and self.traits.kit.torso(monster):
                 amount, weak = amount * combat.weapon(weapon)[1].get("hitRatio", 1.0), True

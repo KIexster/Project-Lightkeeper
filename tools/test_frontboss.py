@@ -7,8 +7,10 @@ import unittest
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
 import test_frontlines  # noqa: E402
 import fights  # noqa: E402
+import combat  # noqa: E402
 import frontboss  # noqa: E402
 import frontlines  # noqa: E402
+import prologue  # noqa: E402
 import steps  # noqa: E402
 
 SERVITOR = "Common_Fallen_Servitor_Default_Elite"
@@ -21,7 +23,7 @@ class Boss(test_frontlines.Players):
     def setUp(self):
         super().setUp()
         self.ana = self.player("1")
-        self.made = []
+        self.made, self.spots = [], {}
         self.watch(self.ana)
         self.ana.frontlines.open(self.NUMBER)
         self.ana.position = tuple(frontlines.event(self.NUMBER)["position"])
@@ -34,6 +36,7 @@ class Boss(test_frontlines.Players):
         def made(kind, props, *args, **others):
             eid = create(kind, props, *args, **others)
             self.made.append((one, kind, dict(props), eid))
+            self.spots[eid] = args[0] if args else None
             return eid
         one.create_in_space = made
 
@@ -200,6 +203,160 @@ class Gurom(Boss):
         bomb.land((0.0, 0.0, 0.0), self.generator(late))
         self.wait()
         self.assertFalse(self.boss().immune)
+
+
+class Kiiros(Boss):
+    NUMBER, PLACE = 10020307, 100203
+    LATER = "侦察机掉球[24]", "侦察机掉球补充", "球补充"  # docs/frontlines.md
+
+    def shanks(self):
+        return list(self.task.living(self.ana.frontlines.alive())[0].values())
+
+    def take(self, one, kind="InteractWeaponEntity", number=0):
+        eid = self.there(kind, one)[number]
+        one.position = tuple(self.spots[eid])
+        one.frontlines.use(eid)
+        return eid
+
+    def opens(self, one):
+        """The cell falls, and he carries it to the dome."""
+        self.ana.damage(self.shanks()[0].eid, {}, 1e9)
+        self.wait()
+        self.take(one)
+        self.take(one, "InteractSubmitorEntity")
+        self.wait()
+
+    def test_everybody_comes_once(self):
+        things, parts = steps.level(self.script), frontboss.BOSSES[self.script][1]
+        for name in [fights.name(thing) for thing in things.values() if thing["Type"] in ("Monster", "BatchSpawn")]:
+            used = [pattern for pattern in (*(pattern for part in parts for pattern in (*part.step.foes, part.cell)), *self.LATER) if pattern and frontboss.re.fullmatch(pattern, name)]
+            self.assertEqual(len(used), 1, name)
+
+    def test_cell_cannon_and_the_end(self):
+        ben = self.player("2")
+        self.watch(ben)
+        ben.position = self.ana.position
+        self.wait()
+        both = self.ana, ben
+        self.strike()
+        self.assertEqual((self.part(), self.boss().immune, len(self.shanks())), (1.0, True, 2))
+        self.assertEqual([len(self.there("SceneModelEffect", one)) for one in both], [1, 1])
+        self.assertEqual([self.there("InteractWeaponEntity", one) for one in both], [[], []])
+        fallen = self.shanks()[0]
+        self.ana.damage(fallen.eid, {}, 1e9)
+        self.wait()
+        self.assertEqual([len(self.there("InteractWeaponEntity", one)) for one in both], [1, 1])
+        self.take(ben)
+        self.assertIs(self.task.batteries.holder, ben)
+        self.take(self.ana)  # another one has it already
+        self.take(self.ana, "InteractSubmitorEntity")
+        self.wait()
+        self.assertEqual((self.task.number, self.task.batteries.holder), (0, ben))
+        self.take(ben, "InteractSubmitorEntity")
+        self.wait()
+        self.assertEqual((self.task.number, self.boss().immune), (1, True))
+        self.assertEqual([self.there("SceneModelEffect", one) for one in both], [[], []])
+        self.assertEqual([len(self.there("InteractWeaponEntity", one)) for one in both], [3, 3])
+        self.assertFalse(self.ana.frontlines.hit(self.boss().eid))  # with his own weapon
+        self.wait()
+        self.assertTrue(self.boss().immune)
+        one = self.take(self.ana)
+        self.take(self.ana, number=1)  # only one
+        self.assertEqual(self.task.cannons.held[self.ana][1], one)
+        self.assertEqual(self.ana.ammo[self.ana.slot][1], "o1027")
+        self.assertFalse(self.ana.frontlines.hit(self.shanks()[0].eid if self.shanks() else b"x"))
+        self.assertFalse(self.task.struck)
+        self.assertFalse(self.ana.frontlines.hit(self.boss().eid))  # the shot goes on, to hurt whom it can
+        self.wait()
+        self.assertEqual((self.task.number, self.boss().immune), (2, False))
+        self.assertTrue(self.task.cannons.fires(self.ana))  # he keeps it
+        self.ana.frontlines.puts_down()
+        self.assertEqual((self.task.cannons.held, "o1027" in str(self.ana.ammo)), ({}, False))
+        self.take(ben)
+        self.strike()
+        self.assertIsNone(self.ana.frontlines.front.task)
+        self.assertEqual([self.there(kind, one) for one in both for kind in ("InteractWeaponEntity", "InteractSubmitorEntity", "SceneModelEffect")], [[]] * 6)
+        self.assertNotEqual(ben.slot, "hand")
+
+    def test_a_punch_does_not_break_the_shield(self):
+        """Nor any other ability, though he has a cannon in his hands. An empty cannon lies where it was, and is full again."""
+        self.opens(self.ana)
+        self.take(self.ana)
+        self.ana.abilities.spells["5"] = 1
+
+        def hits(number):
+            self.ana.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.ana.avatar_id, [[self.ana.avatar_id.decode(), prologue.CMD_HIT, {
+                combat.KEY_ID: number, 0: [{prologue.KEY_TARGET_ID: self.boss().eid.decode(), combat.KEY_HIT_POS: list(self.boss().pos)}]}]])
+        hits("5")
+        self.assertFalse(self.task.struck)
+        self.ana.ammo[self.ana.slot][2] = 0
+        self.wait()
+        self.assertEqual(self.task.cannons.held, {})
+        self.take(self.ana)
+        self.assertEqual(self.ana.ammo[self.ana.slot][2], 99)
+        hits("6")
+        self.assertTrue(self.task.struck)
+
+    def test_a_cannon_is_as_good_as_his_own_weapons(self):
+        self.opens(self.ana)
+        self.take(self.ana)
+        self.ana.frontlines.hit(self.boss().eid)
+        self.wait()
+        self.ana.weapons["own"], self.ana.equipped = {"weaponID": "aw03a04", "level": 1}, {"kinetic": ("own", "aw03a04")}
+        lost = []
+        for self.ana.weapons["own"]["level"] in 1, 80:
+            before, boss = self.ana.monsters[self.boss().eid], self.boss()
+            self.ana.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.ana.avatar_id, [[self.ana.avatar_id.decode(), prologue.CMD_HIT, {
+                combat.KEY_ID: str(len(lost)), 0: [{prologue.KEY_TARGET_ID: boss.eid.decode(), combat.KEY_HIT_POS: list(boss.pos)}]}]])
+            lost.append(before - self.ana.monsters[boss.eid])
+        self.assertAlmostEqual(lost[1] / lost[0], combat.better({"weaponID": "o1027", "level": 80}))
+        self.assertGreater(lost[1], 5 * lost[0])
+
+    def test_who_has_it_dies_or_goes(self):
+        ben = self.player("2")
+        self.watch(ben)
+        ben.position = self.ana.position
+        self.wait()
+        self.ana.damage(self.shanks()[0].eid, {}, 1e9)
+        self.wait()
+        self.take(self.ana)
+        self.ana.combat.dead = True
+        self.wait()
+        self.assertIsNone(self.task.batteries.holder)
+        self.ana.combat.dead = False
+        self.take(ben)
+        self.take(ben, "InteractSubmitorEntity")
+        self.wait()
+        self.take(self.ana)
+        self.ana.combat.dead = True
+        self.wait()
+        self.assertEqual(self.task.cannons.held, {})
+        self.ana.combat.dead = False
+        self.take(self.ana)
+        self.go_away(self.ana)
+        self.ana = ben
+        self.wait()
+        self.assertEqual((self.task.cannons.held, self.task.number, self.boss().immune), ({}, 1, True))
+        self.take(ben)
+        ben.frontlines.hit(self.boss().eid)
+        self.wait()
+        self.assertFalse(self.boss().immune)
+
+    def test_those_with_a_cell_come_once_more(self):
+        """Whoever has the enemies leaves. They are still those with a cell, and it does not fall."""
+        ben = self.player("2")
+        self.watch(ben)
+        ben.position = self.ana.position
+        self.wait()
+        keys = set(self.task.guards)
+        for enemy in self.shanks():
+            enemy.pos = [enemy.pos[0] + 5, *enemy.pos[1:]]
+        self.go_away(self.ana)
+        self.ana = ben
+        for _ in range(30):
+            self.wait(1)
+            self.assertIsNone(self.task.batteries.spot)
+        self.assertEqual(set(self.task.living(ben.frontlines.alive())[0]), keys)
 
 
 if __name__ == "__main__":

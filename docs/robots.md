@@ -5,7 +5,7 @@ logged in, the ticker of the gate is the real one, and only the clock is simulat
 
 ```
 python -I tools/robots.py                       one minute, seed 1
-python -I tools/robots.py --seed 7 --part 0/20  one of twenty parts of all courses, about a minute each; several can run side by side
+python -I tools/robots.py --seed 7 --part 0/20  one of twenty parts of all courses, about a minute each; each takes 0.7 GB of memory, so four side by side at most
 python -I tools/robots.py --only 1050101 --steps --tail
 ```
 
@@ -16,8 +16,8 @@ perks and casts the abilities of its character (all 23), through the same messag
 comes late, leaves by the door, or loses the connection and mostly comes back.
 
 **What it cannot see:** what the game looks like, whether a number is right, whether one gets somewhere on foot (it jumps from place to place). Its hits are helped
-along, so it says nothing about how hard a fight is. It cannot do yet: the swords and totems of Crota's End, the song, the cannon of 210901, the weak spots of the Issakis.
-It waits 90 seconds there and goes on; `--steps` lists these places. Not in it: player fights, Front Lines and the games with rules of their own (Shifting Gates, hunts
+along, so it says nothing about how hard a fight is. It plays the raids by their own rules: Chalice, runes, totems, relic swords with the clash, the song, the weak spots of Issakis, and the gun of the train.
+Where nothing goes on for 90 seconds it skips the step; `--steps` lists these places. Not in it: player fights, Front Lines and the games with rules of their own (Shifting Gates, hunts
 and others), which have their own tests.
 
 ## What it has found (2026-12-31)

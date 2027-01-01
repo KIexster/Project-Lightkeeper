@@ -296,6 +296,8 @@ class Acts:
         self.intel = None
         self.materials = None
         self.issakis_extra = 0.0
+        self.issakis_clock = False  # whether his clock is on the screen
+        self.stage = None  # Issakis while he stands at the side (tabernacle.Stage)
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
@@ -328,6 +330,7 @@ class Acts:
         if "wave" in self.step:
             import tabernacle
             tabernacle.clear_clock(self.session)
+        self.stand(step)
         if step.get("issakis") == 2 and self.issakis_extra:
             step = dict(step, starts=step["starts"] + self.issakis_extra)
             if "until" in step:
@@ -627,6 +630,8 @@ class Acts:
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
         if self.bonus and hit:
             amount *= 1 + self.gift_bonus("damageRatio")
+        if self.stage and hit and monster == self.stage.boss:
+            return 0.0
         if self.soul and monster == self.soul.boss and (who or self.session) not in self.soul.lit:
             return 0.0
         if self.duel and hit and self.duel.holds(monster):
@@ -959,9 +964,21 @@ class Acts:
         self.winter_wave = 0
         self.gift_tier(0)
 
+    def stand(self, step):
+        """Issakis at the side: he stays there as long as the steps say so."""
+        place = step.get("stage")
+        if self.stage and (not place or place[1] != self.stage.spot):
+            self.stage.leave()
+            self.stage = None
+        if place:
+            import tabernacle
+            self.stage = self.stage or tabernacle.Stage(self, *place)
+            self.stage.goes_on()
+
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        self.stand({})
         if self.materials:
             self.materials.clear()
         if "ir_yut" in self.step:

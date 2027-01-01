@@ -146,6 +146,7 @@ LOOKS = {
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
     ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
     ("RedSea_Frontline_human_0[34]", "^可破坏物"): "s4621",  # OURS: "Red Sea, puzzle, Vex Conflux node". The devices beside it are the "Vex Conflux" of that puzzle
+    ("RedSea_Frontline_cabal_Boss_01", "^护罩生成装置"): "s5179",  # OURS: the overload stabilizer of the Cabal, at which slag is thrown in a strike, too
 }
 SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customShowEffect",
          "customShowEffectForbidOnBroken", "customDestroyEffect",

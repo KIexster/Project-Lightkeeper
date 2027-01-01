@@ -2,10 +2,12 @@
 
 What there is to do and who stands where is what the level scripts say. Ours: at how much of his health it changes, and which guards come first."""
 import re
+import time
 import typing
 
 import fights
 import frontbeams
+import frontbombs
 import fugitive
 import missions
 import steps
@@ -16,22 +18,30 @@ class Part(typing.NamedTuple):
     step: Step
     until: float = 0.0  # as much of his health is left when the next part begins
     guards: str = ""  # what the names of those are like who protect him: the part is over when they are dead
-    to: str = ""  # the way (MonsterAIPath) to where he goes meanwhile
+    bomb: str = ""  # or who leaves a bomb for the shield generator (step.shoot): the part is over when that is broken
+    to: tuple = ()  # the points (MonsterAIPath, MonsterBubbleBox) over which he goes meanwhile
 
 
 DEVIL = Part(Step("WXSeSgb9LgZ4MqrKbfKPg5", ("魔鬼炮舰", "怪物初始.*")), until=0.7), Part(
-    Step("7HkdQvbPeMDiSFRgH9M8xi", ("增援怪物A.",), beam="连线特效[123]"), guards="魔眼[123]", to="前往左侧"), Part(
+    Step("7HkdQvbPeMDiSFRgH9M8xi", ("增援怪物A.",), beam="连线特效[123]"), guards="魔眼[123]", to=("前往左侧",)), Part(
     Step("9jtBmquZRt29ka8rkcuGne"), until=0.35), Part(
-    Step("tyJPhh3SFQH7rUgeaxY45m", ("增援怪物B.",), beam="连线特效[456]"), guards="魔眼[456]", to="前往右侧"), Part(
+    Step("tyJPhh3SFQH7rUgeaxY45m", ("增援怪物B.",), beam="连线特效[456]"), guards="魔眼[456]", to=("前往右侧",)), Part(
     Step("wJXGM8oQqSo3spkXhoyGib"))
-BOSSES = {"JSM_Frontline_station_Boss_01": ("Destination_FlashPoint_Fallen_HeavyShank_Turret_Boss", DEVIL)}
+GUROM = Part(Step("VP9i7GiU6FsbojX3rqs9mf", ("巨塔 格尔'奥姆", "刷怪笼1-.")), until=0.7), Part(
+    Step("AoUxhJAx3hV2vS3sgConBW", ("刷怪笼4-.",), shoot=("护罩生成装置1",)), bomb="军团士兵1?", to=("BB-boss2",)), Part(
+    Step("REBTLE47mfZJiX9DNsf62o", ("刷怪笼2-.",)), until=0.35), Part(
+    Step("zeuXoXj7snREzUsDtE9UqB", ("刷怪笼3-.",), shoot=("护罩生成装置2",)), bomb="警戒者[12]", to=("BB1-boss5", "BB1-boss4")), Part(
+    Step("4z5zkNipb2vLJvhTnsLhfU", ("刷怪笼-.*",)))
+BOSSES = {"RedSea_Frontline_cabal_Boss_01": ("Destination_FlashPoint_Cabal_Colossus_SlugLauncher_Boss", GUROM),
+          "JSM_Frontline_station_Boss_01": ("Destination_FlashPoint_Fallen_HeavyShank_Turret_Boss", DEVIL)}
 
 
 class Boss(Plan):
     def __init__(self, front, script, race):
         prefab, self.parts = BOSSES[script]
         self.captain = fugitive.Fugitive(front, prefab)
-        self.guards = []  # (prefabs, place) of those who protect him now
+        self.guards = {}  # the key in the script of those who protect him now, or have the bomb -> where they are
+        self.bombs, self.there = None, False  # there: whether he is where he goes in this part
         super().__init__(front, script, race, [part.step for part in self.parts])
 
     @property
@@ -49,7 +59,7 @@ class Boss(Plan):
 
     def go_on(self):
         """Those of a part who have not come yet come with the next one."""
-        first = self.number < 0
+        first, self.there = self.number < 0, False
         late = [] if first else [group for wave in self.front.waiting for group in wave]
         super().go_on()
         if first:  # he comes before the others: frontlines.py knows him by that
@@ -57,28 +67,68 @@ class Boss(Plan):
             return
         groups = [*(group for wave in self.front.waiting for group in wave), *late]
         self.front.waiting, self.front.coming = [groups] if groups else [], bool(groups)
-        if self.part.guards:
+        if who := self.part.guards or self.part.bomb:
             import frontlines
-            things = steps.level(self.script).values()
-            self.guards = [([thing["PrefabID"]], frontlines.spot(self.script, thing)) for thing in things
-                           if thing["Type"] == "Monster" and re.fullmatch(self.part.guards, fights.name(thing))]
-            self.front.crowds += [self.captain.bring(*guard, frontbeams.names(self.script, *guard)) for guard in self.guards]
+            self.guards = {key: frontlines.spot(self.script, thing) for key, thing in steps.level(self.script).items()
+                           if thing["Type"] == "Monster" and re.fullmatch(who, fights.name(thing))}
+            things = steps.level(self.script)
+            self.front.crowds += [self.captain.bring([things[key]["PrefabID"]], place, {"belongEtsName": self.script, "entityKey": key, "instanceID": key})
+                                  for key, place in self.guards.items()]
 
-    def guarded(self, alive):
-        """Whether one of his guards still lives, or comes once more because whoever had him is gone."""
-        kinds = {prefab for prefabs, _ in self.guards for prefab in prefabs}
-        return any(enemy.prefab_id in kinds for enemy in alive) or any(
-            kinds & set(prefabs) for wave in self.front.waiting for prefabs, _ in wave)
+    def living(self, alive):
+        """{key: enemy} of his guards, and whether one comes once more because whoever had him is gone."""
+        return {group.props["entityKey"]: enemy for group in self.front.crowds for enemy in group.members
+                if enemy in alive and group.props.get("entityKey") in self.guards}, any(
+            frontbeams.names(self.script, *group).get("entityKey") in self.guards for wave in self.front.waiting for group in wave)
+
+    def protected(self, alive):
+        """Whether something still protects him. Who has the bomb leaves it where he dies."""
+        there, coming = self.living(alive)
+        if self.part.guards:
+            return bool(there) or coming
+        for key, enemy in there.items():
+            self.guards[key] = tuple(enemy.pos or self.guards[key])
+        if not self.bombs and not coming and (dead := [key for key in self.guards if key not in there]):
+            self.bombs = frontbombs.Bombs(self, self.guards[dead[0]])
+        self.show()
+        if self.bombs and self.row is not None:
+            self.bombs.tick(time.monotonic())
+        return self.row is not None
 
     def tick(self, now, alive, waiting, coming=False):
-        if self.captain.look(alive, self.part.until, bool(self.part.guards)):
-            if self.part.guards:
-                self.links.show(self.part.step.beam)
-                self.captain.run([self.point(self.part.to)])
-                if not self.guarded(alive):
+        guarded = bool(self.part.guards or self.part.bomb)
+        if self.captain.look(alive, self.part.until, guarded):
+            if guarded:
+                if self.part.step.beam:
+                    self.links.show(self.part.step.beam)
+                self.there = self.there or self.captain.run([self.point(name) for name in self.part.to])
+                if not self.protected(alive):
                     self.go_on()
             elif self.part.until and self.captain.health <= self.part.until + 0.001:
                 self.go_on()
                 self.captain.keep(self.part.until, True)
         self.tell(self.steps[self.number].text)
         return True
+
+    # ---- the bomb ----
+    def hit(self, session, eid):
+        """A shot does nothing to a generator, but it is ours."""
+        return session.space_id == self.targets.get(session, (None,))[0] and eid in self.targets[session][1]
+
+    def blast(self, session, eid):
+        """His bomb has hit something. Whether it was the generator."""
+        return super().hit(session, eid)
+
+    def use(self, session, eid):
+        if self.bombs:
+            self.bombs.use(session, eid)
+
+    def leaves(self, session):
+        if self.bombs:
+            self.bombs.leaves(session)
+
+    def clear(self):
+        super().clear()
+        if self.bombs:
+            self.bombs.end()
+            self.bombs = None

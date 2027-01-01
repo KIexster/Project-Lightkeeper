@@ -16,6 +16,7 @@ import contracts  # noqa: E402
 import cordon  # noqa: E402
 import courses  # noqa: E402
 import crew  # noqa: E402
+import crota  # noqa: E402
 import deathsingers  # noqa: E402
 import enemies  # noqa: E402
 import fireteams  # noqa: E402
@@ -130,6 +131,10 @@ class Crew(Players):
         deathsingers.clear_clock(self.a)
         deathsingers.clear_clock(self.a)  # the next step begins
         self.assertEqual(lines(self.b), [b"guest's"])
+        strikes.objective(self.a, crota.RETURN_NODE, "", "host's", 90, 90)  # he is behind Crota's portal, the guest is not
+        strikes.progress(self.a, crota.RETURN_NODE, 80, 90)
+        self.assertEqual(lines(self.b), [b"guest's"])
+        self.a.set_attr(self.a.avatar_id, ["Task_taskUIControlNodes", crota.RETURN_NODE], None)
         strikes.objective(self.a, "warning", "", "for all", 0, 1)
         self.b.crew.leave()
         self.assertEqual(lines(self.b), [])  # he takes none of them home

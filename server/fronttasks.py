@@ -1,7 +1,8 @@
 """What there is to do in a fight of the Front Lines besides defeating everybody (docs/frontlines.md, "The tasks").
 
 The game's own texts name the task of every fight (the nodes of its level script, TID_ETS_<script>_NOD), and what it needs stands in the level
-script. In which order things happen is what the texts say. So far there are places to hold, things to destroy, and terminals that switch off lasers."""
+script. In which order things happen is what the texts say. So far there are places to hold, things to destroy, terminals that switch off lasers, and
+batteries for a barrier (frontbatteries.py)."""
 import itertools
 import math
 import re
@@ -11,6 +12,7 @@ import typing
 import braziers
 import contracts
 import fights
+import frontbatteries
 import missions
 import steps
 import strikes
@@ -39,6 +41,7 @@ class Step(typing.NamedTuple):
     look: str = ""  # what else there is to see (SceneModelEffect): what the names are like
     use: str = ""  # the name of a terminal that can be used when the enemies are defeated
     off: str = ""  # the lasers that it switches off: what their names are like. They are on from the beginning of the fight
+    battery: str = ""  # its Servitor comes at the group with this name, and leaves a battery that has to be carried to the barrier
 
 
 # Fights that go step by step. Which groups and things belong together is what their numbers say. Ours: where a text leaves it open (docs/frontlines.md)
@@ -66,7 +69,18 @@ PLANS = {
         Step("KpjXrKjbmxgKjsnMFUYfGh", ("敌人初始|外部魔眼",)), Step("remysyTy8Y3WyGg6zgRSqS", use="外部交互物", off="激光正门.*"),
         Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人下层|下层魔眼",), use="下层交互物", off="激光一楼.*"),
         Step("NWDCFQtHRPQZ9a5eHqtnum", ("hive|左侧魔眼",), use="左侧交互物", off="激光二楼门.*"),
-        Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人二层|二层魔眼",), use="二层交互物", off="激光二楼窗户"))}
+        Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人二层|二层魔眼",), use="二层交互物", off="激光二楼窗户")),
+    # Ours in the next two: that it takes a battery of each Servitor that is called "drops a ball", and who comes with which
+    "JSM_Frontline_icefield_01": (  # "Research Center Break-in"
+        Step("rHQNopPwKyvpSmi87gaELA", ("初始掉球魔眼|敌人初始|hive初始",), battery="魔眼"),
+        Step("rHQNopPwKyvpSmi87gaELA", ("掉球魔眼A|魔眼护卫队",), battery="魔眼"),
+        Step("rHQNopPwKyvpSmi87gaELA", ("掉球魔眼B|球补充",), battery="魔眼"),
+        Step("Vchitpd3CKtHLvnY3tw9eS", ("前线队长|劫匪[12]", "护卫队[左右]"))),
+    "JSM_Frontline_station_03": (  # "Take the Initiative"
+        Step("5HJWkpZQHcgYE59zd399J5", ("掉球魔眼Elite|1-1",), battery="掉球魔眼Elite"),
+        Step("5HJWkpZQHcgYE59zd399J5", ("掉球魔眼A|2-1",), battery="掉球魔眼A"),
+        Step("5HJWkpZQHcgYE59zd399J5", ("掉球魔眼B|2-2",), battery="掉球魔眼B"),
+        Step("mcTj5Y2RLFYfQqAiKkb5rh", ("前线队长", "3-1")))}
 numbers = itertools.count(1)
 
 
@@ -232,6 +246,9 @@ class Hold:
     def use(self, session, eid):
         pass
 
+    def leaves(self, session):
+        pass
+
     def touched(self, session, eid):
         pass
 
@@ -247,6 +264,7 @@ class Plan(Hold):
             step.off and re.fullmatch(step.off, fights.name(thing)) for step in self.steps)}  # those that are on
         self.beams, self.again = {}, {}  # session -> (space, {entity: key}); session -> when a laser can hurt him once more
         self.panels, self.used = {}, True  # session -> (space, the terminal)
+        self.batteries = frontbatteries.Batteries(self) if any(step.battery for step in self.steps) else None
         self.number, self.broken, self.targets = -1, set(), {}  # targets: session -> (space, {entity: its key in the script})
         self.go_on()
 
@@ -266,6 +284,10 @@ class Plan(Hold):
         if step.hold:
             self.key, self.thing = next((key, thing) for key, thing in things.items() if fights.name(thing) == step.hold)
         self.used = not step.use
+        if step.battery:
+            spot = frontbatteries.spot_of(self, step.battery)
+            self.front.waiting = [[(prefabs, spot if any("_Servitor_" in prefab for prefab in prefabs) else place) for prefabs, place in wave] for wave in self.front.waiting]
+            self.batteries.begin(spot)
 
     def tick(self, now, alive, waiting, coming=False):
         step = self.steps[self.number]
@@ -276,9 +298,11 @@ class Plan(Hold):
                 self.place.say({"Status_enabled": DISABLED, "GuideUI_visible": 0})
         self.show()
         self.lasers()
+        if self.batteries:
+            self.batteries.tick(alive, waiting or coming)
         if not self.used and not (alive or waiting or coming):
             self.terminal()
-        if self.used and (self.taken or not step.hold) and self.row is None and not (alive or waiting or coming):
+        if (not self.batteries or self.batteries.done) and self.used and (self.taken or not step.hold) and self.row is None and not (alive or waiting or coming):
             self.go_on()
         if not self.full:
             self.tell(self.steps[self.number].text)
@@ -329,6 +353,11 @@ class Plan(Hold):
                     **self.ids(things, key), "sunshinePrefabID": "FallenGroupRayTrapProto", "Status_state": RAY_ON}, frontlines.spot(self.script, thing)): key
                     for key, thing in self.rays.items()}
 
+    def leaves(self, session):
+        """He does not take part any more."""
+        if self.batteries:
+            self.batteries.leaves(session)
+
     def touched(self, session, eid):
         """A laser has touched him. The client says it all the time while he is in it."""
         space, there = self.beams.get(session, (None, {}))
@@ -351,6 +380,8 @@ class Plan(Hold):
                     **strikes.usable(thing["Interact"]["textMultiInteracts"], 0, None)}, frontlines.spot(self.script, thing))
 
     def use(self, session, eid):
+        if self.batteries:
+            self.batteries.use(session, eid)
         if self.full or self.used or self.panels.get(session) != (session.space_id, eid):
             return
         import frontlines
@@ -404,6 +435,8 @@ class Plan(Hold):
     def end(self):
         super().end()
         self.clear()
+        if self.batteries:
+            self.batteries.end()
         for one, (space, there) in self.beams.items():
             if one.space_id == space:
                 for eid in there:

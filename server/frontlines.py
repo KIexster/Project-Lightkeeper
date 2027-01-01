@@ -146,7 +146,8 @@ def squad(race, key):
 def crew(key, thing, usual):
     """The prefabs of a group. usual: its race if its name does not say it."""
     race = next((race for word, race in RACES.items() if word in fights.name(thing).lower()), usual)
-    return [prefab for prefab in fights.prefabs(race, thing) or seen.crew(key) or squad(race, key) if fights.known(prefab)]
+    named = () if fights.name(thing) == "魔眼护卫队" else fights.prefabs(race, thing)  # "escort of the Servitor", and not more Servitors
+    return [prefab for prefab in named or seen.crew(key) or squad(race, key) if fights.known(prefab)]
 
 
 def race_of(things, usual):
@@ -434,6 +435,8 @@ class FrontLines(Fights):
     def give_up(self):
         """He goes away from the fight. It is over when nobody else is in it."""
         self.joined = False
+        if self.task:
+            self.task.leaves(self.session)
         if not self.fighters():
             self.remove()
             self.drop()

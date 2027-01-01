@@ -104,6 +104,7 @@ is taken; only then does the next one begin.
 | 10020102 "Teleportation Ritual" | Hive and a Shrieker, again with the other two, three rows of crystals, the Ogres |
 | 10020106 "Summoning Ritual" | the Hive there and three rows of crystals, then the Hexguard |
 | 10020105 "Laser Lockdown" | the Servitor at the entrance, its terminal, and the lasers of the front door go out. Then a Servitor and a terminal three times: ground floor, outside, upper floor |
+| 10020101 "Research Center Break-in", 10020203 "Take the Initiative" | three times: a Servitor comes with others and leaves a battery, which has to be carried to the barrier. Then the barrier is gone, and the Captain behind it comes with his guards |
 
 - Every enemy and every thing to destroy in these scripts is used exactly once (a test looks at that).
 - What is broken is broken for everybody, and does not come back for one who comes later.
@@ -113,10 +114,14 @@ is taken; only then does the next one begin.
 - **Terminals and lasers:** the lasers (`GroupingRayTrap`) are on from the beginning. A terminal (`InteractEntity`, button "Hack") comes when the enemies of its step are defeated.
   Each Servitor has the name of its terminal, and a beam (`LinkEffectMgrEntity`, not shown yet) between them in the script. The client says when a laser touches the player.
   Ours: which lasers belong to the last three terminals, in an order that keeps the way to the next one open, and what a laser costs (150 every half second, as in a strike).
+- **Batteries** (`server/frontbatteries.py`): three Servitors in each of the two scripts are called "drops a ball" (`掉球魔眼`); the battery (`Strike2Ball`), its socket
+  (`Strike2Transmission`) and the barrier (`EffectDoor`) are those of a strike, and so is carrying it. It lies where the Servitor died; if that is behind the barrier, high up or far off,
+  where the Servitor came. Only one can carry it. If he dies, goes away or leaves the game, it lies there again.
+  Ours: that it takes all three (the scripts don't say how many), that they come one after the other, and who comes with which. Searched the web, found nothing.
 - Ours: which Shrieker, Sphinx and wave comes in which step, that the rows of crystals come one after the other, and that one hit is enough. The text "Defeat the
   Hexguard conducting the ritual." of 10020106 is not used: when it was shown is not known.
 
-The other tasks (barriers, chases, those of the bosses) are not done yet.
+The other tasks (chases, those of the bosses) are not done yet.
 
 ## Different from live
 

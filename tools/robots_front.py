@@ -1,5 +1,5 @@
 """Robots fight on the Front Lines (server/frontlines.py, fronttasks.py), to find faults before a player does: one to four players who come late, leave in the
-middle of it, go far away and come back, die, hold the places, destroy what is to be destroyed and use the terminals. No game, no network, nothing is saved; docs/robots.md.
+middle of it, go far away and come back, die, hold the places, destroy what is to be destroyed, use the terminals and carry batteries. No game, no network, nothing is saved; docs/robots.md.
 
     python -I tools/robots_front.py                 a minute, always the same fights (seed 1)
     python -I tools/robots_front.py --seed 7 --only 10030104
@@ -27,8 +27,10 @@ sys.argv[1:] = [wanted.tables] if wanted.tables else []  # simfight reads it, to
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
 import test_frontlines  # noqa: E402
 import contracts  # noqa: E402
+import frontbatteries  # noqa: E402
 import frontlines  # noqa: E402
 import fronttasks  # noqa: E402
+import strikes  # noqa: E402
 
 CHAOS, END = 500, 900  # ticks: how long they come and go, and when the fight must be over at the latest
 MOST, EVER = 4, 7  # players at the same time, and one after the other
@@ -51,6 +53,8 @@ class Screen:
     def __init__(self, fight, one):
         self.fight, self.places, self.aims, self.scenery, self.tasks, self.behind = fight, {}, {}, set(), set(), 0
         self.rays, self.panels, self.dark = {}, {}, 0
+        self.batteries, self.doors, self.sockets, self.wrong = {}, {}, {}, 0  # what the client knows of each
+        self.barrier = ("InteractWeaponEntity", self.batteries), ("EffectDoor", self.doors), ("InteractSubmitorEntity", self.sockets)
         create, tell, remove, append, pop, attr = one.create_in_space, one.set_props, one.remove_entity, one.list_append, one.list_pop, one.set_attr
 
         def create_in_space(kind, props, *args, **others):
@@ -65,10 +69,17 @@ class Screen:
                 self.rays[eid] = props["entityKey"]
             elif kind == "InteractEntity":
                 self.panels[eid] = args[0]
+            for name, there in self.barrier:
+                if kind == name:
+                    there[eid] = dict(props)
             return eid
 
         def set_props(eid, props, *more, **others):
             self.places.get(eid, {}).update(props)
+            if eid == one.avatar_id and "InteractAvatar_carryEntityID" in props:
+                self.fight.hands[one] = props["InteractAvatar_carryEntityID"]
+            for _, there in self.barrier:
+                there.get(eid, {}).update(props)
             return tell(eid, props, *more, **others)
 
         def remove_entity(eid, *more):
@@ -77,6 +88,8 @@ class Screen:
             self.scenery.discard(eid)
             self.rays.pop(eid, None)
             self.panels.pop(eid, None)
+            for _, there in self.barrier:
+                there.pop(eid, None)
             return remove(eid, *more)
 
         def list_append(eid, name, value):
@@ -107,7 +120,7 @@ class Fight(test_frontlines.Players):
 
     def play(self, number, space, dice):
         self.number, self.PLACE, self.dice, self.turn = number, space, dice, 0
-        self.there, self.screens = [], {}
+        self.there, self.screens, self.hands = [], {}, {}  # hands: the battery that each of them carries
         self.setUp()
         try:
             self.join()
@@ -171,6 +184,7 @@ class Fight(test_frontlines.Players):
                 if one.frontlines.hit(dice.choice([*aims])) != counts:
                     self.fault("a hit is lost" if counts else "a hit counts though he is not in the fight")
             self.works(one, 0.05)
+            self.carries(one, 0.1)
             self.shoot(one, 0.2)
 
     def calm(self):
@@ -180,6 +194,7 @@ class Fight(test_frontlines.Players):
             if (aims := self.screens[one].aims) and self.dice.random() < 0.5:
                 one.frontlines.hit(self.dice.choice([*aims]))
             self.works(one, 0.5)
+            self.carries(one, 0.7)
             self.shoot(one, 0.6)
 
     def works(self, one, often):
@@ -196,6 +211,27 @@ class Fight(test_frontlines.Players):
             one.position = stood
         if screen.rays and self.dice.random() < often:
             one.frontlines.touched(self.dice.choice([*screen.rays]))
+
+    def carries(self, one, often):
+        """He takes the battery, or brings it to the barrier."""
+        screen, things = self.screens[one], getattr(one.frontlines.task, "batteries", None)
+        if not things or self.dice.random() >= often:
+            return
+        able, stood = one.frontlines.joined and not one.combat.dead, one.position
+        for there, spot in ((screen.batteries, things.spot), (screen.sockets, things.place(frontbatteries.SOCKET))):
+            if not there or not spot:
+                continue
+            one.position = tuple(spot) if self.dice.random() < 0.8 else one.position
+            near, before, left = math.dist(one.position, spot) < frontbatteries.NEAR, things.holder, things.left
+            one.frontlines.use(next(iter(there)))
+            if there is screen.batteries:
+                if things.holder is not (one if able and near and not before else before):
+                    self.fault("somebody else has the battery than should")
+            elif things.left != left - (able and near and before is one):
+                self.fault("the barrier has another number of batteries than it should")
+            if self.dice.random() < 0.5:  # the other one comes later
+                break
+        one.position = stood
 
     def shoot(self, one, often):
         """An enemy is defeated, or has gone to the place that they hold."""
@@ -217,7 +253,7 @@ class Fight(test_frontlines.Players):
             screen = self.screens[one]
             if len(screen.tasks) > 1 or len(screen.places) > 1:
                 self.fault("two tasks or places at once")
-            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks or screen.rays or screen.panels):
+            if not task and (screen.places or screen.aims or screen.scenery or screen.tasks or screen.rays or screen.panels or screen.batteries or screen.doors or screen.sockets):
                 self.fault("something stays when the fight is over")
             # What a new step brings comes with the next tick
             screen.behind = screen.behind + 1 if sorted(screen.aims.values()) != left else 0
@@ -229,6 +265,21 @@ class Fight(test_frontlines.Players):
                     self.fault(f"other lasers: {len(screen.rays)} on the screen, {len(task.rays)} on")
             else:
                 screen.dark = 0
+            if things := getattr(task, "batteries", None):
+                want = ([things.holder is None] if things.spot else [], [strikes.SHUT if things.left else strikes.OPEN])
+                seen = [battery["visible"] for battery in screen.batteries.values()], [door["Status_state"] for door in screen.doors.values()]
+                # One who came when the barrier was open has none
+                screen.wrong = screen.wrong + 1 if seen != want and not (not things.left and seen == ([], [])) else 0
+                if screen.wrong == 3:
+                    self.fault(f"another battery or barrier: {seen} on the screen, {want} there")
+                if things.holder and things.holder.combat.dead:  # the leader has looked since he died
+                    self.fault("a dead player has the battery")
+                for other in self.there:
+                    carries = bool(self.hands.get(other))
+                    if carries != (things.holder is other):
+                        self.fault("another one has it in his hands")
+            elif any(self.hands.values()):
+                self.fault("still has a battery in his hands")
             if len(screen.panels) > 1:
                 self.fault("two terminals at once")
             for props in screen.places.values() if place else ():

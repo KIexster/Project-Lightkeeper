@@ -32,7 +32,7 @@ crew = songs[0]["song"]
 check("seven Knights with runes and the bearers come for it, not in a fight", len(crew[deathsingers.KNIGHT]) == 7 and crew[crota.BEARER] and not any(
     enemy[0] in crew for step in plan for enemy in step.get("enemies", ())), True)
 check("Ir Yut still has her two phantoms", any("wards" in step for step in plan), True)
-check("the normal form has no song", any("song" in step for step in missions.plan(200603)), False)
+check("the normal form has it, too", sum("song" in step for step in missions.plan(200603)), 1)
 
 fresh, shown = simfight.session(), []  # the step itself begins, as in the game
 fresh.dungeon, fresh.position = 200607, (0.0, 0.0, 0.0)
@@ -153,4 +153,37 @@ for turn in range(deathsingers.ROOMS):
 check("not over before the third", len(ended), 0)
 waits[-1][1]()
 check("after the third Wizard it goes on", len(ended), 1)
+# the normal form: four Knights, four runes at the gate, one for each chain
+session.dungeon, waits[:], ended[:] = 200603, [], []
+things, acts.scene = missions.script(200603), {}
+gate, *rooms = deathsingers.locks(things)
+crew = next(step for step in missions.plan(200603) if "song" in step)["song"]
+check("its Knights and bearers are those of the level script", (len(crew[deathsingers.KNIGHT]), len(crew[crota.BEARER])) == (7, 6), True)
+told = []
+crota.strikes.objective = lambda player, node, title, text, done, total: told.append((text, done, total))
+acts.duel = song = deathsingers.Song(session, crew)
+check("he is told what to do", told == [("Kill the Knight with the rune.", 0, 7)], True)
+check("the four runes show from the start, all different", len(song.signs) == 4 == len(set(song.signs.values())) and all(key in acts.scene for key in song.signs), True)
+for left in (3, 2, 1, 0):
+    check("the rune of the Knight is one of them", song.index in song.signs.values(), True)
+    rune()
+    check("the lock shows those that are left", len(song.shots), left + 1)
+    for wrong in [thing for thing, index in song.shots.items() if index != song.index]:
+        acts.hit(wrong, None)
+    check("wrong ones open nothing", len(song.signs), left + 1)
+    if left == 3:
+        song.dead(session)
+        check("he dies: the runes at the gate stay", len(song.signs) == 4 and not song.shots and all(key in acts.scene for key in song.signs), True)
+        song.use(song.rune, session)
+    acts.hit(next(thing for thing, index in song.shots.items() if index == song.index), None)
+    check("one chain less", sum(key in acts.scene for key in gate["chains"]), left)
+    check("the Chalice only when all are open", (song.cup.eid is not None) == (not left) == (not any(key in acts.scene for key in gate["doors"])), True)
+rune()
+check("a room has only the right rune", list(song.shots.values()) == [song.index], True)
+acts.hit(next(iter(song.shots)), None)
+check("and its Wizard", foes[song.singer].prefab_id == deathsingers.SINGER, True)
+told.clear()
+song.watch()
+check("the four at the gate are done, this one when she is dead", told == [("Kill the Knight who carries a sword.", 4, 7)], True)
+song.leave()
 simfight.done()

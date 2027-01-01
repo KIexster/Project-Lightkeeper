@@ -1947,12 +1947,14 @@ class Routes(unittest.TestCase):
             eid = next(eid for eid in session.helpers if session.monsters.get(eid, 0) > 0 and session.enemies.find(eid).prefab_id == kind)
             session.damage(eid, {}, 1e9)
 
-        for door in range(4):
+        locks = song.total
+        self.assertEqual(locks, 7 if session.dungeon == 200603 else 4)
+        for door in range(-len(song.signs) + bool(song.signs), 4):  # in the normal form each chain at the gate has a rune
             kill(deathsingers.KNIGHT)
             session.acts.use(song.rune)
             shot = next(eid for eid, rune in song.shots.items() if rune == song.index)
             self.assertTrue(session.acts.hit(shot, None))
-            if door:
+            if door > 0:
                 kill(crota.BEARER)
                 self.charge(session, song.cup)
                 session.acts.use(song.sword)
@@ -1972,9 +1974,9 @@ class Routes(unittest.TestCase):
                 run.tick(0)
                 list(run.plan)
                 run.arrive()
-                self.assertEqual(sum("song" in step for step in session.story), int(number != 1050203))
+                self.assertEqual(sum("song" in step for step in session.story), 1)
                 asyncio.run(self.clear_course(session))
-                self.assertEqual(session.triumphs.count(12803), int(number != 1050203))
+                self.assertEqual(session.triumphs.count(12803), 1)
 
     def test_abyss(self):
         for number in (1050201, 1050101, 1050105):

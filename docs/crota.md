@@ -65,10 +65,18 @@ SpaceData starts over 1100 metres below the near plate, and on hard the general 
   The timing, threshold and immunity are local rules. Normal mode keeps its original encounters.
 - The phantom phase has been simulated, but sight lines and movement still need a playthrough.
 
-### The runes, the locks and the choir (200607, `server/deathsingers.py`)
+### The runes, the locks and the choir (200603 and 200607, `server/deathsingers.py`)
 
-Only the harder form lists the seven Knights with runes and the six bearers of swords (`DungeonMonstersData`), so only that one has this part. The level script
-of the normal form places the same things. Whether live used them there is not known. It was
+**Normal form (200603)**, as a live run shows it (https://www.youtube.com/watch?v=5_eodwoVrUU): Knights with runes come on both sides, each rune opens the
+matching symbol, one after the other is fine, and then the gate to the Chalice opens (9:11). After that runes open the doors of three Wizards, whom
+Enlightened players kill with swords (10:11), and then Ir Yut can be hurt. Its enemy list (`DungeonMonstersData`) leaves the Knights and the bearers out, so
+they come from the level script. That has one rune at each of the four chains of the gate, where the harder form has three, and one at each room. So here the
+four runes at the gate are all different and show from the start, and each Knight brings one of those that are left.
+
+**Ours in both forms**: one Knight after the other, one Wizard after the other, and a line on the left of the screen that tells each player what to do next.
+**Missing**: three rooms at the same time, and the second round when Ir Yut survives.
+
+**Harder form (200607)**: its list has the seven Knights with runes and the six bearers of swords. It was
 played in the game on 2026-12-30: the Chalice, the swords and the blows with real taps, the locks partly; a script moved the player and killed the Knights and bearers.
 
 - **The order** (videos and wiki): a Knight leaves a rune, the rune opens the lock of the Chalice, then runes open rooms with Wizards of the choir, whom

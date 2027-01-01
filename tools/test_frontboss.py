@@ -463,5 +463,65 @@ class Kiiros(Lent):
         self.assertEqual(set(self.task.living(ben.frontlines.alive())[0]), keys)
 
 
+class Vathaal(Lent):
+    NUMBER, PLACE = 10020161, 100201
+
+    def stands(self, name):
+        """He stands at the place until it is his. Nobody else is there."""
+        for enemy in self.ana.frontlines.alive():
+            if enemy is not self.boss():
+                self.ana.damage(enemy.eid, {}, 1e9)
+        self.ana.position = tuple(frontlines.spot(self.script, next(thing for thing in steps.level(self.script).values() if fights.name(thing) == name)))
+        number = self.task.number
+        self.assertEqual(self.task.goal, self.ana.position)
+        for _ in range(400):
+            if self.task.number != number:
+                return
+            self.wait(1)
+            for enemy in self.ana.frontlines.alive():
+                if enemy is not self.boss():
+                    self.ana.damage(enemy.eid, {}, 1e9)
+        self.fail("the place is never his")
+
+    def test_everybody_comes_once(self):
+        self.everybody_comes_once()
+
+    def test_rifts_ritual_and_swords(self):
+        ben = self.player("2")
+        self.watch(ben)
+        ben.position = self.ana.position
+        self.wait()
+        self.strike()
+        self.assertAlmostEqual(self.part(), 0.6)
+        for side in "左右中":
+            self.assertTrue(self.boss().immune)
+            self.assertEqual(self.there("Destructible"), [])
+            self.boss().pos = list(frontlines.spot(self.script, next(thing for thing in steps.level(self.script).values() if fights.name(thing) == f"邪魔族占领点{side}")))  # he is in the way
+            self.stands(f"邪魔族占领点{side}")
+            self.wait()
+            self.assertEqual([len(self.there("Destructible", one)) for one in (self.ana, ben)], [3, 3])
+            self.assertTrue(self.boss().immune)
+            for eid in self.there("Destructible", ben):
+                self.assertTrue(ben.frontlines.hit(eid))
+            self.wait()
+        self.assertEqual([len(self.there("SceneModelEffect", one)) for one in (self.ana, ben)], [7, 7])
+        self.stands("邪魔族占领点空中")
+        self.wait()
+        self.assertEqual([len(self.there("InteractWeaponEntity", one)) for one in (self.ana, ben)], [9, 9])
+        self.assertTrue(self.boss().immune)
+        self.take(ben)
+        self.assertEqual(ben.ammo[ben.slot][1], "o1028")
+        ben.frontlines.hit(self.boss().eid, False, 103001)
+        self.assertFalse(self.task.struck)
+        ben.frontlines.hit(self.boss().eid, False, 210013)
+        self.assertTrue(self.task.struck)
+        self.wait()
+        self.assertFalse(self.boss().immune)
+        self.strike()
+        self.assertIsNone(self.ana.frontlines.front.task)
+        self.assertEqual([self.there(kind, one) for one in (self.ana, ben) for kind in ("InteractWeaponEntity", "Destructible", "SceneModelEffect", "OccupyPointPVE")], [[]] * 8)
+        self.assertNotIn("o1028", str(ben.ammo))
+
+
 if __name__ == "__main__":
     unittest.main()

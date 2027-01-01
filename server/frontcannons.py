@@ -1,10 +1,11 @@
-"""Weapons that a fight of the Front Lines lends (docs/frontlines.md, "The bosses"): the Scorch Cannons of Kiiros-6, with the Power Cell that opens the dome over them, and
-the Arc Cranium of Urusius.
+"""Weapons that a fight of the Front Lines lends (docs/frontlines.md, "The bosses"): the Scorch Cannons of Kiiros-6, with the Power Cell that opens the dome over them, 
+the Arc Cranium of Urusius, and the swords of Vathaal.
 
 Ours: everybody has his own, so nobody has to wait for another one's."""
 import math
 import typing
 
+import combat
 import frontbatteries
 import steps
 import strikes
@@ -20,6 +21,7 @@ class Kind(typing.NamedTuple):
 
 SCORCH = Kind("10004", "shandianhuojiantong", 1014, 1.0)
 CRANIUM = Kind("10009", "LaserPrism", 70, 2.4)
+SWORD = Kind("10005", "Pe_SwordRelic", 204, 2.0)
 DOME = "罩子"
 NEAR = 6.0  # metres; ours, the client shows the button from 3
 
@@ -93,7 +95,10 @@ class Cannons:
 
     def fires(self, session):
         """Whether what he has hit something with is one of them."""
-        return session in self.held and session.slot == strikes.HAND and session.frontlines.armed
+        if session not in self.held or session.slot != strikes.HAND:
+            return False
+        own = combat.table("SkillLiteTransformData")["Data"][self.kind.form]["ReplaceSkills"]  # the blows of a sword are skills of the form
+        return session.frontlines.armed or str(session.frontlines.skill) in map(str, own)
 
     def record(self, session):
         """It is as good as the best weapon that he wears: on level 1 it would do next to nothing to a boss of his level. Ours."""

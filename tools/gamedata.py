@@ -38,7 +38,8 @@ TABLES = {  # what the emulator has them for
                'RoleProficiencyData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
     'guild treasure': 'GuildTreasurePointData',
-    'event targets': 'EventActivityData GameEventTargetData GameEventTargetStageData',
+    'event targets': 'EventActivityData GameEventTargetData GameEventTargetStageData GameEventProgressData',
+    'the Black Market': 'BlackMarketerBountyGoodsData AffectionLevelData',
     'hero blessing': 'HeroBlessingRewardData HeroBlessingTaskData',
     'weekly gift': 'ShopProductData',
     'M.I.N.D.': 'NarrativeKeywordData',

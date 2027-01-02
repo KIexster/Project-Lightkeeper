@@ -3,7 +3,7 @@
 # who it shall be. docs/recordings.md says what a recording is and what the tools need to read it.
 #
 #   1. The recording has to begin before the login: what a player has comes once, right after it. If there are several logins
-#      in it, the last one counts.
+#      in it, the last one counts. What he gets and changes after that comes over as well: he is as he was at the end.
 #   2. Close the emulator, and run this.
 #
 # --look only says what is in the recording. --again brings a character over once more: what you have done with it in the
@@ -26,7 +26,7 @@ KEPT = set("""AIEmote Achievement Archive AttachmentProcess BlackMarketer Commun
 
 
 def login(path):
-    """All the properties of the one who made the recording, at the last login in it."""
+    """All the properties of the one who made the recording: those of the last login in it, with everything that changed until the end."""
     names, found = recording.Names(path), None
     for _, _, _, message, f in recording.messages(path):
         if message == "area_create_entity" and names.of(f[2][0].decode()) == "me" and 6 in f:
@@ -34,6 +34,9 @@ def login(path):
             for item in gate.pb_parse(f[6][0]).get(3, []):
                 more = recording.content(gate.pb_parse(item))
                 found.update(more if isinstance(more, dict) else {})
+        elif message == "update_aoi_props" and found and names.by_guid(f[1][0]) == "me":
+            for item in f.get(3, []):
+                recording.follow(found, gate.pb_parse(item))
     return found
 
 
@@ -105,7 +108,9 @@ def seasonal(me):
                    "points": {number: me.get(f"SeasonS4_{name}Scale", 0) for number, name in kinds},
                    "paid": [step for _, name in kinds for step in ones(f"SeasonS4_{name}ScaleRewards")],
                    "counts": counts, "days": 0, "day": 0, "minutes": 0, "week": 0, "casual": {},
-                   "fun": 0, "had": []},
+                   "fun": 0, "had": [], "blessingHero": me.get("HeroBlessing_heroID", ""), "blessingScore": me.get("HeroBlessing_progress", 0),
+                   "blessingCounts": dict(me.get("HeroBlessing_targetData", {})), "blessingTasks": dict(me.get("HeroBlessing_taskData", {})),
+                   "blessingTaken": me.get("HeroBlessing_level", 0) - len(ones("HeroBlessing_freeReward"))},
         "pass": {"id": me.get("Seasonpass_seasonID", 0), "exp": me.get("Seasonpass_exp", 0), "gained": me.get("Seasonpass_weekExp", 0), "week": 0,
                  "poster": bool(me.get("Seasonpass_posterShow")), "counts": dict(me.get("Seasonpass_targetData", {})),
                  "ready": {quest: times for quest, times in me.get("Seasonpass_taskData", {}).items() if times}, "rounds": {},
@@ -131,6 +136,16 @@ def seasonal(me):
     return json.loads(json.dumps(found))  # the keys are texts, as in the database
 
 
+def orders(me):
+    """The bounties of the Black Market that he has done in the week of the last one (server/bonuses.py)."""
+    done = {str(slot): order for slot, order in me.get("BlackMarketer_bountyGoodsSlotData", {}).items() if order.get("submitTime")}
+    week = lambda order: (int(order["submitTime"] - 4 * 3600) // 86400 - 4) // 7  # noqa: E731  bounties.week, for a time
+    last = max(map(week, done.values()), default=0)
+    done = {slot: order for slot, order in done.items() if week(order) == last}
+    return {"week": last, "goods": {slot: order["goodsID"] for slot, order in done.items()},
+            "done": {slot: [order["submitItemID"], order["submitTime"]] for slot, order in done.items()}}
+
+
 def avatar(me):
     """The character as the emulator saves it (GateDb)."""
     uid, roles, items = str(me["uid"]), me.get("Role_roleData", {}), dict(me.get("Currency_currencyData", {}))
@@ -150,6 +165,8 @@ def avatar(me):
         "weapons": records(me, "weaponData", None),
         "artifacts": records(me, "artifactFragmentData", ARTIFACT), "artifactTags": dict(me.get("Backpack_artifactTag", {})),
         "mods": records(me, "weaponModuleData", MOD), "modLevels": {str(mod): level for mod, level in me.get("WeaponModule_refiningLevel", {}).items()},
+        "orders": orders(me),
+        "catalysts": {gun: {str(number): node for number, node in groups.items()} for gun, groups in me.get("WeaponCatalyst_weaponCatalyst", {}).items()},
         "modTags": dict(me.get("Backpack_weaponModuleTag", {})),
         "latestItems": list(me.get("Backpack_latestItems", [])), "wardrobe": wardrobe(me), "stars": list(me.get("Role_starRoleList", [])),
         "equips": {role: {slot: gun for slot, gun in data.get("equips", {}).items() if slot in ("kinetic", "energy")} for role, data in roles.items()},

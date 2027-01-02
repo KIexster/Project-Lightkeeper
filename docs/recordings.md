@@ -70,7 +70,8 @@ in a row, and an `index.json`. What to know:
   the pings, which are 2 seconds apart.
 - Somewhere in the middle there is a stretch of older messages, from about two and a half minutes earlier. The reader
   prints a line where the time jumps back, and where it goes on.
-- Everything about a player comes once, at the login. A recording that starts later does not have it.
+- Everything about a player comes once, at the login. A recording that starts later does not have it. What changes after that comes as changes, and
+  `tools/character.py` follows them (`recording.follow`): the character is as it was at the end of the recording.
 
 ## How the live server talks
 

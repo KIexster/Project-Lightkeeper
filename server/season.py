@@ -354,6 +354,16 @@ class Handlers:
     def cs_GameEvent__ReceiveTargetReward(self, eid, event=None, target=None, *rest):
         self.season.events.claim(event, target)
 
+    def cs_GameEvent__ReceiveTargetRewardList(self, eid, event=None, targets=(), *rest):
+        for target in targets if isinstance(targets, (list, tuple)) else ():
+            self.season.events.claim(event, target)
+
+    def cs_GameEvent__ReceiveProgressRewards(self, eid, event=None, steps=(), *rest):
+        self.season.events.claim_steps(event, steps)
+
+    def cs_HeroBlessing__ReceiveRewardAll(self, eid, *rest):
+        blessing.claim(self)
+
     def cs_HeroBlessing__ChooseHero(self, eid, role=None, *rest):
         """The choice on the event page does not change the active character."""
         if not isinstance(role, str) or role not in characters.everybody():

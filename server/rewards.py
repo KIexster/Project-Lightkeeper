@@ -43,6 +43,7 @@ WALLET = "glimmer", "primaryCurrency", "secondaryCurrency"  # UConst.ItemClass.C
 TEAM_XP = "teamLevelExp"
 TRAINING = "trainingScore"  # New Light XP, for the Handbook
 REPUTATION = "bountyExp"  # for the bounties
+AFFECTION = "affection"  # for the rank in the Black Market
 SEASON_XP = "seasonExpS4"
 PASS_XP = "battlePassExp"
 ROD = "fishRod"
@@ -540,6 +541,9 @@ class Rewards:
                 elif cls == REPUTATION:
                     session.bounties.learn(number)
                     shown[BAG_OTHER][item] += number
+                elif cls == AFFECTION:
+                    session.bonuses.learn(number)
+                    shown[BAG_OTHER][item] += number
                 elif cls == reputation.CLASS:
                     earned = session.reputation.learn(item, number)
                     shown[BAG_OTHER][item] += earned
@@ -1004,6 +1008,15 @@ class Handlers:
 
     def cs_BlackMarketer__ReceiveAffectionLevelRewardList(self, eid, levels=(), *rest):
         self.bonuses.ranks(levels)
+
+    def cs_BlackMarketer__ReqGetBountyGoods(self, eid, *rest):
+        self.bonuses.tell_orders()
+
+    def cs_BlackMarketer__ReqSubmitBountyGoods(self, eid, slot=None, goods=None, things=None, *rest):
+        self.bonuses.hand_in(slot, goods, things)
+
+    def cs_MasterS4__GetAllRoleQuestReward(self, eid, *rest):
+        self.bonuses.quests()
 
     def cs_TeamLevel__GiveAllReward(self, eid, *rest):
         pending = self.rewards.pending_levels()

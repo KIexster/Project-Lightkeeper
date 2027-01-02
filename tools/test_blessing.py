@@ -26,6 +26,22 @@ class Blessing(unittest.TestCase):
         self.one, self.two = list(characters.everybody())[:2]
         self.choose = lambda role: s.cs_HeroBlessing__ChooseHero(None, role)
 
+    def test_free_rewards(self):
+        s, rows = self.s, blessing.combat.table("RoleFragmentData")
+        fragment, hero = next((item, row["roleId"]) for item, row in rows.items() if row.get("roleId") in characters.everybody())
+        s.empty_list = Mock()
+        self.choose(hero)
+        s.cs_HeroBlessing__ReceiveRewardAll(None, True)
+        s.empty_list.assert_not_called()
+        for _ in range(10):
+            s.handbook.receive("Bounty_Reward_High")
+        s.list_append.assert_any_call(s.avatar_id, "HeroBlessing_freeReward", 1)
+        s.avatar = json.loads(json.dumps(s.avatar))
+        self.assertEqual(s.season.props()["HeroBlessing_freeReward"], [1])
+        for _ in range(2):
+            s.cs_HeroBlessing__ReceiveRewardAll(None, True)
+        self.assertEqual((s.avatar["items"][fragment], s.season.props()["HeroBlessing_freeReward"]), (1, []))
+
     def test_bounty_recording(self):
         s = self.s
         s.handbook.receive("Bounty_Reward_High")

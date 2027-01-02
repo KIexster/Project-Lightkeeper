@@ -1,7 +1,7 @@
 # Download center, ranks of the Black Market and M.I.N.D.
 
 Rewards behind a button of their own (`server/bonuses.py`, `server/mind.py`). What the buttons send is read from the client's scripts; there is no recording of
-an answer. Not tried in the game yet.
+an answer, except for the bounties of the Black Market and the quests of the characters. Not tried in the game yet.
 
 | button | the client calls | the property that it watches | reward |
 | --- | --- | --- | --- |
@@ -20,8 +20,37 @@ Ours, because it is nowhere to read here:
 - That `Download_Reward` belongs to the Download center. `RewardDetail` calls it "reward for downloading resources".
 - A character that never was in the live game has rank 1.
 
-Missing: buying, selling and bounties in the Black Market, so nothing raises the rank; the rewards for the number of purchases
+Missing: buying and selling in the Black Market; the rewards for the number of purchases
 (`BlackMarketer.ReqReceivePurchaseRewards`); the boxes above rank 30 (`BlackMarketer_likability_MAX`).
+
+## Bounties of the Black Market
+
+Recorded on 1 January 2027. The tables are `BlackMarketerBountyGoodsData` and `AffectionLevelData` (made by Prepare).
+
+- `ReqGetBountyGoods()` is answered with `RspGetBountyGoods({slot: {slot, goodsID}}, the start of the week)`. There are six slots, each with one of its
+  rows for a week.
+- `ReqSubmitBountyGoods(slot, goodsID, things)`: things is `{item: number}`, `{"weaponUid": uid}` or `{"artifactUid": uid}`.
+- The server takes them, writes `BlackMarketer_bountyGoodsSlotData[slot]` (`slot`, `submitItemID`: the item of the weapon or artifact or 0, `goodsID`,
+  `submitTime`), adds `affection` to the `exp` of the rank and gives `rewardID`.
+- A rank needs the `exp` of its row; what is left over stays: 17 + 6 + 6 at rank 4, which needs 25, is rank 5 with 4.
+
+| goodsType | asks for |
+| --- | --- |
+| 1 | `param2` of item `param1` |
+| 2 | an artifact of quality `param1` with the attribute `param2` |
+| 3 | a weapon of quality `param1` with a perk of rarity `param2` |
+
+Types 2 and 3 are read from the client (`BlackMarketBountyTask`), which offers nothing that is locked or in use. The server refuses those as well.
+
+| | live | here |
+| --- | --- | --- |
+| which bounties there are | chosen by the live server | ours: by `weight`, for each player |
+| the others in the week of an import | | ours: only those that the player has done come over, the recording's answer is not read |
+
+## Quests of the characters
+
+`MasterS4.GetAllRoleQuestReward()` moves each quest from `MasterS4_waitRewardQuests` to `MasterS4_rewardQuests` and gives the `targetReward` of its row in
+`TargetListenData`. The emulator does not count for these quests, so there is only what waited when the character was brought over.
 
 ## M.I.N.D.
 

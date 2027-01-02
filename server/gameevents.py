@@ -84,6 +84,11 @@ def targets(event):
     return found
 
 
+def steps(event):
+    """{points: reward}"""
+    return {int(step): row["rewardID"] for step, row in combat.table("GameEventProgressData").get(str(event), {}).items()}
+
+
 def cycle(row):
     if row["refreshType"] == 2:
         from bounties import week
@@ -182,10 +187,17 @@ class Targets:
                     listen[target] = value
             if listen or ready:
                 result[event] = {"listenTargets": listen, "targetRewards": ready}
+            if event == PROGRESS and event in result:
+                result[event]["progress"] = self.progress()
+                result[event]["progressRewards"] = {f"{event}_{step}": 1 for step, prize in steps(event).items() if self.session.bonuses.had(prize)}
         if record and peaks:
             avatar.setdefault("eventPeaks", {}).update(peaks)
             gate.DB.save()
         return result
+
+    def progress(self):
+        """The points of PROGRESS: an item that its targets give and nothing takes."""
+        return self.session.avatar.get("items", {}).get(str(combat.table("EventActivityData")[str(PROGRESS)]["other"]["tokenItemID"]), 0)
 
     def props(self):
         self.sent = self.current(record=True)
@@ -203,6 +215,10 @@ class Targets:
                 continue
             for field, values in data.items():
                 old = self.sent[event][field]
+                if field == "progress":
+                    if old != values:
+                        s.set_attr(s.avatar_id, [*path, field], values)
+                    continue
                 for key in old.keys() - values.keys():
                     if field == "listenTargets" and data["targetRewards"].get(key):
                         want = targets(event)[key][1]
@@ -225,4 +241,17 @@ class Targets:
             self.session.avatar.setdefault("eventClaims", {})[str(target)] = cycle(row)
             self.update()
             self.session.rewards.give(prize)
+            self.update()  # it can have brought points
             gate.DB.save()
+
+    def claim_steps(self, event, wishes):
+        """What there is for so many points, once in a life (RewardControlData)."""
+        if event != PROGRESS or not isinstance(wishes, (list, tuple)):
+            return
+        self.update()
+        if event in self.sent:
+            prizes = [prize for step, prize in steps(event).items() if step in wishes and step <= self.progress() and self.session.bonuses.had(prize) == 0]
+            if prizes:
+                with gate.DB.whole():
+                    self.session.rewards.give(*prizes)
+                    self.update()

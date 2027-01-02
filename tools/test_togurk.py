@@ -40,7 +40,9 @@ class HotGround(unittest.TestCase):
             for _, shows, *_ in step["bursts"].values():
                 self.assertTrue(self.burns(acts, missions.place(things[shows])), shows)  # where one sees it
             for step in missions.plan(dungeon)[-4:]:
-                self.assertFalse(self.burns(acts, step["back"][0]), step["back"])  # where he comes back
+                acts.step, (x, y, z) = step, step["back"][0]  # where he comes back, and two who come back side by side
+                for spot in (x, y, z), (x + 2, y, z), (x - 2, y, z), (x, y, z + 2), (x, y, z - 2):
+                    self.assertFalse(self.burns(acts, spot), spot)
 
     def test_the_boss_can_be_reached(self):
         for dungeon in 300601, 300602:

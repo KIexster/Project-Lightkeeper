@@ -107,6 +107,7 @@ SPIN = [0.0, 0.0, 45.0]  # degrees a second: the beams in the tunnel of the Nexu
 GONE = -1  # for the key `sets`: it is not there any more
 VOLTAGE, EVERY = 150.0, 0.5  # what a high-voltage line costs him, how often (seconds); ours, like the lid of The Pit
 HOT, WARNING, WIDE = 110.0, 1.5, 6.0  # what hot ground costs him every time (100 to 130 in the video), seconds until then, metres around a spot
+COOL = 3.0  # metres around the place where he comes back that never get hot
 LONG = 240  # seconds, then he goes on although some of it is still there
 HIDE, SHOW = 1, 2  # UConst.SceneLevelShowType
 STANDS, MOVES = 0, 1  # MovingEnt_state
@@ -1015,8 +1016,11 @@ class Acts:
         """It hurts him as long as he stands on it."""
         session = self.session
         if session.acts is self and (session.crew.guests if session.crew.empty else time.monotonic() - session.last_seen < 60):
+            back = (getattr(self, "step", None) or {}).get("back")
             for one in session.crew.standing():
                 x, y, z = one.position
+                if back and math.dist(back[0], one.position) < COOL:
+                    continue
                 if any(math.hypot(x - at[0], z - at[2]) < WIDE and abs(y - at[1]) < DEEP / 5 for at in self.hot):
                     one.combat.wound(None, HOT, None)
             asyncio.get_running_loop().call_later(EVERY, self.scorch)

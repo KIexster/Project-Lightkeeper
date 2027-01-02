@@ -353,13 +353,6 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   nine where their guards stand). Ours: that the rooms wake one after the other, at 80, 55 and 30 percent, with their guards. Not done: the heat in
   the rooms, and the enemies that drop a ball (buff 2448) for the engine in the middle (`CombatDestructible`, two rounds). The groups A0 to C2 have
   no list of enemies in the client, so they are empty.
-- **The operation of the collapse** (`210701`, twice Ogrom the Cursed) has its way from `server/collapse.py`: along the numbered respawn points, first one way with its hall and
-  Gladiator, then the other. The general plan mixed the turrets and the waves of both. Ours: which group waits at which point, and that he is put at the
-  beginning of each way, because we know nothing in the level script that leads there. **Not solved:** the floor in the middle
-  of both arenas, three `BrokenAnimFloor` things each. Without it one falls through. We created them with the status 2, 256, 258 and 1, before he
-  came and while he stood at the door: he still falls. The rim around the middle is solid (measured in 20 places), and
-  the Gladiators stand on it, so the fights are there: he is put on the rim of the first arena, and the second is fought from the corridor before it (x = -177.5: from there one sees him 50 m away; eight places around that arena had no ground), and the mutants
-  that belong to the middle stand beside the Gladiator. Not done: that the floor breaks, and the phantoms (`输出幻影`).
 - **The operation "Incomplete Domain"** (`210801`, Halimedron) has its course from `server/torches.py` and `server/simulation.py` since 2027-01-01, after a video with chapters
   (https://www.youtube.com/watch?v=GrQLDlpNkV8) whose objectives are those of the level script one by one:
   1. "Find the Vex portal."
@@ -372,6 +365,20 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   are enough), the gaze at half the pace for one, that a spark takes the gaze away (nobody says what the sparks do), which enemies come when, and that one is put into the domain.
   Not done: the nets that sweep the arenas (`ElectricityNetEntity`, in the video during the throws), the crystal, the launch pads. **Not tried in a game yet**; to look at first: the
   portal and the way from the first to the second brazier (after four minutes the players are brought on), the bubble of the safe zone, and whether an Eye hits Halimedron.
+- **The operation "Legion Vault"** (`210701`, twice Ogrom the Cursed) has its course from `server/collapse.py` and `server/remnants.py` since 2027-01-01. Two videos show it
+  (https://www.youtube.com/watch?v=1jeGnc8ymRY, https://www.youtube.com/watch?v=zHTdmF0fnEw with its chapters in the description); the texts of the level script say the same:
+  1. "Touch the remnant rationality to open the vault door.", "Plunder the vault."
+  2. "Direct the remnant rationality to ignite the vault brazier." (0/4): two blue orbs on each side of an abyss. Each waits until somebody is there, and flies to its next stop.
+  3. "Defeat the Sand Eater soldiers to lure out the guard.", "Defeat the guard to open the vault." (0/2)
+  4. "Direct the remnant rationality to ignite the central brazier." (0/4), "Defeat Ogrom.": nothing hurts him until four more orbs are back in the brazier in the middle.
+     Who stands beside it then has the buff 2775, "Rational Criticism". The same four parts come a second time on the other way.
+  From the level script: each orb's way (`MovingEnt.destPositions`, `moveTotalTime`), the respawn points beside three places of each way, three sets of four ways for each arena,
+  three floors that break in each, the doors. Ours: that an orb waits just at those three places, that one drives it from 3.5 m away, that the brazier burns for 90 seconds (in both
+  videos he was dead before), that one floor breaks with each of the first two sets and the third stays, a quarter more damage beside the brazier, and when the "mutants" of the arenas come. The client's own objective
+  has a counter that ours has not. Not done: that one is thrown into the vault's dream and to the second way (we put him there), and the buff in the pit below the floor.
+  **Not tried in a game yet.** To look at first: the floor of both arenas (`BrokenAnimFloor`). Before 2027-01-01 we created it with the status 2, 256, 258 and 1, and one fell through,
+  so the fights were on the rim. The client builds something solid for every status but BROKEN (`BrokenAnimFloor._OnStateChanged`, `RigidBodyComponent.CreateModelDataRB`), and in the
+  videos everybody stands on it. So the players are sent to it again. If they still fall, the fight needs another place.
 - **The raid with Njorun, the Ahamkara** (`200503`, harder `200506`) ends with him now (`server/ahamkara.py`). The general plan left him out, because the
   game's list has him with "Test" at the end of his name. From the client: he and the chest are in the middle of the first hall, two rooms are high
   above it, and there is a place "inside the ball" with six waves. Ours: that one meets him first and last, that he goes at half of his health and

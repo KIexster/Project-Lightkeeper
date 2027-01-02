@@ -44,6 +44,7 @@ rewrite), and `server/drserver.py` emulates the online services locally.
 | `launcher/` | `lightkeeper.exe`, Rust without dependencies: a window with the options and the saves, then the emulator and the loader together (docs/launcher.md) |
 | `server/` | Local emulator. `drserver.py`: TLS with its own CA, HTTP routes (`route()`), patch files from the dump, login server. `gate.py`: the game server (UDP/KCP, handshake, RPC, session key) |
 | `tools/` | Python analysis scripts (disassembly, xrefs, dex strings, read-only memory search, Python code-object dump and disassembler with the rebuilt opcode table, the game's data tables, native Python method tables, embedded protobuf descriptors, ETW/pktmon packet extraction, KCP session decoder) |
+| `models/` | Models made for this project, for new characters (docs/new-characters.md). Nothing of a game |
 | `docs/` | Project notes. Update them with every finding |
 
 Local-only folders (ignored): `dump/`, `runtime/`, `build/`, `toolchain/` downloads, `tools/venv/`,

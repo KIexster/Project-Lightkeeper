@@ -51,23 +51,27 @@ separate from that function. Shadowing it stopped all 84 generated courses in th
    three groups (`MonsterWeakSpotData`, `M11_Machete_S1` to `S3`). There are also four small "shards" (`M11_Cabal_Gladiator_Cleaver_P1` to
    `P4`), and three platforms in the arena that can fall (`DestructibleFallingPlatform`). We do not have those yet.
    `server/lethe.py` makes its real course of that, from a recording (below).
-   **The end of M13** (604701, `server/foretold.py`), the last mission of the main story. The names in the level script tell the order: in the arena
-   Njorun's puppet with six groups of soldiers, left and right in turn; a portal into the Chalice; a first dream with something to take at its end; a second
-   one with Harrow, eight more puppets and something to take; a way out with four groups; and in the arena the circle that is to bring Njorun
-   back, which can be shot. **Ours:** at what health of the puppet the soldiers come, which film belongs where in the dreams (two of them leave the player looking south,
-   as the dreams do), and that Njorun's phantom and the eight puppets only stand there. At the circle the player has the sword of M13
-   (`SkillLiteTransformData` 10031): the circle names its skills 1874 and 1875 as those that hurt it. Ours: that he has it only there, and that shots hurt the
-   circle, too. In the second of these films he pulls the sword out by pressing a button again and again, under a
-   bar "Njorun's Revival Ritual": the client does that by itself (`MovieComponent.M13QTEAppearance`). What is said (`camp_ch03_M13_01` to `35`) goes by the numbers and by triggers whose names
-   tell of a talk; where a line has none, its place is ours. The film of Zau'ul's wish comes at the trigger "Zau'ul's speech", in front of the arena.
+   **The end of M13** ("The Pit", 604701, `server/foretold.py`), the last mission of the main story, goes by two videos
+   ([A](https://www.youtube.com/watch?v=gZiGnBCVb20&t=560s), [B](https://www.youtube.com/watch?v=BObT6kRrc3g&t=4320s)):
+   - Njorun's puppet fights in the arena with soldiers from the left and the right (A 10:50). Then the circle is open (A 11:59).
+   - The first dream: white statues, golden hands, purple (A 12:10). At its end he drives a sword into the core (A 14:20).
+   - Back in the arena the puppet fights once more (A 14:30), and he goes through the circle again (A 15:36).
+   - The second dream with Harrow (A 15:45), the sword once more and the last film (A 17:00).
+
+   The words of the objectives are the client's own (`TID_ETS_M13.7-boss_NOD`). **Ours:** at what health of the puppet the soldiers come, and that four of their
+   six groups come in the first fight and two in the second. What is said (`camp_ch03_M13_01` to `35`) goes by the videos, the numbers and the triggers; 28_01 and
+   28_02 are in neither video. The film of Zau'ul's wish comes at the trigger "Zau'ul's speech", in front of the arena. In the films with the sword one
+   presses a button again and again: the client does that by itself (`MovieComponent.M13QTEAppearance`).
+   The level script also has four groups on a way out, a circle that can be shot (it names the skills of the sword `SkillLiteTransformData` 10031), and there is a film in
+   which a hand grabs him. Until 2027-01-01 they were part of our course. Neither video has them, so they are gone; what they are for is not known.
    A wall of magic bars the corridor behind the music until it is shot: a target of 7 × 10 m. The model of the level script for the wall is
    an empty one; what one sees belongs to the target (`Status.stateToLogicList`: in state 0 the effect `e32124`). The client plays it only if the
    state of the target is exactly that number (`StatusComponent.DoStateChangeLogic`; step key `glows`). The server sends the list along as well; three
    quest targets do not need that (docs/quests.md), here it has not been tried without.
    **Missing:** the second one (`可破坏物-幻影墙2`, `e32125`), which lies flat on a
    grate at height 122, 22 m above the baths (it can be shot away, but the grate holds the player also without it, measured at nine places, z 165-187;
-   how one gets up there and on is not known, so it must not be a step yet); Harrow's shield (the client has a form for the player with a shield as well, 10032), the blow the shield helps against, and the phantom's
-   attacks. If a part of the level script is missing, the mission keeps its general course, so that it can always be finished.
+   how one gets up there and on is not known, so it must not be a step yet); Harrow's shield (the client has a form for the player with a shield as well, 10032) and the blows of Njorun's head against which it helps (A 16:00),
+   the small portals of the second fight, and the bar "Njorun's Revival Ritual", which drops with each sword. If a part of the level script is missing, the mission keeps its general course, so that it can always be finished.
 5. **Films** (`films()`, `show()`). A place has also the films of other missions that lead there. The names tell whose a film is:
    `iec_m7_outro_new`, `iec_tan2_intro_new`, `iec_jaren_quest003`. The first one comes at the start, those with "outro" at the end,
    one with "boss" when the player gets to the boss. Some leave him at a certain place (`endPos`), where the next part begins, and a
@@ -243,16 +247,26 @@ A mission that somebody has recorded or filmed gets one: a module with a `story(
 the names in the level script, and the top of the file says what a step can have (lines, conversations, enemies on the way, a boss who flees or
 is protected). `prologue.MISSIONS` has the two that are older.
 
-**Final Choice** (603702, Estela's quest 20816) has no source: nobody has recorded it, and Destinypedia ends with the mission before. Its level script
-has the places, the things and the people, and the client has 23 lines for it. The order is inferred from their names, the folders of the script
-(Heart, Dream, Wish) and what is said: the skull in the cave, Elathi's house with the firewood, the bow and four targets, four pictures, the rune,
-the birthday, and the choice. The words of the objectives are ours.
+**Final Choice** (603702, Estela's quest 20816) goes by [a video, 71:10 to 79:59](https://www.youtube.com/watch?v=BBZeBeB1LF0&t=4270s):
+
+- 71:20: one shot at the skull of Zelpachad, and she wakes up in the house that she had with Elathi.
+- 72:10: the first day: five pieces of firewood, the bow, three targets in the yard, and the bow goes back.
+- 73:40: the same day again. When the wood is in its place there is a revelation outside, two halves of a picture. "You must awaken."
+- 74:50: and once more, with the revelation in the house. "You must leave."
+- 75:10: the door is closed. She shoots the target indoors; the third revelation: "The truth lies in the bedroom."
+- 75:40: the birthday, with two answers. Then she breaks the rune, the house burns (77:05), and Elathi begs her to stay.
+- 77:40: in the cave she shoots the skull until it breaks (it has a health bar), and talks to Wolf (79:20).
+
+The words of the objectives are the client's own (`TID_ETS_Estela_Quest03_LOOP`); some of them change after a while ("View the revelation." to "Ignore
+him."), for which there is `turns`. The names in the level script fit. **Ours:** the times, what the targets and the skull can take, and which picture belongs to which
+day: by their numbers, and the fourth is not used. **Missing:** the bow in her hands (no form in `SkillLiteTransformData` has one), the fire, and the targets that
+one may shoot on the second and the third day. The lines 01 to 05 belong to steps of the quest before the mission.
 
 **Its dream house is missing**: the things and the people are at their places, but the building around them is not. It is probably a part of
 the map `Mission_Estela` that the server has to switch on (`SceneLevelVisibleData`, as quests do with theirs), but we do not know a name for it. There
 is none in the tables or the level script, and a search of the running game's memory only found the name of the map itself. Not worth another search without a recording.
 
-It brought two kinds of steps:
+It brought these kinds of steps:
 
 - `gathers`: things of the level script that he is to use (`InteractEntity`). With the last one the step is over.
 - `aligns`: a `SceneEffectJigsawPuzzleEntity` with its two halves (`leftEff`, `rightEff`, found by their entity keys). The client compares where their
@@ -271,7 +285,7 @@ It brought two kinds of steps:
 | Labyrinth (602401) | `labyrinth.py` | a video |
 | Desperado (602701) | `desperado.py` | a video |
 | Armageddon (602901) | `armageddon.py` | a video |
-| Final Choice (603702) | `finalchoice.py` | nothing: the order is inferred from the level script and the lines, see below |
+| Final Choice (603702) | `finalchoice.py` | [a video](https://www.youtube.com/watch?v=BBZeBeB1LF0&t=4270s), see above |
 | Back Again (602202) | `library.py` | nothing: the order is inferred from the level script, see below |
 | Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video, and a recording for what is in [strikes.md](strikes.md) |
 | Strike Nexus Interface (300501) | `nexus.py` | a video |

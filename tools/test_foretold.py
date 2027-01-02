@@ -1,4 +1,4 @@
-"""The end of M13 (server/foretold.py), without the game: the arena, the two dreams and the way out."""
+"""The end of M13 (server/foretold.py), without the game: the arena and a dream, and both once more."""
 import math
 import os
 import sys
@@ -24,23 +24,31 @@ if not things:
     sys.exit(0)
 plan = missions.plan(604701)
 films = [step["movie"] for step in plan if "movie" in step]
-check("each film is there once, in order", films == [foretold.SPEECH, foretold.FILMS[0], foretold.GRAB, foretold.FILMS[1], foretold.OUTRO], True)
+check("each film is there once, in order", films == [foretold.SPEECH, foretold.FILMS[0], foretold.FILMS[1], foretold.OUTRO], True)
 said = [line for step in plan for line in [*(name for _, name in step.get("lines", ())), *(ward[2] for ward in step.get("wards", ()) if ward[2])]]
 every = sorted(row["id"] for row in combat.table("DialogData")["Data"].values() if row["id"].startswith("camp_ch03_M13_") and "IEC" not in row["id"])
 check("he hears each line once, in the order of their numbers", said == every, True)
 ahead = [step.get("at", (0.0,))[0] for step in plan[:[step.get("movie") for step in plan].index(foretold.SPEECH)] if "at" in step]
 check("Zau'ul speaks right in front of the arena", foretold.WEST < ahead[-1] < -1800.0, True)
-arena = next(step for step in plan if step.get("enemies") and step["enemies"][0][0] == foretold.PUPPET)
-check("the puppet has the six groups of soldiers", [bool(group) for _, group, _ in arena["wards"]] == [True] * 6, True)
-check("they come left and right in turn", all((group[0][1][2] > -46) == (at % 2 == 0) for at, (_, group, _) in enumerate(arena["wards"])), True)
+first, second = (step for step in plan if step.get("enemies") and step["enemies"][0][0] == foretold.PUPPET)
+arena = first
+wards = [*first["wards"], *second["wards"]]
+check("the puppet fights twice, with the six groups of soldiers", [bool(group) for _, group, _ in wards] == [True] * 6, True)
+check("nobody from the way out is among them", all(math.dist(enemy[1], first["enemies"][0][1]) < 120.0 for _, group, _ in wards for enemy in group), True)
+check("they come left and right in turn", all((group[0][1][2] > -46) == (at % 2 == 0) for at, (_, group, _) in enumerate(wards)), True)
 last = plan[plan.index(arena):]
-check("the first dream comes before the second", [step["take"][0][1] > 400 for step in last if "take" in step][:2] == [True, False], True)
+check("a dream, the arena, the other dream", [step["take"][0][1] // 100 for step in last if "take" in step] == [4, 9, 3], True)
+check("the second fight is between the two films with the sword", [plan.index(step) for step in plan if step is second or step.get("movie") in foretold.FILMS][1] ==
+      plan.index(second), True)
+check("the circle is open after each fight, and closed in between", [step["sets"][0][1] for step in last if "sets" in step] == [None, courses.GONE, None], True)
+check("with the second sword it is over", [step.get("movie") for step in plan[-2:]] == [foretold.FILMS[1], foretold.OUTRO], True)
+words = {step.get("go") or step.get("text") or step.get("fight") for step in last if "movie" not in step}
+check("the client's own words", words == {foretold.DEFEAT, foretold.ENTER, foretold.BREAK, foretold.AGAIN}, True)
 check("each dream ends with something to take, and then a film", all("movie" in plan[plan.index(step) + 1] for step in last if "gathers" in step) and
       sum("gathers" in step for step in last) == 2, True)
-check("Harrow is there in the second dream, and gone after it", [len(step["people"]) for step in last if "people" in step] == [1, 0], True)
+check("Harrow is there in the second dream", [len(step["people"]) for step in last if "people" in step] == [1], True)
 check("eight puppets in the end", max(sum(enemy[0] != foretold.PHANTOM for enemy in step.get("stands", ())) for step in last), 8)
 check("nobody has to kill the phantom", not any(enemy[0] == foretold.PHANTOM for step in plan for enemy in step.get("enemies", ())), True)
-check("the circle is shot at the very end", "breaks" in plan[-2], True)
 check("he falls only below where he comes back to life", all(step["floor"] < step["back"][0][1] for step in last if "back" in step), True)
 check("the directions in which he gets up are radians", all(abs(step["back"][1]) <= 3.2 for step in plan if "back" in step), True)
 
@@ -81,7 +89,12 @@ walker.next_step([step.get("movie") for step in plan].index(foretold.SPEECH))
 check("and nobody cuts him off", prologue.LONGEST > 55.0, True)
 check("but nobody talks through a film", bool(walker.lines or walker.spoken), False)
 
-# The sword of the last step
+# A sword in his hands for one step (courses: "wields")
+SWORD, EGG = "10031", "可破坏物-龙蛋"
+names = foretold.named(things)
+circle = {**next(step for step in last if "gathers" in step), "breaks": [(names[EGG], things[names[EGG]]["Type"], missions.place(things[names[EGG]]))],
+          "kind": "Common_Cabal_Gladiator_Cleaver_Elite", "look": foretold.EMPTY, "wields": (SWORD, names[foretold.TAKES[1]])}
+del circle["gathers"]
 one = simfight.session()
 one.dungeon = one.mission = 604701
 one.position, armed, waits = (0.0, 0.0, 0.0), [], []
@@ -99,16 +112,16 @@ def pass_time():
         waits.pop(0)()
 
 
-one.acts.begin(plan[-2])
+one.acts.begin(circle)
 pass_time()
-check("he has the sword of M13 in his hands at the circle", armed == [foretold.SWORD] and len(one.acts.swords) == 1, True)
+check("he has the sword of M13 in his hands at the circle", armed == [SWORD] and len(one.acts.swords) == 1, True)
 one.combat.dead = True
 one.acts.dead(one)
 check("whoever dies loses it", armed[-1] == "kinetic" and not one.acts.swords, True)
 one.combat.dead = False
 one.acts.revived(one)
 pass_time()
-check("and has it again when he gets up", armed[-1] == foretold.SWORD and len(one.acts.swords) == 1, True)
+check("and has it again when he gets up", armed[-1] == SWORD and len(one.acts.swords) == 1, True)
 one.acts.begin(plan[-1])
 check("afterwards he has his own weapon", armed[-1] == "kinetic" and not one.acts.swords, True)
 
@@ -119,7 +132,7 @@ friend.position = (0.0, 0.0, 0.0)
 for name in ("set_props", "entity_call", "say", "end_node", "start_node", "set_attr", "remove_entity"):
     setattr(friend, name, lambda *what, **more: None)
 friend.crew.host, one.crew.guests = one, [friend]
-one.acts.begin(plan[-2])
+one.acts.begin(circle)
 pass_time()
 check("both have a sword", set(one.acts.swords) == {one, friend}, True)
 friend.crew.leave()
@@ -132,15 +145,30 @@ mine.wield(one)
 check("nor does the leader, when the mission is over", bool(mine.swords), False)
 one.acts = mine
 
+# One of two is down while the other goes on into the next part
+lead, mate = simfight.session(), simfight.session()
+for who in (lead, mate):
+    who.dungeon, who.position, who.arrived = 604701, (0.0, 0.0, 0.0), True
+    for name in ("set_props", "entity_call", "say", "end_node", "start_node", "set_attr", "remove_entity", "pick", "later", "enter", "play_movie"):
+        setattr(who, name, lambda *what, **more: None)
+    who.create_in_space = lambda *what: b"thing"
+    who.teleport = lambda spot, yaw=0.0, who=who: setattr(who, "position", tuple(spot))
+lead.mission, lead.settled, lead.step, mate.crew.host, lead.crew.guests = 604701, True, 0, lead, [mate]
+for number in [number for number, step in enumerate(plan) if step in last and "take" in step]:
+    lead.next_step(number - 1)
+    mate.combat.dead, mate.combat.back = True, ((0.0, 0.0, 0.0), 0.0)
+    lead.next_step(number)
+    mate.combat.revive()
+    check(f"whoever is down gets up where the others are now ({number})", not mate.combat.dead and math.dist(mate.position, plan[number]["take"][0]) < 1.0, True)
+
 # It can always be finished
 general = [{"movie": "gc_iec_m13_intro"}, {"go": "", "at": (0.0, 0.0, 0.0)}, {"movie": foretold.OUTRO}]
-names = foretold.named(things)
-for name in (foretold.HARROW, foretold.EGG, foretold.TAKES[0], foretold.SOLDIERS[0]):
+for name in (foretold.HARROW, foretold.PORTAL, foretold.TAKES[0], foretold.SOLDIERS[0]):
     less = {key: thing for key, thing in things.items() if key != names[name]}
     check(f"without {name} it stays the general course", foretold.story(general, less) == general, True)
 check("without a level script, too", foretold.story(general, {}) == general, True)
 check("the three statues are there from the start", sum(names[name] in missions.platforms(604701) for name in foretold.STATUES), 3)
-check("no film holds him for ever", all(step["timeout"] <= 60.0 for step in plan if step.get("movie") in (*foretold.FILMS, foretold.GRAB)), True)
+check("no film holds him for ever", all(step["timeout"] <= 60.0 for step in plan if step.get("movie") in foretold.FILMS), True)
 check("what one takes or shoots does not hold him up for ever", all(step["hold"] <= 180.0 for step in last if "hold" in step), True)
 session = simfight.session()
 session.dungeon = session.mission = 604701

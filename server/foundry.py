@@ -80,8 +80,8 @@ def story(dungeon):
         c.smash(STABILIZER, STRONG, DEVICE, room + "装置左", room + "装置右", room + "装置中1", back=last, stands=around(boss), around=around(
             one(room + "掉球怪左"), one(room + "掉球怪右"), one(room + "掉球怪中"), (lord + "机制中盾1", SHIELD), (lord + "机制左盾1", PHALANX),
             (lord + "机制右盾1", PHALANX)), slag=BOMBERS, bursts=c.bursts(**{
-                f"{room}装置左": ("左预警特效", "左灼烧范围特效1"), f"{room}装置右": ("右预警特效", "右灼烧范围特效1"),
-                f"{room}装置中1": ("中后预警特效", "中后灼烧范围特效1")})),
+                f"{room}装置{side}": (f"{name}预警特效", f"{name}灼烧范围特效1", *(f"{name}蒸汽灼烧雷达{n + 1}" for n in range(many)))
+                for side, name, many in (("左", "左", 3), ("右", "右", 3), ("中1", "中后", 6))})),
         c.fight(TOGURK, boss, back=last, starts=GONE, help=[
             (0.45, around((room + "小怪第三波左1", LEGIONARY, BEAST), (room + "小怪第三波右1", LEGIONARY, BEAST))),
             (0.3, around(("刷怪笼 - 霰弹左", SHOTGUN), ("刷怪笼 - 霰弹右", SHOTGUN), ("刷怪笼 - 远程左", PSION), ("刷怪笼 - 远程右", PSION)))])]

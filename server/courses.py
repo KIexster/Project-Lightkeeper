@@ -36,6 +36,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   bursts  what one sees when something is broken: {its key: (key of an effect,)}, or (key of a warning, key of the hot ground that is there
           then). It stays hot, and hurts (Script.bursts)
   message what appears for some seconds at the top of the screen (MessageData key)
+  turns   (seconds, words): then the same objective says something else
   zone    a place that he is to capture: (key of the script, seconds that he has to stand in it) (Script.capture)
   slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
   swords  Crota's shield, and the keys of the swords that break it (crota.Duel). From the step with the bearer of the sword on
@@ -108,7 +109,8 @@ ARMS = {SNOW_CANNON: ("102", SNOW_CANNON, 41, {"GuideUI_style": 1, "GuideUI_offs
 SPIN = [0.0, 0.0, 45.0]  # degrees a second: the beams in the tunnel of the Nexus, as in the video
 GONE = -1  # for the key `sets`: it is not there any more
 VOLTAGE, EVERY = 150.0, 0.5  # what a high-voltage line costs him, how often (seconds); ours, like the lid of The Pit
-HOT, WARNING, WIDE = 110.0, 1.5, 10.0  # what hot ground costs him every time (100 to 130 in the video), seconds until then, metres
+HOT, WARNING, WIDE = 110.0, 1.5, 6.0  # what hot ground costs him every time (100 to 130 in the video), seconds until then, metres around a spot
+COOL = 3.0  # metres around the place where he comes back that never get hot
 LONG = 240  # seconds, then he goes on although some of it is still there
 HIDE, SHOW = 1, 2  # UConst.SceneLevelShowType
 STANDS, MOVES = 0, 1  # MovingEnt_state
@@ -225,7 +227,7 @@ class Script:
                 (thing["Edit"].get("editName") or "").startswith(words) and math.dist(missions.place(thing), self.spot(name)) < near]
 
     def bursts(self, **names):
-        """For the key `bursts`. names: {thing: (effect,) or (warning, hot ground)}."""
+        """For the key `bursts`. names: {thing: (effect,) or (warning, hot ground, its spots, ...)}."""
         return {self.keys[name]: tuple(self.keys[one] for one in shows) for name, shows in names.items()}
 
     def pick(self, text, name, since, **more):
@@ -394,6 +396,8 @@ class Acts:
         if "unmarked" in step:  # the objective is only the words
             session.end_node()
             session.start_node(prologue.NODE_KILL_MONSTER, step.get("quest", session.quest), step["text"], killType=2, num=1, prefabIDs=[])
+        if "turns" in step:
+            session.later(step["turns"][0], session.step, functools.partial(self.reword, step["turns"][1]))
         if "message" in step:
             session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
         if self.shut:  # before what this step sets: the next round closes the one in the middle again
@@ -866,6 +870,14 @@ class Acts:
             if "cell" in self.step:
                 session.held()
 
+    def reword(self, text):
+        """The same objective with other words."""
+        session = self.session
+        if session.node and session.acts is self:
+            kind, title, _, more = session.told
+            session.end_node()
+            session.start_node(kind, title, text, **more)
+
     def solve(self, eid):
         """The client says that the two halves fit together."""
         if eid == self.aligns and "aligns" in self.step:
@@ -1008,21 +1020,26 @@ class Acts:
             self.shock[who] = now + EVERY
             who.combat.wound(None, VOLTAGE, None)
 
-    def heat(self, warning, shows):
-        """The ground gets hot there."""
+    def heat(self, warning, shows, *spots):
+        """The ground gets hot there. spots: the areas of the level script, besides where one sees it."""
         if self.session.acts is self:
             self.set(warning, GONE)
             self.set(shows, None)
-            self.hot.append(missions.place(missions.script(self.session.dungeon)[shows]))
-            if len(self.hot) == 1:
+            things, first = missions.script(self.session.dungeon), not self.hot
+            height = missions.place(things[shows])[1]  # some of the areas lie deep under the floor
+            self.hot += [(x, height, z) for x, _, z in (missions.place(things[spot]) for spot in (shows, *spots))]
+            if first:
                 self.scorch()
 
     def scorch(self):
         """It hurts him as long as he stands on it."""
         session = self.session
         if session.acts is self and (session.crew.guests if session.crew.empty else time.monotonic() - session.last_seen < 60):
+            back = (getattr(self, "step", None) or {}).get("back")
             for one in session.crew.standing():
                 x, y, z = one.position
+                if back and math.dist(back[0], one.position) < COOL:
+                    continue
                 if any(math.hypot(x - at[0], z - at[2]) < WIDE and abs(y - at[1]) < DEEP / 5 for at in self.hot):
                     one.combat.wound(None, HOT, None)
             asyncio.get_running_loop().call_later(EVERY, self.scorch)

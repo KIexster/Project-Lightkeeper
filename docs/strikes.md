@@ -266,7 +266,10 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
 - **The tunnel of the Nexus**: five belts that speed up the Sparrow (`AccelerateArea`; the client does that) and three fans of beams (`LaserEntity`).
   They turn by 45° a second, clockwise for him who comes, as in the video. The level script does not say that. Whether a beam hurts is not known.
 - **Hot ground** (the key `bursts`). When a Stabilizer in the room of Tog'urk breaks, the platform in front of it gets hot and stays so (`左灼烧范围特效1`
-  and the others). It costs 110 every half second; in the video it was 100 to 130. Ours: how far it reaches (10 m) and the warning of 1.5 s.
+  and the others). It costs 110 every half second; in the video it was 100 to 130. Where: the level
+  script has the areas (`左蒸汽灼烧雷达1` to 3, `右…`, `中后…1` to 6), but not their size. Ours: 6 m around each and around the glow, and the warning of 1.5 s. Until
+  2027-01-01 it was one circle of 10 m, and whoever came back after the last Stabilizer stood in it. 3 m around
+  that place never get hot.
 - **What one sees** (`sets`, `Script.about`): the steam over the vent of the Foundry and the air that rises, the current that Vanok draws out of
   the towers, the one that comes out of their cores when his Servitors are dead, and how a core breaks. The effects and their places are in the
   level scripts. When they are there is from the video for the vent, the current and the cores, and ours for the rest.

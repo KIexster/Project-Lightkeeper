@@ -21,11 +21,12 @@ KINDS = {
     "file": ((), (1224, 1080)),
     "sign": ((), (512, 512)),
     "relic": ((), (1260, 496)),
+    "relicfile": ((), (1260, 496)),
     "page": ((), (1260, 544)),
     "relicpage": ((), (1260, 544)),
 }
 STORY = {"story": ("diaryRoleIcon", "dialogueRoleIcon"), "file": ("profileRoleIcon", "audioRoleIcon"), "sign": ("diaryRoleSign",), "relic": ("profileWeaponIcon",),
-         "page": ("page.file",), "relicpage": ("page.relic",)}  # fields of RoleStoryCtrlData; page.: the icon of his rows of RoleStoryCfgData (roster_story.rows)
+         "page": ("page.file",), "relicpage": ("page.relic",), "relicfile": ("page.picture",)}  # fields of RoleStoryCtrlData; page.: the icon of his rows of RoleStoryCfgData, and of RoleReliquaryCfgData (roster_story.rows)
 SHAPE = 0.03  # how much another shape a borrowed one may have
 LEAST = 0.5  # and how much smaller it may be
 # (its name, the hash of it as in loader/src/title_logo.c, width, height): BC7 with one level, in no table, and none of those of Osiris (osiris.PICTURES)

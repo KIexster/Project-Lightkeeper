@@ -4,7 +4,7 @@
     python -I tools/new_character_pictures.py --sizes
 
 The folder has PNG files with a transparent background: head.png, body.png, tall.png, duel.png, card.png, draw.png, and story.png, file.png,
-sign.png, relic.png, page.png, relicpage.png for his story pages. Each can be left out: then the character has that of his face. --sizes says how large they should be and how many places are left. --folder: another runtime/characters.
+sign.png, relic.png, relicfile.png, page.png, relicpage.png for his story pages. Each can be left out: then the character has that of his face. --sizes says how large they should be and how many places are left. --folder: another runtime/characters.
 Writes pictures.dat (for the loader) and pictures.json (for the server) beside character.json. Start the game again afterwards.
 The pictures belong to the player: never in the repository."""
 import argparse

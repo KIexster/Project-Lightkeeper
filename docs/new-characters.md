@@ -50,6 +50,7 @@ Without any, the menus show those of `face`. For pictures of its own, put PNG fi
 | `file.png` | 1224x1080 | and his profile: only the upper half is easy to see |
 | `sign.png` | 512x512 | his signature on them |
 | `relic.png` | 1260x496 | his relic on them, lying like a long gun. The main page turns it a quarter to the right, and its ring is around 34% from the left, 48% from the top |
+| `relicfile.png` | 1260x496 | his relic on its own page, when it should not be the same picture: this page does not turn it, its middle is in the middle of the picture, and what is seen above the title is from 15% to 70% of the height. Without it that page has `relic.png` too |
 | `page.png` | 1260x544 | behind the text of his files, faint, with edges that fade away. Without it there are Guardians of the game |
 | `relicpage.png` | 1260x544 | the same behind the texts of his relic |
 

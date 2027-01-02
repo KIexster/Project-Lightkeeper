@@ -121,8 +121,9 @@ class StoryTests(unittest.TestCase):
         pages = {"h301": {"roleBg": "a", "diaryRoleBg": "b", "diaryRoleIcon": "she", "profileWeaponBg": "c"}}
         self.assertEqual(roster_story.grounds(pages, "h301", 3), {"roleBg": "a", "diaryRoleBg": "b", "profileWeaponBg": "img_story_weapon_quality03"})
         self.assertEqual(roster_story.grounds(pages, None, None), {})
-        made = roster_story.rows("h901", GOOD, {"languages": {"en": {"files": [], "relicFiles": [], "diary": []}}, "ghost": None}, "h102", 104, {"profileWeaponBg": "c"})
-        self.assertEqual([row["iconBg"] for _, _, row in made["RoleReliquaryCfgData"]], ["c"])  # the page of the relic reads this one
+        made = roster_story.rows("h901", GOOD, {"languages": {"en": {"files": [], "relicFiles": [], "diary": []}}, "ghost": None}, "h102", 104,
+                                 {"profileWeaponBg": "c", "profileWeaponIcon": "turned", "page.picture": "lying"})
+        self.assertEqual([(row["icon"], row["iconBg"]) for _, _, row in made["RoleReliquaryCfgData"]], [("lying", "c")])  # the page of the relic reads this one
         self.characters(GOOD, profile={**PROFILE, "places": "h102"}, en=DIARY)
         with mock.patch.object(roster_pictures, "FREE", test_roster.FREE):
             test_roster.RosterTests.pictured(self, "h901", page="free_c")

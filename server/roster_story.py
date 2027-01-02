@@ -145,6 +145,7 @@ def rows(role, said, story, face, host, pictures):
     """As roster.rows. story: what read() gives; face: the row of RoleStoryCtrlData whose pictures he has; host: of whose row his relic is made;
     pictures: those of his own (roster_pictures.story), and what is behind him (grounds)."""
     icons = {kind: pictures[name] for kind in ("file", "relic") if (name := "page." + kind) in pictures}
+    lone = pictures.get("page.picture") or pictures.get("profileWeaponIcon")  # his relic on its own page
     pictures = {field: name for field, name in pictures.items() if not field.startswith("page.")}
     n, here = int(role[1:]), story["languages"]["en"]
     made, title = {name: [] for name in (*TABLES, "RoleReliquaryCfgData")}, role + "."
@@ -165,7 +166,7 @@ def rows(role, said, story, face, host, pictures):
         "roleId": role, "name": said["name"], "title": title + "title", "introduction": title + "introduction", "reliquaryID": n, "story": page, "diary": entries,
         "process": [], **pictures, **({"ghostCfg": [story["ghost"]]} if story["ghost"] else {})}))
     made["RoleReliquaryCfgData"].append((host, n, {"id": n, "name": said["relic"], "introduction": title + "relic", "story": relic,
-                                                   **{field: pictures[name] for field, name in (("icon", "profileWeaponIcon"), ("iconBg", "profileWeaponBg")) if name in pictures}}))
+                                                   **({"icon": lone} if lone else {}), **({"iconBg": pictures["profileWeaponBg"]} if "profileWeaponBg" in pictures else {})}))
     return made
 
 

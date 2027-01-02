@@ -1366,7 +1366,7 @@ def roam_timeline(number, roam):
         "setVerticalSpeed": True, "verticalspeed": 0.0, "endMaxHorizontalSpeed": 0.0}), (501, ENDS, {"time": roaming.GLIDE + 0.05}))
 
 
-def blank_skill(table, number, fire, button, impact=None, roam=None):
+def blank_skill(table, number, fire, button, impact=None, roam=None, element=None):
     """An ability that is all ours, on a button of the game (roster.BLANKS): the client has the button, the energy and the use, and nothing else happens
     in it. What it does is up to the server (roster_kit.Made.cast) and to the player's own clip.
 
@@ -1377,6 +1377,7 @@ def blank_skill(table, number, fire, button, impact=None, roam=None):
 
     Its timeline is that of 501, a skill of the game without any code: used at 0, over at 0.6 seconds, no movement, camera, effect or sound. 501 belongs to
     a drone and does not say how a button works, so RoleSkillData.<number> is a module of our own: {"skillData": BLANK, "trackList": that of 501}.
+    element: his (skillTalentType), or the client gives the button, and the bar of a passive, the blue of Kabr's Arc.
     impact: when he is to be on the ground, for one that he jumps up with (slam_timeline). roam: for the two of such a Super (roam_timeline)."""
     package = "Data.SunshineData.RoleSkillData"
     works = {roster.BLANKS["blast"]: HELD, roster.BLANKS["step"]: STEPPED}.get(roster.games(number), BLANK)
@@ -1390,13 +1391,58 @@ def blank_skill(table, number, fire, button, impact=None, roam=None):
                     ("IMPORT_FROM", "SkillMeta"), ("STORE_NAME", "meta"), ("POP_TOP", 0),
                     ("LOAD_NAME", "meta"), *call("GetSkill", ("LOAD_CONST", 1774)), ("STORE_NAME", "old"),
                     ("BUILD_MAP", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__dict__"), ("DICT_UPDATE", 1),
-                    ("LOAD_CONST", {"SkillID": number, "logicClassID": number, "FireType": fire, "buttonEnum": button}), ("DICT_UPDATE", 1), ("STORE_NAME", "its"),
+                    ("LOAD_CONST", {"SkillID": number, "logicClassID": number, "FireType": fire, "buttonEnum": button, **({"skillTalentType": element} if element else {})}), ("DICT_UPDATE", 1), ("STORE_NAME", "its"),
                     ("LOAD_NAME", "its"), *call("pop", ("LOAD_CONST", "OnStart"), ("LOAD_CONST", None)), ("POP_TOP", 0),
                     ("PUSH_NULL", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__class__"), ("LOAD_CONST", f"Skill{number}"), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__bases__"),
                     ("LOAD_NAME", "its"), ("PRECALL", 3), ("CALL", 3),
                     ("LOAD_NAME", "meta"), ("LOAD_ATTR", "SkillID2Class"), ("LOAD_CONST", number), ("STORE_SUBSCR", 0), *same_timeline(501, number), *data,
                     *(slam_timeline(number, impact) if impact else roam_timeline(number, roam) if roam else ()),
                     ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
+def fed_skill(table, number, shown):
+    """The passive of one whose bar is ours (nourish.py): a class like that of Gwynn's, whose only work is to show the bar of his slot. The client has this one
+    call for all its characters, and the looks of each bar in PassiveArgs:
+
+        old = SkillMeta.GetSkill(221)
+        its = {**old.__dict__, "SkillID": number, "logicClassID": number, "maxEnergy": ..., "OnStart": staticmethod(OnStart)}
+        SkillMeta.SkillID2Class[number] = old.__class__("Skill<number>", old.__bases__, its)
+
+        def OnStart(context):
+            from Scene.Entities.Skill.SkillLite.LogicEffect.LogicEffectVisual import ShowPassiveSlotUINew
+            ShowPassiveSlotUINew(context, context.GetLogicData().GetCaster(), shown, True)"""
+    import nourish
+    starts = function(table, "OnStart", ("context",), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("ShowPassiveSlotUINew",)),
+                      ("IMPORT_NAME", "Scene.Entities.Skill.SkillLite.LogicEffect.LogicEffectVisual"), ("IMPORT_FROM", "ShowPassiveSlotUINew"), ("STORE_FAST", "show"), ("POP_TOP", 0),
+                      ("PUSH_NULL", 0), ("LOAD_FAST", "show"), ("LOAD_FAST", "context"), ("LOAD_FAST", "context"), *call("GetLogicData"), *call("GetCaster"),
+                      ("LOAD_CONST", shown), ("LOAD_CONST", True), ("PRECALL", 4), ("CALL", 4), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0), values=("show",))
+    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("SkillMeta",)), ("IMPORT_NAME", "Universal.CommonMods.LogicFlow"),
+                    ("IMPORT_FROM", "SkillMeta"), ("STORE_NAME", "meta"), ("POP_TOP", 0),
+                    ("LOAD_NAME", "meta"), *call("GetSkill", ("LOAD_CONST", nourish.LIKE)), ("STORE_NAME", "old"),
+                    ("BUILD_MAP", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__dict__"), ("DICT_UPDATE", 1),
+                    ("LOAD_CONST", {"SkillID": number, "logicClassID": number, "maxEnergy": roster.parts(f"h{number // roster.COPY}")["passive"]["bar"]["most"], "useEnergy": 0}),
+                    ("DICT_UPDATE", 1), ("STORE_NAME", "its"),
+                    ("PUSH_NULL", 0), ("LOAD_NAME", "staticmethod"), ("LOAD_CONST", starts), ("MAKE_FUNCTION", 0), ("PRECALL", 1), ("CALL", 1),
+                    ("LOAD_NAME", "its"), ("LOAD_CONST", "OnStart"), ("STORE_SUBSCR", 0),
+                    ("PUSH_NULL", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__class__"), ("LOAD_CONST", f"Skill{number}"), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__bases__"),
+                    ("LOAD_NAME", "its"), ("PRECALL", 3), ("CALL", 3),
+                    ("LOAD_NAME", "meta"), ("LOAD_ATTR", "SkillID2Class"), ("LOAD_CONST", number), ("STORE_SUBSCR", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
+def by_the_aim(what, action=None, **more):
+    """One of the small displays beside the crosshair (CrossHairPrgType: 16 is IG_Aim_PrgSkill111, 17 IG_Aim_PrgSuper111, which the client has for Antonio and never
+    shows). action: what it is to do, in its own words; None: it goes.
+        proxy = Game.ProxyMgr.GetProxy(Game.ProxyMgr.ProxyEnum.CrossHairPrgUIProxy)
+        proxy.ShowSkillPrg({"prgType": what, "action": action})  # or HideSkillPrg({"prgType": what})"""
+    if not (table := opnames()):
+        return []
+    said = {"prgType": what, **({"action": action, **more} if action else {})}
+    return [function(
+        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("Game",)), ("IMPORT_NAME", "Scene.Entities.Manager.EntityManager"),
+        ("IMPORT_FROM", "Game"), ("STORE_NAME", "Game"), ("POP_TOP", 0),
+        ("LOAD_NAME", "Game"), ("LOAD_ATTR", "ProxyMgr"),
+        *call("GetProxy", ("LOAD_NAME", "Game"), ("LOAD_ATTR", "ProxyMgr"), ("LOAD_ATTR", "ProxyEnum"), ("LOAD_ATTR", "CrossHairPrgUIProxy"), count=1),
+        *call("ShowSkillPrg" if action else "HideSkillPrg", ("LOAD_CONST", said)), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
 
 
 def preparing():
@@ -1433,8 +1479,9 @@ def rows(new, worn=None, words=None):
         ("LOAD_NAME", "CAReleaseUtils"), *call("AfterHotfix", ("LOAD_NAME", name)), ("POP_TOP", 0),
         ("LOAD_NAME", "CommonUtil"), *call("AfterHotfixData"), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
-    bodies.extend(blank_skill(table, key, row["FireType"], row["buttonEnum"], roster.lands(key), roster.roaming_of(key)) if roster.games(key) in roster.BLANKS.values() else
-                  moved_skill(table, roster.games(key), key, row["FireType"]) for _, key, row in new.get("SkillLite/SkillInfo", ()) if roster.games(key) != key)
+    bodies.extend(fed_skill(table, key, key // roster.COPY) for _, key, row in new.get("SkillLite/SkillInfo", ()) if key != roster.games(key) == roster.BLANKS["bar"])
+    bodies.extend(blank_skill(table, key, row["FireType"], row["buttonEnum"], roster.lands(key), roster.roaming_of(key), row.get("skillTalentType")) if roster.games(key) in roster.BLANKS.values() else
+                  moved_skill(table, roster.games(key), key, row["FireType"]) for _, key, row in new.get("SkillLite/SkillInfo", ()) if roster.games(key) not in (key, roster.BLANKS["bar"]))
     if blows := [key for _, key, row in new.get("SkillLite/SkillInfo", ()) if roster.games(key) != key and row["FireType"] == 1]:
         bodies.append(blow_rings(table, blows))
     if guns := tuple(row["tmpUseWeapon"] for _, _, row in new.get(roster.FORM_TABLE, ()) if row.get("tmpUseWeapon")):

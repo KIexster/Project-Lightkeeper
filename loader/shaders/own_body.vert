@@ -538,6 +538,98 @@ void threads(int a) {
     o_piece = vec4(there * (palm ? 1. : smoothstep(.5, 1.6, length(eye - p))) * rows[a + 241].w, t, 0, 0);
 }
 
+// ---- nanites that fly from his gauntlet to whom he hit, and on to the next one (all Ours) ----
+// bone.x: which one. Row 240: the time; 241 to 243 as for the swarm. Of each three rows from 8 on: where it begins and how many seconds it takes; where it ends
+// and whether it is there; how old it is and its number (darts_wait in own_body.c). The head flies in a bow, its trail of the Void comes after it and fades.
+vec3 trail(float s, float k, float t) {
+    float r = (.018 + .05 * chance(k + 7.)) * pow(max(0., sin(3.14159265 * clamp(s, 0., 1.))), .5), angle = k * 2.3999632 + 8. * s * (mod(k, 2.) < .5 ? 1. : -1.) + 3. * t;
+    return middle_of(s) + (g_side * cos(angle) + g_up * sin(angle)) * r;
+}
+void darts(int a) {
+    const vec3 tip[4] = vec3[4](vec3(0, 0, 1.25), vec3(.5, 0, -.6), vec3(-.3, .42, -.6), vec3(-.3, -.42, -.6));
+    const int side[12] = int[12](0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2);
+    int r_ = a + 8 + 3 * int(bone.x);
+    vec4 from = rows[r_], to = rows[r_ + 1];
+    gl_Position = vec4(0, 0, -1, 1);  // not there
+    o_uv = vec2(0); o_normal = vec3(0, 0, 1); o_eye = vec3(0);
+    if (to.w < .5) return;
+    float t = rows[a + 240].x, takes = from.w, age = rows[r_ + 2].x, which = rows[r_ + 2].y, id = uv.x, key = id + 613. * which, bright = rows[a + 241].w;
+    float h = chance(key + 1.), g = chance(key + 9001.), d = chance(key + 17003.), e = chance(key + 26007.);
+    vec3 eye = rows[a + 7].xyz;
+    g_from = from.xyz; g_to = to.xyz;
+    vec3 way = g_to - g_from;
+    g_long = max(length(way), .01);
+    g_side = normalize(cross(vec3(0, 1, 0), way) + vec3(1e-5)); g_up = normalize(cross(way, g_side));
+    float bow = 3.14159265 * (chance(which + 3.) * 1.2 - .1);  // to either side or over the line, never into the ground
+    g_over = mix(g_from, g_to, .45) + (g_side * cos(bow) + g_up * sin(bow)) * min(g_long * .11, 1.2);
+    float u = clamp(age / takes, 0., 1.), head = u * (.55 + .45 * u), after = max(0., age - takes), last = min(head, pow(clamp((age - .35 * takes) / (.65 * takes + .55), 0., 1.), 1.4));
+    float fades = 1. - smoothstep(.2, .62, after), hit = step(takes, age), burst = hit * exp(-9. * after);
+    vec3 out_ = normalize(vec3(h, g, e) - .5 + 1e-4);
+    if ((picture & 262144u) == 0u) {  // most are the head, the rest stay behind and go out
+        bool first = d < .62;
+        float s = first ? max(0., head - h * h * min(.3, 1.3 / g_long)) : mix(last, head, h);
+        vec3 off = first ? (g_side * cos(6.2831853 * g + 14. * t) + g_up * sin(6.2831853 * g + 14. * t)) * (.03 + .10 * e) * smoothstep(0., .12, age) : out_ * (.03 + .12 * g);
+        vec3 p = trail(s, floor(5. * e), t) + off, z = normalize(way);
+        float there = first ? smoothstep(0., .04, age) : .6 * step(h, .999) * smoothstep(0., .1, head);
+        if (first && hit > .5) { p += out_ * (.15 + .6 * g) * (1. - exp(-8. * after)) - vec3(0, 1.1 * after * after, 0); z = out_; }
+        vec3 x = normalize(cross(vec3(0, 1, 0), z) + 1e-5), y = cross(z, x);
+        float spin = (5. + 9. * e) * t + 40. * h;
+        x = x * cos(spin) + y * sin(spin); y = cross(z, x);
+        float size = max(rows[a + 241].z * (.65 + .9 * g * g), .0028 * length(eye - p)) * there * fades * smoothstep(.2, .7, length(eye - p));
+        int corner = int(uv.y), k = corner % 3, n = corner / 3 * 3;
+        vec3 q = tip[side[corner]] * vec3(.5, .4, 1.9) * size, n_ = cross(tip[side[n + 1]] - tip[side[n]], tip[side[n + 2]] - tip[side[n]]);
+        vec3 w = p + x * q.x + y * q.y + z * q.z;
+        gl_Position = to_screen(a, w);
+        o_normal = normalize(x * n_.x + y * n_.y + z * n_.z);
+        o_eye = eye - w;
+        o_uv = vec2(clamp((e > .8 ? .9 : .2) + .5 * float(first) + .6 * burst, 0., 1.4) * bright, chance(key + 33013.) < max(rows[a + 243].w, .8) ? 1. : 0.);
+        o_whole = vec4(k == 0, k == 1, k == 2, e);
+        return;
+    }
+    bool pictures = rows[a + 240].z >= 0.;  // of the Void (void.pic)
+    if (at.z > .5) {  // a ribbon: 0 the core, 1 and 2 thin ones, 3 and 4 sheets of the Void, 5 the small wave where it ends
+        if (id > 4.5) {
+            if (hit < .5) return;
+            float angle = 6.2831853 * at.x, wide = .6 * (1. - exp(-9. * after));
+            vec3 f = normalize(eye - g_to), r = normalize(cross(vec3(0, 1, 0), f)), v = cross(f, r), along = v * cos(angle) - r * sin(angle), p = g_to + f * .3 + (r * cos(angle) + v * sin(angle)) * wide;
+            vec3 w = p + normalize(cross(along, eye - p) + 1e-6) * at.y * max(.04 * (1. - .7 * smoothstep(0., .3, after)), .002 * length(eye - p));
+            gl_Position = to_screen(a, w);
+            o_normal = f; o_eye = eye - w; o_uv = vec2(at.y, 0);
+            o_whole = vec4(1.6, 1., 7. * h, .25);
+            o_piece = vec4((1. - smoothstep(.08, .34, after)) * smoothstep(.4, 1., length(eye - p)) * bright, t, 0, 0);
+            return;
+        }
+        bool sheet = id > 2.5;
+        float s = mix(last, head, at.x), step_ = at.x > .5 ? -.01 : .01;
+        vec3 p = id < .5 ? mix(middle_of(s), trail(s, id, t), .3) : trail(s, id, t), along = normalize((trail(s + step_, id, t) - trail(s, id, t)) * sign(step_) + 1e-6), look_ = eye - p;
+        float away = length(look_), wide = (sheet ? .05 + .05 * g : max(id < .5 ? .028 : .011, .0022 * away)) * (.25 + .75 * at.x);
+        wide = min(wide, .011 * away);  // thin before the eye: in first person they begin there
+        vec3 w = p + normalize(cross(along, look_) + 1e-6) * at.y * wide;
+        gl_Position = to_screen(a, w);
+        o_normal = look_ / max(away, .001); o_eye = eye - w;
+        o_uv = vec2(at.y, id < .5 ? 1. : 0.);
+        o_whole = vec4(.9 + .8 * at.x * at.x * (1. - hit), 1., 7. * h, sheet ? .4 : .33);
+        o_piece = vec4(pow(at.x, .8) * smoothstep(0., .04, 1. - at.x) * step(.002, head - last) * fades * smoothstep(.15, .5, away) * bright, t, s * g_long, 0);
+        return;
+    }
+    bool light_ = id < 2., palm = !light_ && id < 3., end_ = !light_ && !palm && id < 10., flame = pictures && !light_ && !palm && (end_ ? id > 4. : true);  // the head, a light on the gauntlet, what is where it ends, and flames along its way
+    float s = mix(last, head, h), life = fract(h * 7. + 1.6 * t), wide, there;
+    vec3 p;
+    if (light_) { p = middle_of(head); wide = (id < .5 ? .25 : .11) + .04 * sin(31. * t + id); there = smoothstep(0., .03, age) * (1. - smoothstep(0., .12, after)); }
+    else if (palm) { p = g_from; wide = .09 * (1. + 4. * age); there = 1. - smoothstep(.03, .2, age); }
+    else if (end_) { p = g_to + out_ * (.1 + .45 * (1. - exp(-7. * after))) + vec3(0, .3 * after, 0); wide = id < 3.5 ? .5 * (1. - exp(-12. * after)) : .10 + .16 * d; there = hit * (1. - smoothstep(id < 3.5 ? .05 : .15, id < 3.5 ? .25 : .48, after)); }
+    else { p = trail(s, floor(5. * e), t) + out_ * .10 * life; wide = (.05 + .06 * e) * (.6 + .6 * life); there = .8 * sin(3.14159265 * life) * fades * step(.01, head - last); }
+    wide = min(wide, (flame ? .014 : .05) * length(eye - p));
+    vec3 f = normalize(eye - p), r = normalize(cross(vec3(0, 1, 0), f)), top = cross(f, r);
+    float turned = 6.2831853 * g + (e - .5) * 3. * t;
+    vec2 c = mat2(cos(turned), sin(turned), -sin(turned), cos(turned)) * at.xy * wide;
+    vec3 w = p + r * c.x + top * c.y;
+    gl_Position = to_screen(a, w);
+    o_normal = f; o_eye = eye - w; o_uv = at.xy;
+    o_whole = vec4(light_ ? 1.1 : palm ? .6 : end_ && !flame ? 1. : .6, id > .5 && id < 1.5 ? 0. : 1., flame ? floor(4. * h) : 31. * h, flame ? 2. : 0.);
+    o_piece = vec4(there * smoothstep(.15, .6, length(eye - p)) * bright, t, 0, 0);
+}
+
 void main() {
     int a = gl_InstanceIndex * 256;
     float time = rows[a + 7].w - 1.;  // of the character screen; less than nothing elsewhere
@@ -547,7 +639,7 @@ void main() {
     o_lamp = vec4(rows[a + 7].xyz - to_world(a, lamp.xyz), lamp.w * (1. - smoothstep(7.05, 8.21, time)));
     if ((picture & 2048u) != 0u) { crystal(a, lamp, time); return; }
     o_whole = o_piece = vec4(0);
-    if ((picture & 1048576u) != 0u) { if (rows[a + 240].y > 1.5) blows(a); else if (rows[a + 240].y > .5) marks(a); else threads(a); return; }
+    if ((picture & 1048576u) != 0u) { if (rows[a + 240].y > 2.5) darts(a); else if (rows[a + 240].y > 1.5) blows(a); else if (rows[a + 240].y > .5) marks(a); else threads(a); return; }
     if ((picture & 524288u) != 0u) { on_him(a); return; }
     if ((picture & 393216u) != 0u) { nanite(a); return; }
     vec4 x = vec4(0), y = x, z = x;

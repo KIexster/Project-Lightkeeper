@@ -46,6 +46,8 @@ DO = {
     "ricochet": {"bounces": (1.0, 8.0, 3.0), "radius": (1.0, 30.0, 12.0), "damage": DAMAGE, "speed": (5.0, 100.0, 25.0), "overshield": HEALTH,
                  "seconds": (0.1, 60.0, 6.0)},  # from who was hit on to the next one, each of them once; overshield: for him, for each hit, the first one too
     "reload": {"share": (0.0, 1.0, 1.0)},  # bullets go from the reserve into the weapon in his hand: this share of its magazine
+    "swarm": {"damage": DAMAGE, "every": (0.2, 5.0, 0.5), "uses": (0.0, 100.0, 10.0), "bounces": (0.0, 5.0, 1.0), "radius": (1.0, 30.0, 12.0), "speed": (5.0, 100.0, 40.0)},
+    # on with one use and off with the next one: what he hits with a weapon gets nanites besides, if his passive has a bar (nourish.py)
     "bubble": {"seconds": SECONDS, "life": (1.0, 100000.0, None)},  # the round barrier of Jolder's Super: it stops bullets
 }
 SHOWN = {"after": (0.0, 10.0, 0.0), "rise": (0.0, 10.0, 0.0), "size": (0.1, 5.0, 1.0)}  # of "look": seconds until it is seen, metres over the spot, and how big
@@ -394,6 +396,7 @@ class Made:
                         self.scenery.link(f"{key[0]}_{key[1]}_{who.decode()}", rule["look"], who, until - self.now, **({"begins": begins} if begins else {}))
             for who in enemies if rule["damage"] else ():
                 self.strike(who, self.grown(rule["damage"], skill), skill, skill)
+            self.drew(len(enemies))
             for one in mended:
                 count, last = mending.get(one.session.avatar_id, (0, 0.0))[:2]
                 mending[one.session.avatar_id] = (min(int(rule["stacks"]), (count if last > self.now else 0) + 1), self.now + rule["repair"], one)
@@ -410,6 +413,12 @@ class Made:
         self.every(rule["every"], rule["seconds"] + rule["every"], pulse)  # once more at the end, to untie everybody
         if rule["heal"]:
             self.every(1.0, rule["seconds"] + rule["repair"], mend)
+
+    def drew(self, count):
+        """So many enemies have lost something to his threads."""
+
+    def do_swarm(self, rule, spot, skill, key):
+        """Only with a bar (nourish.Fed)."""
 
     def do_bubble(self, rule, spot, skill, key):
         self.barrier(key, 1, spot, rule["seconds"], self.grown(rule["life"], skill), "e07327")
@@ -439,5 +448,8 @@ class As:
 
 def of(traits, parts):
     """The kit of a character whose abilities are put together. parts: {"super": {"use": "h204", "rules": [...], "cooldown": None}}"""
+    if "bar" in parts.get(PASSIVE, {}):  # his own passive, so nothing of that of the kit's character, and no spirits
+        import nourish  # which needs this module
+        return type("Fed", (nourish.Fed, Made, kits.Kit), {"parts": parts})(traits)
     kit = kits.KITS.get(traits.role, kits.Kit)
     return type(kit.__name__, (Made, kit), {"parts": parts})(traits)

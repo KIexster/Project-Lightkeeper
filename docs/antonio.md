@@ -11,7 +11,9 @@ begins as Wolf.
 |---|---|---|---|
 | Antonio | not in the game | a character like the others, from the first login | Ours |
 | His first ability | never published (2513) | Ecological Shaping: threads of nanites to enemies and allies in front of him (`thread`) | what it does from the names in his scripts, the numbers Ours |
-| His second ability, talents and passive | never published | those of Gwynn (h103) | borrowed: also a Void Warlock |
+| His second ability | never published (2705, 2708) | Nanotech Creation: on and off; hits with weapons send nanites (`swarm`) | what it does from his scripts, damage, bounces and range Ours |
+| His passive | never published (2565) | Nourish: a bar from 0 to 150 that the second ability lives on (`bar`) | the bar, its steps and 10 a swarm from his scripts; what fills it and how fast it falls Ours |
+| His talents | never published | those of Gwynn (h103) | borrowed: also a Void Warlock. The ones about her Void Spirits do nothing |
 | His Super | never published (520) | Nova Warp: he goes where he likes, gathers blasts and blinks (`roam`) | Ours |
 | How he moves | none | like Tan-2 (h104) | `own_body.c` knows how to draw another body over hers |
 | His weapons | none | auto rifle `aw01c02`, machine gun `aw16c01` | what his own unfinished row in the client begins with |
@@ -26,12 +28,14 @@ begins as Wolf.
   "id": "h111", "name": "Antonio", "relic": "Particle Shaper", "face": "h104", "weapons": ["aw01c02", "aw16c01"], "bareBack": true,
   "description": "An independent scholar. He prefers Doctor.",
   "kit": {"like": "h103", "super": {"name": "Nova Warp", "roam": {"seconds": 15, "charge": 0.8, "waits": 3, "tap": 0.4, "damage": 900, "radius": 8,
-                                                                  "blast": 0.12, "blink": 0.05, "again": 1, "metres": 5.6}}}
+                                                                  "blast": 0.12, "blink": 0.05, "again": 1, "metres": 5.6}},
+          "second": {"blank": true, "bare": true, "name": "Nanotech Creation", "icon": "102a1", "cooldown": 1, "rules": [{"when": "cast", "do": "swarm", "damage": 40}]},
+          "passive": {"name": "Nourish", "bar": {"most": 150}}}
 }
 ```
 
-Beside it: `body.osm`, `super.osm` (the second body) and the clips of the Super, `super.dat` and so on. Models, pictures and movements are the
-player's and never go into the repository.
+Beside it: `body.osm`, `super.osm` (the second body) and the clips of the Super, `super.dat` and so on, which are made on the player's PC and do not go into the
+repository. The models and movements that they are made from are in `models/antonio`.
 
 - The client has 1110000 to 1119999 free in `SkillInfo`, so his own numbers go by the same rule as those of h900 on (`roster.games`).
 - `/player-role` says `h111-super` from the moment the emulator puts him into the form of his Super until he leaves it (`roster.body`). Each draw
@@ -110,6 +114,35 @@ know where a clip of ours has his hands. Now the one rule that is left has `"loo
   come back and fly in swarms on three tilted rings around him, the rest where they like, with a little of the Void. They follow him, and fly away when he falls or the time is over.
   It is only to be seen: no damage, and nothing for allies. `marks` in `own_body.vert` has all of it; `mark 420` in `swarm.txt` is how many nanites each has (0: none, and no burst).
 - Other players do not see threads or marks: the client gets no effect for them.
+
+## Nourish, Nanotech Creation and his HUD
+
+His scripts in the client still say what both did, and it still has the HUD that was made for them. `server/nourish.py` has the rules; docs/new-characters.md how to write them.
+
+**What the client has:**
+
+- `Skill2565` (Nourish): FireType 90, 150 at most. Its `OnStart` shows the bar with `ShowPassiveSlotUINew(..., 111, ...)` and lets it fill by 5 a second up to 100. `Buff3378`, `3379` and
+  `3380` are its states: active, restless, out of control; the last one takes 10 away every second. `PassiveArgs` has row 111 for the looks of the bar.
+- `Skill2705` and `2708` (Nanotech Creation, off and on): event 5746 casts spell 1293 (speed 40) when a gun hits, at most every half second, if there are 10 in slot 90.
+- Two small displays beside the crosshair, `IG_Aim_PrgSkill111` and `IG_Aim_PrgSuper111`, which are `CrossHairPrgType` 16 and 17. The first has two dots, a pale and a violet one, and an arrow
+  over that of them which is chosen (`switch_heal`, `switch_damage`). The second is for the Super 520 and is not used here.
+- No picture is his: the icon of `Skill2705` is `102a1`, that of Ikora, and the one of his bar `103a2`, that of Gwynn.
+
+**What is made of it:**
+
+- The passive is a row and a class of its own (1119006, `hotfix.fed_skill`), like 221 but with FireType 90, 150 and that one call. 2565 itself is not used: it has no row in `SkillInfo`.
+  The bar has three parts, one for each step.
+- Ours: three for each hit of his threads and 15 for each defeated enemy, which also go over 100. At 150 he is out of control until it has fallen to 100: the swarms cost nothing, come every
+  quarter of a second and go on to one more enemy. From 100 on they go on to one more anyway.
+- The dots say whether the ability is on (the violet one) and the client's own notices 3379 and 3380 stand over his health.
+- **Damage** 40 of the rule is 495 at the level of the save it was tried with, where one hit of the threads is 929. Ours.
+- **The nanites** (`darts` in `own_body.vert`, `own_darts` in `own_threads.c`): `/player-threads` has a line with 2 for each swarm, with how many seconds it takes and, for one that goes on to
+  the next enemy, where it begins. The others begin at his gauntlet, where it is when they leave. A swarm flies in a low bow, with a core, two strands and two sheets of the Void behind it
+  that catch up with it and fade, and a small wave and flames where it ends. Six at once. `dart 110` in `swarm.txt`: how many nanites each has (0: none are drawn).
+- His buttons and the bar are violet. They were blue before, because a blank ability is made like Kabr's barricade, which is Arc: it has the element of the kit's now.
+
+**Seen in the game** on 2027-01-02, on a copy of the save in 100201, in both views: the bar fills, goes over 100 with the threads, is full and out of control, and falls; both notices; the
+dots; swarms at the one he hits and from there to the others. **Not tried:** other players, a controller, a change of place while it is on.
 
 ## The glass of his right bracer
 
@@ -242,7 +275,8 @@ the view that he had before came back.
 
 ## Open
 
-- His own skills: 2705/2708, the passive 2565 and the Super 520 with 584. They need rows, and a module for what they do.
+- His Super 520 with 584 as it was meant, with the display `IG_Aim_PrgSuper111`, and his talents.
+- Pictures of his own for his abilities.
 - The client asks for voice lines of his own (`char_antonio_combat_super_0060`). Whether its packs have any has not been looked at.
 - His effects (Void and SIVA), pictures of his own and a switch in the launcher.
 - The film of the most valuable player and the results screen.

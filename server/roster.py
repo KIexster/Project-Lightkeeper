@@ -18,6 +18,7 @@ import re
 import knives
 import osiris
 import roaming
+import nourish
 import roster_kit
 import roster_pictures
 import roster_story
@@ -46,7 +47,7 @@ ASCEND_TEXTS = ("For 6 seconds after one of your two abilities you deal more dam
 # for the code of a skill by its number, so it has to be told whose code this is (hotfix.rows)
 COPY = 10000
 # An ability that is all ours ("blank") has the button of the kit's, but a number that the game does not have: its client then does nothing by itself (hotfix.blank_skill)
-BLANKS = {"first": 9001, "second": 9002, "super": 9003, "blast": 9004, "step": 9005}  # blast, step: of a Super with "roam" (roaming.py)
+BLANKS = {"first": 9001, "second": 9002, "super": 9003, "blast": 9004, "step": 9005, "bar": 9006}  # blast, step: of a Super with "roam" (roaming.py); bar: of a passive (nourish.py)
 # A Super with "shots": he has a gun of his own in his hands, with so many bullets, until they are shot or the time is over (Abilities.enter). The gun is a real one,
 # so the client aims and shoots as with any other: rows of our own like those of a hand cannon of the game (GUN_LIKE, a solar one that shoots once for each press),
 # and a form (SkillLiteTransformData) like that of another mode in which the player has a special weapon for a while (FORM_LIKE), but with a time as a Super has
@@ -90,9 +91,9 @@ def mine(role, skill):
 def ability(said, name, like):
     """One of the three abilities, or what is on the button of the blow, if it is not simply that of the kit: {"use": whose, "take": which of that one's, "rules": [...], "cooldown": seconds, "name": ..., "text": ...}. power, plain: docs/new-characters.md.
     The passive has no "use" and "cooldown": it is what he can do besides."""
-    can = {"use", "rules", "cooldown", "name", "text", "bare", "power", "plain", *(["take"] if name != "super" else [])} if name != roster_kit.PASSIVE else {"rules", "name", "text"}
+    can = {"use", "rules", "cooldown", "name", "text", "bare", "power", "plain", *(["take"] if name != "super" else [])} if name != roster_kit.PASSIVE else {"rules", "name", "text", "bar"}
     if name in ("first", "second"):
-        can |= {"blank", "jumpSlam", "impactDelay"}
+        can |= {"blank", "jumpSlam", "impactDelay", "icon"}
     if name == "super":
         can |= {"shots", "seconds", "damage", "roam"}
     if name == "first":
@@ -120,6 +121,10 @@ def ability(said, name, like):
         raise ValueError(f"{name}: a blank ability has nothing of anybody else, so no use and take")
     if "impactDelay" in said and not blank or type(delay) not in (int, float) or not 0 <= delay <= 2:
         raise ValueError(f"{name}: impactDelay is for a blank ability, 0 to 2 seconds")
+    if "icon" in said:
+        if not blank or not isinstance(said["icon"], str) or not re.fullmatch(r"\w{1,40}", said["icon"]):
+            raise ValueError(f"{name}: icon is the name of a picture of the game, for a blank ability")
+        armed["icon"] = said["icon"]
     use, seconds, take = said.get("use", like), said.get("cooldown"), said.get("take", name)
     if not isinstance(use, str) or use not in KITS:
         raise ValueError(f"{name}: use has to be one of {', '.join(KITS)}")
@@ -152,6 +157,8 @@ def ability(said, name, like):
     if not isinstance(said.get("plain", False), bool):
         raise ValueError(f"{name}: plain has to be true or false")
     moments = roster_kit.WEAPON if name == roster_kit.PASSIVE else roster_kit.WHEN
+    if "bar" in said:
+        armed["bar"] = nourish.check(said["bar"], name)
     return {"use": use, "take": take, "rules": roster_kit.check(said.get("rules", []), name, moments), "cooldown": seconds, "bare": said.get("bare", False),
             "power": float(power), "plain": said.get("plain", False), "blank": blank, "jumpSlam": slam, "impactDelay": float(delay), "release": leaves, "singleKnife": single, "pickup": lies, **armed,
             "name": text(said["name"], f"{name}: name", most=40) if "name" in said else None,
@@ -332,6 +339,8 @@ def taken(said, relics):
     made = {}
     for name, part in said["parts"].items():
         if name == roster_kit.PASSIVE:
+            if "bar" in part:
+                made["passiveSkill"] = [str(number(said["id"]) * COPY + BLANKS["bar"])]
             continue
         row, field, whose = relics.get(part["use"][1:], {}), roster_kit.PLACES[name], roster_kit.PLACES[part["take"]]
         if (part["use"], field) != (said["kit"], whose) and row.get(whose):
@@ -353,12 +362,18 @@ def moved(said, relics, skills):
     made, more, n = taken(said, relics), [], number(said["id"])
     for name, part in said["parts"].items():
         field = roster_kit.PLACES.get(name)
+        if "bar" in part:
+            own = n * COPY + BLANKS["bar"]
+            more.append((nourish.LIKE, own, {"SkillID": own, "FireType": nourish.SLOT, "maxEnergy": part["bar"]["most"], "useEnergy": 0, "icon": part["bar"]["icon"],
+                                             "IconList": [part["bar"]["icon"]], **says(part)}))
         if part.get("blank"):
             usual = relics.get(said["kit"][1:], {}).get(field) or 0
             usual = int((usual if isinstance(usual, list) else [usual])[0])
             if button := skills.get(str(usual)):
                 own = n * COPY + BLANKS[name]
                 more.append((usual, own, {"SkillID": own, "FireType": button.get("FireType"), "buttonEnum": button.get("buttonEnum", 0), "bNeedTarget": False,
+                                          **({"skillTalentType": button["skillTalentType"]} if button.get("skillTalentType") else {}),
+                                          **({"icon": part["icon"], "IconList": [part["icon"]]} if part.get("icon") else {}),
                                           **({"cd": part["cooldown"]} if part["cooldown"] else {}), **says(part)}))
                 made[field] = str(own) if name == "super" else [str(own)]
             if roam := part.get("roam"):
@@ -473,6 +488,8 @@ def rows(table):
             log(f"characters/{role} is left out: these two abilities are on the same button in the game (FireType {buttons[0]})")
             continue
         made["SkillLite/SkillInfo"] += copies
+        if bar := said["parts"].get(roster_kit.PASSIVE, {}).get("bar"):
+            made[nourish.TABLE].append(nourish.row(n, bar))
         for field, makes in ("shots", armed), ("roam", roams):
             if field in said["parts"].get("super", {}):
                 for name, more in makes(said, table, new | skills, own).items():
@@ -516,7 +533,7 @@ def rows(table):
     return made
 
 
-NAMES = "SkillLite/SkillInfo", "SkillLiteParamData", "RoleData", "RoleFragmentData", "ReliquaryData", "RoleReliquaryCfgData", "ItemData", "WeaponData", "FixPerkData", "BaseModel", FORM_TABLE, *roster_story.TABLES, *(CAMERAS + name for name in ("CameraLocationData", "CameraSwitchData", "CameraMoverData"))
+NAMES = "SkillLite/SkillInfo", "SkillLiteParamData", "RoleData", "RoleFragmentData", "ReliquaryData", "RoleReliquaryCfgData", "ItemData", "WeaponData", "FixPerkData", "BaseModel", FORM_TABLE, nourish.TABLE, *roster_story.TABLES, *(CAMERAS + name for name in ("CameraLocationData", "CameraSwitchData", "CameraMoverData"))
 
 
 @functools.lru_cache(None)

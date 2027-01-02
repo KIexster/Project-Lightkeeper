@@ -209,6 +209,25 @@ weak point). It comes on top of the passive of the kit, and its numbers do not g
 The impact goes by time, not by the ground: slopes, ledges, a use in the air, a controller and co-op have not been tried. The first version swallowed key 2 in the
 loader and told the server with a file; it worked for the keyboard only and is gone.
 
+- `icon` (only with `blank`): the name of a picture of the game for the button. Without it the button keeps that of the kit.
+
+### A passive with a bar, and an ability that lives on it: `bar`, `swarm`
+
+`"passive": {"name": ..., "text": ..., "bar": {"most": 150}}` takes the place of the whole passive of the kit: nothing of its rules is left, and the client shows a bar in three parts over his
+health (`server/nourish.py`). In `bar`, all of it can be left out:
+
+| Field | From, to | Usual | What |
+|---|---|---|---|
+| `most` | 10 to 1000 | 150 | when it is full |
+| `fills` | 0 to 100 | 5 | each second by itself, up to two thirds |
+| `thread`, `kill` | 0 to 100, 0 to 200 | 3, 15 | for each hit of a `thread`, for each enemy he defeats: also over two thirds |
+| `falls` | 1 to 200 | 10 | each second once it was full, until it is at two thirds again. Nothing goes in meanwhile |
+| `icon` | | `118` | a picture of the game, beside the bar |
+
+`{"when": "cast", "do": "swarm", "damage": 40}` on a blank ability is on with one use and off with the next one. While it is on, whoever he hits with a weapon gets nanites besides. `every` 0.2
+to 5 (0.5): seconds between two; `uses` 0 to 100 (10): what one takes from the bar; `bounces` 0 to 5 (1): to how many more it goes on when the bar is at two thirds, within `radius` 1 to 30
+(12) metres; `speed` 5 to 100 (40). Without a `bar` it does nothing. Two dots beside the crosshair say whether it is on. Example: docs/antonio.md.
+
 ### A Super with a gun of its own: `shots`
 
 `super` can have `"shots": 1 to 30`. Nothing of the kit's Super is under the button then; energy, icon and cooldown stay:

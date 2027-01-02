@@ -82,10 +82,10 @@ static float g_backs[BODIES][12];  // from the shield on the back, as the game h
 static bool g_unseen[BODIES];  // "hidden" in shield.txt: there is none on his back, only the one that he throws
 // The swarm that closes around him when his Super begins: who has swarm.txt has one (docs/antonio.md). Its movement is in own_body.vert (nanite)
 enum { NANITE = 131072, AIR = 262144, ON_HIM = 524288, THREAD = 1048576,  SWARM_ROWS = 240 * 4, AURA_ROW = 244 * 4, SWARM_MOST = 60000 };
-typedef struct { bool there; float number, air, closed, bursts, gone, wide, high, size, bright, colour[3], second[3], share, arm, aura, thread, mark; buffer mesh, on_him, threads, marks; uint32_t indices, airy, arm_indices, arm_airy, thread_indices, thread_airy, mark_indices, mark_airy;     float bracer;  // how bright the nanites in the glass of his right bracer are
+typedef struct { bool there; float number, air, closed, bursts, gone, wide, high, size, bright, colour[3], second[3], share, arm, aura, thread, mark, dart; buffer mesh, on_him, threads, marks, darts; uint32_t indices, airy, arm_indices, arm_airy, thread_indices, thread_airy, mark_indices, mark_airy;     float bracer;  // how bright the nanites in the glass of his right bracer are
     float blow;  // how many nanites each third of the claw has with which he strikes in his Super
     buffer blows;
-    uint32_t blow_indices, blow_airy;
+    uint32_t blow_indices, blow_airy, dart_indices, dart_airy;
 } swarm;
 static swarm g_swarms[BODIES];
 static volatile LONG g_swarm_at = -1;  // milliseconds since it began; below 0: there is none
@@ -142,10 +142,10 @@ static void read_swarm(const char *path, swarm *s) {
     FILE *f = fopen(path, "r");
     if (!f) return;
     *s = (swarm){ .there = true, .number = 30000, .air = 3000, .closed = .45f, .bursts = .88f, .gone = 1.95f, .wide = .97f, .high = 1.38f, .size = .022f, .bright = 1,
-        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .2f, .arm = 5000, .aura = 1, .thread = 260, .mark = 420, .bracer = 1, .blow = 1500 };
+        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .2f, .arm = 5000, .aura = 1, .thread = 260, .mark = 420, .bracer = 1, .blow = 1500, .dart = 110 };
     const struct { const char *name; float *to, least, most; int n; } known[] = { { "number", &s->number, 100, SWARM_MOST, 1 }, { "air", &s->air, 0, SWARM_MOST / 4, 1 }, { "closed", &s->closed, .05f, 5, 1 }, { "bursts", &s->bursts, .1f, 10, 1 },
         { "gone", &s->gone, .2f, 12, 1 }, { "wide", &s->wide, .2f, 4, 1 }, { "high", &s->high, .2f, 4, 1 }, { "size", &s->size, .005f, .3f, 1 }, { "bright", &s->bright, 0, 5, 1 },
-        { "colour", s->colour, 0, 1, 3 }, { "second", s->second, 0, 1, 3 }, { "share", &s->share, 0, 1, 1 }, { "arm", &s->arm, 0, SWARM_MOST / 4, 1 }, { "aura", &s->aura, 0, 4, 1 }, { "thread", &s->thread, 0, 2000, 1 }, { "mark", &s->mark, 0, 2000, 1 }, { "bracer", &s->bracer, 0, 4, 1 }, { "blow", &s->blow, 0, 4000, 1 } };
+        { "colour", s->colour, 0, 1, 3 }, { "second", s->second, 0, 1, 3 }, { "share", &s->share, 0, 1, 1 }, { "arm", &s->arm, 0, SWARM_MOST / 4, 1 }, { "aura", &s->aura, 0, 4, 1 }, { "thread", &s->thread, 0, 2000, 1 }, { "mark", &s->mark, 0, 2000, 1 }, { "bracer", &s->bracer, 0, 4, 1 }, { "blow", &s->blow, 0, 4000, 1 }, { "dart", &s->dart, 0, 1000, 1 } };
     char line[256], name[32];
     while (fgets(line, sizeof line, f)) {
         float v[3];
@@ -329,28 +329,29 @@ static void make_swarm(swarm *s) {  // four triangles for each, long and thin; t
 }
 // The threads of nanites from his hands (own_threads.c). Each strand is a ribbon that looks at the eye, with nanites that go along it and a soft light around them; the
 // shader has their way (strand). bone: to whom, and which hand; uv: the number of the thing, and which corner of a nanite
-static bool make_strands(buffer *b, uint8_t hands, uint32_t n, uint32_t puffs, uint32_t ribbons, uint32_t *solid, uint32_t *airy) {
+static bool make_strands(buffer *b, uint8_t people, uint8_t hands, uint32_t n, uint32_t puffs, uint32_t ribbons, uint32_t *solid, uint32_t *airy) {
     enum { STEPS = 48 };
     static const float corner[6][2] = { { 0, -1 }, { 0, 1 }, { 1, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 } };
     const uint32_t each = n * 12 + (puffs + ribbons * STEPS) * 6;
-    if (!host_buffer(b, (VkDeviceSize)each * hands * THREADS * sizeof(vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)) return false;
-    vertex *o = (vertex *)b->at, *soft = o + (size_t)n * 12 * hands * THREADS;
-    for (uint8_t to = 0; to < THREADS; to++) for (uint8_t hand = 0; hand < hands; hand++) {
+    if (!host_buffer(b, (VkDeviceSize)each * hands * people * sizeof(vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)) return false;
+    vertex *o = (vertex *)b->at, *soft = o + (size_t)n * 12 * hands * people;
+    for (uint8_t to = 0; to < people; to++) for (uint8_t hand = 0; hand < hands; hand++) {
         for (uint32_t i = 0; i < n; i++) for (int k = 0; k < 12; k++) *o++ = (vertex){ .uv = { (float)i, (float)k }, .bone = { to, hand }, .picture = THREAD | NANITE };
         for (uint32_t i = 0; i < puffs; i++) for (int k = 0; k < 6; k++)
             *soft++ = (vertex){ .at = { corner[k][0] * 2 - 1, corner[k][1], 0 }, .uv = { (float)i, 0 }, .bone = { to, hand }, .picture = THREAD | AIR };
         for (uint32_t i = 0; i < ribbons; i++) for (int step = 0; step < STEPS; step++) for (int k = 0; k < 6; k++)
             *soft++ = (vertex){ .at = { ((float)step + corner[k][0]) / STEPS, corner[k][1], 1 }, .uv = { (float)i, 0 }, .bone = { to, hand }, .picture = THREAD | AIR };
     }
-    *solid = n * 12 * hands * THREADS;
-    *airy = (puffs + ribbons * STEPS) * 6 * hands * THREADS;
+    *solid = n * 12 * hands * people;
+    *airy = (puffs + ribbons * STEPS) * 6 * hands * people;
     return true;
 }
 static void make_threads(swarm *s) {
     const uint32_t n = (uint32_t)s->thread, marks = (uint32_t)s->mark;
-    if (s->there && n) make_strands(&s->threads, 2, n, n / 4, 9, &s->thread_indices, &s->thread_airy);
-    if (s->there && marks) make_strands(&s->marks, 1, marks, 30, 16, &s->mark_indices, &s->mark_airy);  // as many as the shader (marks) has a use for
-    if (s->there && s->blow >= 1) make_strands(&s->blows, 1, (uint32_t)s->blow, 40, 14, &s->blow_indices, &s->blow_airy);  // here "to" is a part of it: see blows in the shader
+    if (s->there && n) make_strands(&s->threads, THREADS, 2, n, n / 4, 9, &s->thread_indices, &s->thread_airy);
+    if (s->there && marks) make_strands(&s->marks, THREADS, 1, marks, 30, 16, &s->mark_indices, &s->mark_airy);  // as many as the shader (marks) has a use for
+    if (s->there && s->blow >= 1) make_strands(&s->blows, THREADS, 1, (uint32_t)s->blow, 40, 14, &s->blow_indices, &s->blow_airy);  // here "to" is a part of it: see blows in the shader
+    if (s->there && s->dart >= 1) make_strands(&s->darts, DARTS, 1, (uint32_t)s->dart, 22, 6, &s->dart_indices, &s->dart_airy);
 }
 // What is on him: each thing starts at a point of his skin and goes along it, with the two bones that hold that point. normal: the way that it goes; bone[2],
 // bone[3] and weight[2]: where the skin looks; weight[3]: how far along the arm, from the shoulder
@@ -892,10 +893,10 @@ static void behind(const float *world, const float *spine) {
 }
 // First person: two draws, in any order, whose bones come together in ours
 // The threads from his hands go over the world, and in first person that comes after his arms: they wait for the end of the pass, with the bones of the body that was just drawn
-static _Thread_local struct { VkCommandBuffer cb; LONG frame; uint32_t slot[3]; bool there[3]; const own_body *m; VkPipeline ours, over; VkViewport view; bool viewed; } g_wait;
+static _Thread_local struct { VkCommandBuffer cb; LONG frame; uint32_t slot[4]; bool there[4]; const own_body *m; VkPipeline ours, over; VkViewport view; bool viewed; } g_wait;
 // The claw of his blow (blows in own_body.vert). The rows of the bones are of no use to it, so they have where his hand and the point of the claw were, the last
 // of them first: as the clip has it at those times, moved to where his hand is now. So it is as round with few pictures a second as with many
-enum { BLOW = 2, PAST = 24, FOREARM = 21, RIGHT_ARM = 25 };
+enum { BLOW = 2, DART = 3, PAST = 24, FOREARM = 21, RIGHT_ARM = 25 };
 #define PAST_SECONDS .10
 #define PAST_ENDS .05  // seconds after the blow: then the last moments stay as they are, and with them the scratches in the air
 #define CLAW 1.5f  // metres from his hand to its point
@@ -961,6 +962,28 @@ static bool blow_waits(const own_body *m, const swarm *s, uint32_t slot) {
     if (since >= lands && fabs(landed - g_struck[g_strikes % 4].at) > .15) { g_strikes++; g_struck[g_strikes % 4].at = landed; g_struck[g_strikes % 4].which = which; }
     return true;
 }
+// The nanites that fly from his gauntlet (darts in own_body.vert). Here, too, rows of bones are of no use and have where each begins, where it ends and how old it is
+static bool darts_wait(const own_body *m, const swarm *s, uint32_t slot) {
+    static const float gauntlet[3] = { .366f, 1.201f, -.210f };  // at rest, on his right forearm; its bone is FOREARM
+    const float *from = (const float *)(g_actors.at + slot * ACTOR), *b = from + 32 + 12 * FOREARM;
+    float his[3], arm[3];
+    own_dart all_of[DARTS];
+    if (!s->dart_indices) return false;
+    for (int i = 0; i < 3; i++) his[i] = b[4 * i] * gauntlet[0] + b[4 * i + 1] * gauntlet[1] + b[4 * i + 2] * gauntlet[2] + b[4 * i + 3];
+    for (int i = 0; i < 3; i++) arm[i] = from[16 + 4 * i] * his[0] + from[17 + 4 * i] * his[1] + from[18 + 4 * i] * his[2] + from[19 + 4 * i];
+    if (!own_darts(m->role, arm, all_of)) return false;
+    float *o = actor(&g_wait.slot[DART]);
+    memcpy(o, from, ACTOR);
+    memset(o + SWARM_ROWS, 0, 12 * 4 * sizeof *o);
+    const float rows[16] = { (float)(GetTickCount64() % 1000000) / 1000, DART, (float)m->void_at, 0, 0, 0, s->size, s->bright, s->colour[0], s->colour[1], s->colour[2], 0, s->second[0], s->second[1], s->second[2], s->share };
+    memcpy(o + SWARM_ROWS, rows, sizeof rows);
+    for (int i = 0; i < DARTS; i++) {
+        const own_dart *d = &all_of[i];
+        const float its[12] = { d->from[0], d->from[1], d->from[2], d->takes, d->to[0], d->to[1], d->to[2], d->there, d->age, d->which, 0, 0 };
+        if (d->there) memcpy(o + 32 + 12 * i, its, sizeof its); else memset(o + 32 + 12 * i, 0, sizeof its);
+    }
+    return true;
+}
 static void threads_wait(const own_body *m, const bound_now *b, uint32_t slot) {
     const swarm *s = &g_swarms[nth(m)];
     bool any = false;
@@ -982,6 +1005,7 @@ static void threads_wait(const own_body *m, const bound_now *b, uint32_t slot) {
         any = true;
     }
     if ((g_wait.there[BLOW] = blow_waits(m, s, slot))) any = true;
+    if ((g_wait.there[DART] = darts_wait(m, s, slot))) any = true;
     g_wait.m = any ? m : NULL;
     g_wait.cb = b->cb; g_wait.frame = g_frame; g_wait.ours = b->l.ours; g_wait.over = b->l.over; g_wait.view = b->view; g_wait.viewed = b->viewed;
 }
@@ -996,19 +1020,19 @@ void own_body_pass_ends(const bound_now *b) {
     for (int light = 0; light < (g_wait.over ? 2 : 1); light++) {  // all that is solid first
         VKF(CmdBindPipeline)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, light ? g_wait.over : g_wait.ours);
         VKF(CmdBindDescriptorSets)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &m->set, 0, NULL);
-        for (int kind = 0; kind < 3; kind++) {
+        for (int kind = 0; kind < 4; kind++) {
             if (!g_wait.there[kind]) continue;
-            const uint32_t solid = kind == BLOW ? s->blow_indices : kind == THREAD_MARKS ? s->mark_indices : s->thread_indices, airy = kind == BLOW ? s->blow_airy : kind == THREAD_MARKS ? s->mark_airy : s->thread_airy;
-            VKF(CmdBindVertexBuffers)(b->cb, 0, 1, kind == BLOW ? &s->blows.b : kind == THREAD_MARKS ? &s->marks.b : &s->threads.b, &zero);
+            const uint32_t solid = kind == DART ? s->dart_indices : kind == BLOW ? s->blow_indices : kind == THREAD_MARKS ? s->mark_indices : s->thread_indices, airy = kind == DART ? s->dart_airy : kind == BLOW ? s->blow_airy : kind == THREAD_MARKS ? s->mark_airy : s->thread_airy;
+            VKF(CmdBindVertexBuffers)(b->cb, 0, 1, kind == DART ? &s->darts.b : kind == BLOW ? &s->blows.b : kind == THREAD_MARKS ? &s->marks.b : &s->threads.b, &zero);
             VKF(CmdDraw)(b->cb, light ? airy : solid, 1, light ? solid : 0, g_wait.slot[kind]);
         }
     }
     put_back(b->cb, b);
     if (b->vertices[0]) VKF(CmdBindVertexBuffers)(b->cb, 0, 1, &b->vertices[0], &b->vertices_at[0]);
     if (b->viewed) VKF(CmdSetViewport)(b->cb, 0, 1, &b->view);
-    static volatile LONG said[3];
-    for (int kind = 0; kind < 3; kind++)
-        if (g_wait.there[kind] && !InterlockedExchange(&said[kind], 1)) LOGI("own body of %s: %s", m->role, kind == BLOW ? "the claw of his blow" : kind == THREAD_MARKS ? "nanites around whom he marked" : "threads from his hands");
+    static volatile LONG said[4];
+    for (int kind = 0; kind < 4; kind++)
+        if (g_wait.there[kind] && !InterlockedExchange(&said[kind], 1)) LOGI("own body of %s: %s", m->role, kind == DART ? "nanites that fly from his gauntlet" : kind == BLOW ? "the claw of his blow" : kind == THREAD_MARKS ? "nanites around whom he marked" : "threads from his hands");
 }
 // What he throws: in his hand until it leaves it, and on its way. slot: the actor of the body that was just drawn, or of the arms
 static void draw_knives(const own_body *m, const bound_now *b, uint32_t slot, bool holds) {

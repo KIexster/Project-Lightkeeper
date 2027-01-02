@@ -33,6 +33,7 @@ import kits  # noqa: E402
 import osiris  # noqa: E402
 import relics  # noqa: E402
 import roster  # noqa: E402
+import nourish  # noqa: E402
 import roster_kit  # noqa: E402
 import threads  # noqa: E402
 import roster_pictures  # noqa: E402
@@ -195,6 +196,108 @@ class RosterTests(unittest.TestCase):
         session.combat.dead = True
         impact()
         self.assertEqual(kit.happens.call_count, 1)
+
+    def test_bar(self):
+        """A passive with a bar of its own, and the ability that lives on it (nourish.py)."""
+        ns = types.SimpleNamespace
+        for bad in ({"most": 5}, {"fills": "fast"}, {"other": 1}, {"icon": 7}, {"icon": "../x"}, [], {"kill": True}):
+            with self.assertRaises(ValueError, msg=bad):
+                roster.ability({"bar": bad}, "passive", "h103")
+        for wrong in {"bar": {}}, {"icon": "102a1"}, {"blank": True, "icon": "a/b"}:
+            with self.assertRaises(ValueError):
+                roster.ability(wrong, "second", "h103")
+        parts = {"passive": roster.ability({"bar": {"most": 150}, "name": "Nourish"}, "passive", "h103"),
+                 "second": roster.ability({"blank": True, "icon": "102a1", "rules": [{"when": "cast", "do": "swarm", "damage": 40}]}, "second", "h103")}
+        made, rows = roster.moved({"id": "h901", "kit": "h103", "parts": parts}, {"103": {"activeSkill_2": ["218"], "passiveSkill": ["221"]}},
+                                  {"218": {"FireType": 51, "buttonEnum": 9, "skillTalentType": 3}})
+        self.assertEqual(made, {"passiveSkill": ["9019006"], "activeSkill_2": ["9019002"]})
+        bar, second = rows
+        self.assertEqual((bar[0], bar[1], bar[2]["FireType"], bar[2]["maxEnergy"], bar[2]["SkillName"]), (221, 9019006, 90, 150, "Nourish"))
+        self.assertEqual((second[2]["skillTalentType"], second[2]["icon"]), (3, "102a1"))
+        clock, spots = [100.0], {b"A": (0.0, 0.0, 8.0), b"B": (4.0, 0.0, 8.0)}
+        session = ns(characters=ns(role="h901"), position=(0.0, 0.0, 0.0), combat=ns(dead=False), spaceno=7, abilities=ns(form=None), avatar_id=b"P", guids=set(),
+                     places=spots, buffs=ns(on={}))
+        traits = ns(session=session, role="h103", owner="h901", until={}, scenery=None, always=lambda monster: 0)
+        with mock.patch.object(kits, "time", ns(monotonic=lambda: clock[0])), mock.patch.object(threads, "time", ns(monotonic=lambda: clock[0])):
+            kit = traits.kit = roster_kit.of(traits, parts)
+            self.assertNotIsInstance(kit, kits.KITS["h103"])  # nothing of Gwynn's spirits
+            self.assertEqual(kit.own_energies, {9019006: (90, 0.0)})
+            kit.strike, kit.grown, later = mock.Mock(), lambda amount, skill: amount, []
+            kit.later = lambda seconds, do: later.append((seconds, do))
+            kit.near = lambda at, radius, skip=(), most=None: [who for who in spots if who not in skip][:most]
+            hit = lambda: nourish.Fed.struck(kit, b"A", "gun", False, 10, 1)
+            level = lambda: round(kit.amounts[9019006], 3)
+            swarm, = kit.rules["activeSkill_2"]
+            def passes(seconds):
+                for _ in range(round(seconds * 10)):
+                    clock[0] += 0.1
+                    kit.tick(clock[0])
+            with mock.patch.object(roster_kit.Made, "struck", lambda *_: None), mock.patch.object(roster_kit.Made, "tick", lambda *_: None):
+                passes(4)
+                self.assertEqual((level(), kit.slots()), (20.0, {90: (9019006, 20.0, 150.0)}))
+                hit()
+                self.assertEqual(later, [])  # off
+                kit.do_swarm(swarm, None, 9019002, None)
+                hit(), hit()
+                self.assertEqual((len(later), level()), (1, 10.0))  # one each half second
+                number, line = threads.now(session).split("\n")[1].split(" ", 1)
+                self.assertEqual(line, "0.00 1.10 8.00 2 0.20")
+                later.pop()[1]()
+                kit.strike.assert_called_once_with(b"A", 40.0, 9019002, 9019002)
+                self.assertEqual(later, [])  # below 100 it goes no further
+                clock[0] += 0.6
+                hit()
+                clock[0] += 0.6
+                hit()
+                self.assertEqual((len(later), level()), (1, 0.0))  # nothing left
+                later.clear()
+                passes(40)
+                self.assertEqual((level(), kit.wild, list(kit.notices())), (100.0, False, [(b"P", nourish.SHOWS_RESTLESS)]))
+                hit()
+                later.pop()[1]()
+                self.assertEqual(threads.now(session).split("\n")[-1].split(" ", 1)[1], "4.00 1.10 8.00 2 0.12 0.00 1.10 8.00")  # on to the next one, from there
+                later.pop()[1]()
+                self.assertEqual((later, kit.strike.call_args.args[0]), ([], b"B"))
+                kit.feed(200)
+                self.assertEqual((level(), kit.wild, list(kit.notices())), (150.0, True, [(b"P", nourish.SHOWS_WILD)]))
+                for wait in 0.6, 0.3:  # twice as often
+                    clock[0] += wait
+                    hit()
+                kit.drew(3)
+                self.assertEqual((len(later), level()), (2, 150.0))  # for nothing, and nothing goes in
+                passes(5.2)
+                self.assertEqual((level(), kit.wild), (100.0, False))
+                session.combat.dead, struck = True, kit.strike.call_count
+                later.pop()[1]()
+                self.assertEqual(kit.strike.call_count, struck)
+                later.clear()
+                kit.do_swarm(swarm, None, 9019002, None)
+                clock[0] += 1
+                hit()
+                self.assertEqual(later, [])  # off again
+
+    @unittest.skipUnless(sys.version_info[:2] == (3, 11), "the client's Python is 3.11")
+    def test_bar_in_the_client(self):
+        """What its class does in the client: it asks for the bar of his slot, and nothing of Gwynn's."""
+        table = {"opnames": {hex(n): name for name, n in opcode.opmap.items()}, "caches": {hex(n): count for n, count in enumerate(opcode._inline_cache_entries) if count}}
+        kind, asked, shown = type("SkillMetaClass", (type,), {}), [], []
+        old = kind("Skill221", (object,), {"SkillID": 221, "maxEnergy": 6, "OnStart": lambda: "spirits"})
+        known, looks, whole = {221: old}, "Scene.Entities.Skill.SkillLite.LogicEffect.LogicEffectVisual", "Scene.Entities.Manager.EntityManager"
+        modules = {name: types.ModuleType(name) for path in (looks, whole, "Universal.CommonMods.LogicFlow") for name in
+                   (".".join(path.split(".")[:n + 1]) for n in range(path.count(".") + 1))}
+        modules["Universal.CommonMods.LogicFlow"].SkillMeta = types.SimpleNamespace(GetSkill=known.get, SkillID2Class=known)
+        modules[looks].ShowPassiveSlotUINew = lambda *what: asked.append(what)
+        proxy = types.SimpleNamespace(ShowSkillPrg=lambda said: shown.append(said), HideSkillPrg=lambda said: shown.append(said))
+        modules[whole].Game = types.SimpleNamespace(ProxyMgr=types.SimpleNamespace(ProxyEnum=types.SimpleNamespace(CrossHairPrgUIProxy="it"), GetProxy={"it": proxy}.get))
+        with mock.patch.object(hotfix, "opnames", lambda: table), mock.patch.dict(sys.modules, modules), \
+                mock.patch.object(roster, "parts", lambda role: {"passive": {"bar": {"most": 150}}}):
+            exec(marshal.loads(hotfix.fed_skill(table, 9019006, 901)), {"__builtins__": __builtins__})
+            own, context = known[9019006], types.SimpleNamespace(GetLogicData=lambda: types.SimpleNamespace(GetCaster=lambda: "he"))
+            own.OnStart(context)
+            self.assertEqual((asked, own.maxEnergy, own.SkillID, old.maxEnergy, old.__dict__["OnStart"]()), ([(context, "he", 901, True)], 150, 9019006, 6, "spirits"))
+            for body in hotfix.by_the_aim(16, "switch_heal") + hotfix.by_the_aim(16):
+                exec(marshal.loads(body), {"__builtins__": __builtins__})
+            self.assertEqual(shown, [{"prgType": 16, "action": "switch_heal"}, {"prgType": 16}])
 
     def test_blast_visual_scale(self):
         rule = {"when": "cast", "do": "blast", "damage": 900, "radius": 7, "look": "test"}

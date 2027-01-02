@@ -71,13 +71,18 @@ of him, enemies and allies apart, every 0.3 seconds, and Nano Repair for allies:
 - It is a `blank` ability. Two rules of the same kind: one hurts and heals with the red thread `e111a1_line`, the other only shows the violet `e102s1_line` beside it.
 - The client draws them with `SFX.PlayLinkEffectByServer` (`Scenery.link`): an effect between a bone of his and one of somebody else, that follows both.
   It refuses the whole call if an offset is None (`ConvertError`, "need tuple"), and the context has to be a list; nine arguments are enough.
-- OURS: 60 damage a time to three enemies at most, 12 health a second for each stack, 3 seconds, a cooldown of 25, the cone of 60 degrees, and that who plays
+- OURS: 75 damage a time to three enemies at most, 12 health a second for each stack, 2.25 seconds, a cooldown of 25, the cone of 60 degrees, and that who plays
   alone mends himself. Live it used the energy of his passive, which is not there yet.
-- `first.dat` is made from Nova Warp, like those of his Super: the charge, and the end of the blast.
+- `first.dat` and `first-near.dat` are the player's Soul Siphon, whole: both hands out (0.5 s), the pull (1.8 s), arms wide and then crossed (1.2 s). In first person they are the files made for
+  that, seen from the clip's own bone for the camera (`9EF0E980`), 13 cm farther ahead and 5 cm lower, or the hands leave the picture in the pull; they come from below and go there again.
+- So the threads begin 0.35 seconds after the button, one from each hand, and are gone when he crosses his arms: 2.25 seconds and eight times 75, as much as ten times 60 before.
 
 Seen in the game on 2027-01-01, in space 100201, with three enemies that the console put 9 m ahead: both threads go from his hand to each of them for 3 seconds,
 magenta where they lie over each other, and each gets ten hits (743 at level 120 of the save). No script error. Other effects that work there: `e105a2_link` and its like, in the
 blue of Arc. Not seen: an ally who is healed, a strike.
+
+Seen again with Soul Siphon on 2027-01-01, in first and in third person, in the latter also walking: the threads hang between both hands and the enemies, eight hits for each, and the gun comes
+up again after it. Without `eye` the same threads had filled half of the picture in first person, which nobody had tried before.
 
 ## Standing still in the Super, and his hands
 

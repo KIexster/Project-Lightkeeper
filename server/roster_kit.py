@@ -39,7 +39,9 @@ DO = {
     "thread": {"damage": HEALTH, "heal": HEALTH, "seconds": SECONDS, "every": (0.2, 5.0, 0.3), "range": (2.0, 60.0, 25.0), "angle": (5.0, 180.0, 60.0),
                "most": (1.0, 8.0, 3.0), "repair": (1.0, 30.0, 5.0), "stacks": (1.0, 10.0, 5.0)},
     # "look" joins his right hand to whoever is in front of him, enemies and allies apart (most of each, angle: the whole cone), and again and again something goes
-    # along it: damage for an enemy; for an ally one more "stack" of healing each second, for "repair" seconds from the last one
+    # along it: damage for an enemy; for an ally one more "stack" of healing each second, for "repair" seconds from the last one.
+    # after: all of it begins so many seconds after the button. hand, eye: where "look" begins, if not at the hand that the client knows of:
+    # metres to his right, up and ahead from his feet, and the same for who plays in first person
     "ricochet": {"bounces": (1.0, 8.0, 3.0), "radius": (1.0, 30.0, 12.0), "damage": DAMAGE, "speed": (5.0, 100.0, 25.0), "overshield": HEALTH,
                  "seconds": (0.1, 60.0, 6.0)},  # from who was hit on to the next one, each of them once; overshield: for him, for each hit, the first one too
     "reload": {"share": (0.0, 1.0, 1.0)},  # bullets go from the reserve into the weapon in his hand: this share of its magazine
@@ -58,7 +60,7 @@ def check(rules, name, moments=WHEN):
         where = f"{name}, rule {n}"
         if not isinstance(rule, dict) or rule.get("when") not in moments or not isinstance(rule.get("do"), str) or rule["do"] not in DO:
             raise ValueError(f"{where}: when has to be one of {', '.join(moments)}, and do one of {', '.join(DO)}")
-        fields, extra = DO[rule["do"]], {"at", "look", "of", "near"}
+        fields, extra = DO[rule["do"]], {"at", "look", "of", "near"} | ({"hand", "eye"} if rule["do"] == "thread" else set())
         if unknown := rule.keys() - {"when", "do", "again"} - fields.keys() - extra - SHOWN.keys():
             raise ValueError(f"{where}: unknown: {', '.join(sorted(unknown))}")
         done = {"when": rule["when"], "do": rule["do"], "at": rule.get("at", "self" if rule["when"] == "cast" else "target"), "look": rule.get("look"),
@@ -71,6 +73,10 @@ def check(rules, name, moments=WHEN):
             raise ValueError(f"{where}: a ricochet begins at somebody who was hit")
         if done["look"] is not None and not isinstance(done["look"], str) or done["of"] not in PLACES:
             raise ValueError(f"{where}: look has to be the name of an effect, and of one of {', '.join(PLACES)}")
+        for field in extra & rule.keys() & {"hand", "eye"}:
+            if not isinstance(rule[field], list) or len(rule[field]) != 3 or any(type(one) not in (int, float) or not -3 <= one <= 3 for one in rule[field]):
+                raise ValueError(f"{where}: {field} has to be three numbers from -3 to 3: metres to his right, up and ahead")
+            done[field] = [float(one) for one in rule[field]]
         for field, (least, most, usual) in {**fields, **SHOWN, "again": (0.0, 600.0, 0.0), "near": (0.0, 50.0, 0.0)}.items():
             value = rule.get(field, usual)
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not least <= value <= most:
@@ -335,6 +341,12 @@ class Made:
         return [who for _, who in sorted(found, key=lambda one: one[0])[:int(rule["most"])]]
 
     def do_thread(self, rule, spot, skill, key):
+        if rule["after"]:  # not before his hands are out
+            place = self.session.spaceno
+            self.later(rule["after"], lambda: self.fight.dead or self.session.spaceno != place or self.traits.kit is not self or
+                       self.do_thread({**rule, "after": 0.0}, spot, skill, key))
+            return
+        begins = rule.get("eye") if getattr(self.session, "first_person", False) and "eye" in rule else rule.get("hand")
         until, space, tied, mending = self.now + rule["seconds"], self.session.spaceno, {}, {}
         for one in [one for one in self.fields if getattr(one[3], "key", None) == key]:  # the next one takes the place of the last
             self.fields.remove(one)
@@ -365,7 +377,7 @@ class Made:
                 if who not in tied:
                     tied[who] = bool(rule["look"])
                     if rule["look"]:
-                        self.scenery.link(f"{key[0]}_{key[1]}_{who.decode()}", rule["look"], who, until - self.now)
+                        self.scenery.link(f"{key[0]}_{key[1]}_{who.decode()}", rule["look"], who, until - self.now, **({"begins": begins} if begins else {}))
             for who in enemies if rule["damage"] else ():
                 self.strike(who, self.grown(rule["damage"], skill), skill, skill)
             for one in mended:

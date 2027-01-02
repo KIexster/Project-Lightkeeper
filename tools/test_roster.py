@@ -420,10 +420,10 @@ class RosterTests(unittest.TestCase):
 
     def test_thread(self):
         """Whom it joins, how often it hurts, when it lets go, and who is mended."""
-        done, links, clock = [], [], [100.0]
+        done, links, places, clock = [], [], [], [100.0]
         rule = {"when": "cast", "do": "thread", "seconds": 3, "damage": 60, "heal": 10, "look": "line", "most": 2}
         said = roster.check({**GOOD, "kit": {"like": "h103", "first": {"blank": True, "rules": [rule]}}}, "h901")
-        for wrong in {"when": "hit"}, {"angle": 200}, {"most": 0}:
+        for wrong in {"when": "hit"}, {"angle": 200}, {"most": 0}, {"hand": 1}, {"hand": [1, 2]}, {"eye": [0, 0, 9]}, {"eye": [0, "1", 1]}:
             with self.assertRaises(ValueError):
                 roster.check({**GOOD, "kit": {"like": "h103", "first": {"rules": [{**rule, **wrong}]}}}, "h901")
         spots = {b"A": (0.0, 0.0, 12.0), b"B": (1.0, 0.0, 6.0), b"C": (0.0, 0.0, -3.0), b"D": (0.0, 0.0, 30.0), b"E": (9.0, 0.0, 3.0), b"F": (0.0, 0.0, 20.0)}
@@ -433,7 +433,7 @@ class RosterTests(unittest.TestCase):
             return types.SimpleNamespace(session=types.SimpleNamespace(position=spot, yaw=0.0, avatar_id=name, combat=combat, spaceno=1, relics=types.SimpleNamespace(
                 level=lambda skill: 1), abilities=types.SimpleNamespace(place={11: "activeSkill_1"}.get)), role="h103", owner="h901", weak=False)
         me, friends = player(b"me", (0.0, 0.0, 0.0)), []
-        me.scenery = types.SimpleNamespace(link=lambda key, look, target, seconds: links.append((target, look)))
+        me.scenery = types.SimpleNamespace(link=lambda key, look, target, seconds, begins=None: links.append((target, look)) or places.append(begins))
         with mock.patch.dict(kits.KITS, {"h103": type("Base", (kits.Kit,), {"show": lambda me: None})}), \
                 mock.patch.object(kits.Kit, "notify", lambda me: None), mock.patch.object(kits, "time", types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0])):
             his = me.kit = roster_kit.of(me, said["parts"])
@@ -467,6 +467,29 @@ class RosterTests(unittest.TestCase):
             me.session.combat.dead = True
             self.assertEqual([one for one in after(1) if one[0] != b"friend"], [])
             self.assertEqual({who for who, look in links[5:]}, {b"A", b"F", b"friend"})
+            # after: nothing before that, and nothing at all if he falls meanwhile
+            after(3)
+            me.session.combat.dead = False
+            links.clear()
+            his.do_thread({**his.rules["activeSkill_1"][0], "after": 0.35}, (0.0, 0.0, 0.0), 11, (11, 7))
+            after(0.3)
+            self.assertEqual(links, [])
+            after(0.2)
+            self.assertEqual({who for who, _ in links}, {b"A", b"F", b"friend"})
+            after(5)
+            # where it begins, in third and in first person
+            places.clear()
+            for first in False, True:
+                me.session.first_person = first
+                his.do_thread({**his.rules["activeSkill_1"][0], "hand": [1.0, 2.0, 3.0], "eye": [0.0, 1.0, 2.0]}, (0.0, 0.0, 0.0), 11, (11, 7))
+                self.assertEqual(places[0], [0.0, 1.0, 2.0] if first else [1.0, 2.0, 3.0])
+                after(5)
+                places.clear()
+            links.clear()
+            his.do_thread({**his.rules["activeSkill_1"][0], "after": 0.35}, (0.0, 0.0, 0.0), 11, (11, 7))
+            me.session.combat.dead = True
+            after(2)
+            self.assertEqual(links, [])
 
     def test_other_button(self):
         """An ability that the game has on another button gets a number of its own; the rules of its owner still know it."""

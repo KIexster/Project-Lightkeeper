@@ -279,7 +279,12 @@ more in the map of the blast, and the end in its timeline at 3 seconds and not a
   back for each. All fields can be left out: `seconds` that they stay (1 to 60, usually 10), `share` of one use for each (0 to 1, usually a sixth), `radius` in metres (0.5 to 5,
   usually 2) and `look`, an effect of the game at the pick-up (usually none). One throw gives back one use at most, and never more than full. Each has to lie there for a second first.
   They are gone when he dies, changes the character or leaves the place. A throw without a target leaves none: it gives its energy back anyway. At most 12 are there at once.
-- `first-near.dat`, also from `tools/near_clip.py`, is for first person. While the button is held the hands are out of the picture.
+- `first-near.dat`, also from `tools/near_clip.py`, is for first person. While the button is held the hands are out of the picture. If both hands are more than 0.5 m under the eye in
+  its last picture, the game's own arms come up from below after it, as after a Super; otherwise they are there at once. What shines on the gun during an ability, and the glass of its
+  sight, are draws of their own with one colour; they go with the gun (`near_shines` in `own_body.c`).
+- `thread` can have `after` (seconds after the button), `hand` and `eye` (three numbers: metres to his right, up and ahead from his feet): where the picture begins, in third and in first
+  person. Without them it begins at the right hand of the game's body, which a clip of ours does not move, and in first person that is so near to the eye that it fills the picture.
+  `cs_ChangePerspective` in `server/others.py` hears which view he has.
 
 ## The parts
 

@@ -298,6 +298,9 @@ class Handlers(revive.Handlers):
     def cs_State__ResumeState(self, eid, state, *rest):
         self.others.does("State.ResumeStateFromRPC", state)
 
+    def cs_ChangePerspective(self, eid, view, *rest):
+        self.first_person = view == 1  # he sees it with his own eyes (UConst.PerspectiveTypeEnum); the client says so when he comes and with each change
+
     def cs_State__HandleByList(self, eid, commands, *rest):
         for command in commands if isinstance(commands, (list, tuple)) else ():
             self.others.does("State.HandleFromRPC", command)

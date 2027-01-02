@@ -304,11 +304,22 @@ double own_clip_holds(const char *role) {
 #define AWAY 2.  // the frame of first-near.dat with both hands out of the picture
 #define COMES .28  // seconds, in which the game's own arms come up again, and from how far below. Ours
 #define BELOW .34f
+#define OUT_OF_SIGHT .5f  // metres under the eye: where both hands are there at the end of first-near.dat, the game's arms come up after it. Ours
 static void near_at(const clip *c, double t, bool again, float (*o)[12]) {
     double x = t * c->h.fps;
     x = again ? fmod(x, c->h.frames - 1) : x < c->h.frames - 1 ? x : c->h.frames - 1;
     const uint32_t a = (uint32_t)x < c->h.frames - 1 ? (uint32_t)x : c->h.frames - 2;
     for (int i = 0; i < CLIP_BONES; i++) if (moved(c->h.joints[i])) frame(c, a, a + 1, (float)(x - a), i, o[i]);
+}
+static bool sinks(const clip *c) {  // whether its last picture has no hands in it
+    for (int hand = 0; hand < 2; hand++) {
+        static const uint8_t which[2] = { LEFT, RIGHT };
+        float m[12], at[3];
+        frame(c, c->h.frames - 2, c->h.frames - 1, 1, which[hand], m);
+        joint_at(m, c->h.joints[which[hand]], at);
+        if (!(at[1] < NEAR_EYE - OUT_OF_SIGHT)) return false;
+    }
+    return true;
 }
 static double lasts(int which) { return (g_near[which].h.frames - 1) / (double)g_near[which].h.fps; }
 static void near_in(double now, float (*o)[12]) {  // while the Super lasts
@@ -330,6 +341,10 @@ static int near_now(const char *role, double now, float (*o)[12], float *down) {
     if (g_first.frames && !strcmp(g_name, "first") && !strncmp(role, g_role, NAME) && now - g_began < (g_first.h.frames - 1) / (double)g_first.h.fps) {
         near_at(&g_first, now - g_began, false, o);
         return NEAR_BARE;
+    }
+    if (g_first.frames && !strcmp(g_name, "first") && !strncmp(role, g_role, NAME) && (!g_hold.frames || g_hold_ended > 0)) {
+        const double after = now - g_began - (g_first.h.frames - 1) / (double)g_first.h.fps;
+        if (after < COMES && sinks(&g_first)) { *down = BELOW * (1 - ease(after / COMES)); return NEAR_BACK; }
     }
     if (!g_near[ENDS].frames || !g_hold.frames || strncmp(role, g_role, NAME)) return NEAR_NONE;
     if (!(g_hold_ended > 0)) { near_in(now, o); return NEAR_OURS; }

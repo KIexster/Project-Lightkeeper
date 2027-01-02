@@ -262,6 +262,19 @@ int main(void) {
     for (int n = 1; n < 5; n++) DeleteFileA(many[n]);
     holding("h904", true, 0); CHECK(g_hold.frames && !g_move[AHEAD].frames); holding("h904", false, 0); Sleep(350);
     DeleteFileA(many[0]);
+    // first person: after first-near.dat the game's arms come up, but only if its own hands have gone down out of the picture
+    for (int sink = 0; sink < 2; sink++) {
+        static float near_[FRAMES][CLIP_BONES][12];
+        for (int f = 0; f < FRAMES; f++) for (int i = 0; i < CLIP_BONES; i++) turned(near_[f][i], 0, 0, h.joints[i], (float[3]){ 0, sink && f > 50 ? .6f : 1.5f, -.5f });
+        snprintf(both[0], sizeof both[0], "%s\\characters\\h904\\first-near.dat", g_opt.data_root);
+        o = fopen(both[0], "wb"); fwrite(&h, sizeof h, 1, o); fwrite(near_, sizeof near_, 1, o); fclose(o);
+        float down = -1;
+        begin("h904", "first", BARE);
+        CHECK(own_clip_near("h904", now, &down) == NEAR_BARE);
+        g_began = seconds() - 2.05; CHECK(own_clip_near("h904", now, &down) == (sink ? NEAR_BACK : NEAR_NONE)); CHECK(sink ? down > .2f && down < BELOW : down < 0);
+        g_began = seconds() - 2 - COMES - .1; CHECK(own_clip_near("h904", now, &down) == NEAR_NONE);
+    }
+    DeleteFileA(both[0]);
     // a file that is too short, or has a number that is none
     o = fopen(path, "wb"); fwrite(&h, sizeof h, 1, o); fwrite(frames, sizeof frames - 4, 1, o); fclose(o); CHECK(!read_clip(path, &c));
     frames[3][3][3] = NAN; o = fopen(path, "wb"); fwrite(&h, sizeof h, 1, o); fwrite(frames, sizeof frames, 1, o); fclose(o); CHECK(!read_clip(path, &c));

@@ -864,21 +864,40 @@ static void view_of(const float *cam, float (*to)[3]) {  // to the right, up and
         for (int k = 0; k < 3; k++) to[i][k] = r[k] / len;
     }
 }
+static float g_near_eye[3];  // where the eye was in it
+// What shines on the gun and the glass of its sight are drawn apart, with one colour: the former has the constants of no other thing (6400 bytes: where its place is
+// in them is not known), but as many indices as the piece of the gun that it lies on. lies: this piece is not drawn now
+static bool near_shines(uint32_t n, bool lies) {
+    static volatile struct { uint32_t n; LONG frame; } on[8];
+    static volatile LONG next;
+    for (int i = 0; i < 8; i++) if (on[i].n == n && g_frame - on[i].frame <= 2) { if (lies) on[i].frame = g_frame; return true; }
+    if (lies) { const LONG i = InterlockedIncrement(&next) & 7; on[i].frame = g_frame; on[i].n = n; }
+    return false;
+}
 static bool near_hides(const own_body *m, const bound_now *b, uint32_t n) {
     static struct { const float *at; float is[3]; } done[16];
     static int next;
     static SRWLOCK lock = SRWLOCK_INIT;
-    if (!b->have_look || !b->have_set || b->l.colors != 5 || g_frame - g_near_frame > 60 || g_frame - g_last.frame <= 1 || of_body(n)) return false;
+    if (!b->have_look || !b->have_set || (b->l.colors != 5 && b->l.colors != 1) || g_frame - g_near_frame > 60 || g_frame - g_last.frame <= 1 || of_body(n)) return false;
     float none[BONES][12], down = 0;
     const int is = own_clip_near(m->role, none, &down);
     if (is == NEAR_NONE) return false;
     const VkDeviceSize range = b->set.s[0].range;
+    if (b->l.colors == 1) {
+        if (near_shines(n, false)) return true;
+        const float *c = range == SHADOW_CONSTANTS ? constants(b, range) : NULL;
+        if (!c) return false;
+        float away = 0;
+        for (int i = 0; i < 3; i++) { const float d = c[place_at(range) + 3 + 4 * i] - g_near_eye[i]; away += d * d; }
+        return away < AT_HAND * AT_HAND;
+    }
     const uint32_t at = place_at(range), eye = range == CONSTANTS ? 4 : 0;
     float *u = at ? (float *)constants(b, range) : NULL;
     if (!u) return false;
     float *place = u + at, far_ = 0, to[3][3];
     for (int i = 0; i < 3; i++) { const float d = place[3 + 4 * i] - u[eye + i]; far_ += d * d; }
     if (!(far_ < AT_HAND * AT_HAND)) return false;
+    near_shines(n, true);
     if (is != NEAR_BACK) return true;
     view_of(u + eye + 16, to);
     AcquireSRWLockExclusive(&lock);  // several draws share one place in memory: it is moved once
@@ -914,6 +933,7 @@ static bool arms(const own_body *m, const bound_now *b, uint32_t n) {
     const uint32_t drawn = slot;
     float to[3][3], down = 0;
     InterlockedExchange(&g_near_frame, g_frame);
+    memcpy(g_near_eye, o + 28, sizeof g_near_eye);
     const int is = own_clip_near(m->role, (float (*)[12])(o + 32), &down);
     if (is != NEAR_NONE) view_of(o, to);
     if (is == NEAR_OURS || is == NEAR_BARE) for (int i = 0; i < 3; i++) {
@@ -1286,9 +1306,12 @@ static bool carried(const bound_now *b, uint32_t n) {  // true: it is not to be 
     if (!b->have_look || !b->s[0].set || !own_clip_on()) return false;
     if (clip_logs()) clip_log(b, n);
     const uint32_t at = !b->have_set ? 0 : n == SHIELD_THROWN ? rigid_at(b->set.s[0].range) : place_at(b->set.s[0].range);
+    if (b->have_set && b->l.colors == 1 && near_shines(n, false)) return true;
     if (!at || of_body(n)) return false;
     const float *u = constants(b, b->set.s[0].range);
-    return u && own_clip_carried((float *)u + at, n) == CLIP_HIDDEN;
+    if (!u || own_clip_carried((float *)u + at, n) != CLIP_HIDDEN) return false;
+    if (b->l.colors == 5) near_shines(n, true);
+    return true;
 }
 // The fire and the light on the body: the game's draw with our mesh, so it needs the bones of the clip as well
 static void lit(const bound_now *b, const uint8_t *order) {

@@ -45,7 +45,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   opens   (seconds, names): weak spots of the first enemy that can be hit from then on, for one that has no body
   wields  (SkillLiteTransformData, key of the script): each of them has this sword in his hands instead of his weapon (Script.wield)
   arena   the War Beast of the Coliseum and its tamer (coliseum.py)
-  power   big power cells that one rolls into a slot, for a launch pad: the arguments of batteries.Power. They sit fast in their holders
+  power   big power cells that one rolls into a slot, for a launch pad: the arguments of powercells.Power. They sit fast in their holders
   frees   those of them that come loose, because their guards are dead
   charges the step is over when they are in the slot. It goes with `hold`
   cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
@@ -65,7 +65,6 @@ import math
 import random
 import time
 
-import batteries
 import chase
 import codes
 import coliseum
@@ -80,6 +79,7 @@ import lethe
 import mines
 import missions
 import orbs
+import powercells
 import prologue
 import seen
 import storm
@@ -331,7 +331,7 @@ class Acts:
         self.hot, self.breaks = [], {}  # places that are hot; what is to be shot -> its key
         self.shock = {}  # player -> when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
-        self.power = None  # the big power cells that one rolls (batteries.Power)
+        self.power = None  # the big power cells that one rolls (powercells.Power)
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
         self.totems = self.darkness = None
@@ -406,7 +406,7 @@ class Acts:
         if "charges" in before and "charges" not in step and self.power:  # it took them too long
             self.power.end()
         if "power" in step:
-            self.power = batteries.Power(self, *step["power"])
+            self.power = powercells.Power(self, *step["power"])
         if "frees" in step and self.power:
             self.power.free(step["frees"])
         if "charges" in step and (not self.power or self.power.over):

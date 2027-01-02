@@ -328,7 +328,7 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   just then. Only the three arena `CabalTrap` entities can trigger the hold. The cage shares their scene and previously
   could start the same hold and cooldown if reported as the trigger. A blow that is still to come has to be dropped when a trap catches it: after the state 269 it is a script error.
   A caught beast is drawn into the trap: the server names it as `trapTargetID`, after the state 269, because the client only draws in a beast that is stunned (`CabalTrap._TryStart`).
-  Its way has two launch pads that have to be charged ("Use power cells to charge the portal.", "That portal also seems to require recharge, Wolf."; `server/batteries.py`). From
+  Its way has two launch pads that have to be charged ("Use power cells to charge the portal.", "That portal also seems to require recharge, Wolf."; `server/powercells.py`). From
   the client: cells as big as a player (`MovingBall`) sit in holders, three before the first pad and one on the floating island; one rolls them into a slot, and a pad that is
   not ACTIVE throws nobody. The client of who pushed last works out the way of a cell and reports it (`ReqSyncByClient`), as with the football. "Due to the low number of real
   players, the mechanic is completed in advance." is a line of the script, so fewer cells are enough for fewer players. Ours: as many cells as players; that a cell comes loose when those

@@ -1,7 +1,7 @@
 """The strike "Coliseum" (dungeon 998501, level script `Strike5`): its way, and the last fight, a War Beast in the arena of the Cabal and its tamer.
 
 The way is that of the general plan, with what the client has for it besides:
-- Two of the launch pads have to be charged with power cells that one rolls into a slot (batteries.py): three cells lie before the first one, one
+- Two of the launch pads have to be charged with power cells that one rolls into a slot (powercells.py): three cells lie before the first one, one
   before the one to the last arena.
 - The objective of each part, and the lines of who comes along and of the commentator (game_Strike_Strike5_Strike05_part1 to 6).
 Ours: where each text and each line begins.

@@ -473,7 +473,9 @@ class Prologue:
         """The player is on the way to another place. dungeon: DungeonData key, None in the open world."""
         self.practice = missions.practice(dungeon) if dungeon and dungeon == self.next_practice else None
         self.next_practice = None
-        before, self.mission, self.step = self.mission, dungeon if self.practice or story_of(dungeon) else None, -1
+        games = self.crew.lead.strikes
+        match = games.game is games.ironbar  # on the map of Snowball Showdown there is a practice, too, for who comes without a match
+        before, self.mission, self.step = self.mission, dungeon if not match and (self.practice or story_of(dungeon)) else None, -1
         has, self.has_number = self.has_number, None  # it came with the player himself: a second time, before there is a space, is an error of the client
         if (self.mission or before and not dungeon) and has != (self.mission or 0):  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})

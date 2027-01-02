@@ -102,7 +102,7 @@ class Snow(medley.Rules):
             self.tell(one, call, *args)
 
     def say(self, number, camp=None):
-        """Mitra Mishra comments on it, each thing once."""
+        """The commentator comments on it, each thing once."""
         number += self.match.camps.index(camp) if camp else 0
         if number not in self.said:
             self.said.add(number)

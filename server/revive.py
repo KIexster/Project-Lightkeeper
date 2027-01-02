@@ -34,7 +34,7 @@ def takes(dungeon):
 
 def melts(who):
     """The rules of his match, if he is a snowman there: not dead yet, but a teammate can help him already (snowball.py)."""
-    match = who.crew.lead.strikes.ironbar.match if not getattr(who, "bot", False) else who.squad and who.squad.match
+    match = who.crew.lead.strikes.ironbar.match if not getattr(who, "bot", False) else getattr(getattr(who, "squad", None), "match", None)
     return match.rules if match and who in getattr(match.rules, "near", ()) else None
 
 

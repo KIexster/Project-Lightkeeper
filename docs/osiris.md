@@ -176,7 +176,8 @@ one sees Tan-2's body. With a file that is not sound, the log says so, and the s
 
 The file: `u32` magic `OSM1`, version 2, vertices, indices, 68 bones, 44 bytes a vertex, pictures, 1024 pixels a side; the vertices (position,
 normal, uv as floats, 4 bones and 4 weights as bytes, `u32` picture: +256 it glows, +512 it is cut out by its alpha, +4096 it is only light over the rest, +8192 with that: it is the glass of
-the bracers, +16384 the glow around it, +32768 a piece of the helmet, +65536 his sword); the `u32` indices; the
+the bracers, +16384 the glow around it, +32768 a piece of the helmet, +65536 his sword,
++2097152 a piece of the head that is only there without the helmet); the `u32` indices; the
 pictures in RGBA8, two for each material: colour, then normal x and y, roughness, metal. Metres, up +Y, forward -Z, in the rest pose of
 Tan-2's skeleton; the bones are numbered as in the body from nearby.
 

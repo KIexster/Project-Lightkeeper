@@ -208,9 +208,25 @@ copy of the game, so the two `.osm` files with them never go into this repositor
 - Antonio's own hand is cut 1.8 cm past the wrist. At 3.2 cm pieces of it came through the glove.
 - The gloves are one more piece with two pictures. Wolf's mixed picture is read as red = smoothness and green = metal, so roughness is 1 - red. That is a guess (Ours) that looks right.
 
-The neck tore when he turned his head: Blender's weights by nearness had given parts of the collar to the head and parts of the helmet to the chest. Now the collar hangs on
-`spine_3` alone, the helmet on `head` alone, and only the neck between them bends, through `neck_1` and `neck_2`. The few triangles that joined helmet and collar are gone. Triangles
-that stretch by more than 1 cm in four poses of the head: 196 to 304 before and 5 to 59 after in `body.osm`, 687 to 789 before and 2 to 56 after in `super.osm`.
+The neck tore when he turned his head, in two steps that are both in the files now:
+
+- Blender's weights by nearness had given parts of the collar to the head and parts of the helmet to the chest. Each now hangs on its own.
+- That was tried with turns of the head made by hand, and was not enough. In the poses of the game (recorded) the head is turned against the chest by 34
+  degrees in the middle case and by about 60 at most. A collar that is stiff then lets the helmet slide out of it, and the neck of the models is open and has holes: one saw into him.
+  So the collar goes with the neck the more the higher it is, up to 1.6 of the 3 steps `spine_3`, `neck_1`, `neck_2`, `head` at its edge, and the neck is a closed tube of ours with
+  a skirt down to the inside of the collar and a lid inside the helmet. Its knitted cloth is ours as well. Judge a neck only in recorded poses.
+
+The plain ceramic of the helmet has one colour, so it is one piece and no longer nine. That made room for his head.
+
+## Without his helmet
+
+The player's third model has his face. It is in the same `body.osm`, as pieces marked +2097152 (docs/osiris.md): the loader shows either them or those of the helmet, by the same
+rule as for Osiris: his face where there is no fighting, as in Haven, and the helmet elsewhere, and on the character screen whichever the helmet button says. In his Super he always has
+the dark helmet: there is no such model without it. Clothes, gloves and neck are the same for both.
+
+Tan-2 has a light in her throat (402 indices, `edccf2cd`/`69a0e456`), which shone red before his neck: the loader leaves it out for a body of ours, as it did on the character screen.
+
+`body.osm` has 56 pictures in all; with more than 59 there is no room for `void.pic`.
 
 ## The cocoon of his Super
 

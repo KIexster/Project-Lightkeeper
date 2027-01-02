@@ -20,7 +20,7 @@
 void window_size(int *w, int *h);
 
 enum { MAGIC = 0x314D534F, VERSION = 2, BONES = 68, SIDE = 1024, MOST = 1 << 20, LEVELS = 11, WHOLE = 1398101 };  // WHOLE: the texels of a picture with its smaller ones
-enum { ACTORS = 128, ACTOR = 4096, CONSTANTS = 6340, SHADOW_CONSTANTS = 6256, LIGHT = 212 * 4, LIGHT_CONSTANTS = 288, CLOCK = 254 * 4, OVER = 4096, HELMET = 32768, SWORD = 65536 };  // the last three of a vertex' picture: light over the rest; what the player can take off; his sword
+enum { ACTORS = 128, ACTOR = 4096, CONSTANTS = 6340, SHADOW_CONSTANTS = 6256, LIGHT = 212 * 4, LIGHT_CONSTANTS = 288, CLOCK = 254 * 4, OVER = 4096, HELMET = 32768, SWORD = 65536, HEAD = 2097152 };  // the last three of a vertex' picture: light over the rest; what the player can take off; his sword
 enum { SKIN = 0x3e207b6e, SKIN_NEAR = 0xa0257461, SKIN_COLOUR = 0x76e5588e, FIRE = 0x36644d17, FIRE_COLOUR = 0x09bb9647, SHADE = 0x57328f53, SHADE_COLOUR = 0xf2be3069, OUTLINE_COLOUR = 0xf8c24a6f };
 enum { GLOW = 0x1dd325ca, GLOW_COLOUR = 0x75776e6a, GLOW_CONSTANTS = 6308, FIRE_CONSTANTS = 6304 };  // the light around the whole body while Kabr's kit casts, seen with the Ward of Dawn
 enum { FORMS_COLOUR = 0x1a52c3a7, FORMS_CONSTANTS = 6320 };  // the same body while it forms out of light, after a revive: what its constants have begins four floats earlier
@@ -58,14 +58,15 @@ static VkShaderModule g_vert, g_frag;
 static VkDescriptorSetLayout g_set_layout;
 // The bodies that the player has: that of Osiris, and one for each of the new characters who has any (docs/new-characters.md). A body is read when
 // it is first wanted, and stays. Indices: all, then those of the arms, then the solid ones again from both sides, then the whole arms. In each what is only light comes
-// last, and before it, in the first and the third, the pieces of the helmet. In the first his sword is after all that
+// last. In the first and the third the pieces of the helmet are in front of the body and the head that is only there without it behind the body, so that either is one
+// piece with the body. In the first his sword is after all that
 enum { BODIES = 9, NAME = 4 };  // Osiris and roster.MOST of the server
 typedef struct {
     char role[NAME + 1], path[1100], preview_path[1100];
     bool osiris;  // the light, the feathers and the crystal of the character screen are his alone
     volatile LONG ready;
     buffer mesh, pictures, held;  // held: what he has in his hand on the character screen
-    uint32_t vertices, indices, bare, solid, over, sword, arms, arms_over, whole, whole_over;  // whole: the arms with the upper arms
+    uint32_t vertices, indices, helmet, bare, solid, light, over, sword, arms, arms_over, whole, whole_over;  // whole: the arms with the upper arms
     VkDeviceSize at_indices, at_streams[STREAMS], at_far, at_shade;
     VkDescriptorSet set;
     float (*idle)[BONES][12];
@@ -259,8 +260,10 @@ static void smaller(uint32_t *to) {  // each level from the one before
     }
 }
 static int16_t snorm(float f) { return (int16_t)(fmaxf(-1, fminf(1, f)) * 32767); }
-static int part_of(const vertex *v) { return v->picture & SWORD ? 3 : v->picture & OVER ? 2 : v->picture & HELMET ? 1 : 0; }
+static int part_of(const vertex *v) { return v->picture & HEAD ? 4 : v->picture & SWORD ? 3 : v->picture & OVER ? 2 : v->picture & HELMET ? 1 : 0; }
 static uint32_t solid(const own_body *m, bool bare) { return bare ? m->bare : m->solid; }
+static uint32_t from(const own_body *m, bool bare) { return bare ? m->helmet : 0; }
+static const int g_order[] = { 1, 0, 4, 2, 3 };  // the helmet, the body, the head without the helmet, the light, the sword
 static bool place(own_body *m, const header *h, const vertex *v, const uint32_t *index) {  // the mesh as our shader wants it, and once more as the game's fire and shadow do
     const VkDeviceSize n = h->vertices, i = (VkDeviceSize)h->indices * 4;
     m->vertices = h->vertices; m->indices = h->indices;
@@ -272,7 +275,8 @@ static bool place(own_body *m, const header *h, const vertex *v, const uint32_t 
     if (!host_buffer(&m->mesh, at + n * 16, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) return false;
     memcpy(m->mesh.at, v, n * sizeof *v);
     uint32_t *o = (uint32_t *)(m->mesh.at + m->at_indices);
-    for (int part = 0, at_ = 0, arm = 0, whole = 0; part < 4; part++) {  // the body, the helmet, the light, the sword
+    for (int p = 0, at_ = 0, arm = 0, whole = 0; p < 5; p++) {
+        const int part = g_order[p];
         for (uint32_t k = 0; k < h->indices; k += 3) {
             const vertex *a = &v[index[k]];
             if (part_of(a) != part) continue;
@@ -283,13 +287,14 @@ static bool place(own_body *m, const header *h, const vertex *v, const uint32_t 
             if (of_arm(a, false) && of_arm(c, false) && of_arm(d, false)) { memcpy(o + h->indices + arm, index + k, 12); arm += 3; }
             if (of_arm(a, true) && of_arm(c, true) && of_arm(d, true)) { memcpy(o + 4 * (size_t)h->indices + whole, index + k, 12); whole += 3; }
         }
-        if (part == 0) m->bare = at_;
-        if (part == 1) { m->solid = at_; m->arms = arm; m->whole = whole; }
-        if (part == 2) { m->over = at_ - m->solid; m->arms_over = arm - m->arms; m->whole_over = whole - m->whole; }
-        if (part == 3) m->sword = at_ - m->solid - m->over;
+        if (part == 1) m->helmet = at_;
+        if (part == 0) m->solid = at_;
+        if (part == 4) { m->light = at_; m->bare = at_ - m->helmet; m->arms = arm; m->whole = whole; }
+        if (part == 2) { m->over = at_ - m->light; m->arms_over = arm - m->arms; m->whole_over = whole - m->whole; }
+        if (part == 3) m->sword = at_ - m->light - m->over;
     }
     o += 2 * (size_t)h->indices;
-    for (int part = 0; part < 2; part++) for (uint32_t k = 0; k < h->indices; k += 3) if (part_of(&v[index[k]]) == part) { o[0] = o[3] = index[k]; o[1] = o[5] = index[k + 1]; o[2] = o[4] = index[k + 2]; o += 6; }
+    for (int p = 0; p < 3; p++) for (uint32_t k = 0; k < h->indices; k += 3) if (part_of(&v[index[k]]) == g_order[p]) { o[0] = o[3] = index[k]; o[1] = o[5] = index[k + 1]; o[2] = o[4] = index[k + 2]; o += 6; }
     for (uint32_t k = 0; k < h->vertices; k++) {
         struct { float at[3]; uint8_t colour[4]; float uv[2]; } a = { { v[k].at[0], v[k].at[1], v[k].at[2] }, { 255, 255, 255, 255 }, { v[k].uv[0], v[k].uv[1] } };
         const float *up = v[k].normal, along = fabsf(up[1]) < .9f ? 1.f : 0.f;
@@ -815,7 +820,7 @@ static void draw_on_him(const own_body *m, const bound_now *b, uint32_t slot, bo
         if (s->aura > 0) {
             VKF(CmdBindVertexBuffers)(b->cb, 0, 1, &m->mesh.b, &zero);
             VKF(CmdBindIndexBuffer)(b->cb, m->mesh.b, m->at_indices, VK_INDEX_TYPE_UINT32);
-            VKF(CmdDrawIndexed)(b->cb, near_ ? m->arms : solid(m, g_bare_there), 1, near_ ? m->indices : 0, 0, next);
+            VKF(CmdDrawIndexed)(b->cb, near_ ? m->arms : solid(m, g_bare_there), 1, near_ ? m->indices : from(m, g_bare_there), 0, next);
         }
     }
     put_back(b->cb, b);
@@ -833,7 +838,7 @@ enum { RIGHT_HAND = 25 };
 static const float g_near_grip[12] = { 0.88830f, 0.45771f, 0.03775f, -0.42872f, -0.45468f, 0.86486f, 0.21280f, 0.40656f, 0.06475f, -0.20619f, 0.97637f, 0.18484f };
 static void draw_gun(const own_body *m, const bound_now *b, uint32_t slot) {  // with the bones of the body that was just drawn
     const own_body *g = gun(m);
-    if (g) draw(g, b->cb, b, slot, 0, g->solid, g->solid, g->over, false);
+    if (g) draw(g, b->cb, b, slot, 0, g->solid, g->light, g->over, false);
 }
 // The body that the camera follows is the nearest one; the others are of other players and of people. For a Super the camera goes away from him, too
 // fast or too far for that: then it is the one that is where he was in the last picture. If the two do not agree for longer, the nearest one is right
@@ -1047,7 +1052,7 @@ static void draw_knives(const own_body *m, const bound_now *b, uint32_t slot, bo
     for (int i = 0; i < 3; i++) his[i] = bone[4 * i] * grip[0] + bone[4 * i + 1] * grip[1] + bone[4 * i + 2] * grip[2] + bone[4 * i + 3];
     for (int i = 0; i < 3; i++) hand[i] = o[16 + 4 * i] * his[0] + o[17 + 4 * i] * his[1] + o[18 + 4 * i] * his[2] + o[19 + 4 * i];
     const int n = own_knives(hand, ways, &fly);
-    if (holds && !fly && plays >= 0 && plays < release) draw(held, b->cb, b, slot, 0, held->solid, held->solid, held->over, false);
+    if (holds && !fly && plays >= 0 && plays < release) draw(held, b->cb, b, slot, 0, held->solid, held->light, held->over, false);
     for (int i = 0; i < n; i++) {
         uint32_t next;
         float *k = actor(&next);
@@ -1055,7 +1060,7 @@ static void draw_knives(const own_body *m, const bound_now *b, uint32_t slot, bo
         memcpy(k + 16, ways[i], 48);
         memset(k + 32 + 12 * RIGHT_HAND, 0, 48);
         k[32 + 12 * RIGHT_HAND] = k[32 + 12 * RIGHT_HAND + 5] = k[32 + 12 * RIGHT_HAND + 10] = 1;
-        draw(flies, b->cb, b, next, 0, flies->solid, flies->solid, flies->over, false);
+        draw(flies, b->cb, b, next, 0, flies->solid, flies->light, flies->over, false);
     }
 }
 static uint32_t place_at(VkDeviceSize range);
@@ -1155,7 +1160,7 @@ static bool arms(const own_body *m, const bound_now *b, uint32_t n) {
         float *his = actor(&slot);
         memcpy(his, o, ACTOR);
         memcpy(his + 32 + 12 * RIGHT_HAND, o + 32 + 12 * NEAR_GUN, 48);
-        draw(his_gun, b->cb, b, slot, 0, his_gun->solid, his_gun->solid, his_gun->over, false);
+        draw(his_gun, b->cb, b, slot, 0, his_gun->solid, his_gun->light, his_gun->over, false);
     } else if (is == NEAR_NONE && own_clip_holds(m->role) > IN_HAND && gun(m)) {  // an actor of its own: the arms are drawn from theirs later
         float *his = actor(&slot), *hand = his + 32 + 12 * RIGHT_HAND;
         memcpy(his, o, ACTOR);
@@ -1202,7 +1207,7 @@ static bool staged(const own_body *m, const bound_now *b, uint32_t n) {
     memcpy(o, u + 1556, 28 * 4); memcpy(o + 28, u + 4, 3 * 4);
     memcpy(o + 32, bones, sizeof bones);
     remember(o);
-    draw(m, b->cb, b, slot, 0, solid(m, g_bare_there), m->solid, m->over, false);
+    draw(m, b->cb, b, slot, from(m, g_bare_there), solid(m, g_bare_there), m->light, m->over, false);
     return true;
 }
 // With the game's own pipeline: the fire of the Super, and the shadow
@@ -1222,7 +1227,7 @@ static bool sword(const own_body *m, const bound_now *b) {
     if (l->vertex != BLADE) {
         if (g_frame - g_sword_frame > 1) return false;
         if (l->fragment == OUTLINE_COLOUR) return true;
-        return ((l->vertex == FIRE && l->fragment == FIRE_COLOUR) || (l->vertex == SHADE && l->fragment == SHADE_COLOUR)) && with_theirs(m, b, m->at_streams[2], m->solid + m->over, m->sword);
+        return ((l->vertex == FIRE && l->fragment == FIRE_COLOUR) || (l->vertex == SHADE && l->fragment == SHADE_COLOUR)) && with_theirs(m, b, m->at_streams[2], m->light + m->over, m->sword);
     }
     const float *u = l->ours ? constants(b, BLADE_CONSTANTS) : NULL;
     if (!u) return false;
@@ -1235,7 +1240,7 @@ static bool sword(const own_body *m, const bound_now *b) {
     memcpy(o + LIGHT, g_last.light, sizeof g_last.light);
     ReleaseSRWLockShared(&g_last_lock);
     if (!his) return false;
-    draw(m, b->cb, b, slot, m->solid + m->over, m->sword, 0, 0, false);
+    draw(m, b->cb, b, slot, m->light + m->over, m->sword, 0, 0, false);
     InterlockedExchange(&g_sword_frame, g_frame);
     return true;
 }
@@ -1543,7 +1548,7 @@ static void draw_flights(const bound_now *b, uint32_t slot) {
         memcpy(k + 16, ways[i], 48);
         memset(k + 32 + 12 * RIGHT_HAND, 0, 48);
         k[32 + 12 * RIGHT_HAND] = k[32 + 12 * RIGHT_HAND + 5] = k[32 + 12 * RIGHT_HAND + 10] = 1;
-        draw(m, b->cb, b, next, 0, m->solid, m->solid, m->over, false);
+        draw(m, b->cb, b, next, 0, m->solid, m->light, m->over, false);
     }
 }
 // The body of another one who has his own: the pose is the game's, or that of first.dat while a bot throws
@@ -1561,9 +1566,9 @@ static bool other(const own_body *m, const bound_now *b, uint32_t n, const float
     theirs(number, (LONG)nth(m) + 1, back_);
     const double plays = own_others_plays(number);
     const bool throws = plays >= 0 && own_clip_other(m->role, plays, (float (*)[12])(o + 32));
-    draw(m, b->cb, b, slot, 0, m->solid, m->solid, m->over, false);
+    draw(m, b->cb, b, slot, 0, m->solid, m->light, m->over, false);
     const own_body *held = &g_helds[nth(m)];
-    if (throws && plays < THEIR_RELEASE && held->ready) draw(held, b->cb, b, slot, 0, held->solid, held->solid, held->over, false);
+    if (throws && plays < THEIR_RELEASE && held->ready) draw(held, b->cb, b, slot, 0, held->solid, held->light, held->over, false);
     draw_flights(b, slot);
     return true;
 }
@@ -1624,7 +1629,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
                         o[32 + 12 * i + k] = page->idle[a][i][k] + blend * (page->idle[z][i][k] - page->idle[a][i][k]);
                 if (lit) lamp(page, o, a >= page->idle_frames - turn ? o[31] - 1 : -1);
             }
-            draw(page, b->cb, b, slot, 0, solid(page, g_bare_here), page->solid, page->over, true);
+            draw(page, b->cb, b, slot, from(page, g_bare_here), solid(page, g_bare_here), page->light, page->over, true);
             InterlockedExchange(&g_preview_frame, g_frame);
             return true;
         }
@@ -1655,7 +1660,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
         behind(o + 16, o + 32 + 12 * 42);
         own_clip_pose(mine->role, (float (*)[12])(o + 32), o + 16);  // an emote of his own
         remember(o);
-        draw(mine, b->cb, b, slot, 0, solid(mine, g_bare_there), mine->solid, mine->over, false);
+        draw(mine, b->cb, b, slot, from(mine, g_bare_there), solid(mine, g_bare_there), mine->light, mine->over, false);
         draw_swarm(mine, b, slot);
         draw_on_him(mine, b, slot, false);
         threads_wait(mine, b, slot);
@@ -1666,6 +1671,16 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
     }
     const bool shown = mine && body_frame > 0 && g_frame - body_frame <= 1;
     if ((shown || preview_shown) && !others && (n == 28440 || n == 21516) && ((l->vertex == 0x3589d9b4 && l->fragment == 0x5235bc33) || (l->vertex == 0x252515b5 && l->fragment == 0xf8c24a6f) || (shown && l->fragment == FORMS_COLOUR))) return true;  // her braids, and those from afar
+    if (n == 402 && l->vertex == 0xedccf2cd && l->fragment == 0x69a0e456) {  // the light in Tan-2's throat. A neck that one sees would have it in front of it
+        const float *u = constants(b, SHADOW_CONSTANTS), *place = u ? u + place_at(SHADOW_CONSTANTS) : NULL;
+        long number = -1;
+        if (place && others && knows(place)) return whose(mine, place, &number) != NULL;
+        if (!place || !shown) return false;
+        AcquireSRWLockShared(&g_last_lock);
+        const float x = place[3] - g_last.at[0], y = place[7] - g_last.at[1], z = place[11] - g_last.at[2];
+        ReleaseSRWLockShared(&g_last_lock);
+        return x * x + y * y + z * z < 1.5f * 1.5f;
+    }
     if (others && of_body(n)) {  // what the game lays over the body, and its shadow: with that of whom it belongs to
         const uint32_t at = b->have_set ? place_at(b->set.s[0].range) : 0;
         const float *u = at ? constants(b, b->set.s[0].range) : NULL;
@@ -1684,8 +1699,8 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
     if ((l->vertex == FIRE && l->fragment == FIRE_COLOUR) || (l->vertex == GLOW && l->fragment == GLOW_COLOUR)) {
         if (!shown) return false;
         if (n == 39021 || afar(n)) lit(b, afar(n) ? g_far : NULL);
-        if (n == 39021) return with_theirs(mine, b, mine->at_streams[2], 0, solid(mine, g_bare_there));
-        if (afar(n)) return with_theirs(mine, b, mine->at_far, 0, solid(mine, g_bare_there));
+        if (n == 39021) return with_theirs(mine, b, mine->at_streams[2], from(mine, g_bare_there), solid(mine, g_bare_there));
+        if (afar(n)) return with_theirs(mine, b, mine->at_far, from(mine, g_bare_there), solid(mine, g_bare_there));
         return rest(n);
     }
     if (l->vertex == SHADE && l->fragment == SHADE_COLOUR && !l->colors && (n == 3342 || n == 312 || n == 5976)) {
@@ -1699,7 +1714,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
         if (n != 312) own_clip_shadow((float *)u, g_shade);
         const own_body *his = n != 312 ? gun(mine) : NULL;
         if (his) with_theirs(his, b, his->at_shade, l->culls ? 2 * his->indices : 0, his->solid * (l->culls ? 2 : 1));
-        return n == 312 || with_theirs(mine, b, mine->at_shade, l->culls ? 2 * mine->indices : 0, solid(mine, g_bare_there) * (l->culls ? 2 : 1));
+        return n == 312 || with_theirs(mine, b, mine->at_shade, (l->culls ? 2 * mine->indices : 0) + from(mine, g_bare_there) * (l->culls ? 2 : 1), solid(mine, g_bare_there) * (l->culls ? 2 : 1));
     }
     return false;
 }

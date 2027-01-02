@@ -329,6 +329,7 @@ class Acts:
         self.arena = None  # the fight in the Coliseum
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
+        self.simulation = None  # the Eyes and the gaze of the Incomplete Domain (simulation.Simulation)
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
         self.rounds = None  # of Ir Yut (deathsingers.Rounds)
@@ -567,6 +568,13 @@ class Acts:
         elif self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.simulation:
+            self.simulation.leave()
+            self.simulation = None
+        if "simulation" in step:
+            import simulation
+            self.simulation = simulation.Simulation(self, step["simulation"], step.get("fight") or step.get("text"))
+            self.simulation.begin()
         if "song" in step and not self.duel:
             self.duel = deathsingers.Song(session, step["song"])
         if "swords" in step:
@@ -1116,6 +1124,9 @@ class Acts:
         if self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.simulation:
+            self.simulation.leave()
+            self.simulation = None
         if self.duel:
             self.duel.leave()
             self.duel = None
@@ -1369,6 +1380,8 @@ class Acts:
                 self.session.later(1.5, self.session.step, self.altar.complete)
         if self.duel and enemy:
             self.duel.gone(enemy)
+        if self.simulation and enemy:
+            self.simulation.gone(enemy)
         for arm in ARMS:
             if enemy and arm in enemy.prefab_id:
                 self.leave(monster, arm)

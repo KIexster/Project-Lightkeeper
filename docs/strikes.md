@@ -360,10 +360,18 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   came and while he stood at the door: he still falls. The rim around the middle is solid (measured in 20 places), and
   the Gladiators stand on it, so the fights are there: he is put on the rim of the first arena, and the second is fought from the corridor before it (x = -177.5: from there one sees him 50 m away; eight places around that arena had no ground), and the mutants
   that belong to the middle stand beside the Gladiator. Not done: that the floor breaks, and the phantoms (`输出幻影`).
-- **The operation of the torches** (`210801`, "Incomplete Domain", with Halimedron) has its way from `server/torches.py`: three places with a candelabrum each, then the lower and the upper arena.
-  From the client: who is there, the names of the groups ("0-1" to "0-7" first, then "1-1" and so on) and the respawn points. Ours: the order of
-  the places, three waves in each, that he is put at the beginning of each, and that the Minotaur is only in the upper arena (in the game he goes
-  from one to the other). Not done: the sparks that one gathers and brings to the candelabra, the nets, the way between the arenas.
+- **The operation "Incomplete Domain"** (`210801`, Halimedron) has its course from `server/torches.py` and `server/simulation.py` since 2027-01-01, after a video with chapters
+  (https://www.youtube.com/watch?v=GrQLDlpNkV8) whose objectives are those of the level script one by one:
+  1. "Find the Vex portal."
+  2. "Destroy the first "simulation."" (0/10): marked Minotaurs leave an Eye of Njorun each, and the Eyes go into the brazier. "Find the Next Brazier". The second one is the same.
+  3. "Pursue the Boss", "Defeat the boss to stop the "simulation."" down to 80 %, "Throw the Eye of Njorun at the core" (0/2), on to 40 %, then the upper arena with (0/4), and the rest.
+  4. All the time "Gaze into the Abyss" (BuffInfo 1100018) grows by one every five seconds and kills at ten. Where a marked one dies there is a safe zone for some time.
+  The third brazier of the level script, the lowest place, is not used: it has no respawn point, its sparks lie in a folder "abandoned" (废弃的火花), and the client only knows a first
+  brazier and a battle after it (gp08001, gp08002). Until then we had sent the players there. Its 38 enemies do not come. The four Minotaurs of the list come as often as it takes.
+  Ours: how large and how long a safe zone is, one marked Minotaur at a time for one player and two for more, that an Eye counts three for one player and two for two (so four or five
+  are enough), the gaze at half the pace for one, that a spark takes the gaze away (nobody says what the sparks do), which enemies come when, and that one is put into the domain.
+  Not done: the nets that sweep the arenas (`ElectricityNetEntity`, in the video during the throws), the crystal, the launch pads. **Not tried in a game yet**; to look at first: the
+  portal and the way from the first to the second brazier (after four minutes the players are brought on), the bubble of the safe zone, and whether an Eye hits Halimedron.
 - **The raid with Njorun, the Ahamkara** (`200503`, harder `200506`) ends with him now (`server/ahamkara.py`). The general plan left him out, because the
   game's list has him with "Test" at the end of his name. From the client: he and the chest are in the middle of the first hall, two rooms are high
   above it, and there is a place "inside the ball" with six waves. Ours: that one meets him first and last, that he goes at half of his health and

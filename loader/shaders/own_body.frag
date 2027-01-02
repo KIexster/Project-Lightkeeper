@@ -223,6 +223,48 @@ void air() {
     colour = vec4(light / most * some * .75, some);
 }
 // The Void that burns on him in his Super: flames that rise over the cloth, brightest where one sees it from the side. whole.x: how much; piece: where on him, and the time
+// What the threads from his hands are made of: the game's own pictures of the Void (void.pic), and its colours, from the materials of its Void effects:
+// indigo where there is little, violet, and lilac where it is hot. Without the pictures noise takes their place.
+vec3 void_colour(float heat) { return heat < .5 ? mix(vec3(.16, .07, .92), vec3(.46, .10, 1.), heat * 2.) : mix(vec3(.46, .10, 1.), vec3(.84, .68, 1.), min(heat * 2. - 1., 1.)); }
+void the_void() {
+    int n = int(rows[first + 240].z);
+    float t = piece.y, heat, cover;
+    if (whole.w > 1.5) {  // a flame: one of four, dark inside, with a bright edge; it goes in pieces
+        vec2 at = (uv * .5 + .5) * .5 + vec2(mod(whole.z, 2.), floor(whole.z * .5)) * .5;
+        if (max(abs(uv.x), abs(uv.y)) > .98) discard;
+        float level = level_of(at);
+        vec4 p = look(n + 1, level, at);
+        float gone = look(n + 1, level, at * 2. + .13 * t).g;
+        cover = p.a * smoothstep(0., .25, piece.x * 1.25 - gone);
+        heat = p.r * p.r * 1.1;
+        cover *= .8;
+    } else {
+        float side = abs(uv.x), along = piece.z, fibre, tendril, vein;
+        if (n >= 0) {
+            vec2 a = vec2(uv.x * .16 + whole.z, along * .30 + .55 * t), b = vec2(uv.x * .22 - whole.z, along * .42 + .95 * t);
+            vec4 p = look(n, level_of(a), a), q = look(n, level_of(b), b);
+            fibre = p.r; tendril = q.g; vein = q.a;
+        } else {
+            vec2 a = vec2(uv.x * 2. + whole.z, along * 5. + 8. * t);
+            fibre = pow(1. - abs(2. * noise(a) - 1.), 3.); tendril = pow(1. - abs(2. * noise(a * 1.7 + 9.) - 1.), 5.); vein = tendril;
+        }
+        if (whole.w > .37) {  // a sheet: torn by the pictures, dark but for their lines
+            float there = (.75 * fibre + .8 * tendril + .35 * vein) * (1. - side * side);
+            cover = smoothstep(.15, .6, there) * .5;
+            heat = clamp(.95 * there * there + .35 * (whole.x - .5), 0., 1.);
+        } else {
+            float middle = pow(1. - side, uv.y > .5 ? 1.3 : 1.8);
+            cover = min(1., middle * (.55 + .6 * fibre + .4 * vein));
+            heat = clamp(middle * (.35 + .45 * whole.x) + .35 * tendril, 0., 1.);
+        }
+        cover *= piece.x;
+    }
+    if (cover < .004) discard;
+    cover = min(cover, 1.);
+    material = o_normal = distance_ = vec4(0.);
+    around = vec4(vec3(BRIGHT * cover * (.14 + 1.25 * heat)), cover);
+    colour = vec4(void_colour(heat) * cover * .75, cover);
+}
 float noise3(vec3 p) { float z = floor(p.z), f = p.z - z; f *= f * (3. - 2. * f); return mix(noise(p.xy + 37.2 * z), noise(p.xy + 37.2 * (z + 1.)), f); }
 void aura() {
     vec3 second = rows[first + 243].rgb, p = piece.xyz;
@@ -241,7 +283,7 @@ void aura() {
 }
 void main() {
     if ((picture & 131072u) != 0u) { nanite(); return; }
-    if ((picture & 262144u) != 0u) { air(); return; }
+    if ((picture & 262144u) != 0u) { if (whole.w > 1.5 || whole.w > .3 && whole.w < .45) the_void(); else air(); return; }
     if ((picture & 2048u) != 0u) { crystal(); return; }
     if (rows[first + 244].x > 0.) { aura(); return; }
     if ((picture & 4096u) != 0u) { over(); return; }

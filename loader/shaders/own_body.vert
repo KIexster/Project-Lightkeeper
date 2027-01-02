@@ -362,32 +362,41 @@ void threads(int a) {
         gl_Position = to_screen(a, w);
         o_normal = normalize(x * n_.x + y * n_.y + z * n_.z);
         o_eye = eye - w;
-        o_uv = vec2(clamp((e > .88 ? .8 : .05) + .8 * wave + .4 * burst, 0., 1.4) * rows[a + 241].w, chance(key + 33013.) < rows[a + 243].w ? 1. : 0.);
+        o_uv = vec2(clamp((e > .88 ? .8 : .05) + .8 * wave + .4 * burst, 0., 1.4) * rows[a + 241].w, chance(key + 33013.) < max(rows[a + 243].w, .8) ? 1. : 0.);  // most are of the Void here, with a few embers
         o_whole = vec4(k == 0, k == 1, k == 2, e);
         return;
     }
-    if (at.z > .5) {  // a ribbon
+    bool pictures = rows[a + 240].z >= 0.;  // of the Void (void.pic)
+    if (at.z > .5) {  // a ribbon: 0 the core, 1 to 4 thin ones, and the rest wide sheets of the Void around them. All of them are the_void in own_body.frag
+        bool sheet = id > 4.5;
         float s = at.x * upto, pulse = pow(.5 + .5 * sin(10. * s + 8.5 * t + 2.1 * id), 7.);
-        vec3 p = strand(s, id, t), along = normalize(strand(s + .01, id, t) - strand(s - .01, id, t) + 1e-6), look_ = eye - p;
-        float away = length(look_), wide = max((.0045 + .006 * g) * (1. + .9 * pulse), .0016 * away) * (id < .5 ? 1.7 : 1.);
+        vec3 p = sheet ? mix(middle_of(s), strand(s, id, t), .7) : id < .5 ? mix(middle_of(s), strand(s, id, t), .35) : strand(s, id, t);
+        vec3 q = s > .5 ? strand(s - .01, id, t) : strand(s + .01, id, t), along = normalize((q - strand(s, id, t)) * (s > .5 ? -1. : 1.) + 1e-6), look_ = eye - p;
+        float away = length(look_), wide = sheet ? (.022 + .03 * g) * (.3 + .7 * smoothstep(0., .25, s)) * (1. + .35 * pulse) : max((id < .5 ? .013 : .005 + .006 * g) * (1. + .8 * pulse), .0021 * away);
         vec3 w = p + normalize(cross(along, look_) + 1e-6) * at.y * wide;
         gl_Position = to_screen(a, w);
         o_normal = look_ / max(away, .001); o_eye = eye - w;
-        o_uv = vec2(at.y, 0);
-        o_whole = vec4(.9 + 1.5 * pulse + burst, mod(id, 3.) < 1.5 && id > .5 ? 0. : 1., 31. * h, .25);  // two of three are red
-        o_piece = vec4(smoothstep(0., .05, s) * smoothstep(0., .04, 1. - at.x) * smoothstep(.15, .5, away) * rows[a + 241].w, t, 0, 0);
+        o_uv = vec2(at.y, id < .5 ? 1. : 0.);
+        o_whole = vec4(.65 + .8 * pulse + .6 * burst, 1., 7. * h, sheet ? .4 : .33);
+        o_piece = vec4(smoothstep(0., .05, s) * smoothstep(0., sheet ? .1 : .04, 1. - at.x) * smoothstep(.15, .5, away) * rows[a + 241].w, t, s * g_long, 0);
         return;
     }
-    bool palm = id < 2., end_ = !palm && id < 9., smoke = end_ ? id > 4. : d > .45;  // a light in the hand and on whoever is there; the rest goes along
+    bool palm = id < 2., end_ = !palm && id < 12., smoke = end_ ? id > 4. : d > .5, flame = smoke && pictures;  // a light in the hand and on whoever is there; the rest goes along
     float s = palm ? 0. : end_ ? 1. : fract(h - t * (.16 + .2 * g)), there = palm ? smoothstep(0., .1, age) * (1. - gone * gone) : end_ ? smoothstep(.15, .3, age) * (1. - smoothstep(0., .3, gone)) : sin(3.14159265 * s) * (1. - smoothstep(upto - .08, upto, s));
     vec3 p = palm ? g_from : end_ ? g_to + (vec3(h, g, e) - .5) * vec3(.5, 1., .5) : strand(s, floor(7. * e), t) * .5 + middle_of(s) * .5;
     vec3 f = normalize(eye - p), r = normalize(cross(vec3(0, 1, 0), f)), top = cross(f, r);
     float turned = 6.2831853 * g + (e - .5) * 2.4 * t, wide = palm ? .035 + .02 * burst + .004 * sin(17. * t) : end_ ? (smoke ? .42 : .16) : smoke ? .07 + .11 * e : .02 + .03 * e;
+    if (flame) {  // they come off the thread, and rise from whoever is at its end
+        float life = fract(h * 7. + t * (.5 + .4 * g));
+        wide = min((end_ ? .12 : .035 + .045 * e) * (.6 + .6 * life), .016 * length(eye - p));  // small before the eye: in first person they begin there
+        p += end_ ? vec3(0, .7 * life - .2, 0) : (g_side * cos(6.2831853 * g) + g_up * sin(6.2831853 * g)) * (.03 + .14 * life) + vec3(0, .06 * life, 0);
+        there *= sin(3.14159265 * life) * (end_ ? 1. : smoothstep(1., 2.5, length(eye - p)));
+    }
     vec2 c = mat2(cos(turned), sin(turned), -sin(turned), cos(turned)) * at.xy * wide;
     vec3 w = p + r * c.x + top * c.y;
     gl_Position = to_screen(a, w);
     o_normal = f; o_eye = eye - w; o_uv = at.xy;
-    o_whole = vec4(palm ? .3 + .35 * burst : smoke ? .5 : .3, palm ? 1. : smoke ? 1. : d < .25 ? 0. : 1., 31. * h, smoke ? 1. : 0.);
+    o_whole = vec4(palm ? .3 + .35 * burst : smoke ? .5 : .35, 1., flame ? floor(4. * h) : 31. * h, flame ? 2. : smoke ? 1. : 0.);
     o_piece = vec4(there * (palm ? 1. : smoothstep(.5, 1.6, length(eye - p))) * rows[a + 241].w, t, 0, 0);
 }
 

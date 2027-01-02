@@ -72,6 +72,7 @@ typedef struct {
     uint32_t idle_frames, idle_fps, held_indices;
     bool idle_crystal;
     VkDeviceSize held_at;
+    int void_at;  // the first of the two pictures of the Void (void.pic), or -1
 } own_body;
 static own_body g_bodies[BODIES], g_shields[BODIES];  // the shield of each one who has his own (shield.osm), instead of Jolder's
 static own_body g_guns[BODIES];  // the gun of his Super (gun.osm), all on the bone of the right hand and placed as in the hand of the body at rest
@@ -343,7 +344,7 @@ static bool make_strands(buffer *b, uint8_t hands, uint32_t n, uint32_t puffs, u
 }
 static void make_threads(swarm *s) {
     const uint32_t n = (uint32_t)s->thread, marks = (uint32_t)s->mark;
-    if (s->there && n) make_strands(&s->threads, 2, n, n / 6, 7, &s->thread_indices, &s->thread_airy);
+    if (s->there && n) make_strands(&s->threads, 2, n, n / 4, 9, &s->thread_indices, &s->thread_airy);
     if (s->there && marks) make_strands(&s->marks, 1, marks, 30, 16, &s->mark_indices, &s->mark_airy);  // as many as the shader (marks) has a use for
 }
 // What is on him: each thing starts at a point of his skin and goes along it, with the two bones that hold that point. normal: the way that it goes; bone[2],
@@ -489,18 +490,34 @@ static bool read_preview(own_body *m, uint32_t pictures, uint32_t *level) {
     return ok;
 }
 
+// void.pic beside the body: two pictures more, of which own_body.frag (the_void) makes the threads. They are of the player's own copy of the game (docs/antonio.md)
+static FILE *void_pictures(const own_body *m) {
+    char path[1100];
+    snprintf(path, sizeof path, "%s", m->path);
+    char *name = strrchr(path, '\\');
+    if (!name || name + sizeof "\\void.pic" > path + sizeof path) return NULL;
+    strcpy(name, "\\void.pic");
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (!fseek(f, 0, SEEK_END) && ftell(f) == 2L * SIDE * SIDE * 4 && !fseek(f, 0, SEEK_SET)) return f;
+    LOGW("own body: %s is not two pictures of %d x %d", path, SIDE, SIDE);
+    fclose(f);
+    return NULL;
+}
 static bool read_body(own_body *m) {
     FILE *f = fopen(m->path, "rb");
+    m->void_at = -1;
     if (!f) return false;
     header h;
     vertex *v = NULL;
     uint32_t *index = NULL, *level = malloc((size_t)WHOLE * 4);  // the levels are made here: reading back from the GPU's memory is slow
     bool ok = level && fread(&h, sizeof h, 1, f) == 1 && h.magic == MAGIC && h.version == VERSION && h.bones == BONES && h.stride == sizeof(vertex) && h.side == SIDE
         && h.vertices && h.vertices <= MOST && h.indices && h.indices <= 4 * MOST && h.indices % 3 == 0 && h.pictures && h.pictures <= 64 && h.pictures % 2 == 0;
+    FILE *more = ok && h.pictures <= 59 ? void_pictures(m) : NULL;
     if (ok) {
         v = malloc((size_t)h.vertices * sizeof *v); index = malloc((size_t)h.indices * 4);
         ok = v && index && fread(v, sizeof *v, h.vertices, f) == h.vertices && fread(index, 4, h.indices, f) == h.indices && sound(&h, v, index)
-            && place(m, &h, v, index) && host_buffer(&m->pictures, (VkDeviceSize)(h.pictures + (h.pictures <= 60 ? 3 : h.pictures <= 62 ? 2 : 0)) * WHOLE * 4,
+            && place(m, &h, v, index) && host_buffer(&m->pictures, (VkDeviceSize)(h.pictures + (h.pictures <= 60 ? 3 : h.pictures <= 62 ? 2 : 0) + (more ? 2 : 0)) * WHOLE * 4,
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         for (uint32_t k = 0; ok && k < h.pictures; k++) {
             ok = fread(level, 4, SIDE * SIDE, f) == SIDE * SIDE;
@@ -508,8 +525,15 @@ static bool read_body(own_body *m) {
         }
         ok = ok && fgetc(f) == EOF;
         if (ok && h.pictures <= 62) read_preview(m, h.pictures, level);
+        bool all = ok && more;
+        for (uint32_t k = 0; all && k < 2; k++) {
+            all = fread(level, 4, SIDE * SIDE, more) == SIDE * SIDE;
+            if (all) { smaller(level); memcpy(m->pictures.at + (size_t)(h.pictures + 3 + k) * WHOLE * 4, level, (size_t)WHOLE * 4); }
+        }
+        if (all) m->void_at = (int)h.pictures + 3;
     }
     fclose(f);
+    if (more) fclose(more);
     free(v); free(index); free(level);
     if (ok) LOGI("own body of %s: %u vertices, %u triangles (%u of the arms, %u of light, %u of the sword), %u pictures", m->role, m->vertices, m->indices / 3, m->arms / 3, m->over / 3, m->sword / 3, h.pictures);
     else LOGW("own body: %s is not a sound body, the game's own stays", m->path);
@@ -872,7 +896,7 @@ static void threads_wait(const own_body *m, const bound_now *b, uint32_t slot) {
         float *o = actor(&g_wait.slot[kind]);
         memcpy(o, g_actors.at + slot * ACTOR, ACTOR);
         memset(o + SWARM_ROWS, 0, 12 * 4 * sizeof *o);
-        const float rows[16] = { (float)(GetTickCount64() % 1000000) / 1000, (float)kind, 0, 0, 0, 0, s->size, s->bright, s->colour[0], s->colour[1], s->colour[2], 0, s->second[0], s->second[1], s->second[2], s->share };
+        const float rows[16] = { (float)(GetTickCount64() % 1000000) / 1000, (float)kind, (float)m->void_at, 0, 0, 0, s->size, s->bright, s->colour[0], s->colour[1], s->colour[2], 0, s->second[0], s->second[1], s->second[2], s->share };
         memcpy(o + SWARM_ROWS, rows, sizeof rows);
         memcpy(o + SWARM_ROWS + 6 * 4, to, sizeof to);
         memcpy(o + SWARM_ROWS + 9 * 4, age, sizeof age);

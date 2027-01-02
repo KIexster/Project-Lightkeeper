@@ -91,9 +91,16 @@ know where a clip of ours has his hands. Now the one rule that is left has `"loo
 
 - `server/threads.py` keeps to whom they go and tells the loader (`/player-threads`) whenever one of them moves. `own_threads.c` smooths the places between two answers, and has a thread
   for 0.45 seconds more after it is gone here: it comes loose from the other one and is drawn into his hands.
-- From each hand to each of up to three others: seven thin ribbons that wind around each other, two of three red and the rest violet, with pulses that run to the hand; nanites that fly along
-  them to him, and some around whoever is at the end; a little smoke of the Void. The way is `strand` in `own_body.vert`. It begins at the joint of the hand in the body that is just drawn,
-  so it follows the clip in both views.
+- From each hand to each of up to three others: a core, four thin strands and four sheets that wind around each other, with pulses that run to the hand; small flames that come off
+  them; nanites that fly along them to him, four of five violet and the rest embers, and some around whoever is at the end. The way is `strand` in `own_body.vert`. It begins at the joint
+  of the hand in the body that is just drawn, so it follows the clip in both views.
+- They are all of the Void, and made as the game makes it (`the_void` in `own_body.frag`). Until 2027-01-02 two of three were red, which the player did not like. The colours are those of the
+  materials of its 858 Void effects (`ModulateColor`, most often (0.5, 0.1, 1), (0.6, 0.4, 1), (0.8, 0.67, 1)): indigo where there is little, then violet, lilac where it is hot. It also
+  covers what is behind it, or it would be pink on snow.
+- What they look like comes from four pictures those effects share: fibres (`wenli_06r_djs`) and tendrils (`noise_110_tp44`) that run along them, veins (`noise_5001_black`), and for the flames
+  `fire_03_tp02`, dark with a bright edge, which goes in pieces by `smoke_005_tp`. They are the game's, so they are not in this repository: the player's `void.pic` beside `body.osm` has them,
+  two pictures of 1024 x 1024 RGBA without a header. The first has fibres, tendrils, dust and veins in its channels, the second the light of the flames, smoke, nothing, and where the flames
+  are. Without the file noise takes their place, and there are no flames; that has not been looked at in the game.
 - In first person the game draws the arms before the world, which would paint over light that leaves no depth. So the threads wait for the end of that pass (`own_body_pass_ends`, called from
   vkCmdEndRenderPass and vkCmdNextSubpass in `vk_follow.c`) with the bones and the camera of the body that was drawn.
 - `thread 260` in `swarm.txt`: how many nanites each thread has, at most 2000; 0: no threads. Colours, `size`, `bright` and `share` are those of the swarm.

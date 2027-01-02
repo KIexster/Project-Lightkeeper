@@ -51,7 +51,7 @@ EN = {"title": "The Doctor", "introduction": "Who he is.", "files": [{"title": "
 ES = {**EN, "title": "El doctor", "goals": ["Haz esto.", "Haz eso."], "words": {"Exile": "Exilio", "Light Crystal: Exile": "Cristal de Exilio", "Vex": "no"}}
 PROFILE = {"ghost": 111, "goals": [{"kills": 3, "race": "Vex"}, {"diary": 1}], "languages": {"es_la": ES, "en": EN}}
 PAGES = {
-    "RoleStoryCtrlData": {"h102": {"roleId": "h102", "diary": [10201], "story": [1021], "process": [5], "diaryRoleIcon": "face", "ghostCfg": [102]}},
+    "RoleStoryCtrlData": {"h102": {"roleId": "h102", "diary": [10201], "story": [1021], "process": [5], "diaryRoleIcon": "face", "dialogueRoleBgIcon": "place", "ghostCfg": [102]}},
     "TargetListenData": {"91020": {"id": 91020, "listenEvent": "SuperAbility", "handleType": "addOne", "targetValue": 1, "condition": {}},
                          "91032": {"id": 91032, "listenEvent": "RoleProficiencyLevelChange", "handleType": "maxCover", "targetValue": 5, "judgeType": ">="}},
     "RoleReliquaryCfgData": {"104": {"id": 104, "name": "1", "introduction": "2", "story": [1044]}}}
@@ -115,6 +115,21 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(page["diaryRoleIcon"], "free_c")
         self.assertFalse({"diaryRoleSign", "profileWeaponIcon", "profileRoleIcon"} & page.keys())
         self.assertEqual({*roster_pictures.STORY}, {kind for kind, (fields, _) in roster_pictures.KINDS.items() if not fields})
+
+    def test_behind_him(self):
+        """The sign of his own element and the places of another character, and his own pictures on the pages of his files."""
+        pages = {"h301": {"roleBg": "a", "diaryRoleBg": "b", "diaryRoleIcon": "she", "profileWeaponBg": "c"}}
+        self.assertEqual(roster_story.grounds(pages, "h301", 3), {"roleBg": "a", "diaryRoleBg": "b", "profileWeaponBg": "img_story_weapon_quality03"})
+        self.assertEqual(roster_story.grounds(pages, None, None), {})
+        made = roster_story.rows("h901", GOOD, {"languages": {"en": {"files": [], "relicFiles": [], "diary": []}}, "ghost": None}, "h102", 104, {"profileWeaponBg": "c"})
+        self.assertEqual([row["iconBg"] for _, _, row in made["RoleReliquaryCfgData"]], ["c"])  # the page of the relic reads this one
+        self.characters(GOOD, profile={**PROFILE, "places": "h102"}, en=DIARY)
+        with mock.patch.object(roster_pictures, "FREE", test_roster.FREE):
+            test_roster.RosterTests.pictured(self, "h901", page="free_c")
+            new = roster.for_client(gate.TABLES)
+        self.assertEqual([row.get("icon") for _, _, row in new["RoleStoryCfgData"]], ["free_c", None])  # that of the relic stays the game's
+        self.assertEqual({(row["icon"], row["icon1"]) for _, _, row in new["RoleDiaryData"]}, {("place", "place")})
+        self.assertFalse([field for _, _, row in new["RoleStoryCtrlData"] for field in row if field.startswith("page.")])
 
     def test_pieces(self):
         known = {str(i): "x" * 3000 for i in range(5)}

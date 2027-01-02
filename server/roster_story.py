@@ -15,6 +15,7 @@ import osiris
 
 LONGEST, ENTRIES, FILES = 6000, 10, 6  # letters; the game's longest entry has 4138, no character of it has more than 10 entries
 # The rows of the game that ours are like: a profile without a quest that opens it, an entry without a button that leads somewhere, a goal that is a number to reach
+PLACES = "roleBg", "profileRoleBg", "diaryRoleBg", "dialogueRoleBgIcon"  # of RoleStoryCtrlData: pictures of places
 FILE_LIKE, RELIC_FILE_LIKE, ENTRY_LIKE, GOAL_LIKE = 1031, 1034, 10210, 91032
 TABLES = "RoleStoryCtrlData", "RoleStoryCfgData", "RoleDiaryData", "TargetListenData"
 # goal -> (its event, its condition, how it is counted). corrupted, chests: OURS, the game has no event for them (Roam.clear, Rewards.open_box and exploration.use)
@@ -93,13 +94,15 @@ def read(folder):
         return None
     with open(path, encoding="utf-8-sig") as file:
         said = json.load(file)
-    if not isinstance(said, dict) or said.keys() - {"ghost", "goals", "languages"} or not isinstance(said.get("languages"), dict):
-        raise ValueError("profile.json can only have ghost, goals and languages")
+    if not isinstance(said, dict) or said.keys() - {"ghost", "goals", "languages", "places"} or not isinstance(said.get("languages"), dict):
+        raise ValueError("profile.json can only have ghost, goals, languages and places")
     if said["languages"].keys() - osiris.LANGUAGES.keys() or "en" not in said["languages"]:
         raise ValueError(f"profile.json: languages are {', '.join(osiris.LANGUAGES)}, and en has to be there")
     if type(said.get("ghost", 0)) is not int or not isinstance(said.get("goals", []), list) or len(said.get("goals", [])) > ENTRIES:
         raise ValueError(f"profile.json: ghost has to be a number, and there can be {ENTRIES} goals")
-    made = {"ghost": said.get("ghost"), "goals": [goal(one) for one in said.get("goals", [])], "languages": {}}
+    if not isinstance(said.get("places", ""), str):
+        raise ValueError("profile.json: places has to be the id of a character of the game")
+    made = {"ghost": said.get("ghost"), "places": said.get("places"), "goals": [goal(one) for one in said.get("goals", [])], "languages": {}}
     for language in sorted(said["languages"], key=lambda one: one != "en"):
         one = said["languages"][language]
         if not isinstance(one, dict) or one.keys() - {"title", "introduction", "files", "relicText", "relicFiles", "goals", "words"}:
@@ -131,27 +134,38 @@ def target(role, offset):
     return int(role[1:]) * 10000 + offset + 1
 
 
+def grounds(pages, like, element):
+    """What is behind him on his pages, of RoleStoryCtrlData: the places of the character `like`, and behind his relic the sign of his element
+    (1 Arc, 2 Solar, 3 Void; the numbers of these three pictures are the same)."""
+    row = pages.get(like) or {}
+    return {**{name: row[name] for name in PLACES if name in row}, **({"profileWeaponBg": f"img_story_weapon_quality0{element}"} if element in (1, 2, 3) else {})}
+
+
 def rows(role, said, story, face, host, pictures):
     """As roster.rows. story: what read() gives; face: the row of RoleStoryCtrlData whose pictures he has; host: of whose row his relic is made;
-    pictures: those of his own (roster_pictures.story)."""
+    pictures: those of his own (roster_pictures.story), and what is behind him (grounds)."""
+    icons = {kind: pictures[name] for kind in ("file", "relic") if (name := "page." + kind) in pictures}
+    pictures = {field: name for field, name in pictures.items() if not field.startswith("page.")}
     n, here = int(role[1:]), story["languages"]["en"]
     made, title = {name: [] for name in (*TABLES, "RoleReliquaryCfgData")}, role + "."
     page = [n * 1000 + i + 1 for i in range(len(here["files"]))]
     relic = [n * 1000 + 101 + i for i in range(len(here["relicFiles"]))]
     for kind, like, numbers in ("file", FILE_LIKE, page), ("relic", RELIC_FILE_LIKE, relic):
-        made["RoleStoryCfgData"] += [(like, number, {"id": number, "title": f"{title}{kind}.{i}.title", "content": f"{title}{kind}.{i}.text"})
+        made["RoleStoryCfgData"] += [(like, number, {"id": number, "title": f"{title}{kind}.{i}.title", "content": f"{title}{kind}.{i}.text",
+                                                      **({"icon": icons[kind]} if kind in icons else {})})
                                      for i, number in enumerate(numbers, 1)]
+    cards = {field: pictures["dialogueRoleBgIcon"] for field in ("icon", "icon1") if "dialogueRoleBgIcon" in pictures}  # the same place as behind the text
     entries = [n * 100 + i + 1 for i in range(len(here["diary"]))]
     for i, number in enumerate(entries):
         made["RoleDiaryData"].append((ENTRY_LIKE, number, {
-            "id": number, "title": f"{title}diary.{i + 1}.title", "content": f"{title}diary.{i + 1}.text", "target": target(role, i)}))
+            "id": number, "title": f"{title}diary.{i + 1}.title", "content": f"{title}diary.{i + 1}.text", "target": target(role, i), **cards}))
         made["TargetListenData"].append((GOAL_LIKE, target(role, i), {
             "id": target(role, i), "desc": f"{title}goal.{i + 1}", "targetName": f"{title}goal.{i + 1}", **story["goals"][i](role)}))
     made["RoleStoryCtrlData"].append((face, role, {
         "roleId": role, "name": said["name"], "title": title + "title", "introduction": title + "introduction", "reliquaryID": n, "story": page, "diary": entries,
         "process": [], **pictures, **({"ghostCfg": [story["ghost"]]} if story["ghost"] else {})}))
     made["RoleReliquaryCfgData"].append((host, n, {"id": n, "name": said["relic"], "introduction": title + "relic", "story": relic,
-                                                   **({"icon": pictures["profileWeaponIcon"]} if "profileWeaponIcon" in pictures else {})}))
+                                                   **{field: pictures[name] for field, name in (("icon", "profileWeaponIcon"), ("iconBg", "profileWeaponBg")) if name in pictures}}))
     return made
 
 

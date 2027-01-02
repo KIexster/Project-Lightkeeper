@@ -225,6 +225,9 @@ How they are made: docs/new-characters.md, "His story pages". What is his own:
 - Numbers: entries 11101 to 11110, goals 1110001 to 1110010 (the game's end at 1000352), files 111001 and on, relic files 111101 and on.
 - What opens the entries, in order: proficiency 5; relic power 11,650; a Shifting Gates (activity type 20); a shell for his ghost; nine commissions in the Red Sea (place 1003);
   1,024 Vex; 45 seconds in his Super in all, because one lasts 15; the other nine entries; 20 chests; an activity with Helhest (h309).
+- His relic, the Particle Shaper, is the gauntlet on his right forearm, with plates like petals and violet glass: not the flower on his chest. The "blossom" of the texts is its shape.
+- Behind him are pictures of his own (`page`, `relicpage`) and the places of Siorra (`"places": "h301"`, Void). Before, they were those of Tan-2, his `face`: her places and the
+  Solar sign behind his relic.
 - The emulator does not give out the rewards of diary entries, for no character.
 - **Seen in the game** on 2027-01-02: the pages in all five languages, opened by the server on a copy of the save; not by hand through the menus.
 - **Open:** in 2 of 8 runs the pages had their texts but no pictures, buttons or backgrounds at all, also none of the game's. Both were in 100201 (no ground under the

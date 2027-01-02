@@ -499,7 +499,8 @@ def rows(table):
             "reliquaryID": n, "name": said["relic"], "getDesc": said["relic"], **others, **prime}))
         pages = table("RoleStoryCtrlData")
         if role in stories() and (shown := next((one for one in (said["face"], HOST) if one in pages), None)):
-            for name, more in roster_story.rows(role, said, stories()[role], shown, number(HOST), roster_pictures.story(pictures().get(role, {}))).items():
+            drawn = roster_story.grounds(pages, stories()[role]["places"], kit.get("elementType")) | roster_pictures.story(pictures().get(role, {}))
+            for name, more in roster_story.rows(role, said, stories()[role], shown, number(HOST), drawn).items():
                 made[name] += more
         else:
             made["RoleReliquaryCfgData"].append((number(HOST), n, {"id": n}))

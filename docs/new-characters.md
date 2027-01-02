@@ -49,7 +49,9 @@ Without any, the menus show those of `face`. For pictures of its own, put PNG fi
 | `story.png` | 892x1080 | his story pages (below): the diary |
 | `file.png` | 1224x1080 | and his profile: only the upper half is easy to see |
 | `sign.png` | 512x512 | his signature on them |
-| `flower.png` | 1260x496 | his relic on them, lying like a long gun. The main page turns it a quarter to the right, and its ring is around 34% from the left, 48% from the top |
+| `relic.png` | 1260x496 | his relic on them, lying like a long gun. The main page turns it a quarter to the right, and its ring is around 34% from the left, 48% from the top |
+| `page.png` | 1260x544 | behind the text of his files, faint, with edges that fade away. Without it there are Guardians of the game |
+| `relicpage.png` | 1260x544 | the same behind the texts of his relic |
 
 `body.png` has been seen on no screen so far. There are 7 places for heads and 9 for bodies and the last four together, and none yet for the others:
 leave those out. Larger ones of the same shape are fine. It writes `pictures.dat` for the loader and `pictures.json` for the server. The client only finds a picture by a
@@ -74,7 +76,9 @@ enough (`server/roster_story.py`). Without `profile.json` the character has none
                "es_la": {"title": "El doctor", "words": {"the same text of character.json": "how it is in this language"}}}}
 ```
 
-Every language has all the fields of the English one (here the Spanish is cut short), and as many files, goals and entries. `ghost` is a row of RoleGhostCfgData. Of the
+Every language has all the fields of the English one (here the Spanish is cut short), and as many files, goals and entries. `ghost` is a row of RoleGhostCfgData.
+`places` (`"h301"`, can be left out) is the character of the game whose places are behind him; else they are those of `face`. Behind his relic is always the sign of his
+own element (`img_story_weapon_quality01` Arc, `02` Solar, `03` Void). Of the
 texts of `character.json`, `words` says how each is in that language. What opens an entry, one for each in their order:
 
 | Goal | Opens when |

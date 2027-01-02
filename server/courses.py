@@ -46,6 +46,8 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   wields  (SkillLiteTransformData, key of the script): each of them has this sword in his hands instead of his weapon (Script.wield)
   arena   the War Beast of the Coliseum and its tamer (coliseum.py)
   cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
+  shells  with `cannon`: each shot needs a cannonball, which an enemy leaves (guns.Shells)
+  heat    heatwaves that burn whoever is not behind cover, as long as the steps have the same (heat.Heat)
   gathers things that he is to use, all of them: (what the button says, their keys) (Script.gather). They are gone then
   aligns  a picture in two halves: he has to stand where they fit together (Script.align). The client sees to that, and says so
   key     the Access Key that he is to take (Script.pick). He has it until a step with `loses`
@@ -72,6 +74,7 @@ import deathsingers
 import enemies
 import gate
 import guns
+import heat
 import lethe
 import mines
 import missions
@@ -323,7 +326,7 @@ class Acts:
         self.slag = []  # what lies there or flies (orbs.Slag)
         self.carrier = self.gunner = session  # who has the power cell, and who has such a weapon (crew.py)
         self.keyed = False  # he has the Access Key
-        self.gun = None  # that of the train
+        self.gun = self.blaze = None  # that of the train, and its heatwaves
         self.hot, self.breaks = [], {}  # places that are hot; what is to be shot -> its key
         self.shock = {}  # player -> when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
@@ -373,7 +376,16 @@ class Acts:
         self.ride = chase.Ride(session) if "chase" in step else None
         if self.gun:
             self.gun.over()
-        self.gun = guns.Gun(session, self, *step["cannon"]) if "cannon" in step else None
+        self.gun = None
+        if "cannon" in step:
+            self.gun = guns.Shells(session, self, *step["cannon"], step["shells"]) if "shells" in step else guns.Gun(session, self, *step["cannon"])
+            self.gun.begin()
+        if self.blaze and self.blaze.what != step.get("heat"):
+            self.blaze.leave()
+            self.blaze = None
+        if "heat" in step and not self.blaze:
+            self.blaze = heat.Heat(self, step["heat"])
+            self.blaze.begin()
         for who in list(self.swords):
             self.sheathe(who)
         if "wields" in step:
@@ -731,7 +743,8 @@ class Acts:
 
     def busy(self, who):
         """Whether one of the players has something in his hands."""
-        return bool(self.own and self.carrier is who or self.cannon and self.gunner is who or any(one.own and one.holder is who for one in (*self.slag, *filter(None, [self.gun]))))
+        return bool(self.own and self.carrier is who or self.cannon and self.gunner is who or any(one.own and one.holder is who for one in self.slag)
+                    or self.gun and self.gun.busy(who))
 
     def brings(self, step, who):
         """Whether it counts that this player reaches the goal: a power cell has to be with him, if one of them carries it."""
@@ -790,7 +803,7 @@ class Acts:
         if self.code and self.code.use(eid):
             session.later(1.5, session.step, session.held)
         if self.gun:
-            if not self.busy(who):
+            if not self.gun.loads(eid, who) and not self.busy(who):
                 self.gun.use(eid, who)
         if self.altar and not self.altar.ready and not self.altar.shots and not self.altar.guardian and self.step.keys() & {"altar", "throne"}:
             self.altar.use(eid, who)
@@ -962,6 +975,8 @@ class Acts:
     def lets_go(self, who):
         """He puts the power cell down where he stands: the round button beside its card. Everybody can take it from there. Not in the air, where nobody
         would get to it: on the last ground that he had under his feet, and where his Ghost is if he has died."""
+        if self.gun:
+            self.gun.lets_go(who)
         if self.own and self.carrier is who:
             self.lay_cell(who.combat.ghost if who.combat.dead else who.position if who.landed else who.took_off or who.position)
 
@@ -1098,8 +1113,11 @@ class Acts:
             self.storm.over()
             self.storm = None
         if self.gun:
-            self.gun.rise()
+            self.gun.leave()
             self.gun = None
+        if self.blaze:
+            self.blaze.leave()
+            self.blaze = None
         for who in list(self.swords):
             self.sheathe(who)
         if self.cell:
@@ -1141,8 +1159,8 @@ class Acts:
             self.duel.dead(who)
         if self.orbs:
             self.orbs.dead(who)
-        if self.gun and self.gun.holder is who:
-            self.gun.rise()
+        if self.gun:
+            self.gun.dead(who)
         if self.room and who is self.session:
             self.room.dead()
         for one in self.slag:
@@ -1369,6 +1387,8 @@ class Acts:
                 self.session.later(1.5, self.session.step, self.altar.complete)
         if self.duel and enemy:
             self.duel.gone(enemy)
+        if self.gun and enemy:
+            self.gun.gone(enemy)
         for arm in ARMS:
             if enemy and arm in enemy.prefab_id:
                 self.leave(monster, arm)

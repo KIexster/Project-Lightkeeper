@@ -146,7 +146,7 @@ session.last_seen = simfight.clock[0]
 loop.run(simulation.orbs.SILENT - 1)
 check("who says nothing for a moment keeps the Eye", eye.own is not None, True)
 loop.run(2)
-check("who is gone does not: the others can take it", (eye.own, eye.eid in session.guids), (None, True))
+check("who is gone does not: the others can take it", eye.own is None and eye.eid in session.guids, True)
 team.leave()
 
 session, loop, log, team = start(plan[1])

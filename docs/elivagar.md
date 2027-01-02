@@ -109,11 +109,14 @@ Ours:
 - in the harder form one of the three lights is lit at a time, for 12 s, and reaches 5 m;
 - how long the brazier burns (240, 200 or 150 s for one, two or three, more players), how many enemies come and how often, and how far the light reaches;
 - that there is one clock for both rooms. In live the other room seems to have one of its own (guide B 18:21);
-- she fights for 40 s, four of the nine eyes are blue at first, she pulls from 25 m and that costs 30 %, and she can be hurt for 150, 90 or 60 s;
+- four of the nine eyes are blue at first, she pulls from 25 m and that costs 30 %, and she can be hurt for 150, 90 or 60 s;
 - the health at which she screams (10 %), and that she stays from then on;
 - which eyes the two tentacles of a room have: 3 and 5, after the names of their parts.
 
-Missing: the scene at the beginning, and her own moves. Guide C has them (17:40 to 22:00): she dives and comes up about three times, each time with a shock
-wave around her; green and black circles on the ground burst a moment later, often near players and near the domes; the beams of the nine tentacles hardly reach behind
-a dome; after the pull there is an explosion in the middle; and she comes up at the one of the three platforms that has no rocks. Missing from the harder
-form: the aura of who ignites the brazier, which takes shields from enemies and hurts players near it (guide C 8:22).
+Her dives (guide C 17:40 to 20:21): she goes down, comes up where most of the players were, and a shock wave follows; three times, then her tentacles. Ours are the
+seconds, its reach (14 m) and what it costs (half of the health).
+
+Missing: the scene at the beginning. Her own skills: the client's tables only name passive ones (`PS_GH2_Ahamkara_01`), and the data of the others is not among the
+tables we have. So there are no green and black circles on the ground yet (guide C 18:21: they burst a moment later, often near players and near the domes), and the
+shock wave has no picture of its own. After the pull she comes up in the middle and not at the one of the three platforms that has no rocks (22:00). Missing from the
+harder form: the aura of who ignites the brazier, which takes shields from enemies and hurts players near it (guide C 8:22).

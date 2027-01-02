@@ -46,7 +46,9 @@ WISH, STAYS = 100.0, 6.0  # an orb makes the brazier full again (guide C 7:40); 
 READY = 3.0  # seconds that they have to stand on the plates
 LIMBS, AGAIN, SHOTS = 4.0, 40.0, 25.0  # seconds: the tentacles of a room come, come again after they are gone; the next snipers
 PLATE, NEAR, DOME, WHIRL = 5.5, 4.0, 9.0, 25.0  # metres: a plate; beside a candelabrum; the light domes of the hall; so far she pulls. The plate: client
-HUNTS, PULLS, COSTS = 40.0, 5.0, 0.3  # seconds that she fights; until she pulls; and the share of his health that it costs
+PULLS, COSTS = 5.0, 0.3  # seconds until she pulls; and the share of his health that it costs
+DIVES = 3  # times that she goes down and comes up beside the players, before her tentacles come (guide C 17:40 to 20:21: "three times, I believe")
+SWIMS, BELOW_FOR, LANDS, WAVE, HITS = 7.0, 3.0, 1.5, 14.0, 0.5  # ours: seconds between two dives, under water, until the shock wave; its metres; the share of his health
 GLOW, MOVES = 5.0, 12.0  # the harder form: metres around a light in the illusion, and seconds until another one is lit
 FLOWERS = 4  # of her nine tentacles have a blue eye at first
 STAND, SCREAMS = 0.1, 4.0  # at this share of her health she screams, and nothing hurts her for so many seconds (the seconds are ours)
@@ -577,10 +579,10 @@ class Njorun(deathsingers.Told):
         self.session.strikes.protect(boss, True)
         self.session.enemies.put(boss, (self.middle[0], BELOW, self.middle[2]))
 
-    def rise(self):
+    def rise(self, spot=None):
         """She comes out of the water."""
         boss = self.enemy
-        self.session.enemies.put(boss, self.middle)
+        self.session.enemies.put(boss, spot or self.middle)
         boss.led = boss.marches = False
         self.session.strikes.protect(boss, False)
 
@@ -594,7 +596,27 @@ class Njorun(deathsingers.Told):
             self.session.acts.set(key, {"Status_state": ON, "CProgress_point": 100.0, "CProgress_maxPoint": 100.0, "CProgress_rate": 0.0})
         self.say(PREY, self.session.crew.members())
         self.rise()
-        self.soon(HUNTS, self.tail)
+        self.dives = 0
+        self.soon(SWIMS, self.dive)
+
+    def dive(self):
+        """She goes down, and comes up where most of them are now. Who goes on is away from there (guide C 17:40)."""
+        up = [one.position for one in self.session.crew.standing() if one.position]
+        crowd = max(up, key=lambda spot: sum(math.dist(spot, other) < WAVE for other in up), default=self.middle)
+        self.hide()
+        self.soon(BELOW_FOR, lambda: self.breach((crowd[0], self.middle[1], crowd[2])))
+
+    def breach(self, spot):
+        self.rise(spot)
+        self.soon(LANDS, lambda: self.wave(spot))
+
+    def wave(self, spot):
+        """The shock wave around her."""
+        self.dives += 1
+        for who in self.session.crew.standing():
+            if who.position and math.hypot(who.position[0] - spot[0], who.position[2] - spot[2]) < WAVE:
+                who.combat.wound(None, HITS * who.combat.full["hp"], None)
+        self.soon(SWIMS, self.dive if self.dives < DIVES else self.tail)
 
     def tail(self):
         """Her nine tentacles, like a flower."""

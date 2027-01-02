@@ -109,6 +109,19 @@ know where a clip of ours has his hands. Now the one rule that is left has `"loo
   It is only to be seen: no damage, and nothing for allies. `marks` in `own_body.vert` has all of it; `mark 420` in `swarm.txt` is how many nanites each has (0: none, and no burst).
 - Other players do not see threads or marks: the client gets no effect for them.
 
+## The glass of his right bracer
+
+Nanites swim in the violet glass on his right forearm, always, in both views. Ours, as the player asked for it on 2027-01-02.
+
+- `bracer` in `own_body.frag` works it out for each pixel of the glass; there is no piece of its own. Three layers, 2, 7 and 14 mm deep, go past each other as one looks from the side: the
+  deeper ones are smaller, dimmer, and the middle one goes the other way. In each, splinters with a burning point go along the arm in swarms, violet and lilac with a few embers.
+- What is glass is seen from his own pictures: violet, and nearly smooth (below 0.24, all other violet of his is rough), on the bones of the right arm. So it is not on the stripes of
+  his left sleeve, nor on `super.osm`, which has no such glass: there the nanites crawl over the arm instead.
+- It is fixed to the body as it was made (`at` of each vertex), so it moves with the arm. The middle and the directions of the forearm in `bracer` were measured in `body.osm`, and
+  are right for this body only.
+- From afar single nanites would be less than a pixel and flicker: they fade, and only the glow of the swarms is left.
+- `bracer 1` in `swarm.txt`: how bright it is, 0 to 4; 0: the glass as it was.
+
 ## Standing still in the Super, and his hands
 
 `super-hold.dat` was one still pose. Now it is the player's own loop of 6 seconds (180 pictures; the file's last one is its first again and is left out): he

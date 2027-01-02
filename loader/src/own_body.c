@@ -82,7 +82,8 @@ static float g_backs[BODIES][12];  // from the shield on the back, as the game h
 static bool g_unseen[BODIES];  // "hidden" in shield.txt: there is none on his back, only the one that he throws
 // The swarm that closes around him when his Super begins: who has swarm.txt has one (docs/antonio.md). Its movement is in own_body.vert (nanite)
 enum { NANITE = 131072, AIR = 262144, ON_HIM = 524288, THREAD = 1048576,  SWARM_ROWS = 240 * 4, AURA_ROW = 244 * 4, SWARM_MOST = 60000 };
-typedef struct { bool there; float number, air, closed, bursts, gone, wide, high, size, bright, colour[3], second[3], share, arm, aura, thread, mark; buffer mesh, on_him, threads, marks; uint32_t indices, airy, arm_indices, arm_airy, thread_indices, thread_airy, mark_indices, mark_airy; } swarm;
+typedef struct { bool there; float number, air, closed, bursts, gone, wide, high, size, bright, colour[3], second[3], share, arm, aura, thread, mark; buffer mesh, on_him, threads, marks; uint32_t indices, airy, arm_indices, arm_airy, thread_indices, thread_airy, mark_indices, mark_airy;     float bracer;  // how bright the nanites in the glass of his right bracer are
+} swarm;
 static swarm g_swarms[BODIES];
 static volatile LONG g_swarm_at = -1;  // milliseconds since it began; below 0: there is none
 // While he is in his Super nanites crawl over his right arm, and the Void burns on the rest of him (ON_HIM, and aura in own_body.vert)
@@ -138,10 +139,10 @@ static void read_swarm(const char *path, swarm *s) {
     FILE *f = fopen(path, "r");
     if (!f) return;
     *s = (swarm){ .there = true, .number = 30000, .air = 3000, .closed = .45f, .bursts = .88f, .gone = 1.95f, .wide = .97f, .high = 1.38f, .size = .022f, .bright = 1,
-        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .2f, .arm = 5000, .aura = 1, .thread = 260, .mark = 420 };
+        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .2f, .arm = 5000, .aura = 1, .thread = 260, .mark = 420, .bracer = 1 };
     const struct { const char *name; float *to, least, most; int n; } known[] = { { "number", &s->number, 100, SWARM_MOST, 1 }, { "air", &s->air, 0, SWARM_MOST / 4, 1 }, { "closed", &s->closed, .05f, 5, 1 }, { "bursts", &s->bursts, .1f, 10, 1 },
         { "gone", &s->gone, .2f, 12, 1 }, { "wide", &s->wide, .2f, 4, 1 }, { "high", &s->high, .2f, 4, 1 }, { "size", &s->size, .005f, .3f, 1 }, { "bright", &s->bright, 0, 5, 1 },
-        { "colour", s->colour, 0, 1, 3 }, { "second", s->second, 0, 1, 3 }, { "share", &s->share, 0, 1, 1 }, { "arm", &s->arm, 0, SWARM_MOST / 4, 1 }, { "aura", &s->aura, 0, 4, 1 }, { "thread", &s->thread, 0, 2000, 1 }, { "mark", &s->mark, 0, 2000, 1 } };
+        { "colour", s->colour, 0, 1, 3 }, { "second", s->second, 0, 1, 3 }, { "share", &s->share, 0, 1, 1 }, { "arm", &s->arm, 0, SWARM_MOST / 4, 1 }, { "aura", &s->aura, 0, 4, 1 }, { "thread", &s->thread, 0, 2000, 1 }, { "mark", &s->mark, 0, 2000, 1 }, { "bracer", &s->bracer, 0, 4, 1 } };
     char line[256], name[32];
     while (fgets(line, sizeof line, f)) {
         float v[3];
@@ -739,11 +740,14 @@ static void vertices_back(VkCommandBuffer cb, const bound_now *b, uint32_t strea
     for (uint32_t i = 0; i < STREAMS; i++) if ((streams >> i & 1) && b->vertices[i]) VKF(CmdBindVertexBuffers)(cb, i, 1, &b->vertices[i], &b->vertices_at[i]);
     VKF(CmdBindIndexBuffer)(cb, b->indices, b->indices_at, b->type);
 }
-static float *actor(uint32_t *slot) { *slot = (uint32_t)InterlockedIncrement(&g_slot) % ACTORS; float *o = (float *)(g_actors.at + *slot * ACTOR); o[31] = o[AURA_ROW] = 0; return o; }
+static float *actor(uint32_t *slot) { *slot = (uint32_t)InterlockedIncrement(&g_slot) % ACTORS; float *o = (float *)(g_actors.at + *slot * ACTOR); o[31] = o[AURA_ROW] = o[AURA_ROW + 2] = 0; return o; }
 // n solid indices, and as many as over of light from light on
 static void draw(const own_body *m, VkCommandBuffer cb, const bound_now *b, uint32_t slot, uint32_t first, uint32_t n, uint32_t light, uint32_t over, bool blade) {
     const VkDeviceSize zero = 0;
     ((float *)(g_actors.at + slot * ACTOR))[CLOCK] = (float)(GetTickCount64() % 20000) / 1000;  // what moves in the glass is back where it was after 20 s
+    float *glass = (float *)(g_actors.at + slot * ACTOR) + AURA_ROW + 2;  // bracer() in own_body.frag
+    glass[0] = g_swarms[nth(m)].there ? g_swarms[nth(m)].bracer : 0;
+    glass[1] = (float)(GetTickCount64() % 3600000) / 1000;  // its nanites do not come back to where they were: once in an hour they jump
     VKF(CmdBindPipeline)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.ours);
     VKF(CmdBindDescriptorSets)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &m->set, 0, NULL);
     VKF(CmdBindVertexBuffers)(cb, 0, 1, &m->mesh.b, &zero);

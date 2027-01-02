@@ -428,6 +428,10 @@ void main() {
         o_piece = vec4(at, rows[a + 245].x);
         moved += normal * (rows[a + 244].y > .5 ? .003 : .006 + .010 * (.5 + .5 * sin(23. * at.y - 5. * rows[a + 245].x + 9. * at.x)));
     }
+    else if (rows[a + 244].z > 0.) {  // his right forearm: bracer() in own_body.frag
+        for (int i = 0; i < 4; i++) if (bone[i] == 21u || bone[i] == 25u || bone[i] == 22u) o_whole.x += weight[i];
+        o_piece = vec4(at, rows[a + 244].w);
+    }
     vec4 p = vec4(moved, 1);
     vec3 w = to_world(a, vec3(dot(x, p), dot(y, p), dot(z, p)));
     gl_Position = to_screen(a, w);

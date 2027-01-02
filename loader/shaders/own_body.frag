@@ -265,6 +265,40 @@ void the_void() {
     around = vec4(vec3(BRIGHT * cover * (.14 + 1.25 * heat)), cover);
     colour = vec4(void_colour(heat) * cover * .75, cover);
 }
+// The violet glass of his right bracer, with nanites that move in it. p: where this is on the body as it was made, in metres; to: the way the eye looks, there, as far along
+// the glass as it goes into it; inwards: into the arm. Three layers, each deeper, smaller and dimmer than the one before. Gives the light, and in a how much of what is behind is hidden
+float chance(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec4 bracer(vec3 p, vec3 to, vec3 inwards, float px, float t) {
+    const vec3 MIDDLE = vec3(.3467, 1.1993, -.1882), ALONG = vec3(-.3328, .3140, .8892), ACROSS = vec3(.5070, -.7350, .4500), OUT = vec3(.7949, .6006, .0854);  // of his forearm
+    vec3 light = vec3(0.);
+    float hidden = 0.;
+    for (int k = 2; k >= 0; k--) {  // the deepest first
+        float deep = k == 0 ? .002 : k == 1 ? .007 : .014, cell = k == 0 ? .0155 : k == 1 ? .0115 : .0080, dim = k == 0 ? 1. : k == 1 ? .7 : .42, way = k == 1 ? -1. : 1.;
+        vec3 q = p + (to + inwards) * deep - MIDDLE;
+        vec2 on = vec2(dot(q, ALONG), atan(dot(q, ACROSS), dot(q, OUT)) * .046);
+        float clump = noise(vec2(on.x * 55. - way * .9 * t, on.y * 70. + 13. * float(k))) * .65 + noise(vec2(on.x * 120. - way * 1.7 * t, on.y * 130. + 5.)) * .35;  // they go in swarms
+        float many = smoothstep(.34, .66, clump);
+        vec3 haze = mix(vec3(.16, .05, .85), vec3(.55, .16, 1.), many);
+        light += haze * mix(many * many * many * .15, .12 + .55 * many, smoothstep(.12, .6, px / cell)) * dim;  // from afar it stands for the splinters as well
+        on.y += .0035 * sin(on.x * 75. + 1.3 * t + 2.1 * float(k)) + .0015 * sin(on.x * 160. - 2.3 * t);
+        float lane = floor(on.y / (cell * .55)), speed = way * (.014 + .030 * chance(vec2(lane, 7. + float(k))));
+        vec2 g = vec2((on.x - speed * t) / cell + 31. * chance(vec2(lane, 3.)), on.y / (cell * .55));
+        vec2 id = vec2(floor(g.x), lane), f = fract(g) - .5;
+        float h = chance(id + 17. * float(k)), e = chance(id + 41.3 + float(k));
+        f -= vec2(.14, .18) * vec2(sin(t * (2. + 3. * h) + 40. * e), cos(t * (2.5 + 2. * e) + 40. * h));
+        f.y *= .55;  // as long as it is wide
+        float turn = (h - .5) * .9 + .3 * sin(t * (1. + 2. * e) + 9. * h), s = way * (cos(turn) * f.x + sin(turn) * f.y), c = abs(cos(turn) * f.y - sin(turn) * f.x);
+        float soft = .04 + px / cell, seen = 1. - smoothstep(.3, .9, px / cell);  // from afar only the swarms are left
+        float shape = min((.31 - s) * .26, (s + .33) * .9) - c, there = smoothstep(-soft, soft, shape) * smoothstep(-.33 - soft, -.33 + soft, s) * step(h, .30 + .65 * many) * seen;  // a splinter, its point ahead
+        float hot = smoothstep(-.20, .25, s) * (.55 + .45 * sin(t * (3. + 4. * e) + 50. * h));
+        vec3 own = e > .92 ? vec3(1., .05, .02) : mix(vec3(.50, .14, 1.), vec3(.86, .70, 1.), hot);  // a few are embers, as in the swarm
+        float around_ = exp(-45. * dot(f, f)) * step(h, .30 + .65 * many) * (1. - smoothstep(.8, 2.5, px / cell));
+        light = mix(light, own * (.03 + 1.35 * hot * hot) * dim, there);
+        light += own * around_ * (.10 + .30 * hot) * dim;
+        hidden = max(hidden, there * dim);
+    }
+    return vec4(light, hidden);
+}
 float noise3(vec3 p) { float z = floor(p.z), f = p.z - z; f *= f * (3. - 2. * f); return mix(noise(p.xy + 37.2 * z), noise(p.xy + 37.2 * (z + 1.)), f); }
 void aura() {
     vec3 second = rows[first + 243].rgb, p = piece.xyz;
@@ -333,6 +367,26 @@ void main() {
             base = mix(base, fire, hot);
             metal *= 1. - hot;
             lit = mix(lit, vec3(BRIGHT * (.55 + .6 * detail + .35 * wave)), hot);
+        }
+    }
+    if (rows[first + 244].z > 0. && whole.x > .5) {
+        // Glass is what is violet and quite smooth in his pictures. The first is there for the colour alone: his left arm has some too, and it has none of this
+        float glass = smoothstep(1.25, 1.6, c.b / max(c.g, .02)) * step(c.r, c.b) * (1. - smoothstep(.10, .24, d.z)) * smoothstep(.5, .8, whole.x) * smoothstep(.16, .36, c.b);  // it fades into the dark end of the glass
+        vec3 px = dFdx(piece.xyz), py = dFdy(piece.xyz), inwards = cross(px, py);
+        if (glass > .01 && dot(inwards, inwards) > 1e-20) {
+            inwards = normalize(inwards);
+            if (dot(inwards, piece.xyz - vec3(.3467, 1.1993, -.1882)) > 0.) inwards = -inwards;
+            // The way of the eye, in the plane of this piece as it was made: the same steps on the screen, there and here
+            float aa = dot(dx, dx), ab = dot(dx, dy), bb = dot(dy, dy), all = max(aa * bb - ab * ab, 1e-20), va = dot(V, dx), vb = dot(V, dy);
+            vec3 to = -(px * (va * bb - vb * ab) + py * (vb * aa - va * ab)) / all;
+            to /= max(length(to), 1e-5) / min(length(to), .95) * 1.4;  // bent by the glass
+            vec4 in_ = bracer(piece.xyz, to, inwards, max(length(px), length(py)), piece.w);
+            vec3 glow = in_.rgb * rows[first + 244].z;
+            float most = max(glow.r, max(glow.g, glow.b)), some = clamp(most * 1.6, 0., 1.) * glass;
+            base *= mix(1., .28 * (1. - .8 * in_.a), glass);  // one looks into it
+            if (most > .001) base = mix(base, glow / most, some);
+            lit = mix(lit, vec3(BRIGHT * most), some);
+            metal *= 1. - glass;
         }
     }
     around = vec4(clamp(lit, vec3(0.), vec3(1000.)), away);

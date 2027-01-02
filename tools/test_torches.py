@@ -42,6 +42,8 @@ check("somebody else is there in each of the fights", all(step.get("around") or 
 for step in plan:
     if "simulation" in step:
         check("the marked ones are where the fight is", all(math.dist(spot, step.get("at") or step["enemies"][0][1]) < 120 for spot in step["simulation"]["marked"]), True)
+check("four launch pads, and a light on three of them", (sum(missions.script(DUNGEON)[key]["Type"] == missions.PAD for key in missions.ways(
+    tuple(missions.names(DUNGEON)))), len(plan[0]["sets"])) == (4, 3), True)
 check("sparks at the two braziers", [len(step["simulation"]["sparks"]) for step in (plan[1], plan[3])] == [3, 4], True)
 check("places that courses.py can use as keys", all(isinstance(enemy[1], tuple) for step in plan for enemy in everybody(step)), True)
 

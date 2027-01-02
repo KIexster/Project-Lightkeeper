@@ -363,7 +363,8 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   brazier and a battle after it (gp08001, gp08002). Until then we had sent the players there. Its 38 enemies do not come. The four Minotaurs of the list come as often as it takes.
   Ours: how large and how long a safe zone is, one marked Minotaur at a time for one player and two for more, that an Eye counts three for one player and two for two (so four or five
   are enough), the gaze at half the pace for one, that it goes on after 15 minutes although a brazier is not full, that a spark takes the gaze away (nobody says what the sparks do), which enemies come when, and that one is put into the domain.
-  Not done: the crystal, the launch pads, and the nets that sweep the arenas (`ElectricityNetEntity`, in the video during the throws). Known of the nets: 15 in the level script (seven
+  The four launch pads of the level script are there from the beginning, as in every mission (`Prologue.furnish`), and the light on three of them.
+  Not done: the crystal (`DCCrystal` "爬塔幻影水晶" near the third brazier; what it was for is not known), and the nets that sweep the arenas (`ElectricityNetEntity`, in the video during the throws). Known of the nets: 15 in the level script (seven
   below, eight above), each goes once across its arena in 13 or 14 seconds (`MovingEnt`; `courses.Acts.move` can do that). Missing: which effect a net is made of
   (`wallEffectID`) and how wide it is and where its holes are (`radarFillStatus`): the client gets these from the server, and the level script does not say them. **Not tried in a game yet**; to look at first: the
   portal and the way from the first to the second brazier (after four minutes the players are brought on), the bubble of the safe zone, and whether an Eye hits Halimedron.

@@ -79,13 +79,15 @@ def story(plan, things):
                 "simulation": {"need": need, "then": DEFEAT[turn], "sparks": [], "message": STOPPED, "marked": [spot(one) for one in (
                     ("boss机制怪1", "boss初始怪1") if arena == 1 else ("机制怪2", "机制怪3"))]}}
 
+    pads = {key for key, thing in things.items() if thing["Type"] == missions.PAD}  # Prologue.furnish has them; this is the light on three of them
+    lights = [(key, None) for key, thing in things.items() if thing["Type"] == "SceneModelEffect" and thing["Edit"].get("parent") in pads]
     domain, below, high = back("顺时针-复活点21", "Raid烛台1-2"), back("顺时针-复活点32", "boss战斗路径点1"), back("复活点boss2", "boss战斗路径点2")
     below_him = [enemy for crowd in crowds(4) for enemy in crowd]
     strong = [enemy for enemy in below_him if "Hydra" in enemy[0]]  # the "mutants" of the arena
     above = [enemy for crowd in crowds(5) for enemy in crowd]
     size = math.ceil(len(above) / len(HELP))
     return [
-        {**plan[0], "go": PORTAL, "at": spot("传送门"), "range": 6, "floor": min(plan[0].get("floor", 0.0), spot("传送门")[1] - 40)},
+        {**plan[0], "go": PORTAL, "sets": lights, "at": spot("传送门"), "range": 6, "floor": min(plan[0].get("floor", 0.0), spot("传送门")[1] - 40)},
         brazier(2, FIRST, domain, "2↔3火花", LIT, ("2勇士1", "2勇士2", "2重复施压怪2"), take=domain),
         go(NEXT, "顺时针-复活点31", "顺时针-复活点2"),
         brazier(3, SECOND, back("顺时针-复活点31", "Raid烛台1-3"), "3↔1火花", BEGINS, ("3勇士", "3重复施压怪1", "3重复施压怪1-1")),

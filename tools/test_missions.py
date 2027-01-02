@@ -43,6 +43,8 @@ for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
         enemy for group in (*step.get("song", {}).values(), *step.get("passage", {}).get("groups", ())) for enemy in group)))
     if swords := next((step["crossing"] for step in plan if "crossing" in step), None):  # they come as often as it takes (deathsingers.Crossing)
         who.update(dict.fromkeys({enemy[0] for kind in ("bearers", "guards") for enemy in swords[kind]}, 99))
+    if dungeon == 210801:  # those of the abandoned place do not come, and the marked Minotaurs as often as it takes (torches.py, test_torches.py)
+        who.update(missions.listed(dungeon))
     left = {kind: number for kind, number in (collections.Counter(missions.listed(dungeon)) - who).items() if not missions.EXTRAS.search(kind)}
     if plan and left:
         missing[dungeon] = sum(left.values())

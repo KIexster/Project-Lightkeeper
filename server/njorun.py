@@ -4,7 +4,8 @@ The team stands on six plates and is divided. In one room a brazier protects, an
 one carries the Eye to the candelabra until three with that rune burn. Then the two rooms change their parts. After that comes a slide, and Njorun in the hall:
 she fights, her nine tentacles have to go, she pulls everybody to the middle, and then she can be hurt.
 
-From two guides (https://www.youtube.com/watch?v=4FTX_r0pMEQ 9:45, https://www.youtube.com/watch?v=xDHfDMYw6LA 14:00): all of that. From the client: the places,
+From three guides (A https://www.youtube.com/watch?v=4FTX_r0pMEQ 9:45, B https://www.youtube.com/watch?v=xDHfDMYw6LA 14:00, and C only about this fight and its
+harder form, https://www.youtube.com/watch?v=Pv6MQ_5gDXE 3:00 to 31:00): all of that. From the client: the places,
 the things and the texts. Ours is marked below, above all what one player alone does, because live always had six."""
 import math
 import random
@@ -27,7 +28,8 @@ BLUE, RED = "GH2_Ahamkara_Multi_WS_Correct", "GH2_Ahamkara_Multi_WS_Wrong"  # Mo
 EYES = {PAIR: (3, 5), FLOWER: tuple(range(1, 10))}  # those of a room are made of the tentacles 3 and 5 (MonsterMultiEntityData)
 SOLDIER, SNIPER = "Common_Cabal_Legionary_SlugRifle_Normal", "Common_Cabal_Psion_SniperRifle_Elite"
 PIERCING, RAPID = "Common_Cabal_Psion_SniperRifle_Shinka_PEN", "Common_Cabal_Colossus_HeavySlugThrower_Shinka_ROF"
-BEAST = "Common_Cabal_WarBeast_Default_Normal"  # in the illusion; the level script has them there
+BEAST, CENTURION = "Common_Cabal_WarBeast_Default_Normal", "Common_Cabal_Centurion_BFG_Elite"  # guide C 7:21
+HARD = 200506
 OFF, ON, SHOWS, USABLE = ginunaga.OFF, ginunaga.ON, ginunaga.SHOWS, ginunaga.USABLE
 DEADLY = ginunaga.DEADLY
 # MessageData
@@ -40,11 +42,12 @@ RIGHT = 3  # of the six candelabra (both guides)
 BURNS, CROWD, WINDOW = (240.0, 200.0, 150.0), (3, 4, 6), (150.0, 90.0, 60.0)
 EVERY, FADES = 4.0, 1.0  # seconds from one layer to the next outside of the light, and in the light until one of them is gone
 SMALL, LARGE = 5.0, 16.0  # metres: the light of a brazier that is nearly out, and of a full one
-WISH, STAYS = 50.0, 6.0  # what an orb adds, of a hundred; seconds that one player alone sees the rune before he is in the other room
+WISH, STAYS = 100.0, 6.0  # an orb makes the brazier full again (guide C 7:40); seconds that one player alone sees the rune before he is in the other room
 READY = 3.0  # seconds that they have to stand on the plates
-LIMBS, AGAIN, SHOTS = 8.0, 40.0, 25.0  # seconds: the tentacles of a room come, come again after they are gone; the next snipers
+LIMBS, AGAIN, SHOTS = 4.0, 40.0, 25.0  # seconds: the tentacles of a room come, come again after they are gone; the next snipers
 PLATE, NEAR, DOME, WHIRL = 5.5, 4.0, 9.0, 25.0  # metres: a plate; beside a candelabrum; the light domes of the hall; so far she pulls. The plate: client
 HUNTS, PULLS, COSTS = 40.0, 5.0, 0.3  # seconds that she fights; until she pulls; and the share of his health that it costs
+GLOW, MOVES = 5.0, 12.0  # the harder form: metres around a light in the illusion, and seconds until another one is lit
 FLOWERS = 4  # of her nine tentacles have a blue eye at first
 STAND, SCREAMS = 0.1, 4.0  # at this share of her health she screams, and nothing hurts her for so many seconds (the seconds are ours)
 SLIDE, CROSSES, FLIES = 60.0, 170.0, 14.0  # seconds after which one is put in the hall in any case; the height at the end of the slide; seconds of the last flight
@@ -121,7 +124,8 @@ class Room:
         self.stands = [keys[f"GH2第三关定制烛台{number}-{i}"] for i in range(1, 7)]
         self.places = {key: tuple(missions.place(script[key])) for key in self.stands}
         self.middle = tuple(missions.place(script[keys[f"续buff区域球{number}"]]))  # where the orbs lie
-        self.soldiers = [tuple(missions.place(script[keys[f"房间{number}刷怪笼{name}"]])) for name in ("中远程", "左远程", "右远程", "左近战", "右近战", "中远程E")]
+        self.soldiers = [(kind, tuple(missions.place(script[keys[f"房间{number}刷怪笼{name}"]])), 0.0) for name, kind in {
+            "中远程": CENTURION, "左远程": SOLDIER, "右远程": SOLDIER, "左近战": BEAST, "右近战": BEAST, "中远程E": SOLDIER}.items()]  # near and far: client; who: guide C 7:21
         self.snipers = [tuple(missions.place(script[keys[f"房间{number}刷怪笼{name}"]])) for name in ("左狙击E1", "右狙击E1", "左狙击E", "右狙击E")]
         self.piercing = tuple(missions.place(script[keys[f"进化军团士兵_{number}"]]))
         self.rapid = tuple(missions.place(script[keys[f"进化装甲兵_{number}"]]))
@@ -164,7 +168,7 @@ class Njorun(deathsingers.Told):
         self.fuel, self.burning, self.told_low = 100.0, False, False
         self.rune, self.shown, self.searching = 0, False, False
         self.runes, self.lit, self.stand = {}, set(), None  # candelabrum -> its rune; those that burn; the one where he stands with the Eye
-        self.left, self.champion, self.beasts = set(), None, set()
+        self.piercing, self.champion, self.beasts, self.glow = None, None, set(), 0
 
     def at(self, name):
         return tuple(missions.place(self.script[self.keys[name]]))
@@ -249,9 +253,7 @@ class Njorun(deathsingers.Told):
         self.divide()
         acts = self.session.acts
         self.rune = random.choice((1, 2, 3))
-        runes = [self.rune] * RIGHT + random.choices([rune for rune in SYMBOLS if rune != self.rune], k=3)
-        random.shuffle(runes)
-        self.runes = dict(zip(self.search_room.stands, runes))
+        self.shuffle()
         for key in self.search_room.stands:
             acts.set(key, {"Status_state": OFF}, Interact_enable=1, **strikes.usable(PLACE, 0, None))
         for key in self.light_room.stands:
@@ -268,15 +270,22 @@ class Njorun(deathsingers.Told):
                 who.combat.back = self.back_of(who)
             else:
                 who.teleport(*self.back_of(who))
-        self.left = self.come(self.soldiers(self.light_room))
+        self.come([(SNIPER, spot, 0.0) for spot in random.sample(self.light_room.snipers, 2)])  # at first nobody else is there (guide C 5:27, 26:20)
         if not self.alone:
             self.search()
-        for room in self.rooms:
-            self.soon(LIMBS, lambda room=room: self.grow(room))
+        self.soon(LIMBS, lambda: self.grow(self.light_room))
+
+    def shuffle(self):
+        """Which rune each of the candelabra has that do not burn yet."""
+        rest = [key for key in self.search_room.stands if key not in self.lit]
+        right = RIGHT - len(self.lit)
+        runes = [self.rune] * right + random.choices([rune for rune in SYMBOLS if rune != self.rune], k=len(rest) - right)
+        random.shuffle(runes)
+        self.runes.update(zip(rest, runes))
 
     def soldiers(self, room, snipers=0):
         many = CROWD[zauul.size(self.session)]
-        return [(SOLDIER, spot, 0.0) for spot in random.sample(room.soldiers, many)] + [(SNIPER, spot, 0.0) for spot in random.sample(room.snipers, snipers)]
+        return random.sample(room.soldiers, many) + [(SNIPER, spot, 0.0) for spot in random.sample(room.snipers, snipers)]
 
     def come(self, enemies):
         before = set(self.session.helpers)
@@ -284,7 +293,7 @@ class Njorun(deathsingers.Told):
         return set(self.session.helpers) - before
 
     def grow(self, room):
-        """The two tentacles of a room, if somebody is there."""
+        """The two tentacles of the room with the brazier, if somebody is there."""
         side = self.rooms.index(room)
         if self.phase != "rooms" or side in self.limbs:
             return
@@ -301,9 +310,17 @@ class Njorun(deathsingers.Told):
             return self.pull()
         for side in [side for side, one in self.limbs.items() if one is limbs]:
             del self.limbs[side]
+            if not self.shown:
+                self.drop()
             self.soon(AGAIN, lambda side=side: self.grow(self.rooms[side]))
 
     # ---- the room with the brazier ----
+    def drop(self):
+        """An orb for the brazier lies there: the first one when the two tentacles are gone (guide C 6:01, 26:20), the next ones when the champion is dead (7:40)."""
+        if not self.wishes:
+            self.wishes.append(ginunaga.Wish(self, self.light_room.middle))
+            self.hand()
+
     @property
     def brazier(self):
         """ginunaga.Wish asks where it belongs."""
@@ -322,7 +339,7 @@ class Njorun(deathsingers.Told):
         return SMALL + (LARGE - SMALL) * (self.fuel / 100.0) ** 2
 
     def feed(self, wish):
-        """An orb is in the brazier. The first one brings the champion and the rune, and each brings others (guide B 17:42)."""
+        """An orb is in the brazier. The first one brings the rune, and each brings the champion and others (guide B 17:42)."""
         if wish not in self.wishes:
             return
         self.wishes.remove(wish)
@@ -331,16 +348,19 @@ class Njorun(deathsingers.Told):
         self.fuel, self.told_low = min(100.0, self.fuel + WISH), False
         room, kind = self.light_room, zauul.size(self.session)
         self.say(FED, self.on_side(self.reveals))
-        if self.shown:
-            self.left |= self.come(self.soldiers(room, 1))
-            return self.light()
-        self.shown = True
-        self.say(APPEARS, self.on_side(self.reveals))
+        if not self.shown:
+            self.shown = True
+            self.say(APPEARS, self.on_side(self.reveals))
+            if self.ball:  # now it gets big
+                self.close_ball()
+                self.open_ball(self.ball_spot)
         if self.alone:  # he goes on in the other room, and the fire waits. Ours
             self.burning = False
             self.soon(STAYS, self.other_room)
         else:
-            self.left |= self.come([(PIERCING, room.piercing, 0.0), *self.soldiers(room, 1 + (kind > 1))])
+            self.come(self.soldiers(room, 1 + (kind > 1)))
+            if self.session.monsters.get(self.piercing, 0) <= 0:
+                self.piercing = self.bring((PIERCING, room.piercing, 0.0))
         self.light()
 
     def other_room(self):
@@ -400,9 +420,9 @@ class Njorun(deathsingers.Told):
         self.soon(SHOTS, self.shoot)
 
     def open_ball(self, spot):
-        """The big orb is there. One of them can go into it."""
+        """The orb of the illusion is there. It is small, and nobody can use it, until the rune is above the brazier (guide C 12:00)."""
         self.ball = self.session.create_in_space("InteractEntity", {
-            "charid": orbs.LOOKS[3], "scale": 3.0, "Interact_enable": 1, "GuideUI_visible": 1, "GuideUI_template": "GH2Ball", **strikes.usable(ENTER, 0, None)},
+            "charid": orbs.LOOKS[3], "scale": 3.0 if self.shown else 1.0, "Interact_enable": int(self.shown), "GuideUI_visible": 1, "GuideUI_template": "GH2Ball", **strikes.usable(ENTER, 0, None)},
             (spot[0], spot[1] + 1.5, spot[2]))
         self.ball_spot = tuple(spot)
 
@@ -427,7 +447,7 @@ class Njorun(deathsingers.Told):
         self.soon(6.0, self.bother)
 
     def bother(self):
-        """Some come to him there (guide B 21:01)."""
+        """Some come to him there (guide B 21:01). In the harder form another light is lit, too."""
         if self.inside:
             self.beasts = {one for one in self.beasts if self.session.monsters.get(one, 0) > 0}
             if len(self.beasts) < 2:
@@ -449,6 +469,8 @@ class Njorun(deathsingers.Told):
         holder = self.eye.holder if self.eye and self.eye.own else None
         near = [(math.dist(holder.position, spot), key) for key, spot in self.search_room.places.items() if key not in self.lit] if holder and holder.position else []
         stand = min(near)[1] if near and min(near)[0] < NEAR else None
+        if self.inside and self.session.dungeon == HARD and not self.bright():
+            stand = None
         if stand != self.stand:
             self.stand = stand
             # the rune is a thing of its own each time: the client hides none that is there
@@ -456,12 +478,25 @@ class Njorun(deathsingers.Told):
             if stand:
                 self.session.acts.set(self.keys["GH2第三关定制内场符文"], {"runeIndex": self.runes[stand]})
 
+    def bright(self):
+        """The harder form: he sees the rune only while he stands in a light (guide C 12:21). One of the three is lit, and then another one."""
+        number = 1 + int(time.monotonic() / MOVES) % 3
+        if number != self.glow:
+            for other in (1, 2, 3):
+                self.session.acts.set(self.keys[f"内场区域buff特效{other}"], None if other == number else crota.GONE)
+            self.glow = number
+        return bool(self.inside.position) and math.dist(self.inside.position, self.at(f"内场区域buff{number}")) < GLOW
+
     def ignite(self, key, who):
-        """The Eye goes into a candelabrum."""
+        """The Eye goes into a candelabrum. A wrong one kills who reads the runes, and there is another rune then (guide C 9:41). Without him it kills who did it."""
         self.eye.lie(self.eye.home)
         if self.runes[key] != self.rune:
             self.say(BURST, self.on_side(1 - self.reveals))
-            return who.combat.fall(*self.back_of(who))
+            self.rune = random.choice([rune for rune in SYMBOLS if rune != self.rune])
+            self.shuffle()
+            self.light()
+            victim = self.inside or who
+            return victim.combat.fall(*self.back_of(victim))
         self.lit.add(key)
         self.session.acts.set(key, {"Status_state": ON})
         self.look()
@@ -735,11 +770,13 @@ class Njorun(deathsingers.Told):
                 return "Get back into the light of the brazier!", done, RIGHT
             if self.shown:
                 return f"Reveal the synapse in Njorun's illusion to your allies. It is {SYMBOLS[self.rune]} rune.", done, RIGHT
-            return "Ignite the brazier to reveal the synapse in Njorun's illusion." if self.wishes else "Defeat the Cabal corrupted by Njorun's power.", done, RIGHT
+            return ("Ignite the brazier to reveal the synapse in Njorun's illusion." if self.wishes else "Destroy Njorun's tentacles. Only shoot the blue eye, the red one kills you."), done, RIGHT
         known = f" You need {SYMBOLS[self.rune]} rune." if self.shown and not self.on_side(self.reveals) else ""
         if player is self.inside:
             seen = f" This one has {SYMBOLS[self.runes[self.stand]]} rune." if self.stand else ""
             return "Tell the bearer of the Eye whether the rune is the right one." + seen, done, RIGHT
+        if self.ball and not self.shown:
+            return "Wait for Njorun's power to condense and take shape.", done, RIGHT
         if self.ball:
             return "Enter the Eye of Njorun to view the true thoughts.", done, RIGHT
         if self.eye:
@@ -754,7 +791,7 @@ class Njorun(deathsingers.Told):
             return
         scene = self.session.acts.scene
         if self.ball and eid == self.ball:
-            if self.sides.get(who) == 1 - self.reveals:
+            if self.shown and self.sides.get(who) == 1 - self.reveals:
                 self.enter(who)
         elif self.eye and self.eye.own and self.eye.holder is who:
             key = next((key for key in self.runes if key not in self.lit and eid == scene.get(key)), None)
@@ -788,11 +825,9 @@ class Njorun(deathsingers.Told):
                 self.open_ball(enemy.pos)
             else:
                 self.lay_eye()
-        elif enemy.eid in self.left:
-            self.left.discard(enemy.eid)
-            if not self.left and not self.wishes and not (self.alone and self.shown):
-                self.wishes.append(ginunaga.Wish(self, self.light_room.middle))
-                self.hand()
+        elif enemy.eid == self.piercing:
+            self.piercing = None
+            self.drop()
 
     def clear(self):
         """Nobody and nothing is left but her."""
@@ -805,7 +840,8 @@ class Njorun(deathsingers.Told):
         self.eye, self.wishes = None, []
         self.hand()
         self.close_ball()
-        self.session.acts.set(self.keys["GH2第三关定制内场符文"], crota.GONE)
+        for name in ("GH2第三关定制内场符文", "内场区域buff特效1", "内场区域buff特效2", "内场区域buff特效3"):
+            self.session.acts.set(self.keys[name], crota.GONE)
         for monster in list(self.session.helpers):
             if self.session.monsters.get(monster, 0) > 0:
                 self.session.remove_entity(monster)

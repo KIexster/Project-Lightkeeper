@@ -32,7 +32,7 @@ for dungeon in (200503, 200506):
     check("with her, and nobody else", [enemy[0] for enemy in plan[2]["enemies"]] == [njorun.BOSS])
 known = combat.table("BasePrefab/MonsterPrefab")
 check("the client knows every enemy", all(kind in known for kind in (
-    njorun.BOSS, njorun.PAIR, njorun.FLOWER, njorun.SOLDIER, njorun.SNIPER, njorun.PIERCING, njorun.RAPID, njorun.BEAST)))
+    njorun.BOSS, njorun.PAIR, njorun.FLOWER, njorun.SOLDIER, njorun.SNIPER, njorun.PIERCING, njorun.RAPID, njorun.BEAST, njorun.CENTURION)))
 
 
 class Clock:
@@ -134,8 +134,9 @@ class World:
         """Up to the rune above the brazier."""
         fight = self.fight
         who = fight.on_side(fight.reveals)[0]
-        for eid in list(fight.left):
-            self.kill(eid)
+        self.run(5)
+        if fight.reveals in fight.limbs:
+            self.sever(fight.limbs[fight.reveals])
         fight.wishes[0].take(who)
         who.position = fight.brazier
         self.run(0.5)
@@ -199,6 +200,7 @@ check("nothing begins without the plates", fight.phase == "plates")
 one.gather()
 check("one alone is in the room with the brazier", fight.phase == "rooms" and fight.sides[me] == fight.reveals and me.position[1] > 600)
 check("three of the six are right", list(fight.runes.values()).count(fight.rune), 3)
+check("there is no orb yet", not fight.wishes)
 one.run(10)
 check("the two tentacles are there, one with a blue eye", len(fight.limbs) == 1 and len(fight.limbs[fight.reveals].blue) == 1)
 limbs = fight.limbs[fight.reveals]
@@ -211,7 +213,7 @@ one.rise()
 one.shoot(limbs.eid, njorun.BLUE, blue)
 check("without the blue one the red one turns blue", limbs.blue == {red})
 one.shoot(limbs.eid, njorun.BLUE, red)
-check("then both are gone", not fight.limbs and limbs.eid not in me.monsters)
+check("then both are gone, and there is an orb", not fight.limbs and limbs.eid not in me.monsters and len(fight.wishes) == 1)
 me.position = (-60.0, 650.0, 30.0)
 one.run(9)
 check("outside of the light there are layers", fight.layers[me], 2)
@@ -220,6 +222,7 @@ check("an orb in the brazier shows the rune", fight.shown and bool(one.props[me.
 one.run(7)
 check("and then he is in the other room, with the champion", fight.sides[me] == 1 - fight.reveals and bool(fight.champion) and "You need" in fight.next(me)[0])
 fuel = fight.fuel
+check("the brazier is full again", fuel > 98)
 one.run(30)
 check("the fire waits for him", fight.fuel, fuel)
 one.kill(fight.champion)
@@ -227,8 +230,9 @@ check("he needs no illusion", fight.ball is None and bool(fight.eye))
 wrong = next(key for key, rune in fight.runes.items() if rune != fight.rune)
 one.go(wrong, me)
 check("he reads which rune it is", "This candelabrum has" in fight.next(me)[0])
+was = fight.rune
 fight.use(me.acts.scene[wrong], me)
-check("a wrong one kills him", me.combat.dead and not fight.lit)
+check("a wrong one kills him, and there is another rune", me.combat.dead and not fight.lit and fight.rune != was and list(fight.runes.values()).count(fight.rune) == 3)
 one.rise()
 one.solve(me)
 one.run(4)
@@ -303,10 +307,31 @@ if len(fight.on_side(1 - fight.reveals)) < 2:  # the one room has two of them: l
 three.kill(fight.champion)
 first, second = fight.on_side(1 - fight.reveals)
 fight.use(fight.ball, first)
+check("the orb of the illusion is small until the rune is there", bool(fight.ball) and fight.inside is None and "condense" in fight.next(first)[0])
+three.reveal()
+fight.use(fight.ball, first)
 check("with two in the room one goes into the illusion", fight.inside is first and 530 < first.position[1] < 560 and bool(fight.eye))
 three.go(fight.search_room.stands[2], second)
 check("there he sees the rune of the one where the other one stands", three.scene("GH2第三关定制内场符文")["runeIndex"] == fight.runes[fight.search_room.stands[2]])
 check("and the other one does not", "This candelabrum" not in fight.next(second)[0])
+three.go(next(key for key, rune in fight.runes.items() if rune == fight.rune), second)
+fight.use(three.s.acts.scene[fight.stand], second)
+three.go(next(key for key, rune in fight.runes.items() if rune != fight.rune and key not in fight.lit), second)
+fight.use(three.s.acts.scene[fight.stand], second)
+check("a wrong one kills the one who reads, and the burning one stays", first.combat.dead and not second.combat.dead and len(fight.lit) == 1
+      and [rune for key, rune in fight.runes.items() if key not in fight.lit].count(fight.rune) == 2)
+three.rise()
+three.run(1)
+fight.use(fight.ball, first)
+check("he can go in again", fight.inside is first)
+three.s.dungeon, first.position = 200506, (17.0, 546.0, -700.0)
+three.go(fight.search_room.stands[5], second)
+check("the harder form: in the dark he sees nothing", fight.stand is None)
+first.position = fight.at(f"内场区域buff{1 + int(Clock.now / njorun.MOVES) % 3}")
+three.run(0.25)
+check("and in the light he does", fight.stand == fight.search_room.stands[5])
+three.kill(fight.piercing)
+check("the death of the Piercing champion leaves the next orb", len(fight.wishes), 1)
 first.combat.fall((0, 0, 0), 0)
 check("if he dies the big orb is there again", fight.inside is None and bool(fight.ball))
 

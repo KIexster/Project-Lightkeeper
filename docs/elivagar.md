@@ -79,15 +79,19 @@ places where one may catch the Eye: it goes by the rules above.
 
 `server/njorun.py`, tested by `tools/test_njorun.py`. **Not yet tried in a game** (2027-01-01).
 
-Sources: [guide A, 9:45](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=585s), [guide B, 14:00](https://www.youtube.com/watch?v=xDHfDMYw6LA&t=840s), only their transcripts.
-There is a [whole fight](https://www.youtube.com/watch?v=ea08NzlCNTg), too: not looked at yet. "Client" is the level script, the tables and the scripts of the client.
+Sources: [guide A, 9:45](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=585s), [guide B, 14:00](https://www.youtube.com/watch?v=xDHfDMYw6LA&t=840s),
+[guide C, 3:00 to 31:00](https://www.youtube.com/watch?v=Pv6MQ_5gDXE&t=180s) (only this fight, in its harder form); only their transcripts.
+There is a [whole fight](https://www.youtube.com/watch?v=ea08NzlCNTg), too: not seen, YouTube refused the download on 2027-01-01 (403). "Client" is the level script, the tables and the scripts of the client.
 
 | What | From |
 |---|---|
 | Six plates, three on each side, and everybody has to stand on one. The side says which team one is in | guide A 9:45, guide B 14:40; the plates: client |
-| One room has the brazier: layers outside of its light, ten kill. Enemies, an orb into the brazier, then the Piercing champion, and the rune is above it | guide A 10:40, guide B 15:42 to 18:00 |
-| In the other room the Rapid-Fire champion leaves a big orb. Who goes into it is alone, and sees the rune of the candelabrum where another one stands with the Eye | guide A 11:01 to 12:01, guide B 20:01 to 21:41 |
-| Three of six candelabra are right. A wrong one kills who ignites it | guide A 12:01, guide B 22:21 |
+| One room has the brazier: layers outside of its light, ten kill. Snipers and the two tentacles; when these are gone an orb lies there. In the brazier it brings the rune, the Piercing champion and others | guide A 10:40, guide B 15:42 to 18:00, guide C 5:27 to 6:20, 26:20 |
+| The next orb makes the brazier full again. It comes from the champion | guide C 7:40 |
+| War Beasts at the sides and Centurions with cannons | guide C 7:21; the places: client |
+| In the other room the Rapid-Fire champion leaves an orb. It is small until the rune is there, then big. Who goes into it is alone, and sees the rune of the candelabrum where another one stands with the Eye | guide A 11:01 to 12:01, guide B 20:01 to 21:41, guide C 12:00 |
+| The harder form: that one sees the rune only while standing in a light, and has to go from light to light | guide C 12:21 to 13:00; the three places: client |
+| Three of six candelabra are right. A wrong one kills who reads the runes in the illusion, and there is another rune then. What already burns stays | guide C 9:41 to 10:20 (A 12:01 and B 22:21 only say that it kills) |
 | Then the teams do the other part. Here the rooms change and not the players: the level script has both sets of things in both rooms | guide B 15:01; client |
 | Two tentacles in a room, one with a blue and one with a red eye. The blue one first, then the other one turns blue. Who shoots a red one dies | guide A 10:21, guide B 16:20 |
 | The health of an eye is a share of that of the tentacle (0.0052), and the tentacle itself is not hurt | client (`MonsterWeakSpotData`) |
@@ -101,10 +105,15 @@ Ours:
 
 - **one player alone** does one half and not two: first the room with the brazier, then he sees the rune for 6 s and is in the other room. The fire waits for him;
 - who has nobody in the illusion, because he is alone in his room, reads on the left which rune the candelabrum has;
+- without anybody in the illusion a wrong candelabrum kills who ignites it;
+- in the harder form one of the three lights is lit at a time, for 12 s, and reaches 5 m;
 - how long the brazier burns (240, 200 or 150 s for one, two or three, more players), how many enemies come and how often, and how far the light reaches;
 - that there is one clock for both rooms. In live the other room seems to have one of its own (guide B 18:21);
 - she fights for 40 s, four of the nine eyes are blue at first, she pulls from 25 m and that costs 30 %, and she can be hurt for 150, 90 or 60 s;
 - the health at which she screams (10 %), and that she stays from then on;
 - which eyes the two tentacles of a room have: 3 and 5, after the names of their parts.
 
-Missing: what only the harder form has, the scene at the beginning, and her own moves (shock waves, circles on the ground that throw one up).
+Missing: the scene at the beginning, and her own moves. Guide C has them (17:40 to 22:00): she dives and comes up about three times, each time with a shock
+wave around her; green and black circles on the ground burst a moment later, often near players and near the domes; the beams of the nine tentacles hardly reach behind
+a dome; after the pull there is an explosion in the middle; and she comes up at the one of the three platforms that has no rocks. Missing from the harder
+form: the aura of who ignites the brazier, which takes shields from enemies and hurts players near it (guide C 8:22).

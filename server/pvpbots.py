@@ -158,7 +158,7 @@ class Traits:
 class Side:
     """What Pvp is for a player, as far as others ask for it."""
     def __init__(self, bot):
-        self.bot, self.camp, self.over, self.told, self.stays = bot, None, False, (), False
+        self.bot, self.camp, self.over, self.told, self.stays, self.last = bot, None, False, (), False, None
         self.ails = lasting.Ailments(bot)
 
     def enter(self, camp, killed=None, birth=None, hurts=None):
@@ -176,7 +176,10 @@ class Side:
         if amount <= 0:
             body.hurt = now
             return True
-        body.lose(amount, by.avatar_id.decode(), now)
+        rules = self.bot.squad and self.bot.squad.match.rules
+        self.last = by, weapon, weak, skill
+        body.lose(amount * (rules.guard(self.bot) if rules else 1.0), by.avatar_id.decode(), now)
+        self.last = None
         if body.dead and killed:
             killed(self.bot, by, weapon, weak, skill)
         return True
@@ -214,6 +217,10 @@ class Fighter(bots.Bot):
         self.goal, self.spot, self.thinks = None, None, 0.0  # the zone he goes to (its key), or none; the very place; when he thinks again
         self.route = []
         self.dodged, self.to = -9.0, None  # the shot after which he last ran aside, and where to
+
+    def falls(self, killer):
+        rules = self.squad and self.squad.match.rules
+        return bool(rules and rules.falls(self, self.others.pvp.last))
 
     @property
     def last_seen(self):
@@ -316,6 +323,10 @@ class Squad:
                     self.rise(bot)
                 continue
             bot.speed = 0.0
+            if on and self.match.rules and not self.match.rules.able(bot):  # he can only wait for somebody who helps him
+                bot.whom, bot.shots = None, 0
+                bot.pose(now)
+                continue
             if on:
                 if self.firm(bot):
                     self.fight(bot, now)
@@ -323,6 +334,8 @@ class Squad:
                         self.aside(bot, number, seconds)
                 else:
                     bot.whom, bot.shots = None, 0  # first to where he does not stand in the air
+                if not bot.whom and self.match.rules:
+                    self.match.rules.hunts(bot, now)
                 if not bot.whom:
                     self.go(bot, now, seconds)
             bot.pose(now)
@@ -364,7 +377,10 @@ class Squad:
         bot.thinks, rounds = now + random.uniform(*AGAIN), self.match.rounds and self.match.game
         zones = ironbar.zones(self.match.place) if self.match.game.zones and (not rounds or rounds.longer) else {}
         wanted = {key: spot for key, (_, spot) in zones.items() if self.match.game.zones[key].owner != bot.others.pvp.camp}
-        if rounds and bot in rounds.goes:  # to a teammate who is down
+        wish = self.match.rules.wants(bot) if self.match.rules else None
+        if wish:
+            bot.goal, spot = None, wish
+        elif rounds and bot in rounds.goes:  # to a teammate who is down
             bot.goal, spot = None, rounds.goes[bot].combat.ghost
             if math.dist(bot.position, spot) < HELPS:
                 bot.spot, bot.route = spot, []
@@ -500,7 +516,12 @@ class Squad:
         if not bot.shots and self.throws.begins(bot, whom, now):
             return
         if self.fires(bot, whom.position, now, self.hits, whom.avatar_id):
-            whom.others.pvp.hurt(bot, pvp.costs(bot.gun, {}, math.dist(bot.position, whom.position))[0] * bot.force, bot.gun, False)
+            whom.others.pvp.hurt(bot, self.costs(bot, whom) * bot.force, bot.gun, False)
+
+    def costs(self, bot, whom):
+        """One hit of his. A snowball bursts on whom it hits."""
+        cost = pvp.costs(bot.gun, {}, math.dist(bot.position, whom.position))[0]
+        return cost + pvp.costs(bot.gun, {}, 0.0, True)[0] if medley.kind(self.match.place) == medley.SNOW else cost
 
     @property
     def hits(self):

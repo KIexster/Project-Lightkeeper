@@ -88,12 +88,14 @@ class Pvp:
 
     def endless(self, weapon):
         """In a match the reserve of the primary weapons lasts forever."""
-        if self.arsenal and weapon != self.arsenal.cannon:
+        if self.arsenal and self.arsenal.endless(weapon) is False:
             return False
         return self.equal and combat.table("WeaponData").get(weapon, {}).get("ammoType", 1) != HEAVY
 
     def filled(self, weapon, loaded, reserve):
         """What he has of it in a new life: in a match one magazine for a heavy weapon and nothing in reserve, as in the live game (docs/pvp.md)."""
+        if self.arsenal and (own := self.arsenal.filled(weapon, loaded, reserve)):
+            return own
         return (loaded, reserve) if not self.equal else (loaded, ENDLESS if self.endless(weapon) else 0)
 
     def tell(self, camp):
@@ -138,6 +140,8 @@ class Pvp:
             # From where the server has them, not from where the shooter says he has hit
             away = math.dist(me.position, who.position)
             amount, weak = costs(weapon, hit, away, explosion)
+            if self.arsenal:
+                amount *= self.arsenal.force(me)
             if amount > 0:
                 amount *= me.perks.against(who, weak, explosion, away)
                 if self.deal(who, amount, weak, weapon, hit):  # not if he is dead already or cannot be hurt just now
@@ -171,6 +175,8 @@ class Pvp:
         fight.hurt = now
         if self.hurts:
             self.hurts(me, by)
+        if self.arsenal:
+            amount *= self.arsenal.guard(me)
         if not self.fair:  # it takes as big a share of him as in a fair match. Ours
             amount *= sum(fight.full.values()) / sum(bare())
         amount = me.overshield.catch(amount * me.abilities.guard * combat.SHIELD_RATE) / combat.SHIELD_RATE
@@ -185,7 +191,7 @@ class Pvp:
         if broken:
             me.perks.broken()
         me.perks.hurt((caught + lost) / max(1.0, sum(fight.full.values())))
-        if not rest:
+        if not rest and not (self.arsenal and self.arsenal.falls(me, (by, weapon, weak, skill))):
             fight.die((killer, None), self.birth(me) if self.birth else me.back or (me.position, me.yaw))
             if self.killed:
                 if by is not me and not getattr(by, "bot", False):

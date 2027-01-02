@@ -155,6 +155,34 @@ Three supply Hive Swords on 400122 or Arc Craniums on 400222. The fourth supplie
 The pickup uses SkillLiteTransformData 10038, 10037 or 10039 respectively. Death, dropping the item or
 running out of ammunition restores the cannon. Leaving or finishing restores the original equipment.
 
+## Snowball Showdown
+
+`server/snowball.py`, rules of a match like those of Iron Medley (`medley.Rules`); test `tools/test_snowballs.py`. Activity 1110101, map 360001
+(`SnowBallFightDataEntity`), two teams of six, and bots as everywhere.
+
+From videos of the live event, looked at on 2027-01-01: [LOxgfwJ28cY](https://www.youtube.com/watch?v=LOxgfwJ28cY) (a whole match),
+[RPssQyzcBXE](https://www.youtube.com/watch?v=RPssQyzcBXE), [DA3p_1KzD1k](https://www.youtube.com/watch?v=DA3p_1KzD1k),
+[uf8lwfL_8W0](https://www.youtube.com/watch?v=uf8lwfL_8W0), [4gNiuwE8mws](https://www.youtube.com/watch?v=4gNiuwE8mws).
+
+- Points: a Lightbearer 12, a mini-boss 50, an overlord 6, an elite 3, other enemies 1. Until a team has 600, or for four minutes. In the two older
+  videos 400 were enough; 600 is in the newer ones and in `DungeonData` (`winScore`).
+- 99 snowballs, full again after a death. Three Powerful Snowballs from a purple light. At 1:25 left two cannons, at two of nine places, with five shots.
+- Without health one is a snowman whose red bar runs out in 6 to 8 seconds. A teammate can get him back; only the end of it gives the points
+  (`SnowBallFight_snowmanCharID`, s5206 and s5207).
+- A hit is 147, and 245 more where it bursts, against an enemy, and 150 and 250 against a player. Enemies have the health of level 1.
+- The snowman of a team grows with its points: seen at about 92, 175 and 355. `SnowBallBoxData.exp` has 40, 100, 180, 350 and 500. With every level
+  other gifts lie beside it. What they do is in the names of their folders in the level script: faster, less damage, back on his feet, more damage, recovery.
+- The mini-bosses: the Prime Servitor after about 65 seconds, the two with Powerful Snowballs around them after about 92.
+
+**Not here:** the three buckets for snowballs of which the client knows (`SnowBallBox`). No level script has a place for them, and none of the five videos
+shows one.
+
+**Ours:** how strong the gifts are and how long they last, how many snowballs a pile has, when something is there again, how many enemies a wave has and
+when it comes (the level script only numbers the waves), and how the bots play. **Not proved yet:** that team 101 is the red one, and the names of the two
+weapon slots; both can be read in a running game.
+
+Who starts the map without a match still has the [practice](activities.md).
+
 ## A match on the live servers
 
 https://www.youtube.com/watch?v=xR5QS8zaN78, Meltdown, 87 to 65 when the time was up. Seen there: 300 seconds, 100 points on both sides of the score, back about 5 seconds after a death, and

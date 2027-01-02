@@ -32,6 +32,12 @@ def takes(dungeon):
     return more if more > 0 else TAKES
 
 
+def melts(who):
+    """The rules of his match, if he is a snowman there: not dead yet, but a teammate can help him already (snowball.py)."""
+    match = who.crew.lead.strikes.ironbar.match if not getattr(who, "bot", False) else getattr(getattr(who, "squad", None), "match", None)
+    return match.rules if match and who in getattr(match.rules, "near", ()) else None
+
+
 def connected(one):
     if getattr(one, "bot", False):
         return not one.over
@@ -77,13 +83,13 @@ class Revive:
     def possible(self, who):
         """Whether this player needs his help, and he can give it."""
         me = self.session
-        return bool(who.combat.dead and not me.combat.dead and connected(me) and connected(who) and chat.place(me) == chat.place(who)
+        return bool((who.combat.dead or melts(who)) and not me.combat.dead and not melts(me) and connected(me) and connected(who) and chat.place(me) == chat.place(who)
                     and (me.crew.lead is who.crew.lead or not (me.dungeon or who.dungeon)) and not who.crew.lead.strikes.over
                     and me.others.pvp.camp == who.others.pvp.camp)  # not an opponent in a match
 
     def there(self, who):
         """Neither of them is on his way, and they are near enough."""
-        return all(one.arrived and one.settled for one in (self.session, who)) and math.dist(self.session.position, who.combat.ghost) <= FAR
+        return all(one.arrived and one.settled for one in (self.session, who)) and math.dist(self.session.position, who.position if melts(who) else who.combat.ghost) <= FAR
 
     def cancel(self, eid):
         """He has gone away."""
@@ -127,6 +133,10 @@ class Revive:
         me, who = self.session, self.who
         self.stop()
         who.log(f"revive: {me.avatar.get('name')} has helped him")
+        if rules := melts(who):
+            rules.saved(who)
+            me.triumphs.happened("ReviveOther")
+            return
         if math.dist(who.position, who.combat.ghost) > BESIDE:
             who.teleport(who.combat.ghost, who.yaw)
         who.combat.stand_up(who.yaw)

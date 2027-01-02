@@ -187,7 +187,7 @@ an ability with the sword in hand does not do it. He does not count as an enemy 
 held, which groups come when, that one blow is enough and that everybody has swords of his own. Not done: the pillar of light in the air, and the trigger with two seconds in the middle of the swords.
 Searched on 2027-01-01 for his name with the Front Lines: found nothing.
 
-**The Bracus** (10030307, `server/frontboss.py`, `server/frontcharges.py`): first a keg beside his device, which has to be shot, and he is not there yet; then the boss; at half of his health four Decurions; the boss until he is dead (video: 0:05, 0:50, 3:40, 4:20). Where a Decurion came from lies a bomb
+**The Bracus** (10030307, `server/frontboss.py`, `server/frontcharges.py`): first a keg beside his device, which has to be shot, and he is not there yet; then the boss; at half of his health four Decurions; the boss until he is dead (video: about 0:05, 0:50, 3:05, 3:40). Where a Decurion came from lies a bomb
 when he is dead. Carried into the container of one of the four devices (`s4804`, "shield breaker" in the model table) it sets that off: a warning, then an explosion (`ExplodeArea`: the client plays `warnEffect`
 as long as `explodeDelay` says, and `explodeEffect` when `active` changes). If the Bracus stands there at that moment his shield is gone. He goes from one device to the next, over the points of the script.
 Ours: three seconds of warning, nine metres, eight seconds at each device, that everybody has bombs of his own and that one is there again when it was for nothing, which groups come when, and the

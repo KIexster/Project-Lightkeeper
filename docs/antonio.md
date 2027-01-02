@@ -273,17 +273,18 @@ Not tried: a slow GPU.
 Nova Warp has no blows; they are ours, asked for by Romeo. A tap of the fire button is the next of five with his right arm, and holding it is still the blast (`blows` in
 docs/new-characters.md).
 
-| | Lands after | Next after | Damage (first level) | Reach | | Recorded from |
+| | Lands after | Next after | Damage (first level) | Reach | | The game's clip (`Char/player/TPS_player/ani`) |
 |---|---|---|---|---|---|---|
-| 1 | 0.24 s | 0.43 s | 1800 | 9 m, 150 degrees | a leap and a slash from right to left | sword, first light blow |
-| 2 | 0.24 s | 0.44 s | 1800 | 9 m, 180 degrees | back again, from left to right and down | sword, second |
-| 3 | 0.20 s | 0.42 s | 2200 | 9 m, 180 degrees | a leap and a slash down to the left | sword, in the air |
-| 4 | 0.23 s | 0.43 s | 2400 | 9.5 m, all around | a whole turn | scythe, in Gwynn's Super |
-| 5 | 0.27 s | 0.75 s | 4500 | 12 m, 220 degrees | a turn and a slash from above, with a burst of the game's on the ground | sword, third |
+| 1 | 0.24 s | 0.43 s | 1800 | 9 m, 150 degrees | a leap and a slash from right to left | `combat_sword_any_melee_weak_1` |
+| 2 | 0.24 s | 0.44 s | 1800 | 9 m, 180 degrees | back again, from left to right and down | `combat_sword_any_melee_weak_2` |
+| 3 | 0.20 s | 0.42 s | 2200 | 9 m, 180 degrees | a leap and a slash down to the left | `combat_sword_artifact_melee_weak_1_air` |
+| 4 | 0.23 s | 0.43 s | 2400 | 9.5 m, all around | a whole turn | `combat_103_10_attack1`, the scythe of Gwynn's Super |
+| 5 | 0.27 s | 0.75 s | 4500 | 12 m, 220 degrees | a turn and a slash from above, with a burst of the game's on the ground | `combat_sword_any_melee_weak_3` |
 
 - **The movement is the game's own.** The first try had key poses made by numbers, and Romeo found it crude and unnatural. So a test build wrote down the bones of the game's body in
   every picture while he struck. From that came the clips, at 60 pictures a second, 0.16 m higher because he floats, and with the hand half open; of the scythe's the hips are lowered
   to 1 m. Each begins about where the one before it has come to after its `next`. Clips and recordings are game data and not in the repository.
+  Since 2027-01-02 they are not recorded any more: `tools/antonio_mod.py` makes them from the clips in the player's own copy of the game ("The mod").
 - **Fast and heavy**: Romeo wanted both. The way up goes 1.3 to 1.55 times as fast as recorded (that of the turn as it was) and the strike 1.3 times, and then he all but stops for 0.05 to 0.09 seconds, as somebody
   who has hit something. They come in over what was there in 0.12 seconds (`BLOW_IN`) and not in 0.2.
 - A blow has all of him, legs too, also while he moves (`own_clip_pose`): he floats, so nothing slides.
@@ -333,6 +334,32 @@ How they are made: docs/new-characters.md, "His story pages". What is his own:
 It moves away with the press and comes back when the Super is over, so that one sees all of him and the whole cocoon: `"camera": 3.6` in `roam` (docs/new-characters.md). 3.6 metres are ours:
 at 5 he was small in the picture, and the 1.9 of every day cut off his legs. Tried in the game on 2027-01-02 from first and from third person, standing, walking and with blasts; each time
 the view that he had before came back.
+
+## The mod
+
+`Antonio.zip` is he for other players (docs/launcher.md, "Mods"). It has what Romeo made or what was made for him: both bodies without their gloves, eleven clips, the texts and the
+pictures of the HUD. 137 MB, too large for a file in the repository, so it goes beside a release. `tools/antonio_mod.py` makes it and adds it; it needs nothing but Python.
+
+```powershell
+python -I tools\antonio_mod.py pack runtime\characters\h111 Antonio.zip
+python -I tools\antonio_mod.py add Antonio.zip --dump dump --runtime runtime
+```
+
+What is the game's is not in it, and `add` makes it from the player's copy, without running the game:
+
+| | From | Against the one made before, with the game running |
+|---|---|---|
+| The gloves in `body.osm` and `super.osm` | the mesh, the skeleton and two pictures of Wolf's | the same, but for the last bit of some normals |
+| `void.pic` | pictures of the game's Void effects | the same, byte for byte |
+| `super-blow-1.dat` to `-5.dat` | the five clips in the table above | 1 to 3 cm and mostly 0 to 3 degrees, up to 20 cm for a moment in the fastest part; not the first 0.1 s, where the recording still had the pose before |
+
+- `gloves.json` in the zip says where in each body the gloves go, so that the numbers of the pieces stay.
+- **The clips** (`tools/animations.py`) are ACL 2.0, behind a list of the bones with the parent of each. Only what these clips use is read: full turns without W, and no
+  scale. Clips of an older kind are refused and not guessed at.
+- The times (up faster, a stop after the hit) and the height of the hips are in `BLOWS`. His limbs have the lengths of his own rest pose, as in a clip of Romeo's.
+- Seen in the game on 2027-01-02 with the folder that `add` made, in the Super with three Fallen: gloves, Void and ten blows, each of which hit. The patches 202612222252 and
+  202612300408 give the same files.
+- Everything is made in `h111.new` and only then gets its name: a zip that is wrong, or a copy of the game without these files, changes nothing.
 
 ## Open
 

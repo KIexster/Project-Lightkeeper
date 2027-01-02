@@ -4,7 +4,7 @@
 use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
 use crate::game::{Game, Problem, Task};
-use crate::mods::{self, Model, Mods};
+use crate::mods::{self, Model, Mods, Who};
 use crate::prepare::{Kind, Preparer, Progress, Work};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
 use crate::settings::{has_quality, Settings, FSR3_LIMIT, LANGUAGES, QUALITIES, UPSCALERS};
@@ -105,6 +105,8 @@ pub struct Checks {
     pub refresh: u32,
     /// Makes the files that the server needs from the game; None without Python
     pub preparer: Option<Preparer>,
+    /// Adds Antonio (mods.rs); None without Python
+    pub tool: Option<Vec<std::ffi::OsString>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -117,7 +119,7 @@ pub enum Page {
 }
 
 enum Dialog {
-    RemoveMod,
+    RemoveMod(Who),
     Delete(String),
     Restore(usize),
     Note(String),
@@ -147,6 +149,7 @@ pub struct Ui<'a> {
     task: Option<Task>,
     mods: Mods,
     model: Model,
+    antonio: Model,
     /// A mod is being added
     mod_task: Option<mods::Task>,
     /// The server has what it reads from the game
@@ -195,6 +198,7 @@ impl<'a> Ui<'a> {
         system_spanish: bool,
         in_use: &'a dyn Fn() -> bool,
     ) -> Ui<'a> {
+        let tool = checks.tool.clone();
         let mut ui = Ui {
             settings,
             page: Page::Play,
@@ -204,8 +208,9 @@ impl<'a> Ui<'a> {
             game,
             parts: (game.has_apk(), game.has_data()),
             task: None,
-            mods: game.mods(),
+            mods: game.mods().with(tool),
             model: game.mods().model(),
+            antonio: game.mods().antonio_model(),
             mod_task: None,
             prepared: true,
             work: None,
@@ -397,11 +402,12 @@ impl<'a> Ui<'a> {
         }
     }
 
-    fn mod_added(&mut self, result: Result<(), mods::Problem>) {
+    fn mod_added(&mut self, result: Result<Who, mods::Problem>) {
         self.model = self.mods.model();
+        self.antonio = self.mods.antonio_model();
         let text = match result {
-            Ok(()) => {
-                self.settings.osiris = true;
+            Ok(who) => {
+                self.settings.osiris |= who == Who::Osiris;
                 return;
             }
             Err(mods::Problem::NotAMod) => {
@@ -414,6 +420,12 @@ impl<'a> Ui<'a> {
                 .tr(
                     "The model in that mod is missing or damaged. Nothing was changed.",
                     "El modelo de ese mod falta o está dañado. No se ha cambiado nada.",
+                )
+                .into(),
+            Err(mods::Problem::Game) => self
+                .tr(
+                    "He needs some parts of your own copy of the game, and they are not in it or could not be read. Nothing was changed.",
+                    "Necesita algunas partes de tu propia copia del juego, y no están o no se han podido leer. No se ha cambiado nada.",
                 )
                 .into(),
             Err(mods::Problem::Failed(e)) => format!("{} {e}", self.tr("It could not be done.", "No se ha podido hacer.")),
@@ -1391,46 +1403,63 @@ impl<'a> Ui<'a> {
         }
         y += 10.0;
         self.section(c, &mut y, self.tr("CHARACTERS", "PERSONAJES"));
-        if self.model == Model::None {
+        if (self.model, self.antonio) == (Model::None, Model::None) {
             let text = self.tr("None yet. What you import appears here.", "Ninguno todavía. Lo que importes aparece aquí.");
             c.text(Font::Body, 15.0, LIST.x, y - 4.0, MUTED, text);
             self.end(c, y + 26.0);
             return;
         }
-        let on = self.settings.osiris;
-        let opcodes = self.mods.has_opcodes();
-        let detail = if !opcodes {
-            self.tr(
-                "The server needs runtime\\opmap.json for him (tools\\opmap.py makes it).",
-                "El servidor necesita runtime\\opmap.json para él (lo hace tools\\opmap.py).",
-            )
-        } else if !self.checks.bodies {
-            self.tr(
-                "The loader that was built is older and cannot show his model: run loader\\run.ps1 once.",
-                "El port compilado es antiguo y no puede mostrar su modelo: ejecuta loader\\run.ps1 una vez.",
-            )
-        } else if on {
-            self.tr("On: he is one of the characters in the game.", "Activado: es uno de los personajes del juego.")
-        } else {
-            self.tr("Off: he is not in the game.", "Desactivado: no aparece en el juego.")
-        };
-        let top = self.row(c, &mut y, opcodes && self.checks.bodies, on, "Osiris", detail, 320.0);
-        if self.switch(c, "osiris", right, top + 6.0, on, true) {
-            self.settings.osiris = !on;
+        if self.antonio != Model::None {
+            let detail = if self.checks.bodies {
+                self.tr("He is one of the characters in the game.", "Es uno de los personajes del juego.")
+            } else {
+                self.tr(
+                    "The loader that was built is older and cannot show his model: run loader\\run.ps1 once.",
+                    "El port compilado es antiguo y no puede mostrar su modelo: ejecuta loader\\run.ps1 una vez.",
+                )
+            };
+            let top = self.row(c, &mut y, self.checks.bodies, true, "Antonio", detail, 180.0);
+            let label = self.tr("REMOVE", "QUITAR");
+            if self.corner_button(c, "remove antonio", right, top, label, !busy).0 && self.closed_game() {
+                self.dialog = Some(Dialog::RemoveMod(Who::Antonio));
+            }
         }
-        let label = self.tr("REMOVE", "QUITAR");
-        if self.corner_button(c, "remove mod", right - 56.0, top, label, !busy).0 && self.closed_game() {
-            self.dialog = Some(Dialog::RemoveMod);
+        if self.model != Model::None {
+            let on = self.settings.osiris;
+            let opcodes = self.mods.has_opcodes();
+            let detail = if !opcodes {
+                self.tr(
+                    "The server needs runtime\\opmap.json for him (tools\\opmap.py makes it).",
+                    "El servidor necesita runtime\\opmap.json para él (lo hace tools\\opmap.py).",
+                )
+            } else if !self.checks.bodies {
+                self.tr(
+                    "The loader that was built is older and cannot show his model: run loader\\run.ps1 once.",
+                    "El port compilado es antiguo y no puede mostrar su modelo: ejecuta loader\\run.ps1 una vez.",
+                )
+            } else if on {
+                self.tr("On: he is one of the characters in the game.", "Activado: es uno de los personajes del juego.")
+            } else {
+                self.tr("Off: he is not in the game.", "Desactivado: no aparece en el juego.")
+            };
+            let top = self.row(c, &mut y, opcodes && self.checks.bodies, on, "Osiris", detail, 320.0);
+            if self.switch(c, "osiris", right, top + 6.0, on, true) {
+                self.settings.osiris = !on;
+            }
+            let label = self.tr("REMOVE", "QUITAR");
+            if self.corner_button(c, "remove mod", right - 56.0, top, label, !busy).0 && self.closed_game() {
+                self.dialog = Some(Dialog::RemoveMod(Who::Osiris));
+            }
         }
         y += 8.0;
         for line in [
             self.tr(
-                "Choose him in the game, under Characters. It counts from the next time that you play.",
-                "Elígelo dentro del juego, en Personajes. Cuenta a partir de la próxima vez que juegues.",
+                "Choose them in the game, under Characters. It counts from the next time that you play.",
+                "Elígelos dentro del juego, en Personajes. Cuenta a partir de la próxima vez que juegues.",
             ),
             self.tr(
-                "Without the mod, a save where he was the chosen one starts with Wolf.",
-                "Sin el mod, una partida que lo tenga elegido empieza con Wolf.",
+                "Without the mod, a save where its character was the chosen one starts with Wolf.",
+                "Sin el mod, una partida que tenga elegido a su personaje empieza con Wolf.",
             ),
         ] {
             c.text(Font::Body, 14.5, LIST.x, y, MUTED, line);
@@ -1470,7 +1499,6 @@ impl<'a> Ui<'a> {
                 self.settings.touch = touch;
             }
         }
-
 
         // Only a link is changed here, never a real folder in dump
         let link = self.game.linked_data();
@@ -1527,10 +1555,10 @@ impl<'a> Ui<'a> {
                 .to_string(),
                 self.tr("RESTORE", "RESTAURAR"),
             ),
-            Dialog::RemoveMod => (
+            Dialog::RemoveMod(who) => (
                 self.tr("Remove this mod?", "¿Quitar este mod?"),
-                "Osiris".into(),
-                if self.model == Model::FromZip {
+                who.name().into(),
+                if (if *who == Who::Osiris { self.model } else { self.antonio }) == Model::FromZip {
                     self.tr(
                         "It is deleted from this folder. To have it again you need its .zip.",
                         "Se borra de esta carpeta. Para volver a tenerlo necesitas su .zip.",
@@ -1580,9 +1608,13 @@ impl<'a> Ui<'a> {
             match dialog {
                 Dialog::Delete(name) => self.report(self.saves.delete(&name)),
                 Dialog::Restore(n) => self.report(self.saves.restore(&self.backups[n])),
-                Dialog::RemoveMod => {
-                    let result = self.mods.remove();
+                Dialog::RemoveMod(who) => {
+                    let result = match who {
+                        Who::Osiris => self.mods.remove(),
+                        Who::Antonio => self.mods.remove_antonio(),
+                    };
                     self.model = self.mods.model();
+                    self.antonio = self.mods.antonio_model();
                     self.settings.osiris &= self.model != Model::None;
                     self.report(result)
                 }
@@ -1683,6 +1715,7 @@ mod tests {
                 bodies: true,
                 refresh: 120,
                 preparer: None,
+                tool: None,
             };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
             ui.parts = parts;
@@ -1832,6 +1865,34 @@ mod tests {
         p.click("yes");
         assert!(p.ui.model == Model::None && !dir.join("osiris/body.osm").exists());
         assert!(!p.ui.settings.osiris && !p.can("osiris"));
+    }
+
+    #[test]
+    fn antonio_is_imported_and_removed() {
+        let (_, saves) = folder("antonio");
+        let dir = crate::mods::tests::runtime("page-antonio");
+        let game = Game::new(&PathBuf::new(), &dir);
+        let mut p = Player::with(&saves, &game, (true, true), &|| false);
+        p.click("page Mods");
+        let import = |p: &mut Player, code: &str| {
+            p.ui.mods = game.mods().with(Some(crate::mods::tests::stand_in(code)));
+            p.ui.chosen(Part::Mod, crate::mods::tests::antonio(&dir));
+            while p.ui.mod_task.is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                p.draw(&[]);
+            }
+            p.draw(&[]);
+        };
+        import(&mut p, "exit 5");
+        assert!(matches!(p.ui.dialog, Some(Dialog::Note(_))) && !p.can("remove antonio"));
+        p.click("no");
+        crate::mods::tests::from_zip(&dir); // what the tool would do
+        import(&mut p, "exit 0");
+        assert!(p.ui.dialog.is_none() && !p.ui.settings.osiris && !p.can("osiris"));
+        p.picture("mods-antonio.bmp");
+        p.click("remove antonio");
+        p.click("yes");
+        assert!(p.ui.antonio == Model::None && !dir.join(r"characters\h111").exists() && !p.can("remove antonio"));
     }
 
     #[test]
@@ -2166,6 +2227,7 @@ mod tests {
             bodies: false,
             refresh: 0,
             preparer: None,
+            tool: None,
         };
         p.picture("missing.bmp");
         assert!(!p.can("play"));

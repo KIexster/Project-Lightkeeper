@@ -332,6 +332,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
             bodies,
             refresh: window::refresh(),
             preparer: python.as_ref().map(|p| Preparer::new(p, &paths.root, &paths.runtime, &paths.loader, &paths.dump)),
+            tool: python.as_ref().map(|p| mods::tool(p, &paths.root)),
         };
         let in_use = || window::game_is_open() || !port_is_free(port);
         let play = window::show(&mut settings, &saves, &paths.game(), checks, &in_use)?;
@@ -367,6 +368,11 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         log.line(&format!("mod: Osiris, model: {model:?}"));
     } else {
         command.env_remove("DRGATE_OSIRIS");
+    }
+    // The server takes him by itself if he is there
+    let antonio = paths.game().mods().antonio_model();
+    if antonio != mods::Model::None {
+        log.line(&format!("mod: Antonio, model: {antonio:?}"));
     }
     let mut server = command
         .arg("-I")

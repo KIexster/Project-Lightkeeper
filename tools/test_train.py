@@ -232,6 +232,7 @@ acts.blaze = blaze = heat.Heat(acts_of := type("A", (), {"session": team, "blaze
 team.acts = acts_of
 acts_of.blaze = blaze
 blaze.begin()
+check("everybody is warned", all(any(call[0] == "ShowTipsByMessageID" for call in one.calls) for one in team.all), True)
 begun, hot = now[0], []
 while now[0] < begun + 40:
     before = team.combat.wounds

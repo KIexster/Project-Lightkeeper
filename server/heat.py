@@ -26,7 +26,8 @@ class Heat:
 
     def begin(self):
         """acts.blaze is this by now."""
-        self.session.entity_call("ShowTipsByMessageID", self.what["message"], eid=self.session.avatar_id)
+        for one in self.session.crew.members():
+            one.entity_call("ShowTipsByMessageID", self.what["message"], eid=one.avatar_id)
         self.look()
 
     def exposed(self, one):

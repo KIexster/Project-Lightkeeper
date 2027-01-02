@@ -79,10 +79,12 @@ static own_body g_helds[BODIES], g_knife[BODIES];  // what he throws: in his han
 static float g_backs[BODIES][12];  // from the shield on the back, as the game has it, to where his own hangs
 static bool g_unseen[BODIES];  // "hidden" in shield.txt: there is none on his back, only the one that he throws
 // The swarm that closes around him when his Super begins: who has swarm.txt has one (docs/antonio.md). Its movement is in own_body.vert (nanite)
-enum { NANITE = 131072, AIR = 262144,  SWARM_ROWS = 240 * 4, SWARM_MOST = 60000 };
-typedef struct { bool there; float number, air, closed, bursts, gone, wide, high, size, bright, colour[3], second[3], share; buffer mesh; uint32_t indices, airy; } swarm;
+enum { NANITE = 131072, AIR = 262144, ON_HIM = 524288,  SWARM_ROWS = 240 * 4, AURA_ROW = 244 * 4, SWARM_MOST = 60000 };
+typedef struct { bool there; float number, air, closed, bursts, gone, wide, high, size, bright, colour[3], second[3], share, arm, aura; buffer mesh, on_him; uint32_t indices, airy, arm_indices, arm_airy; } swarm;
 static swarm g_swarms[BODIES];
 static volatile LONG g_swarm_at = -1;  // milliseconds since it began; below 0: there is none
+// While he is in his Super nanites crawl over his right arm, and the Void burns on the rest of him (ON_HIM, and aura in own_body.vert)
+static volatile LONG g_holds_at = -1, g_holds = 0;  // milliseconds since he has the body of his Super; how much of it is there, 0 to 1000: it goes in half a second
 static int g_count;
 static own_body *body(LONG place) { own_body *m = place ? &g_bodies[place - 1] : NULL; return m && m->ready ? m : NULL; }
 static LONG nth(const own_body *m) { return (LONG)(m >= g_supers && m < g_supers + BODIES ? m - g_supers : m - g_bodies); }  // whose body it is, from 0
@@ -134,10 +136,10 @@ static void read_swarm(const char *path, swarm *s) {
     FILE *f = fopen(path, "r");
     if (!f) return;
     *s = (swarm){ .there = true, .number = 30000, .air = 3000, .closed = .45f, .bursts = .88f, .gone = 1.95f, .wide = .97f, .high = 1.38f, .size = .022f, .bright = 1,
-        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .2f };
+        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .2f, .arm = 5000, .aura = 1 };
     const struct { const char *name; float *to, least, most; int n; } known[] = { { "number", &s->number, 100, SWARM_MOST, 1 }, { "air", &s->air, 0, SWARM_MOST / 4, 1 }, { "closed", &s->closed, .05f, 5, 1 }, { "bursts", &s->bursts, .1f, 10, 1 },
         { "gone", &s->gone, .2f, 12, 1 }, { "wide", &s->wide, .2f, 4, 1 }, { "high", &s->high, .2f, 4, 1 }, { "size", &s->size, .005f, .3f, 1 }, { "bright", &s->bright, 0, 5, 1 },
-        { "colour", s->colour, 0, 1, 3 }, { "second", s->second, 0, 1, 3 }, { "share", &s->share, 0, 1, 1 } };
+        { "colour", s->colour, 0, 1, 3 }, { "second", s->second, 0, 1, 3 }, { "share", &s->share, 0, 1, 1 }, { "arm", &s->arm, 0, SWARM_MOST / 4, 1 }, { "aura", &s->aura, 0, 4, 1 } };
     char line[256], name[32];
     while (fgets(line, sizeof line, f)) {
         float v[3];
@@ -314,6 +316,83 @@ static void make_swarm(swarm *s) {  // four triangles for each, long and thin; t
     s->airy = air * 6;
     s->indices = n * 12;
 }
+// What is on him: each thing starts at a point of his skin and goes along it, with the two bones that hold that point. normal: the way that it goes; bone[2],
+// bone[3] and weight[2]: where the skin looks; weight[3]: how far along the arm, from the shoulder
+static float chance(uint32_t *seed) { *seed = *seed * 1664525u + 1013904223u; return (float)(*seed >> 8) / 16777216.f; }
+static int arm_weight(const vertex *v) {
+    int sum = 0;
+    for (int j = 0; j < 4; j++) sum += v->weight[j] * (v->bone[j] == 22 || memchr(g_hand + 17, v->bone[j], sizeof g_hand - 17) != NULL);
+    return sum;
+}
+static vertex on_skin(const vertex *v, const uint32_t *t, uint32_t *seed) {  // somewhere on a triangle
+    float a = chance(seed), b = chance(seed);
+    if (a + b > 1) { a = 1 - a; b = 1 - b; }
+    const float w[3] = { 1 - a - b, a, b };
+    vertex o = v[t[w[0] >= a && w[0] >= b ? 0 : a >= b ? 1 : 2]];
+    for (int k = 0; k < 3; k++) { o.at[k] = 0; for (int i = 0; i < 3; i++) o.at[k] += w[i] * v[t[i]].at[k]; }
+    int one = 0, two = 0;
+    for (int j = 1; j < 4; j++) if (o.weight[j] > o.weight[one]) one = j;
+    for (int j = 0; j < 4; j++) if (j != one && (two == one || o.weight[j] > o.weight[two])) two = j;
+    const int sum = o.weight[one] + o.weight[two];
+    const uint8_t bones[2] = { o.bone[one], o.bone[two] }, much = (uint8_t)(sum ? o.weight[one] * 255 / sum : 255);
+    o.bone[0] = bones[0]; o.bone[1] = bones[1]; o.weight[0] = much; o.weight[1] = 255 - much;
+    o.bone[2] = (uint8_t)((o.normal[0] + 1) * 127.5f); o.bone[3] = (uint8_t)((o.normal[1] + 1) * 127.5f); o.weight[2] = (uint8_t)((o.normal[2] + 1) * 127.5f);
+    return o;
+}
+static void make_on_him(swarm *s, const own_body *m) {
+    if (!s->there || !m->ready || s->arm < 1 || !m->solid) return;
+    enum { WISPS = 160 };
+    const uint32_t crawl = (uint32_t)s->arm, glow = crawl / 8, all = m->solid / 3;
+    vertex *v = malloc(m->vertices * sizeof *v);
+    uint32_t *index = malloc((size_t)m->solid * 4), *near_ = malloc((size_t)m->vertices * 4), seed = 7, arm_points = 0;
+    float *upto = malloc((size_t)all * 8), sums[2] = { 0, 0 }, top[3] = { 1e9f, 0, 0 }, longest = .01f;  // the area so far: of the arm, then of the rest
+    if (v && index && near_ && upto) {
+        memcpy(v, m->mesh.at, m->vertices * sizeof *v);
+        memcpy(index, m->mesh.at + m->at_indices, (size_t)m->solid * 4);
+        for (uint32_t i = 0; i < m->vertices; i++) if (arm_weight(&v[i]) > 127) { near_[arm_points++] = i; if (fabsf(v[i].at[0]) < fabsf(top[0])) memcpy(top, v[i].at, sizeof top); }
+        #define FAR_(p, q) sqrtf((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]))
+        for (uint32_t i = 0; i < arm_points; i++) longest = fmaxf(longest, FAR_(v[near_[i]].at, top));
+        for (uint32_t t = 0; t < all; t++) {
+            const float *a = v[index[3 * t]].at, *b = v[index[3 * t + 1]].at, *c = v[index[3 * t + 2]].at;
+            const float x[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, y[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+            const float n[3] = { x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0] }, area = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            sums[arm_weight(&v[index[3 * t]]) <= 127] += area;
+            upto[t] = sums[0]; upto[all + t] = sums[1];
+        }
+    }
+    const uint32_t n = crawl * 12 + (glow + WISPS) * 6;
+    if (arm_points && sums[0] > 0 && sums[1] > 0 && host_buffer(&s->on_him, (VkDeviceSize)n * sizeof(vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)) {
+        vertex *o = (vertex *)s->on_him.at;
+        for (uint32_t i = 0; i < crawl + glow + WISPS; i++) {
+            const bool rest_ = i >= crawl + glow;
+            const float *sum = upto + (rest_ ? all : 0), want = chance(&seed) * sums[rest_];
+            uint32_t lo = 0, hi = all - 1;
+            while (lo < hi) { const uint32_t mid = (lo + hi) / 2; if (sum[mid] > want) hi = mid; else lo = mid + 1; }
+            vertex p = on_skin(v, index + 3 * lo, &seed);
+            float to[3] = { .05f * p.normal[0], .22f + .2f * chance(&seed), .05f * p.normal[2] };  // the Void rises from him
+            if (!rest_) {  // along the arm, and a little around it
+                const float *up = p.normal, far_ = fmaxf(FAR_(p.at, top), 1e-4f), side = (chance(&seed) - .5f) * 1.5f, step = .05f + .06f * chance(&seed);
+                float way[3], across[3], goal[3], least = 1e9f;
+                for (int k = 0; k < 3; k++) way[k] = (p.at[k] - top[k]) / far_;
+                for (int k = 0; k < 3; k++) across[k] = up[(k + 1) % 3] * way[(k + 2) % 3] - up[(k + 2) % 3] * way[(k + 1) % 3];
+                for (int k = 0; k < 3; k++) goal[k] = p.at[k] + step * (way[k] + side * across[k]);
+                for (uint32_t q = 0; q < arm_points; q++) {
+                    const float *c = v[near_[q]].at, d = FAR_(c, goal);
+                    if (d < least) { least = d; for (int k = 0; k < 3; k++) to[k] = c[k] - p.at[k]; }
+                }
+                p.weight[3] = (uint8_t)(255 * fminf(1, far_ / longest));
+            } else p.weight[3] = 0;
+            memcpy(p.normal, to, sizeof to);
+            p.picture = ON_HIM | (i < crawl ? NANITE : AIR);
+            for (int k = 0; k < (i < crawl ? 12 : 6); k++) { p.uv[0] = (float)i; p.uv[1] = (float)(k + (rest_ ? 6 : 0)); *o++ = p; }
+        }
+        s->arm_airy = (glow + WISPS) * 6;
+        s->arm_indices = crawl * 12;
+        LOGI("own body of %s: %u nanites for his arm, which is %.2f m long", m->role, crawl, longest);
+    }
+    #undef FAR_
+    free(v); free(index); free(near_); free(upto);
+}
 // A local, sampled clip and a separate rigid mesh for the right hand. Neither is required to load a body.
 static bool read_preview(own_body *m, uint32_t pictures, uint32_t *level) {
     FILE *f = fopen(m->preview_path, "rb");
@@ -424,7 +503,7 @@ static DWORD WINAPI reading(void *p) {  // each body once, when it is wanted; un
         LONG wanted[2 + BODIES] = { g_page, g_mine };
         for (int i = 0; i < BODIES; i++) wanted[2 + i] = g_wanted[i] ? i + 1 : 0;
         bool did = false;
-        for (int i = 0; i < 2 + BODIES; i++) if (wanted[i] && !tried[wanted[i] - 1]) { tried[wanted[i] - 1] = did = true; left--; settle(&g_bodies[wanted[i] - 1]); settle(&g_shields[wanted[i] - 1]); settle(&g_guns[wanted[i] - 1]); settle(&g_helds[wanted[i] - 1]); settle(&g_knife[wanted[i] - 1]); settle(&g_supers[wanted[i] - 1]); make_swarm(&g_swarms[wanted[i] - 1]); }
+        for (int i = 0; i < 2 + BODIES; i++) if (wanted[i] && !tried[wanted[i] - 1]) { tried[wanted[i] - 1] = did = true; left--; settle(&g_bodies[wanted[i] - 1]); settle(&g_shields[wanted[i] - 1]); settle(&g_guns[wanted[i] - 1]); settle(&g_helds[wanted[i] - 1]); settle(&g_knife[wanted[i] - 1]); settle(&g_supers[wanted[i] - 1]); make_swarm(&g_swarms[wanted[i] - 1]); make_on_him(&g_swarms[wanted[i] - 1], &g_supers[wanted[i] - 1]); }
         if (!did) Sleep(50);
     }
     return 0;
@@ -502,9 +581,26 @@ static void swarm_time(void) {  // it begins with super.dat, or with the Super i
     if (!began && (rises || plays >= 0)) began = now - (LONGLONG)(fmax(0, plays) * 1000);
     InterlockedExchange(&g_swarm_at, began && now - began <= long_ ? (LONG)(now - began) : -1);
 }
+static bool hidden_yet(LONG place_) {  // he changes his form inside the swarm, where nobody sees it
+    const LONG at = g_swarm_at;
+    return at >= 0 && g_swarms[place_ - 1].indices && at < g_swarms[place_ - 1].closed * 1000;
+}
+static void holds_time(void) {
+    static LONGLONG began, left;
+    const LONG place_ = g_mine;
+    const LONGLONG now = (LONGLONG)GetTickCount64();
+    if (!place_ || !g_swarms[place_ - 1].arm_indices) { InterlockedExchange(&g_holds, 0); began = left = 0; return; }
+    if (g_in_super && !hidden_yet(place_)) { if (!began || left) began = now; left = 0; }
+    else if (began && !left) left = now;
+    const LONG gone = left ? (LONG)(now - left) * 2 : 0;
+    if (gone >= 1000) began = left = 0;
+    InterlockedExchange(&g_holds_at, began ? (LONG)(now - began) : -1);
+    InterlockedExchange(&g_holds, began ? 1000 - gone : 0);
+}
 void own_body_frame(void) {
     if (!g_actors.at) return;
     swarm_time();
+    holds_time();
     if (g_frame % 8 == 0) {
         char role[NAME + 2] = "";
         FILE *f = fopen(g_preview_path, "rb");
@@ -589,7 +685,7 @@ static void vertices_back(VkCommandBuffer cb, const bound_now *b, uint32_t strea
     for (uint32_t i = 0; i < STREAMS; i++) if ((streams >> i & 1) && b->vertices[i]) VKF(CmdBindVertexBuffers)(cb, i, 1, &b->vertices[i], &b->vertices_at[i]);
     VKF(CmdBindIndexBuffer)(cb, b->indices, b->indices_at, b->type);
 }
-static float *actor(uint32_t *slot) { *slot = (uint32_t)InterlockedIncrement(&g_slot) % ACTORS; float *o = (float *)(g_actors.at + *slot * ACTOR); o[31] = 0; return o; }
+static float *actor(uint32_t *slot) { *slot = (uint32_t)InterlockedIncrement(&g_slot) % ACTORS; float *o = (float *)(g_actors.at + *slot * ACTOR); o[31] = o[AURA_ROW] = 0; return o; }
 // n solid indices, and as many as over of light from light on
 static void draw(const own_body *m, VkCommandBuffer cb, const bound_now *b, uint32_t slot, uint32_t first, uint32_t n, uint32_t light, uint32_t over, bool blade) {
     const VkDeviceSize zero = 0;
@@ -613,10 +709,6 @@ static void draw(const own_body *m, VkCommandBuffer cb, const bound_now *b, uint
     put_back(cb, b);
     vertices_back(cb, b, 1);
 }
-static bool hidden_yet(LONG place_) {  // he changes his form inside the swarm, where nobody sees it
-    const LONG at = g_swarm_at;
-    return at >= 0 && g_swarms[place_ - 1].indices && at < g_swarms[place_ - 1].closed * 1000;
-}
 static void draw_swarm(const own_body *m, const bound_now *b, uint32_t slot) {  // with the bones of the body that was just drawn
     const swarm *s = &g_swarms[nth(m)];
     const LONG at = g_swarm_at;
@@ -634,6 +726,34 @@ static void draw_swarm(const own_body *m, const bound_now *b, uint32_t slot) {  
     if (s->airy && b->l.over) {
         VKF(CmdBindPipeline)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.over);
         VKF(CmdDraw)(b->cb, s->airy, 1, s->indices, next);
+    }
+    put_back(b->cb, b);
+    vertices_back(b->cb, b, 1);
+}
+// The Void on him and the nanites of his arm, with the bones of the body that was just drawn. near_: in first person, where there are only his arms
+static void draw_on_him(const own_body *m, const bound_now *b, uint32_t slot, bool near_) {
+    const swarm *s = &g_swarms[nth(m)];
+    const float much = g_holds / 1000.f, t = g_holds_at / 1000.f;
+    const VkDeviceSize zero = 0;
+    if (much <= 0 || t < 0 || !s->arm_indices) return;
+    uint32_t next;
+    float *o = actor(&next);
+    memcpy(o, g_actors.at + slot * ACTOR, ACTOR);
+    const float rows[24] = { t, s->closed, s->bursts, s->gone, s->wide, s->high, s->size, s->bright, s->colour[0], s->colour[1], s->colour[2], 0, s->second[0], s->second[1], s->second[2], s->share,
+        s->aura * much * fminf(1, t / .6f), near_, 0, 0, t, much, 0, 0 };
+    memcpy(o + SWARM_ROWS, rows, sizeof rows);
+    VKF(CmdBindDescriptorSets)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &m->set, 0, NULL);
+    VKF(CmdBindPipeline)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.ours);
+    VKF(CmdBindVertexBuffers)(b->cb, 0, 1, &s->on_him.b, &zero);
+    VKF(CmdDraw)(b->cb, s->arm_indices, 1, 0, next);
+    if (b->l.over) {
+        VKF(CmdBindPipeline)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.over);
+        VKF(CmdDraw)(b->cb, s->arm_airy, 1, s->arm_indices, next);
+        if (s->aura > 0) {
+            VKF(CmdBindVertexBuffers)(b->cb, 0, 1, &m->mesh.b, &zero);
+            VKF(CmdBindIndexBuffer)(b->cb, m->mesh.b, m->at_indices, VK_INDEX_TYPE_UINT32);
+            VKF(CmdDrawIndexed)(b->cb, near_ ? m->arms : solid(m, g_bare_there), 1, near_ ? m->indices : 0, 0, next);
+        }
     }
     put_back(b->cb, b);
     vertices_back(b->cb, b, 1);
@@ -802,6 +922,7 @@ static bool arms(const own_body *m, const bound_now *b, uint32_t n) {
     }
     if (is == NEAR_BACK) for (int i = 0; i < 3; i++) o[19 + 4 * i] -= to[1][i] * down;
     draw(m, b->cb, b, slot, m->indices, m->arms, m->indices + m->arms, m->arms_over, false);
+    draw_on_him(m, b, slot, true);
     const own_body *his_gun = &g_guns[nth(m)];
     if (is == NEAR_OURS && his_gun->ready) {
         float *his = actor(&slot);
@@ -1306,6 +1427,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
         remember(o);
         draw(mine, b->cb, b, slot, 0, solid(mine, g_bare_there), mine->solid, mine->over, false);
         draw_swarm(mine, b, slot);
+        draw_on_him(mine, b, slot, false);
         draw_gun(mine, b, slot);
         draw_knives(mine, b, slot, true);
         if (others) draw_flights(b, slot);

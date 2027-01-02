@@ -221,10 +221,28 @@ void air() {
     around = vec4(vec3(BRIGHT * most / some), some);
     colour = vec4(light / most * some * .75, some);
 }
+// The Void that burns on him in his Super: flames that rise over the cloth, brightest where one sees it from the side. whole.x: how much; piece: where on him, and the time
+float noise3(vec3 p) { float z = floor(p.z), f = p.z - z; f *= f * (3. - 2. * f); return mix(noise(p.xy + 37.2 * z), noise(p.xy + 37.2 * (z + 1.)), f); }
+void aura() {
+    vec3 second = rows[first + 243].rgb, p = piece.xyz;
+    float t = piece.w, facing = dot(normalize(i_eye), normalize(i_normal)), side = 1. - abs(facing);
+    if (facing < -.05) discard;  // the inside of his coat: each layer would add its light
+    vec3 q = vec3(p.x * 9., p.y * 6. - 1.5 * t, p.z * 9.);
+    float n = noise3(q + 1.3 * noise3(q * .8 + vec3(0, -.6 * t, 3.))), fine = noise3(q * 2.7 + vec3(0, -1.2 * t, 0));
+    float flame = smoothstep(.54, .84, .72 * n + .38 * fine), vein = pow(1. - abs(2. * n - 1.), 26.) * smoothstep(.45, .75, fine);
+    float much = (flame * (.05 + .7 * side * side) + .16 * pow(side, 4.) + .42 * vein) * whole.x * rows[first + 244].x;
+    if (much < .004) discard;
+    vec3 light = mix(second, vec3(.8, .55, 1.), .6 * vein + .25 * flame * side);
+    float some = min(much, .9);  // not its root, as elsewhere here: what is weak would paint all of his dark coat
+    material = o_normal = distance_ = vec4(0.);
+    around = vec4(vec3(BRIGHT * 1.3 * some), some);
+    colour = vec4(light * some * .75, some);
+}
 void main() {
     if ((picture & 131072u) != 0u) { nanite(); return; }
     if ((picture & 262144u) != 0u) { air(); return; }
     if ((picture & 2048u) != 0u) { crystal(); return; }
+    if (rows[first + 244].x > 0.) { aura(); return; }
     if ((picture & 4096u) != 0u) { over(); return; }
     vec2 du = dFdx(uv), dv = dFdy(uv);
     vec3 dx = dFdx(-i_eye), dy = dFdy(-i_eye);

@@ -113,6 +113,22 @@ When his Super begins a swarm of nanites comes in rings from the ground, closes 
 Seen in the game on 2027-01-01 in third person, space 100201: it closes, he changes inside, it bursts and is gone after 2 seconds, and no script error comes of it.
 For a moment before it is closed his white coat shows through. Not tried: first person, a slow GPU.
 
+## What is on him in his Super
+
+From when he has the body of his Super until it ends, nanites crawl over his right arm and the Void burns on the rest of him. Ours too.
+
+- `swarm.txt` has two more numbers for it: `arm 5000` (how many nanites, at most 15000; 0: none of all this) and `aura 1` (how strong the Void is, 0 to 4). The colours,
+  `size` and `bright` are those of the cocoon.
+- The arm: when `super.osm` is read, `make_on_him` in `own_body.c` takes points of the skin of the arm, as many on each piece as it is large, and for each a way of 5 to 11 cm
+  along the arm to another point of it. A nanite goes that way again and again with the two bones of its point (`on_him` in `own_body.vert`), so that it stays on him however he
+  moves. They come out of the hand, go up to the shoulder, and then waves run down to the fingers: where one is they are bigger and burn. One in fourteen lets go for a moment.
+- The Void: his body drawn once more, 6 to 16 mm wider and without the right arm, as light over the rest (`aura` in `own_body.frag`): flames that rise, thin veins, and the
+  edges. Some 160 soft clouds rise from him as well. With 700 of them, and stronger, all of him was lilac and his own red lines were gone.
+- When it ends he is in his usual body at once, and both go in half a second: the nanites leave the arm.
+
+Seen in the game on 2027-01-01, standing and moving. His Super is in third person also for who plays in first person. Only the player himself sees it, as the cocoon.
+Not tried: a slow GPU.
+
 ## Open
 
 - His own skills: 2705/2708, the passive 2565 and the Super 520 with 584. They need rows, and a module for what they do.

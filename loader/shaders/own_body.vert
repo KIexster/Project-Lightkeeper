@@ -166,6 +166,48 @@ void nanite(int a) {
     o_whole = vec4(uv.y < .5, abs(uv.y - 1.) < .5, uv.y > 1.5, lining ? -e : e);  // where in the triangle; below 0: a plate
 }
 
+// What is on him while he is in his Super (draw_on_him of own_body.c; row 245: the time, and how much of it is there). at: a point of his skin, normal: the
+// way from there, with the two bones of that point; where the skin looks is in what is left of the bones and the weights. uv.y: which corner
+vec3 skinned(int a, vec3 p, float w) { vec4 v = vec4(p, w); int r = a + 8 + int(bone.x) * 3, q = a + 8 + int(bone.y) * 3; return weight.x * vec3(dot(rows[r], v), dot(rows[r + 1], v), dot(rows[r + 2], v)) + weight.y * vec3(dot(rows[q], v), dot(rows[q + 1], v), dot(rows[q + 2], v)); }
+void on_him(int a) {
+    const vec3 tip[4] = vec3[4](vec3(0, 0, 1.25), vec3(.5, 0, -.6), vec3(-.3, .42, -.6), vec3(-.3, -.42, -.6));
+    const int side[12] = int[12](0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2);
+    float t = rows[a + 245].x, much = rows[a + 245].y, id = uv.x, along = weight.w, h = chance(id + 1.), g = chance(id + 9001.), d = chance(id + 17003.), e = chance(id + 26007.);
+    bool near_ = rows[a + 244].y > .5, air = (picture & 262144u) != 0u, wisp = air && uv.y > 5.5;
+    vec3 up = normalize(vec3(bone.z, bone.w, weight.z * 255.) / 127.5 - 1.);
+    float f = fract(h + t * (wisp ? .45 + .35 * g : .55 + .9 * g)), there = sin(3.14159265 * f);
+    // Out of the hand and up the arm, and then in waves from the shoulder to the fingers
+    float come = smoothstep(0., .25, 1.6 * t - (1. - along)), wave = pow(.5 + .5 * sin(16. * along - 7. * t + 1.2 * h), 9.), loose = d > .93 ? 1. : 0.;
+    vec3 p = at + normal * f + up * (wisp ? .01 : .003 + .006 * there + .006 * wave + loose * there * (.02 + .05 * e) + (1. - much) * (.05 + .2 * e));
+    vec3 w = to_world(a, skinned(a, p, 1.)), eye = rows[a + 7].xyz - w;
+    bool unseen = near_ && (wisp || bone.x == 22u);  // right in front of the eye
+    if (air) {
+        int c = int(uv.y) % 6;
+        vec2 corner = vec2(c == 0 || c == 3 || c == 5 ? -1. : 1., c < 2 || c == 3 ? -1. : 1.);
+        if (wisp) w = to_world(a, skinned(a, at, 1.)) + normal * f;  // up, however he lies
+        eye = rows[a + 7].xyz - w;
+        vec3 look_ = normalize(eye), r = normalize(cross(vec3(0, 1, 0), look_)), top = cross(look_, r);
+        float turned = 6.2831853 * g + (e - .5) * 3. * t;
+        vec2 o = mat2(cos(turned), sin(turned), -sin(turned), cos(turned)) * corner * (unseen ? 0. : wisp ? (.05 + .09 * e) * (.6 + .8 * f) : .025 + .03 * e);
+        w += r * o.x + top * o.y;
+        gl_Position = to_screen(a, w);
+        o_normal = look_; o_eye = rows[a + 7].xyz - w; o_uv = corner;
+        o_whole = vec4(wisp ? 1. : .04 + .3 * wave, wisp ? 1. : 0., 31. * h, wisp ? 1. : 0.);
+        o_piece = vec4(there * much * (wisp ? rows[a + 244].x * .5 * smoothstep(.3, 1.2, length(eye)) : come * rows[a + 241].w), t, 0, 0);
+        return;
+    }
+    int corner = int(uv.y), k = corner % 3, n = corner / 3 * 3;
+    vec3 z = normalize(normal + up * (.25 * sin(9. * t + 40. * h) + loose * .5) + 1e-5), x = normalize(cross(up, z) + 1e-5), y = cross(z, x);
+    float size = unseen ? 0. : rows[a + 241].z * (.28 + .4 * e) * sqrt(there) * (.75 + .6 * wave) * come * much;
+    vec3 q = tip[side[corner]] * vec3(.55, .4, 1.15) * size, n_ = cross(tip[side[n + 1]] - tip[side[n]], tip[side[n + 2]] - tip[side[n]]);
+    w = to_world(a, skinned(a, p + x * q.x + y * q.y + z * q.z, 1.));
+    gl_Position = to_screen(a, w);
+    o_normal = normalize(to_world(a, skinned(a, x * n_.x + y * n_.y + z * n_.z, 0.)) - to_world(a, vec3(0)));
+    o_eye = rows[a + 7].xyz - w;
+    o_uv = vec2(clamp((e > .93 ? .7 : .02) + .85 * wave, 0., 1.4) * rows[a + 241].w, chance(id + 33013.) < .6 * rows[a + 243].w ? 1. : 0.);
+    o_whole = vec4(k == 0, k == 1, k == 2, e);
+}
+
 void main() {
     int a = gl_InstanceIndex * 256;
     float time = rows[a + 7].w - 1.;  // of the character screen; less than nothing elsewhere
@@ -175,6 +217,7 @@ void main() {
     o_lamp = vec4(rows[a + 7].xyz - to_world(a, lamp.xyz), lamp.w * (1. - smoothstep(7.05, 8.21, time)));
     if ((picture & 2048u) != 0u) { crystal(a, lamp, time); return; }
     o_whole = o_piece = vec4(0);
+    if ((picture & 524288u) != 0u) { on_him(a); return; }
     if ((picture & 393216u) != 0u) { nanite(a); return; }
     vec4 x = vec4(0), y = x, z = x;
     float collar = 0.;
@@ -185,6 +228,13 @@ void main() {
     }
     vec3 moved = at, turned = normal;
     if (time >= 0. && (picture & 512u) != 0u && collar > .5) feathers(moved, turned, time);
+    if (rows[a + 244].x > 0.) {  // the Void that burns on him: his body once more, a little wider, but not his right arm
+        float arm = 0.;
+        for (int i = 0; i < 4; i++) if (weight[i] > 0.) { uint b = bone[i]; if (b == 22u || b == 21u || b == 25u || b == 55u || b == 2u || b == 23u || b == 7u || b == 51u || b == 47u || b == 9u || b == 43u || b == 1u || b == 19u || b == 50u || b == 31u || b == 15u || b == 34u || b == 54u) arm += weight[i]; }
+        o_whole = vec4(1. - arm, 0, 0, 0);
+        o_piece = vec4(at, rows[a + 245].x);
+        moved += normal * (rows[a + 244].y > .5 ? .003 : .006 + .010 * (.5 + .5 * sin(23. * at.y - 5. * rows[a + 245].x + 9. * at.x)));
+    }
     vec4 p = vec4(moved, 1);
     vec3 w = to_world(a, vec3(dot(x, p), dot(y, p), dot(z, p)));
     gl_Position = to_screen(a, w);

@@ -12,6 +12,7 @@ TARGETS = ["RaidSeductionHitTarget", "Monster"]  # what it stops at. The prefab:
 BACK = 15.0  # seconds that an orb lies somewhere before it is back where it came from; ours. The client shows them
 SLAG = "genakurongzha"  # SunshinePrefabData: the slag of The Foundry. Its form is 10012, its bullet 581
 MIDDLE = 0.8  # metres: so near to the middle of a Shield Core it has hit it; ours
+SILENT = 10.0  # seconds without a word from who carries it: his connection is gone, and the others need it. Ours
 HIGHER = 1.0  # metres: an orb lies so much above the ground; ours
 
 
@@ -72,7 +73,10 @@ class Orb:
             self.lie((spot[0], spot[1] - HIGHER, spot[2]) if spot else self.home)
 
     def tick(self, now):
-        if now > self.until:
+        if self.own and now - self.holder.last_seen > SILENT:
+            spot = self.holder.position
+            self.lie((spot[0], spot[1] - HIGHER, spot[2]) if spot else self.home)
+        elif now > self.until:
             self.lie(self.home)
 
 

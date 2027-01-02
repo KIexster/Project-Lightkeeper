@@ -538,6 +538,9 @@ class Handlers:
             channel.setdefault("gone", {})[me] = last(channel)
         self.set_attr(eid, ["Friend_recentContacts", other], None)
 
+    def cs_Chat__ReportIsOpenVoice(self, eid, opened=0, *rest):
+        """Whether he has voice on, 0 or 1 (ChatComponent.SendVoiceData). Only a notice: who has his microphone open is known from the voice room (microphone)."""
+
     def cs_Chat__ReTryJoinRelaxationOfficialChannel(self, eid, *rest):
         self.set_map(self.avatar_id, "Chat_officialChannels", self.chat_props()["Chat_officialChannels"])
 

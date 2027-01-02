@@ -32,13 +32,25 @@ import frontlines
 import strikes
 
 
+# What a step has that only its own test plays (test_collapse.py, test_torches.py, test_coliseum.py, test_train.py, test_ginunaga.py, test_zauul.py,
+# test_njorun.py, test_monitor.py) -> what runs it (courses.Acts)
+OWN = {"remnants": "remnants", "simulation": "simulation", "charges": "power", "shells": "gun", "ginunaga": "duel", "gladsheim": "duel", "njorun": "duel",
+       "base": "simulation", "valve": "motraks", "vents": "motraks"}
+
+
+class Guids(dict):
+    """Nothing here has a number for the client (remove_entity and others look whether it has), but who asks for one gets one."""
+    def __missing__(self, eid):
+        return 1
+
+
 def player():
     session = simfight.session()
     session.log, session.entity_call = Mock(), Mock()
     session.rewards.won, session.rewards.give = Mock(), Mock()
     session.characters.equips[session.characters.role] = {}
     session.arrived = session.settled = True
-    session.space_id, session.in_space = "haven", {}
+    session.space_id, session.in_space, session.guids = "haven", {}, Guids(session.guids)
 
     def enter(dungeon, place=None, **opts):
         session.entry = opts
@@ -1392,6 +1404,11 @@ class Routes(unittest.TestCase):
                     self.assertIsNone(session.acts.materials)
                     parts.refresh()
                     self.assertFalse(parts.drops)
+            elif own := next((name for name in OWN if name in step), None):  # those fights have tests of their own
+                self.assertTrue(getattr(session.acts, OWN[own]))
+                if "hold" not in step:
+                    self.assertEqual(len(session.fight), len(step["enemies"]))
+                session.held()
             elif "code" in step:
                 for terminal in [eid for _, eid in session.acts.code.order] or list(session.acts.code.right):
                     session.acts.use(terminal)
@@ -1424,7 +1441,7 @@ class Routes(unittest.TestCase):
                 self.assertFalse(session.acts.keyed)
                 session.acts.use(session.acts.key)
                 self.assertTrue(session.acts.keyed)
-            elif "breaks" in step and session.dungeon in (210101, 300205, 300206, 300501, 300601, 300602):
+            elif "breaks" in step and session.dungeon in (210101, 300205, 300206, 300501, 300601, 300602, 300701):
                 self.assertTrue(session.acts.things)
                 session.later.reset_mock()
                 for target in list(session.acts.things):

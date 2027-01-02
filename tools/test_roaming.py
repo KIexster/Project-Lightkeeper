@@ -56,6 +56,11 @@ class Roaming(unittest.TestCase):
         made, new, form = self.rows(self.said())  # the step of our own is like that of Osiris
         self.assertEqual((new["9019005"]["FireType"], new["9019005"]["buttonEnum"]), (56, 10))
         self.assertEqual(form[roster.FORM_TABLE][0][2]["ReplaceSkills"], [BLAST, STEP])
+        # the camera: farther away, and above that of every day
+        (like, key, row), = form["SunshineData/CameraLocationData"]
+        self.assertEqual((like, key, row["TPS"]["length"], row["Priority"], row["SpecialConflictRule"]), ("103S1_STAND", "LIGHTKEEPER_901", 4.5, 3, {}))
+        self.assertEqual(form[roster.FORM_TABLE][0][2]["cameraConfig"], {"move": key, "stand": key})
+        self.assertEqual(self.rows(self.said(camera=6))[2]["SunshineData/CameraLocationData"][0][2]["TPS"]["length"], 6.0)
 
     def test_what_the_client_gets(self):
         roam = self.said(charge=1, waits=2, metres=5)["parts"]["super"]["roam"]
@@ -110,7 +115,7 @@ class Roaming(unittest.TestCase):
                 mock.patch.object(abilities.prologue, "skills", lambda ids: buttons), mock.patch.object(roster, "everybody", lambda: {"h901": said}), \
                 mock.patch.object(clips, "move", lambda session, name: moves.append(name)), \
                 mock.patch.object(clips, "drop", lambda session, name: dropped.append(name)), \
-                mock.patch.object(hotfix, "seen_from_behind", lambda on: [on]), mock.patch.object(hotfix, "send", lambda session, bodies: views.extend(bodies)):
+                mock.patch.object(hotfix, "seen_from_behind", lambda on, camera: [on] if camera == "LIGHTKEEPER_901" else []), mock.patch.object(hotfix, "send", lambda session, bodies: views.extend(bodies)):
             self.assertFalse(his.roam.press(BLAST))  # not in it
             his.enter(form)
             self.assertIsNone(his.gun)

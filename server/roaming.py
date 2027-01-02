@@ -11,9 +11,10 @@ import roster
 
 # field: (least, most, what it is if left out). seconds: how long all of it lasts. charge: until the blast is a full one, which has damage and radius; waits: how
 # long a full one can be held before it goes off by itself; tap: how much of both there is at once. blast, blink: the share of the Super that one of them
-# takes; again: seconds between two steps; metres: how far one takes him. All OURS
+# takes; again: seconds between two steps; metres: how far one takes him; camera: how many metres
+# it is behind him meanwhile, 1.9 is that of every day and 4.5 that of the Super of Gwynn. All OURS
 NUMBERS = {"seconds": (3, 60, 15), "charge": (0, 3, 0.8), "waits": (0, 5, 3), "tap": (0, 1, 0.4), "damage": (0, 5000, 900), "radius": (0.5, 30, 8),
-           "blast": (0, 1, 0.12), "blink": (0, 1, 0.05), "again": (0.2, 10, 1), "metres": (1, 12, 5.6)}
+           "blast": (0, 1, 0.12), "blink": (0, 1, 0.05), "again": (0.2, 10, 1), "metres": (1, 12, 5.6), "camera": (1.9, 12, 4.5)}
 # Pictures of the client (BaseModel), those of Ikora, who is a Voidwalker: while it gathers, the blast, and where a step begins and ends
 LOOKS = {"gathers": "e102a1_xuli", "look": "e102s1_boom", "leaves": "e102_jump_flash_before", "arrives": "e102_jump_flash_after"}
 # What takes him on: a step of our own (roster.BLANKS), or a movement that the game has, which goes as far as it likes: 2204 is the dash of Osiris in his

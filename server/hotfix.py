@@ -427,19 +427,27 @@ def picture(skill, button, icon):
         "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
 
 
-def seen_from_behind(on):
+def seen_from_behind(on, camera=None):
     """While a Super with "roam" lasts one sees him, as in the game's own ones: who plays in first person would only see arms. The client has a lock for it,
     with a name for each who wants it, and goes back to the player's own view with the last one (CameraManager.SetLockTpsMode):
         Game.CameraManager.SetLockTpsMode("lightkeeper", on)
     The weapon of the kit's own Super, such as the scythe of Gwynn, is not on his back meanwhile. It has to be in his row: without one the client makes no player.
-        Game.Player.Weapon.SetCarryWeaponVisible("lightkeeper", not on)"""
+        Game.Player.Weapon.SetCarryWeaponVisible("lightkeeper", not on)
+    camera: that of his Super (roster.camera). As soon as the movement of the cast is over the client forces the one of every day, whatever stands above it
+    (PlayerWeaponComponent.SwitchCameraNew). So that one is ours as long as it lasts, and has its own name again before the lock is gone:
+        CameraLocationDataEnum.ENUM_TPS_STAND = camera  # or "TPS_STAND"
+        Game.CamMachine.CamPlacer.Enter(camera)  # or Exit, after the other two"""
     if not (table := opnames()):
         return []
     return [function(
         table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("Game",)), ("IMPORT_NAME", "Scene.Entities.Manager.EntityManager"),
         ("IMPORT_FROM", "Game"), ("STORE_NAME", "Game"), ("POP_TOP", 0),
+        *([("LOAD_CONST", 0), ("LOAD_CONST", ("CameraLocationDataEnum",)), ("IMPORT_NAME", "Component.PlayerAvatarComponent.PlayerWeaponComponent"),
+           ("IMPORT_FROM", "CameraLocationDataEnum"), ("STORE_NAME", "names"), ("POP_TOP", 0),
+           ("LOAD_CONST", camera if on else "TPS_STAND"), ("LOAD_NAME", "names"), ("STORE_ATTR", "ENUM_TPS_STAND")] if camera else []),
         ("LOAD_NAME", "Game"), ("LOAD_ATTR", "CameraManager"), *call("SetLockTpsMode", ("LOAD_CONST", "lightkeeper"), ("LOAD_CONST", on)), ("POP_TOP", 0),
         *[("LOAD_NAME", "Game"), ("LOAD_ATTR", "Player"), ("LOAD_ATTR", "Weapon")], *call("SetCarryWeaponVisible", ("LOAD_CONST", "lightkeeper"), ("LOAD_CONST", not on)), ("POP_TOP", 0),
+        *([("LOAD_NAME", "Game"), ("LOAD_ATTR", "CamMachine"), ("LOAD_ATTR", "CamPlacer"), *call("Enter" if on else "Exit", ("LOAD_CONST", camera)), ("POP_TOP", 0)] if camera else []),
         ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
 
 

@@ -50,6 +50,7 @@ BLANKS = {"first": 9001, "second": 9002, "super": 9003, "blast": 9004, "step": 9
 # so the client aims and shoots as with any other: rows of our own like those of a hand cannon of the game (GUN_LIKE, a solar one that shoots once for each press),
 # and a form (SkillLiteTransformData) like that of another mode in which the player has a special weapon for a while (FORM_LIKE), but with a time as a Super has
 GUN_LIKE, FORM_LIKE, FORMS = "aw08b01", 10037, 90000
+CAMERAS = "SunshineData/"  # the client's tables of its cameras: where one is, which way it goes from one to the other, and how it goes
 FORM_TABLE = "SkillLite/CustomLE/SkillLiteTransformData"  # as the client has it: the server's file has no folders, and its rows are in "Data"
 # A Super with "roam" (roaming.py): a form like that of Gwynn's (2), which has empty room for two skills: the blast on the fire button and the
 # step on that of the first ability. Both are blank ones, but the step can also be a movement of the game. FireType and buttonEnum of both are those of the
@@ -374,6 +375,27 @@ def armed(said, table, skills, own):
     return made
 
 
+def camera_of(n):
+    return f"LIGHTKEEPER_{n}"
+
+
+def camera(n, metres):
+    """The camera of a Super with "roam": farther away from the press until it is over (hotfix.seen_from_behind). That of Gwynn's form (103S1_STAND) gives way
+    to the one of every day (TPS_STAND), which the lock to third person asks for. This one is above that and above those of abilities (1 and 2), and below
+    those of a death and of a finisher (4 and 5). It is as
+    far to the side of him as the one of Gwynn, and a little lower."""
+    name = camera_of(n)
+    return {
+        CAMERAS + "CameraLocationData": [("103S1_STAND", name, {
+            "ID": name, "Priority": 3, "SpecialConflictRule": {}, "Remark": name, "TPS": {
+                "Type": "TpsModePropData", "length": metres, "offset": [-0.6, 1.75, 0.0], "pitchRange": [-1.4, 1.4], "pitchRangeInAngle": [-80.2, 80.2],
+                "CorrectTargetDir": True, "EnableFollowDelay": False, "EnableFovFollowDelay": False, "enableHidePlayerRange": False}})],
+        CAMERAS + "CameraMoverData": [("1113", name, {"ID": name, "Remark": name, "LinearMover": {"CurveType": 13, "MoveTime": 0.5}})],
+        # there from wherever it is, and back to those of every day as from that of Gwynn's Super
+        CAMERAS + "CameraSwitchData": [("103S1_STAND", name, {"0_AnyLocation": name, "TPS_STAND": name}), ("TPS_STAND", "TPS_STAND", {name: "195"}),
+                                       ("FPS_STAND", "FPS_STAND", {name: "1010"})]}
+
+
 def roams(said, table, skills, own):
     """The row for a Super with "roam": the form that he has in it. own: the character's row of ReliquaryData."""
     part, n = said["parts"]["super"], number(said["id"])
@@ -382,7 +404,8 @@ def roams(said, table, skills, own):
         return {}
     his = [skills.get(str((own.get(field) or [None])[0]), {}) for field in ("activeSkill_1", "activeSkill_2")]
     gone = {one["FireType"] for one in his if "FireType" in one}, {one["buttonEnum"] for one in his if "buttonEnum" in one} - {STEP_PLACE[1]}
-    return {FORM_TABLE: [(ROAM_LIKE, FORMS + n, {
+    return {**camera(n, part["roam"]["camera"]), FORM_TABLE: [(ROAM_LIKE, FORMS + n, {
+        "cameraConfig": dict.fromkeys(("move", "stand"), camera_of(n)),
         "TransformID": FORMS + n, "TransformType": 1, "skillID": n * COPY + BLANKS["super"], "name": part["name"] or said["name"],
         "ReplaceSkills": [n * COPY + BLANKS["blast"], n * COPY + part["roam"]["step"]], "keepEnergy": part["roam"]["seconds"], "maxEnergy": 200,
         "disableSlotList": sorted({*form.get("disableSlotList", ()), *gone[0]}), "disableActionList": sorted({*form.get("disableActionList", ()), *gone[1]})})]}
@@ -452,7 +475,7 @@ def rows(table):
     return made
 
 
-NAMES = "SkillLite/SkillInfo", "SkillLiteParamData", "RoleData", "RoleFragmentData", "ReliquaryData", "RoleReliquaryCfgData", "ItemData", "WeaponData", "FixPerkData", "BaseModel", FORM_TABLE
+NAMES = "SkillLite/SkillInfo", "SkillLiteParamData", "RoleData", "RoleFragmentData", "ReliquaryData", "RoleReliquaryCfgData", "ItemData", "WeaponData", "FixPerkData", "BaseModel", FORM_TABLE, *(CAMERAS + name for name in ("CameraLocationData", "CameraSwitchData", "CameraMoverData"))
 
 
 @functools.lru_cache(None)

@@ -129,6 +129,12 @@ From when he has the body of his Super until it ends, nanites crawl over his rig
 Seen in the game on 2027-01-01, standing and moving. His Super is in third person also for who plays in first person. Only the player himself sees it, as the cocoon.
 Not tried: a slow GPU.
 
+## The camera in his Super
+
+It moves away with the press and comes back when the Super is over, so that one sees all of him and the whole cocoon: `"camera": 3.6` in `roam` (docs/new-characters.md). 3.6 metres are ours:
+at 5 he was small in the picture, and the 1.9 of every day cut off his legs. Tried in the game on 2027-01-02 from first and from third person, standing, walking and with blasts; each time
+the view that he had before came back.
+
 ## Open
 
 - His own skills: 2705/2708, the passive 2565 and the Super 520 with 584. They need rows, and a module for what they do.

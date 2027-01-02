@@ -728,7 +728,7 @@ class Abilities:
         if new["TransformID"] == DUEL:
             self.aim(True)
         if self.roam.on:
-            hotfix.send(self.session, hotfix.seen_from_behind(True))
+            hotfix.send(self.session, hotfix.seen_from_behind(True, new.get("cameraConfig", {}).get("stand")))
 
     # ---- a Super with a gun of its own (roster.armed) ----
     @property
@@ -827,7 +827,7 @@ class Abilities:
                 self.set("Slot_slotData", info(skill)["FireType"], value=None)
             self.set("Slot_slotData", SUPER_ENERGY, value=None)
             if roamed:
-                hotfix.send(self.session, hotfix.seen_from_behind(False))
+                hotfix.send(self.session, hotfix.seen_from_behind(False, old.get("cameraConfig", {}).get("stand")))
                 # the button of the step is that of an ability again: it shows the last skill that it was given
                 for skill, one in self.known.get("SkillLite_skillData", {}).items():
                     if self.place(skill) in ("activeSkill_1", "activeSkill_2"):

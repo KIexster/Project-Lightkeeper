@@ -197,7 +197,7 @@ Made for Nova Warp of Destiny 2. Tried in the game on 2027-01-01, see "Seen in t
 neither `use` nor `shots`:
 
 ```json
-"super": {"name": "Nova Warp", "roam": {"seconds": 15, "charge": 0.8, "waits": 3, "tap": 0.4, "damage": 900, "radius": 8, "blast": 0.12, "blink": 0.05, "metres": 5.6}}
+"super": {"name": "Nova Warp", "roam": {"seconds": 15, "charge": 0.8, "waits": 3, "tap": 0.4, "damage": 900, "radius": 8, "blast": 0.12, "blink": 0.05, "metres": 5.6, "camera": 4.5}}
 ```
 
 - He has a form of his own for it (number 90000 and that of the character), like that of Gwynn's Super (2): he walks, runs and jumps, and the camera is behind him. His hands are
@@ -208,6 +208,10 @@ neither `use` nor `shots`:
   they grow with the time. A full one waits for him, `waits` seconds at most, and then goes off by itself. What it takes of the Super is always the same.
 - If he makes a step meanwhile, or the time of the Super is over, it goes off as far as it has got. If he dies or goes to another place, it is gone. If the client never says that he let go,
   the server lets it go half a second after the client's own end, or at his next press.
+- **Camera**: `camera` is how many metres it is behind him (1.9 to 12), from the press until the Super is over; that of every day is at 1.9 and that of Gwynn's Super at 4.5. Three rows of our
+  own make it (`roster.camera`): `CameraLocationData` (where), `CameraMoverData` (half a second to get there) and `CameraSwitchData` (from which to which). The name in the form's `cameraConfig`
+  alone does nothing in a `roam`: with the lock to third person the client asks for `TPS_STAND`, and it does so by force once the movement of the cast is over, whatever priority the other
+  one has. So `hotfix.seen_from_behind` gives `CameraLocationDataEnum.ENUM_TPS_STAND` the name of ours as long as it lasts.
 - **Button of the first ability**: a step (9005), `metres` long, the way that the stick is pushed, or ahead if he stands. It takes 0.25 seconds, and he does not fall meanwhile. `again` is how
   many seconds lie between two. His two abilities are off meanwhile.
   It is the frame that moves Osiris in his dash (`CommonMotionFrameNew` of 2204) in a timeline of our own (`hotfix.roam_timeline`), with one speed from beginning to end instead of an

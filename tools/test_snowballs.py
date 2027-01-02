@@ -68,6 +68,18 @@ class Snow(test_pvpbots.Match):
         self.rules.clear(self.a)
         self.assertEqual((self.a.slot, list(self.a.ammo)), ("kinetic", ["kinetic"]))
 
+    def test_welcome_twice(self):
+        """He gets his own weapons back all the same, also if he had the cannon."""
+        self.begin()
+        self.rules.cannons()
+        gun, (_, spot) = next(iter(self.rules.guns.items()))
+        self.a.arrived, self.a.position = True, spot
+        self.assertTrue(self.rules.take(self.a, gun))
+        self.rules.joined(self.a)
+        self.assertEqual((self.a.slot, list(self.a.ammo)), (snowball.SLOT, [snowball.SLOT]))
+        self.rules.clear(self.a)
+        self.assertEqual((self.a.slot, list(self.a.ammo)), ("kinetic", ["kinetic"]))
+
     def test_points(self):
         self.begin()
         before = dict(self.match.game.points)

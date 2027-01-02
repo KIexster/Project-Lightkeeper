@@ -55,7 +55,8 @@ class Arsenal(medley.Rules):
         """The cannon, also for somebody who comes later."""
         # Replace only the session's loadout. The saved role and its weapons are not touched.
         uid = f"arsenal_{one.avatar_id.decode()}"
-        self.original[one] = one.equipped, one.ammo, one.slot, uid
+        self.drop(one)
+        self.original.setdefault(one, (one.equipped, one.ammo, one.slot, uid))  # he can be welcomed twice: his own ones are those of the first time
         one.others.pvp.arsenal = self
         one.equipped, one.ammo, one.slot = {"kinetic": (uid, self.cannon)}, {}, "kinetic"
         one.set_attr(one.avatar_id, ["Backpack_weaponData", uid], gate.weapon_record(uid, self.cannon, int(time.time())), gate.PROP_AMAP)

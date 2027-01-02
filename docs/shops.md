@@ -31,7 +31,8 @@ $4.99 are 300). The client gets these prices with those of the Battle Pass (`hot
 `Recharge.CheckRechargeValid(rechargeID, productID, product)`; the answer is `ShopCenter.BuyResult`. Ours: all that live gave day by day, week by
 week or level by level comes at once (the gifts of seven days, the week cards, Tree of Light's Blessing, Growth Fund, Season Treasury, the paid
 row of Hero Blessing, the Patron Bundle); of the Black Market Coins that live rolled it is the least, 1500 a day. So the pages have nothing left to
-claim. Not tried in the game yet. Missing: buying Silver itself.
+claim. Bought in the game so far: Tree of Light's Blessing, the three gifts of seven days, a week card, Growth Fund and the paid row of Hero Blessing. Missing: buying
+Silver itself (the client asks, and gets no answer).
 
 ## Journey Bundle
 

@@ -38,6 +38,7 @@ static bool g_aims;  // g_clip is a shot out of the stance
 static bool g_gathers;  // g_clip is super-charge.dat
 static clip g_gathered;  // the last one of these, and when it began: the blast comes out of the pose that it ended in
 static double g_gathered_began;
+static bool g_gathered_goes;  // it is a blow that the next one follows, and no gathering: it goes on to its end under that
 static struct { float at[3]; double when; float moves, go[2]; } g_way;  // where he was, how much of the legs is that of the game: 0 while he stands; and metres a second to his left and ahead
 static double g_began, g_ended;  // seconds; g_ended 0: it is not to stop before its end
 enum { FULL, BARE, WAITS, EMPTY };
@@ -46,6 +47,7 @@ static float g_joints[CLIP_BONES][3];  // of the clip that is still to come
 // The body as it was drawn last with a clip or with empty hands: when, whether it is just that of the game, where, the bones that the game had for it, and ours
 static struct { double when; bool same, bare; float world[12], theirs[CLIP_BONES][12], ours[CLIP_BONES][12], joints[CLIP_BONES][3]; } g_drawn;
 
+static bool is_blow(const char *name) { return !strncmp(name, "super-blow-", 11); }  // one of his right arm (server/roaming.py)
 static double seconds(void) {
     LARGE_INTEGER f, n;
     QueryPerformanceFrequency(&f); QueryPerformanceCounter(&n);
@@ -251,7 +253,7 @@ bool own_clip_pose(const char *role, float (*bones)[12], const float *world) {
         const double ended = g_ended > 0 ? g_ended - g_began : -1;
         if (g_clip.frames && g_gathers) did = gathers(&g_clip, t - g_began, ended, &on, bones) || did;
         else {
-            if (g_clip.frames && g_gathered.frames && t - g_began < FADE_IN) did = gathers(&g_gathered, t - g_gathered_began, -1, &on, bones) || did;
+            if (g_clip.frames && g_gathered.frames && t - g_began < FADE_IN) did = (g_gathered_goes ? pose : gathers)(&g_gathered, t - g_gathered_began, -1, &on, bones) || did;
             did = (g_clip.frames && pose(&g_clip, t - g_began, ended, g_aims ? &on : NULL, bones)) || did;
         }
         if (g_hold.frames && g_move[AHEAD].frames) { const float up = hovers(since, until); for (int i = 0; i < CLIP_BONES && up > 0; i++) bones[i][7] += up; }
@@ -371,6 +373,28 @@ double own_clip_plays(const char *role, const char *name) {
     const double t = seconds() - g_began, since = g_clip.frames && !(g_ended > 0) && t < (g_clip.h.frames - 1) / (double)g_clip.h.fps && !strncmp(role, g_role, NAME) && !strcmp(name, g_name) ? fmax(0, t) : -1;
     ReleaseSRWLockShared(&g_lock);
     return since;
+}
+int own_clip_blow(const char *role, double *since, double *length) {
+    AcquireSRWLockShared(&g_lock);
+    const double t = seconds() - g_began, all = g_clip.frames ? (g_clip.h.frames - 1) / (double)g_clip.h.fps : 0;
+    const int n = g_clip.frames && !(g_ended > 0) && t >= 0 && t < all && is_blow(g_name) && !strncmp(role, g_role, NAME) ? g_name[11] - '0' : 0;
+    *since = t; *length = all;
+    ReleaseSRWLockShared(&g_lock);
+    return n;
+}
+bool own_clip_blow_arm(double t, float *elbow, float *hand) {
+    enum { FOREARM = 21 };
+    AcquireSRWLockShared(&g_lock);
+    const bool ok = g_clip.frames && is_blow(g_name);
+    if (ok) {
+        const double x = fmax(0, fmin(t * g_clip.h.fps, g_clip.h.frames - 1.001));
+        const uint32_t a = (uint32_t)x;
+        float m[12];
+        frame(&g_clip, a, a + 1, (float)(x - a), FOREARM, m); joint_at(m, g_clip.h.joints[FOREARM], elbow);
+        frame(&g_clip, a, a + 1, (float)(x - a), RIGHT, m); joint_at(m, g_clip.h.joints[RIGHT], hand);
+    }
+    ReleaseSRWLockShared(&g_lock);
+    return ok;
 }
 static float apart_from(const float *bones, const uint8_t *order, float (*pose_)[12]) {  // on average, of the joints
     float sum = 0;
@@ -525,9 +549,10 @@ static void begin(const char *role, const char *name, int hands) {
     g_first = n;
     float (*old)[CLIP_BONES][12] = g_clip.frames, (*older)[CLIP_BONES][12] = g_gathered.frames;
     g_gathered.frames = NULL;
-    if (ok && g_gathers && !(g_ended > 0) && !strcmp(name, "super-shot") && !strncmp(role, g_role, NAME)) { g_gathered = g_clip; g_gathered_began = g_began; old = NULL; }
+    const bool follows = is_blow(name) && is_blow(g_name);
+    if (ok && !(g_ended > 0) && ((g_gathers && !strcmp(name, "super-shot")) || follows) && !strncmp(role, g_role, NAME)) { g_gathered_goes = follows; g_gathered = g_clip; g_gathered_began = g_began; old = NULL; }
     g_gathers = !strcmp(name, "super-charge");
-    g_clip = c; g_hands = hands; g_began = seconds(); g_ended = 0; g_aims = !strcmp(name, "super-shot") || !strcmp(name, "super-charge");
+    g_clip = c; g_hands = hands; g_began = seconds(); g_ended = 0; g_aims = !strcmp(name, "super-shot") || !strcmp(name, "super-charge") || is_blow(name);
     snprintf(g_name, sizeof g_name, "%s", name);
     snprintf(g_role, sizeof g_role, "%s", role);
     ReleaseSRWLockExclusive(&g_lock);
@@ -562,7 +587,8 @@ static void end(void) {
 }
 static const char *named(const char *s) {  // which of the files, or NULL: the name of a file is never what somebody sent
     static const char *const names[] = { "first", "second", "super", "melee", "melee-back", "melee-left", "melee-right", "first-back", "first-left", "first-right", "second-back", "second-left", "second-right", "super-shot", "super-back", "super-left", "super-right",
-        "super-charge", "super-blink", "super-blink-back", "super-blink-left", "super-blink-right" };
+        "super-charge", "super-blink", "super-blink-back", "super-blink-left", "super-blink-right",
+        "super-blow-1", "super-blow-2", "super-blow-3", "super-blow-4", "super-blow-5" };
     if (s[0] != 'h' || !isdigit((unsigned char)s[1]) || !isdigit((unsigned char)s[2]) || !isdigit((unsigned char)s[3]) || s[4] != '-' || !isdigit((unsigned char)s[5])) return NULL;
     for (s += 5; isdigit((unsigned char)*s); s++) { }
     if (!*s) return "emote";

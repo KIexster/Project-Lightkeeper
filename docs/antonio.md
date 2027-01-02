@@ -172,6 +172,28 @@ From when he has the body of his Super until it ends, nanites crawl over his rig
 Seen in the game on 2027-01-01, standing and moving. His Super is in third person also for who plays in first person. Only the player himself sees it, as the cocoon.
 Not tried: a slow GPU.
 
+## The blows of his Super
+
+Nova Warp has no blows; they are ours, asked for by Romeo. A tap of the fire button is the next of three with his right arm, and holding it is still the blast (`blows` in
+docs/new-characters.md).
+
+| | Lands after | Damage (first level) | Reach | |
+|---|---|---|---|---|
+| 1 | 0.23 s | 1500 | 5 m, 90 degrees | ahead, past his right shoulder |
+| 2 | 0.25 s | 1500 | 5 m, 160 degrees | across, from left to right |
+| 3 | 0.42 s | 3200 | 6 m, 220 degrees | from above, with a burst of the game's on the ground |
+
+- The clips are made by numbers and not recorded: key poses of the hips, the back and both hands, a smooth way between them, and arms that reach for it. They are not in the repository.
+- **The claw**: nanites leave his arm and are five talons on his hand, 1.3 metres long when the arm is out; 0.1 seconds after the blow they fly apart. `blow` in `swarm.txt` is how many
+  nanites each third of it has (1100; 0: no claw). In the talons, and as a sheet behind them, the Void of the game's own pictures (`void.pic`).
+- What it leaves in the air needs to know where the hand was. The pictures a second are too few for that in a blow of a tenth of a second, so `blow_waits` in `own_body.c` asks the clip
+  for the last 0.15 seconds (`own_clip_blow_arm`) and moves that to where the hand is now. It has the actor's rows of the bones for it, which the claw does not need.
+- `g_blow_lands` there has the seconds of `hits` a second time: who changes them in `character.json` has to change them there as well.
+
+Seen in the game on 2027-01-02, standing, with three Fallen 4 m ahead: each of six blows hit all three (18585, 18585 and 39648 with the numbers of a grown Super), they go over into each
+other, a held button still gives the blast, and the Super ended as ever. The straight one went through the middle first, where his own back hid it from the camera: now it goes past his right
+shoulder. The burst of the game's (`e103s1_out`) is seen a third of a second after it is asked for, hence its `lead`. Not tried: walking, in the air, bosses, other players, a slow GPU.
+
 ## The camera in his Super
 
 It moves away with the press and comes back when the Super is over, so that one sees all of him and the whole cocoon: `"camera": 3.6` in `roam` (docs/new-characters.md). 3.6 metres are ours:

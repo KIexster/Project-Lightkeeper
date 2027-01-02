@@ -12,6 +12,7 @@ import clips  # noqa: E402
 import hotfix  # noqa: E402
 import roaming  # noqa: E402
 import roster  # noqa: E402
+import roster_kit  # noqa: E402
 
 SKILLS = {"1": {"FireType": 51, "buttonEnum": 10}, "2": {"FireType": 50, "buttonEnum": 9}, "3": {"FireType": 3, "buttonEnum": 12},
           "256": {"FireType": 60, "buttonEnum": 4, "useEnergy": 0, "maxEnergy": 10, "cd": 1}, "2204": {"FireType": 56, "buttonEnum": 10, "useEnergy": 100, "maxEnergy": 100, "cd": 1},
@@ -194,6 +195,72 @@ class Roaming(unittest.TestCase):
             skills.until = clock[0]  # the Super is over while he holds it
             after(0.05)
             self.assertEqual((hit.pop(), his.busy), ((10.0, 100.0), False))
+
+    def test_blows(self):
+        for bad in ({}, [1], [{"what": 1}], [{"damage": "1"}], [{"hits": 0.5, "next": 0.4}], [{"look": 1}], [{"reach": float("nan")}], [{}] * 6):
+            with self.assertRaises(ValueError, msg=bad):
+                self.said(blows=bad)
+        self.assertEqual(self.said()["parts"]["super"]["roam"]["blows"], [])
+        said = self.said(charge=1, tap=0.4, damage=100, radius=10, blows=[{"damage": 10, "cost": 0.1}, {"damage": 20, "angle": 180}, {"damage": 30, "look": "boom"}])["parts"]["super"]["roam"]
+        clock, moves, hit, marked, soon, said_blasts = [100.0], [], [], [], [], []
+        foes = [types.SimpleNamespace(eid=eid, pos=pos) for eid, pos in ((b"ahead", (0, 0, 4)), (b"aside", (4, 0, 0.1)), (b"behind", (0, 0, -4)), (b"near", (0, 0, -1)), (b"far", (0, 0, 9)))]
+        skills = mock.Mock(form={"skillID": 9019003}, leaving=False, until=1000.0)
+        skills.session.position, skills.session.yaw, skills.session.spaceno = (0, 0, 0), 0.0, 1
+        kit = mock.Mock(session=skills.session)
+        kit.cone = lambda rule, all_of: roster_kit.Made.cone(kit, rule, all_of)
+        kit.near = lambda spot, radius: roster_kit.kits.Kit.near(kit, spot, radius)
+        kit.foes, kit.grown, kit.strike = lambda: foes, lambda amount, skill: amount * 2, lambda eid, amount, *more: hit.append((eid, amount))
+        kit.blast = lambda spot, radius, amount, *more: said_blasts.append(round(amount)) or []
+        skills.session.traits.kit = kit
+        his = roaming.Roam(skills)
+
+        def after(seconds):
+            for _ in range(round(seconds * 20)):
+                clock[0] += 0.05
+                for one in [one for one in soon if one[0] <= clock[0] + 1e-6]:
+                    soon.remove(one)
+                    one[1]()
+                his.tick(clock[0])
+
+        def tap():
+            his.press(BLAST)
+            his.over()
+        with mock.patch.object(roaming.Roam, "on", said), mock.patch.object(roaming.time, "monotonic", lambda: clock[0]), mock.patch.object(clips, "move", lambda session, name: moves.append(name)), \
+                mock.patch.object(clips, "drop"), mock.patch.object(roaming.threads, "mark", lambda session, who, where, seconds: marked.append(who)), \
+                mock.patch.object(roaming.timers, "later", lambda session, seconds, what: soon.append((clock[0] + seconds, what))):
+            tap()
+            self.assertEqual((moves, hit, his.busy), (["super-blow-1"], [], True))
+            tap()  # the next one waits for the first
+            self.assertEqual(moves, ["super-blow-1"])
+            after(0.3)
+            self.assertEqual((hit, marked, his.busy), ([(b"ahead", 20), (b"near", 20)], [b"ahead", b"near"], False))
+            skills.prolong.assert_called_with(-0.1)
+            after(0.5)
+            self.assertEqual((moves[-1], [who for who, _ in hit[2:]]), ("super-blow-2", [b"ahead", b"aside", b"near"]))
+            tap()
+            after(0.4)
+            self.assertEqual((moves[-1], kit.scenery.flash.call_args.args[0]), ("super-blow-3", "boom"))
+            after(0.3)
+            tap()
+            self.assertEqual(moves[-1], "super-blow-1")
+            after(3)
+            tap()  # too late for the second one
+            self.assertEqual((moves[-1], len(moves)), ("super-blow-1", 5))
+            his.clear()  # his death
+            hit.clear()
+            after(1)
+            self.assertEqual((hit, his.busy), ([], False))
+            his.press(BLAST)  # held: a blast, as without blows
+            self.assertEqual(len(moves), 5)
+            after(0.5)
+            self.assertEqual(moves[-1], "super-charge")
+            after(0.6)
+            his.over()
+            self.assertEqual(said_blasts, [200])
+            his.press(BLAST)
+            skills.until = clock[0]  # over before it was either of them
+            after(0.05)
+            self.assertEqual((his.busy, len(said_blasts)), (False, 1))
 
     def test_clips(self):
         said, there = self.said(), {"super", "super-hold", "super-charge", "super-shot", "super-blink"}

@@ -8,6 +8,10 @@ bool own_clip_pose(const char *role, float (*bones)[12], const float *world);
 void own_clip_read_other(const char *role);  // first.dat of a character whom somebody else is, once
 bool own_clip_other(const char *role, double t, float (*bones)[12]);  // his body after so many seconds of it. False, and nothing changed: he has none, or it is over
 double own_clip_holds(const char *role);  // for how many seconds he is in his Super, with the stance of super-hold.dat; below 0: he is not
+// The blow of his right arm that plays now ("blows" of a Super with "roam"), 1 to 5, for how many seconds and how long it is; 0: none. And where his elbow and his hand
+// are in it at a time, as the clip has them, for a body that looks to +Z: what the hand leaves behind it in the air is made of that
+int own_clip_blow(const char *role, double *since, double *length);
+bool own_clip_blow_arm(double t, float *elbow, float *hand);
 double own_clip_plays(const char *role, const char *name);  // for how many seconds this clip has been playing; below 0: it is not
 // First person, for a Super with a gun of its own: super-near.dat (he draws it), super-hold-near.dat, super-shot-near.dat and super-end-near.dat, made by tools/near_clip.py.
 // NEAR_OURS: the bones are those of the arms now, ahead at +Z with the eye at 0, NEAR_EYE, 0, and that of NEAR_GUN is for gun.osm. NEAR_BACK: they are the game's again,

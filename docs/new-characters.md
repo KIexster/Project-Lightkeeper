@@ -220,6 +220,11 @@ neither `use` nor `shots`:
 - `step` can also be a movement of the game with a number of ours, which goes as far as it likes: 2204 (the dash of Osiris), 217 (Voidstep of Umeko), 218 (Gwynn), 950 (Siorra) or 1895
   (Evasion of Jaren). See below why none of them was it.
 - `blast` and `blink` are the share of the Super that each of them takes, so it lasts `seconds` only if he does nothing. A blast that is gathering when the time is over still goes off.
+- `blows`: with it a **tap** of the fire button is a blow and not a small blast, one to five of them one after the other; who holds the button longer than 0.22 seconds gathers a blast as
+  before. Each is `{"hits": 0.25, "next": 0.45, "damage": 1200, "reach": 5, "angle": 110, "cost": 0.02, "look": "", "size": 1, "lead": 0}`: it lands after `hits` seconds, the next one can begin after
+  `next`, and it hits everybody in a cone of `angle` degrees and `reach` metres ahead of him, and who stands within 1.5 m in any case. `damage` grows with the Super, `cost` is its share
+  of it, and `look` is an effect of the game on the ground before him, which begins `lead` seconds before the blow lands. A tap during a blow is kept for the next one, and 0.9 seconds after one could have come he begins with the first
+  again. Who is hit has a burst of nanites at him (at most three of them). Their clips are `super-blow-1.dat` to `-5`; one goes over into the next. All of it is ours.
 - `gathers`, `look`, `leaves`, `arrives`: the effects (rows of BaseModel) while it gathers, of the blast, and where a step begins and ends. Usually those of Ikora.
 - Clips, each can be left out: `super.dat` (the cast), `super-hold.dat` (the stance), `super-charge.dat` (as long as `charge`), `super-shot.dat` (the blast), `super-blink.dat`, and for a
   step to another way `super-blink-back.dat`, `-left`, `-right`. With all four of `super-move.dat`, `super-move-back.dat`, `super-move-left.dat` and `super-move-right.dat` he has those

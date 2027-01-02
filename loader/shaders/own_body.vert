@@ -320,6 +320,117 @@ void marks(int a) {
     o_whole = vec4(much, core && id > .5 || head && (int(id) - 16) % 3 != 1 ? 0. : 1., 31. * h, core || head ? 0. : 1.);
     o_piece = vec4(there * smoothstep(.5, 1.6, length(eye - p)) * bright, t, 0, 0);
 }
+// ---- the blow of his right arm in his Super: nanites leave the arm and are a claw on it, which goes to pieces after the blow (all Ours) ----
+// bone.x: 0 and 1 the claw, with the light in its talons and, in 1, what its points leave in the air; 2 the same from the other side, and what flies off.
+// Row 240.w: which blow; 241.x: seconds since it began, .y: when it lands; 242.w: how long the claw is; 246: his hand, 247: the way that his arm points, 248: across it.
+// Row 8 on: his hand and that way in the last moments, the last one first (blow_waits in own_body.c).
+void was(int a, float s, out vec3 hand, out vec3 way) {
+    float x = clamp(s, 0., 1.) * 23.;
+    int n = min(int(x), 22);
+    hand = mix(rows[a + 8 + 2 * n].xyz, rows[a + 10 + 2 * n].xyz, x - float(n));
+    way = normalize(mix(rows[a + 9 + 2 * n].xyz, rows[a + 11 + 2 * n].xyz, x - float(n)) + 1e-5);
+}
+vec3 talon(vec3 from, vec3 z, vec3 x, vec3 y, float j, float s, float wide, float long_) {  // j: -2 to 2; s: 0 at the hand, 1 the point
+    float middle_ = 1. - .07 * j * j;
+    return from + z * (.02 + long_ * middle_ * s * (1. - .10 * s * s)) + x * j * (.034 + wide * sin(2.0 * s)) + y * (.05 * sin(3.14159265 * s) - .22 * long_ * s * s * s);
+}
+void blows(int a) {
+    const vec3 tip[4] = vec3[4](vec3(0, 0, 1.25), vec3(.5, 0, -.6), vec3(-.3, .42, -.6), vec3(-.3, -.42, -.6));
+    const int side[12] = int[12](0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2);
+    int part = int(bone.x), which = int(rows[a + 240].w + .5);
+    float t = rows[a + 240].x, age = rows[a + 241].x, lands = rows[a + 241].y, bright = rows[a + 241].w, id = uv.x, key = id + 1733. * float(part) + 91001.;
+    float h = chance(key + 1.), g = chance(key + 9001.), d = chance(key + 17003.), e = chance(key + 26007.);
+    vec3 eye = rows[a + 7].xyz, hand = rows[a + 246].xyz, z = rows[a + 247].xyz, x = normalize(rows[a + 248].xyz - z * dot(rows[a + 248].xyz, z) + 1e-5), y = cross(z, x);
+    float grows = smoothstep(0., .75 * lands, age), out_ = smoothstep(lands - .11, lands, age), gone = smoothstep(lands + .10, lands + .42, age), fire = exp(-9. * abs(age - lands));
+    float long_ = rows[a + 242].w * (.35 + .65 * out_) * grows * (which == 3 ? 1.15 : 1.), wide = (which == 1 ? .11 : which == 2 ? .17 : .15) * (.5 + .5 * out_);
+    gl_Position = vec4(0, 0, -1, 1);  // not there
+    o_uv = vec2(0); o_normal = vec3(0, 0, 1); o_eye = vec3(0);
+    if ((picture & 262144u) == 0u) {
+        float j = floor(h * 5.) - 2., s, come = smoothstep(.5 * d, .5 * d + .5, grows);
+        vec3 p, along, off;
+        float turn = 6.2831853 * g + (e - .5) * 5. * t;
+        if (d < .84) {  // a talon
+            s = pow(fract(e * 7. + .5 * t * (.4 + g)), .8);
+            p = talon(hand, z, x, y, j, s, wide, long_); along = normalize(talon(hand, z, x, y, j, s + .02, wide, long_) - p + z * 1e-4);
+            off = (x * cos(turn) + y * sin(turn)) * (.034 * pow(max(1. - s, 0.), .8) + .002);
+        } else if (d < .96) {  // around his hand and up the arm
+            s = fract(g * 13. + .35 * t); along = z;
+            p = hand + z * (.16 - .46 * s); off = (x * cos(turn) + y * sin(turn)) * (.075 + .045 * sin(3.14159265 * s) + .02 * e);
+        } else {  // loose
+            s = fract(g * 17. + .8 * t); along = normalize(z + .8 * (x * cos(turn) + y * sin(turn)));
+            p = hand + z * s * long_; off = (x * cos(turn) + y * sin(turn)) * (.12 + .22 * e);
+        }
+        vec3 begin_ = hand - z * (.05 + .25 * h) + off * .4;
+        p = mix(begin_, p + off, come);
+        vec3 blown = normalize(vec3(h, g, e) - .5 + 1e-4);
+        p += (z * (.5 + 1.1 * g) + blown * (.35 + .6 * d)) * gone * (1.4 - .4 * gone) - vec3(0, .35 * gone * gone, 0);
+        along = normalize(along + blown * 1.5 * gone + off * (d < .84 ? .8 : 2.));
+        vec3 u = normalize(cross(vec3(0, 1, 0), along) + 1e-5), v = cross(along, u);
+        float spin = 40. * h + (2. + 5. * e) * t * (d < .84 ? .2 : 1.);
+        u = u * cos(spin) + v * sin(spin); v = cross(along, u);
+        float size = rows[a + 241].z * (.75 + 1.0 * g * g) * come * (1. - gone) * (d < .84 ? 1.7 - .9 * s : 1.);
+        int corner = int(uv.y), k = corner % 3, n = corner / 3 * 3;
+        vec3 q = tip[side[corner]] * vec3(.6, .45, 1.7) * size, n_ = cross(tip[side[n + 1]] - tip[side[n]], tip[side[n + 2]] - tip[side[n]]);
+        vec3 w = p + u * q.x + v * q.y + along * q.z;
+        gl_Position = to_screen(a, w);
+        o_normal = normalize(u * n_.x + v * n_.y + along * n_.z);
+        o_eye = eye - w;
+        float wave = pow(.5 + .5 * sin(13. * s - 16. * t + j), 5.);
+        o_uv = vec2(clamp((e > .8 ? .8 : .06) + .7 * wave + .5 * fire + .5 * gone, 0., 1.4) * bright, chance(key + 33013.) < .45 ? 1. : 0.);
+        o_whole = vec4(k == 0, k == 1, k == 2, e);
+        return;
+    }
+    if (at.z > .5) {
+        float s = at.x, there, warm, sheet, across = at.y, far_;
+        vec3 p, along;
+        if (part == 0 || id > 11.5) {  // the light in the talons: a core and a wider sheet of the Void around it
+            if (id > 9.5) return;
+            float j = mod(id, 5.) - 2.;
+            p = talon(hand, z, x, y, j, s, wide, long_); along = normalize(p - talon(hand, z, x, y, j, s + .02, wide, long_) + 1e-6);
+            sheet = step(4.5, id);
+            there = smoothstep(.2, .7, grows) * (1. - gone) * smoothstep(0., .08, s) * smoothstep(0., .15, 1. - s); warm = .7 + .9 * fire;
+            vec3 look_ = eye - p;
+            vec3 w = p + normalize(cross(along, look_) + 1e-6) * across * (sheet > .5 ? .055 : .018) * (1. - .8 * s);
+            far_ = length(look_);
+            gl_Position = to_screen(a, w);
+            o_normal = look_ / max(far_, .001); o_eye = eye - w;
+            o_piece = vec4(there * bright * (sheet > .5 ? .55 : 1.2), t, s * long_, 0);
+        } else {  // what the claw leaves behind it: twelve bands from his hand to the points, each as a sheet; once for each side
+            vec3 from, way, next, then_;
+            was(a, s, from, way); was(a, s + .02, next, then_);
+            float band = (id + .5 + .5 * (part == 2 ? -across : across)) / 12., reach_ = .15 + (long_ + .1) * band;
+            vec3 w = from + way * reach_;
+            float fast = length(next + then_ * reach_ - w) / (.02 * .15);  // metres a second
+            there = pow(1. - s, 1.4) * smoothstep(0., .03, s) * smoothstep(5., 16., fast) * smoothstep(lands - .2, lands - .1, age) * (1. - smoothstep(lands + .05, lands + .25, age)) * (.25 + .75 * band) * smoothstep(.1, .6, grows);
+            warm = .35 + .8 * band * (1. - s) + .5 * fire; sheet = 1.;
+            vec3 look_ = eye - w;
+            far_ = length(look_);
+            gl_Position = to_screen(a, w);
+            o_normal = look_ / max(far_, .001); o_eye = look_;
+            o_piece = vec4(there * bright * 1.25, t, s * 2.5 + band, 0);
+        }
+        o_piece.x *= smoothstep(.3, .9, far_);
+        o_uv = vec2(across, sheet > .5 ? 0. : 1.);
+        o_whole = vec4(warm, 1., 7. * h + float(part), sheet > .5 ? .4 : .33);
+        return;
+    }
+    bool pictures = rows[a + 240].z >= 0., core = part == 0 && id < 3.;
+    vec3 from, way, p;
+    float s = fract(h + 1.1 * t * (.5 + g)), there, size;
+    was(a, part == 0 ? 0. : .8 * s, from, way);
+    if (core) { p = hand + z * (.1 + .25 * id * long_); there = grows * (1. - gone) * (.6 + .8 * fire); size = .22 + .12 * fire; }
+    else {
+        p = from + way * (.1 + (long_ + .1) * (part == 0 ? g : .35 + .65 * g)) + (vec3(h, e, d) - .5) * (.12 + .25 * s) + vec3(0, .2 * s, 0) + z * gone * .7 * g;
+        there = sin(3.14159265 * s) * grows * (1. - smoothstep(lands + .15, lands + .45, age)); size = .07 + .12 * e + .08 * out_;
+    }
+    vec3 f = normalize(eye - p), r = normalize(cross(vec3(0, 1, 0), f)), top = cross(f, r);
+    float turned = 6.2831853 * g + (e - .5) * 3. * t;
+    vec3 w = p + r * dot(vec2(cos(turned), -sin(turned)), at.xy) * size + top * dot(vec2(sin(turned), cos(turned)), at.xy) * size;
+    gl_Position = to_screen(a, w);
+    o_normal = f; o_eye = eye - w; o_uv = at.xy;
+    o_whole = vec4(core ? .7 : .5, core && id < .5 ? 0. : 1., core || !pictures ? 31. * h : floor(4. * h), core ? 0. : pictures ? 2. : 1.);
+    o_piece = vec4(there * smoothstep(.5, 1.4, length(eye - p)) * bright, t, 0, 0);
+}
 void threads(int a) {
     const vec3 tip[4] = vec3[4](vec3(0, 0, 1.25), vec3(.5, 0, -.6), vec3(-.3, .42, -.6), vec3(-.3, -.42, -.6));
     const int side[12] = int[12](0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2);
@@ -409,7 +520,7 @@ void main() {
     o_lamp = vec4(rows[a + 7].xyz - to_world(a, lamp.xyz), lamp.w * (1. - smoothstep(7.05, 8.21, time)));
     if ((picture & 2048u) != 0u) { crystal(a, lamp, time); return; }
     o_whole = o_piece = vec4(0);
-    if ((picture & 1048576u) != 0u) { if (rows[a + 240].y > .5) marks(a); else threads(a); return; }
+    if ((picture & 1048576u) != 0u) { if (rows[a + 240].y > 1.5) blows(a); else if (rows[a + 240].y > .5) marks(a); else threads(a); return; }
     if ((picture & 524288u) != 0u) { on_him(a); return; }
     if ((picture & 393216u) != 0u) { nanite(a); return; }
     vec4 x = vec4(0), y = x, z = x;

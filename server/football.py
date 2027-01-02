@@ -290,6 +290,8 @@ class Handlers:
     def cs_ReqSyncByClient(self, eid, state, *rest):
         if game := self.football.balls.get(eid):
             game.moved(state)
+        elif power := self.crew.lead.acts.power:
+            power.moved(eid, state, self)
 
     def cs_AvatarJoinPVP(self, eid, *rest):
         if self.football.match:

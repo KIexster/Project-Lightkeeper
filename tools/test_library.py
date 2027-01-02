@@ -31,8 +31,13 @@ fights = [step for step in story if step.get("enemies", [[None]])[0][0] == libra
 check("he goes on with what he had left", [(step.get("starts"), step.get("until")) for step in fights], [(None, 2 / 3), (2 / 3, 1 / 3), (1 / 3, None)])
 check("every step has a place to come back to", [number for number, step in enumerate(story) if "back" not in step], [])
 used = [key for step in story if "gathers" in step for key in step["gathers"][1]]
-check("things to use", len(used), 5)
-check("their looks", [missions.shown(script[key]).get("Status_state", 0) for key in used], [0, 1 << 20, 1 << 20, 1 << 20, 1 << 21])
+check("things to use", len(used), 6)
+check("their looks", [missions.shown(script[key]).get("Status_state", 0) for key in used], [0, 1 << 20, 0, 1 << 21, 1 << 20, 1 << 20])
+heard = [line for step in story for line in [*(line for _, line in step.get("lines", ())), *([step["chat"]] if "chat" in step else [])]]
+known = {one["id"] for one in combat.table("DialogData")["Data"].values()}
+check("the client knows every line", [line for line in heard if line not in known], [])
+check("every line of the mission once", sorted(heard), sorted(
+    one for one in known if one.startswith("SideQuest_Oldcity_") and not one.endswith(("00_Oldcityhaven", "14_Return", "15_Amy", "16_Oldcityend", "17_Ending"))))
 
 session = simfight.session()
 own, went = session.quests, []

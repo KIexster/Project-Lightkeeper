@@ -154,7 +154,7 @@ JUMPS = [("VryJKdrSQQb6yHFuzvDuom", "7yzBtFVT6ufZM32cMsiJgf", "Jvt3x2HAY5SGYjojY
 WORDS = {60030: 1, 60003: 0, 60004: 0, 60032: 2}  # the Old City Library, Ghosts, Lightbearers, Haven
 DEAD = "Qaoe3ARyrjSUwdX4FJK8xB"  # the Lightbearer whose sword it was
 TAKE, TAKE_RELIC = 138, 139  # InteractData: to get a weapon, or the sword, in this mission
-WAITS = {"picks", "both", "actors", "loads", "scene", "gun", "skill"}  # steps of the story that he has to go to: something is there for him
+WAITS = {"picks", "both", "actors", "loads", "scene", "gun", "skill", "power", "frees"}  # steps of the story that he has to go to: something is there for him
 TAKES, DRAWS, FORGETS = 1.2, 0.1, 60.0  # seconds until it is in his hands, until the film of the sword begins, and until he has it if he stands there and does not press the button
 SKIFF_COMES, SKIFF_GOES = "ShipEnterSlow45", "ShipLeaveSlow45"  # UConst.SpawnShipEnterAnim, .SpawnShipLeaveAnim, and how long they take:
 SKIFF_LOADS, SKIFF_ENTERS, SKIFF_STAYS, SKIFF_LEAVES, SKIFF_DROPS = 1.5, 4.0, 3.0, 3.8, 1.5  # seconds; the last one is of who jumps down
@@ -427,6 +427,7 @@ class Prologue:
         self.node = None  # id of the objective on screen
         self.zev, self.militia, self.sights = zev.Zev(self), militia.Militia(self), sights.Sights(self)
         self.acts = courses.Acts(self)
+        self.pads = {}  # the launch pads: key in the level script -> entity id
         self.meets = False  # he is there, and waits for Zev
         self.staged = -1  # the step whose `scene` he has seen
         self.taking, self.waits = None, False  # the thing that he is to pick up, and whether he stands there
@@ -525,6 +526,9 @@ class Prologue:
         if "take" in step:  # there is no way for him (missions.py)
             self.hole = None
             self.crew.go(*step["take"])
+            for one in self.crew.members():
+                if one.combat.dead:  # he gets up where the others are now: there may be no way from where he fell
+                    one.combat.back = step["take"]
         self.acts.time(step)
         self.place_zev(step)
         if "music" in step:
@@ -1085,7 +1089,7 @@ class Prologue:
     # ---- a mission that is made from its level script: nobody has checked whether the player gets everywhere ----
     def furnish(self):
         """The launch pads and the gates of the Vex (missions.ways), the lifts and the moving platforms."""
-        self.gates, place = {}, self.mission or self.strikes.game in (self.leviathan, self.trove) and self.dungeon
+        self.pads, self.gates, place = {}, {}, self.mission or self.strikes.game in (self.leviathan, self.trove) and self.dungeon
         things = missions.script(place) if place and place not in MISSIONS else {}
         self.platforms.furnish(things, place if things else 0)
         scripts = *(missions.names(place) if things else ()), *gate.level_scripts(self.spaceno)  # the open world has some, too
@@ -1099,7 +1103,7 @@ class Prologue:
                     **missions.ids(things, key), "targetPos": list(to), "targetDirection": yaw, "Status_state": GATE_OPEN}, at)
                 self.gates[gate_] = to, yaw
             else:
-                self.pad(things, key, at)
+                self.pads[key] = self.pad(things, key, at)
 
     def pad(self, things, key, at):
         """One of the launch pads. The client does the rest."""

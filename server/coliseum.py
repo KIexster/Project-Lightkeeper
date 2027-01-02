@@ -1,4 +1,11 @@
-"""The last fight of the strike "Coliseum" (dungeon 998501, level script `Strike5`): a War Beast in the arena of the Cabal, and its tamer.
+"""The strike "Coliseum" (dungeon 998501, level script `Strike5`): its way, and the last fight, a War Beast in the arena of the Cabal and its tamer.
+
+The way is that of the general plan, with what the client has for it besides:
+- Two of the launch pads have to be charged with power cells that one rolls into a slot (powercells.py): three cells lie before the first one, one
+  before the one to the last arena.
+- The objective of each part, and the lines of who comes along and of the commentator (game_Strike_Strike5_Strike05_part1 to 6).
+Ours: where each text and each line begins.
+
 
 Not yet compared with a video: https://www.youtube.com/watch?v=nfdtbH1aLUo What is known is from the client:
 - The commentator's lines (DialogData, game_Strike_Strike5_Strike05_part7_1 to 10) say what happens: the champion and his War Beast are welcomed,
@@ -6,6 +13,7 @@ Not yet compared with a video: https://www.youtube.com/watch?v=nfdtbH1aLUo What 
   Combat!", and each of the two falls by itself.
 - CabalTrap.OnEnterTrigger tells the server (ReqEntityEnterClientRadar) when that beast, and nobody else, steps into one of the three traps.
 - The beast has five weak spots of its own, the legs and the tail (MonsterWeakSpotData, Strike5Boss_WeakSpot_*), which are shut at first.
+- A trap draws in whom the server names as its `trapTargetID`, a beast only while it is stunned (CabalTrap._TryStart).
 - The level script names who stands on the terraces in which phase, on the left, on the right and in the middle, and a round of War Beasts.
 Ours are the numbers below: when a phase begins, how long a trap holds the beast, and that its weak spots are open just then."""
 import math
@@ -13,6 +21,7 @@ import re
 import time
 
 import combat
+import fights
 import missions
 import shields
 import walker
@@ -22,6 +31,20 @@ LINE = "game_Strike_Strike5_Strike05_part7_"
 WELCOME, BEGINS, TRAPPED, BEAST_FALLS, TAMER_FALLS, JOINS, ENDS = (LINE + str(number) for number in (1, 2, 3, 4, 5, 8, 10))
 BEAST, TAMER, CAGE = "战兽", "驯兽大师", "Strike5BOSS战牢笼模型"
 DOOR, BACK, CENTRE = "阶段复活点-7", "阶段复活点-8", "入场雷达"  # the way in; where he comes back; the middle of the arena
+TASK = "TID_ETS_Strike5_NOD.{}.Data.bbList.0.nodeDesc".format
+BREAK, FIND, CONTEST = TASK("5uyoz7wiUekZ2csjhuP8LA"), TASK("TNBhoUR5vEae2HYUm6spce"), TASK("xAhArbRP5fDd2zYtTvPg44")
+CHARGE, EXPLORE, HEAD = TASK("ov5CwwGFtcrnAWGAQUBhnV"), TASK("DqcQRf2ywGZhgNkAAVtHR2"), TASK("UhH3TDPNpXUtrpuLivV2V2")
+CHAMPION = "TID_ETS_Strike5.Boss_NOD.dpH2geAMbhfyMKEN83UZJd.Data.bbList.0.nodeDesc"  # "Defeat the defending champion."
+PART = "阶段复活点-{}".format  # where one comes back in each part. The first ones have other names
+PARTS = {PART(3): FIND, PART(5): CONTEST, PART(6): EXPLORE, PART(7): HEAD}  # what there is to do from there on
+SAID = "game_Strike_Strike5_Strike05_part{}".format
+SKY, ARENA, LAST = (f"卡巴尔喷射弹射板-{name}" for name in ("去浮空岛", "去竞技场", "去BOSS"))  # the launch pads at the end of a part
+# launch pad -> (the cells and their holders, the slot, what one hears before and when it is charged)
+CELLS = {SKY: ([("真电池球1", "Strike5推球起点1"), ("真电池球2", "Strike5推球起点2"), ("真电池球3", "Strike5推球起点3")], "Strike5推球终点1", "3_1", "3_2"),
+         LAST: ([("真电池球", "Strike5推球起点4")], "Strike5推球终点2", "6_1", None)}
+EFFECT = "充能成功特效"  # "charged": one beside each slot
+ROLLS = 420.0  # seconds, then the pad works although it is not charged. Ours
+CLOSE = 45.0  # metres between a cell and those who guard it
 SPOTS = "Strike5Boss_WeakSpot_"
 TRAP = re.compile(r"陷阱\d$")
 SHUT, OPEN = 1, 2  # Status_state (UConst.SceneEntityStatus: NOT_ACTIVE, ACTIVE) of a trap and of the cage
@@ -51,18 +74,68 @@ def enemy(things, key):
     return things[key]["PrefabID"], tuple(missions.place(things[key])), missions.turn(things, things[key])
 
 
+def nearest(things, name, spot):
+    """The thing of that name that is next to a place: some names are there twice."""
+    return min((key for key, thing in things.items() if fights.name(thing) == name), key=lambda key: math.dist(missions.place(things[key]), spot))
+
+
+def way(plan, things):
+    """The general plan up to the last arena: in the right order, with the power cells, the objectives and what one hears."""
+    keys = {}
+    for key, thing in things.items():
+        keys.setdefault(fights.name(thing), key)
+    spot = {name: tuple(missions.place(things[key])) for name, key in keys.items() if missions.place(things[key])}
+
+    def pad(steps, name):
+        return [number for number, step in enumerate(steps) if "go" in step and math.dist(step["at"], spot[name]) < 1.0]
+    steps = [dict(step) for step in plan]
+    first, *again = pad(steps, ARENA)
+    if again:  # the plan comes back from the arena into the cave before it, which no pad leads to
+        start = next(number for number in range(first + 1, again[0]) if "go" in steps[number] and math.dist(steps[number]["at"], spot[ARENA]) < 60.0)
+        steps = steps[:first] + steps[start:again[0]] + steps[first:start] + steps[again[0] + 1:]
+    for name, (cells, slot, before, line) in CELLS.items():
+        end = pad(steps, name)[0]
+        begin = max(number for number in range(end) if "back" in steps[number])
+        steps[begin]["power"] = ([(keys[cell], keys[holder]) for cell, holder in cells], keys[slot], keys[name],
+                                 (nearest(things, EFFECT, spot[slot]),), line and SAID(line))
+        fought = [number for number in range(begin, end) if "fight" in steps[number]]
+        for cell, holder in cells:
+            guards = [number for number in fought if min(math.dist(enemy[1], spot[holder]) for enemy in steps[number]["enemies"]) < CLOSE] or fought
+            closest = min(guards, key=lambda number: min(math.dist(enemy[1], spot[holder]) for enemy in steps[number]["enemies"]))
+            steps[closest + 1].setdefault("frees", []).append(keys[cell])
+        steps.insert(end, {"hold": ROLLS, "text": CHARGE, "at": spot[slot], "waves": [], "charges": True, "frees": [keys[cell] for cell, _ in cells],
+                           "lines": [(0.5, SAID(before))], "floor": spot[slot][1] - missions.FALL})
+    text, parts = BREAK, {spot[name]: task for name, task in PARTS.items()}
+    heard = {spot[PART(number)]: SAID(line) for number, line in ((5, "5_1"), (6, "4_1"))}
+    for number, step in enumerate(steps):
+        place = step["back"][0] if "back" in step else None
+        text = parts.get(place, text)
+        if step.get("go") == missions.GO:
+            step["go"] = text
+        elif "fight" in step and text == CONTEST:
+            step["fight"] = CONTEST
+        if place in heard:
+            step["lines"] = [(1.0, heard[place])]
+        for word, line in ("Colossus", "5_2"), ("Hydra", "5_3"):
+            if number and text == CONTEST and "go" in step and any(word in enemy[0] for enemy in steps[number - 1].get("enemies", ())):
+                step.setdefault("lines", [(1.0, SAID(line))])
+    steps[1]["lines"] = [(1.0, SAID("1_1"))]
+    return steps
+
+
 def story(plan, things):
     """The course of the strike (missions.plan) with this fight at its end."""
+    plan = way(plan, things)
     here = named(things)
     door = next(key for key, thing in things.items() if (thing.get("Edit") or {}).get("editName") == DOOR)
     last = next(number for number, step in enumerate(plan) if "back" in step and step["back"][0] == tuple(missions.place(things[door])))
     back = tuple(missions.place(things[here[BACK]])), math.radians(missions.turn(things, things[here[BACK]]))
     floor = back[0][1] - missions.FALL
     return plan[:last + 1] + [
-        {"go": missions.GO, "at": back[0], "range": 9, "back": back, "floor": floor},
-        {"go": missions.GO, "at": tuple(missions.place(things[here[BEAST]])), "range": 45.0, "lines": [(0.5, WELCOME)], "floor": floor,
+        {"go": HEAD, "at": back[0], "range": 9, "back": back, "floor": floor},
+        {"go": HEAD, "at": tuple(missions.place(things[here[BEAST]])), "range": 45.0, "lines": [(0.5, WELCOME)], "floor": floor,
          "sets": [(here[CAGE], SHUT), *((key, OPEN) for key in traps(things, here))]},
-        {"fight": missions.FIGHT, "enemies": [enemy(things, here[BEAST])], "arena": True, "lines": [(0.5, BEGINS)]}]
+        {"fight": CHAMPION, "enemies": [enemy(things, here[BEAST])], "arena": True, "lines": [(0.5, BEGINS)]}]
 
 
 class Arena:
@@ -73,7 +146,7 @@ class Arena:
         self.traps = traps(self.things, self.names)
         self.beast, self.tamer = session.fight[0], None
         self.phase, self.groups = 0, []  # and who has yet to come
-        self.held, self.broken = False, set()  # whether the beast is in a trap; its weak spots that are none any more
+        self.held, self.broken = None, set()  # the trap that has the beast; its weak spots that are none any more
         self.bears = {}  # how much more each of them takes
         self.closed = {}  # traps that have closed
         acts.set(self.names[CAGE], OPEN)
@@ -130,18 +203,19 @@ class Arena:
         if key is None or key in self.closed or who != self.beast or self.held or session.monsters.get(self.beast, 0) <= 0:
             return
         beast = session.enemies.find(self.beast)
-        self.closed[key], self.held, beast.dazed = True, True, time.monotonic() + HOLDS
-        self.acts.set(key, SHUT)
+        self.closed[key], self.held, beast.dazed = True, key, time.monotonic() + HOLDS
         beast.strike = []  # a blow that comes after this is an error for the client
         session.enemies.stop(beast, True)
         session.entity_call("State.HandleFromRPC", shields.DAZED, {}, eid=self.beast)
+        self.acts.set(key, {"trapTargetID": self.beast.decode()})  # after that, or the client does not draw it in
         self.show(walker.OPEN)
         session.say(TRAPPED)
         session.later(HOLDS, session.step, self.free)
         session.later(RESTS, session.step, lambda: self.closed.pop(key, None) and self.acts.set(key, OPEN))
 
     def free(self):
-        self.held = False
+        self.acts.set(self.held, {"trapTargetID": "", "Status_state": SHUT})
+        self.held = None
         if self.session.monsters.get(self.beast, 0) > 0:
             self.session.enemies.find(self.beast).dazed = 0.0
             self.session.entity_call("State.HandleFromRPC", shields.AWAKE, {}, eid=self.beast)

@@ -94,6 +94,7 @@ const char *vfs_cwd(void);
 int vfs_chdir(const char *path);
 void vfs_init(void);
 bool graphics_forgive(void);  // vfs.c
+bool patch_forgive(void);     // vfs.c
 // Synthetic files (/proc/cpuinfo…). Returns malloc'd content or NULL.
 char *vfs_synthetic(const char *android_path, size_t *len);
 

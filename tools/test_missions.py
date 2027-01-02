@@ -36,6 +36,8 @@ check("two far away from each other are two bosses", missions.staged(line, forms
 last = [step for step in missions.plan(604601) if "enemies" in step][-1]
 check("the great sword at the end of M11 comes while Zauul lives (test_lethe.py)", [one[0][-6:] for _, (one,), _ in last["wards"]] == ["Boss_A", "Boss_B"], True)
 
+# These bring their enemies while they run, as often as it takes: test_zauul.py, test_ginunaga.py and test_njorun.py look at them
+RUNNING = {"gladsheim", "ginunaga", "njorun"}
 missing = {}
 for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
     plan = missions.plan(dungeon) if dungeon not in missions.WRITTEN and dungeon not in missions.STRIKES else []
@@ -54,7 +56,7 @@ for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
         who.update(things[key]["PrefabID"] for name, key in coliseum.named(things).items() if things[key].get("PrefabID") and name.startswith(
             tuple(one for phase in coliseum.PHASES for group in phase for one in group)))
     left = {kind: number for kind, number in (collections.Counter(missions.listed(dungeon)) - who).items() if not missions.EXTRAS.search(kind)}
-    if plan and left:
+    if plan and left and not any(step.keys() & RUNNING for step in plan):
         missing[dungeon] = sum(left.values())
     check(f"{dungeon}: somebody in each fight", all(step["enemies"] for step in plan if "enemies" in step), True)
 print(f"{sum(missing.values())} enemies of the lists are missing:", missing)

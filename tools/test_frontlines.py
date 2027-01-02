@@ -34,7 +34,7 @@ def carry(session):
         session.position = things.spot
         session.frontlines.use(things.shown[session][1])
         assert things.holder is session
-        session.position = things.place(frontbatteries.SOCKET)
+        session.position = things.place(things.socket)
         session.frontlines.use(things.walls[session][2])
         assert things.holder is None
 
@@ -588,7 +588,7 @@ class Tasks(Alone):
     def test_plans_fit_their_scripts(self):
         for script, plan in fronttasks.PLANS.items():
             things, usual = steps.level(script), "Fallen" if script.startswith("JSM") else "Cabal"
-            used = [prefabs and place for step in plan for pattern in step.foes for prefabs, place in frontlines.groups(script, usual, pattern)]
+            used = [prefabs and place for step in plan for pattern in step.foes for prefabs, place in frontlines.groups(script, usual, pattern) if not step.again]
             with self.subTest(script):
                 cages = {"魔眼", "2-1掉球", "2-2掉球", *(["球补充"] if "station" in script else [])} if any(step.battery for step in plan) else ()  # only where the Servitors come
                 self.assertEqual(len(used), sum(thing["Type"] in ("Monster", "BatchSpawn") and fights.name(thing) not in cages for thing in things.values()))  # everybody comes once
@@ -602,7 +602,7 @@ class Tasks(Alone):
                     self.assertTrue(all(frontlines.groups(script, usual, pattern) for pattern in step.foes))
 
     def test_every_plan_can_be_won(self):
-        for space, number in ((100301, 10030103), (100301, 10030104), (100201, 10020102), (100201, 10020106), (100201, 10020105), (100201, 10020101), (100202, 10020203)):
+        for space, number in ((100301, 10030103), (100301, 10030104), (100201, 10020102), (100201, 10020106), (100201, 10020105), (100201, 10020101), (100202, 10020203), (100303, 10030303), (100303, 10030301)):
             with self.subTest(number):
                 self.session.spaceno = space
                 self.mine.leave()
@@ -633,14 +633,64 @@ class Tasks(Alone):
                 self.assertEqual(self.texts(), [text for text, before in zip(texts, [None, *texts]) if text != before])
                 self.assertEqual((self.aims(), self.follows), ([], 0))
 
+    def test_the_cage(self):
+        """While the Sphinx and its company live the Juggernaut is in a cage of light."""
+        self.session.spaceno = 100303
+        self.start(10030303)
+        self.wait()
+        task = self.mine.front.task
+        self.assertTrue(any("_Sphinx_" in enemy.prefab_id for enemy in self.mine.alive()))
+        _, (cage,) = task.scenery[self.session]
+        self.assertNotIn(cage, self.gone)
+        for _ in range(9):
+            if task.number:
+                break
+            self.assertFalse(any("_Colossus_" in enemy.prefab_id for enemy in self.mine.alive()))
+            self.kill()
+            self.wait()
+        self.wait()
+        self.assertIn(cage, self.gone)
+        self.assertTrue(any("_Colossus_" in enemy.prefab_id for enemy in self.mine.alive()))
+
+    def test_the_explosives(self):
+        """Each Incendior leaves one. It has to be at the tank in 25 seconds, and only there can it be shot."""
+        self.session.spaceno = 100303
+        self.start(10030301)
+        task = self.mine.front.task
+        for number in (1, 2):
+            for _ in range(20):
+                if task.number == number and task.batteries.spot:
+                    break
+                self.assertEqual(self.aims(), [])
+                self.kill()
+                self.wait()
+            things = task.batteries
+            self.session.position = things.spot
+            self.mine.use(things.shown[self.session][1])
+            self.assertIs(things.holder, self.session)
+            things.until = 0.0  # too late
+            self.wait()
+            self.assertIsNone(things.holder)
+            carry(self.session)
+            self.assertTrue(things.placed)
+            self.wait()
+            bomb, = self.aims()
+            self.assertEqual(self.made[bomb]["charid"], "o3951")
+            self.kill()
+            self.wait()
+            self.assertEqual(task.number, number)  # not before it is shot
+            self.assertTrue(self.mine.hit(bomb))
+            self.wait()
+        self.assertEqual(self.aims(), [])
+
     def test_batteries(self):
-        """A Servitor leaves one, whoever dies puts it back, and the third opens the barrier."""
+        """A Servitor leaves one, whoever dies puts it back, and the seventh opens the barrier."""
         self.session.spaceno = 100201
         self.start(10020101)
         self.wait()
         things = self.mine.front.task.batteries
         space, door, socket = things.walls[self.session]
-        self.assertEqual((self.made[door]["Status_state"], things.left, things.spot), (strikes.SHUT, 3, None))
+        self.assertEqual((self.made[door]["Status_state"], things.left, things.spot), (strikes.SHUT, 7, None))
         servitor = next(enemy for enemy in self.mine.alive() if "_Servitor_" in enemy.prefab_id)
         home = things.home
         servitor.pos = [home[0] + 3, home[1], home[2] - 3]
@@ -654,14 +704,14 @@ class Tasks(Alone):
         self.assertIsNone(things.holder)  # too far away
         self.session.position = things.spot
         self.mine.use(socket)
-        self.assertEqual(things.left, 3)  # he has none
+        self.assertEqual(things.left, 7)  # he has none
         self.mine.use(battery)
         self.assertIs(things.holder, self.session)
         self.session.combat.dead = True
         self.wait()
         self.assertIsNone(things.holder)
         self.session.combat.dead = False
-        for left in (2, 1, 0):
+        for left in range(6, -1, -1):
             for _ in range(9):
                 if things.spot:
                     break
@@ -669,7 +719,7 @@ class Tasks(Alone):
                 self.wait()
             carry(self.session)
             self.assertEqual(things.left, left)
-        self.assertEqual(self.mine.front.task.number, 2)  # the last Servitor's company
+        self.assertEqual(self.mine.front.task.number, 6)  # the last Servitor's company
         self.assertIn(battery, self.gone)
 
     def test_servitor_far_away(self):
@@ -1111,7 +1161,7 @@ class Together(Players):
             self.assertIs(b.frontlines.front.task.batteries, things)
             b.position = things.place(frontbatteries.SOCKET)
             b.frontlines.use(things.walls[b][2])
-            self.assertEqual((things.left, things.holder), (2, None))
+            self.assertEqual((things.left, things.holder), (6, None))
             self.win(b, c)
             for one in (a, b, c) if how == "far away" else (b, c):
                 self.go_away(one)

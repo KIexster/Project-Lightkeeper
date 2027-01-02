@@ -1,4 +1,4 @@
-"""The bosses of the strike "Apadana" (dungeon 300701, level script `RSS6`). Nobody has recorded them. From the client are:
+"""The bosses of the strike "Apadana" (dungeon 300701, level script `RSS6`). Not yet compared with a video: https://www.youtube.com/watch?v=oo2Y07fmtI8 From the client are:
 - Who is there (DungeonMonstersData): twelve Psions that the level script calls "keepers of the dream" and "mechanism", six around the captain
   of the guard and six on the way to the last boss, and six tentacles. The Arc and the Solar form of the boss are not in that list, so they are
   not here either, although the client has prefabs of them.

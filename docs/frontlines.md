@@ -104,7 +104,9 @@ is taken; only then does the next one begin.
 | 10020102 "Teleportation Ritual" | Hive and a Shrieker, again with the other two, three rows of crystals, the Ogres |
 | 10020106 "Summoning Ritual" | the Hive there and three rows of crystals, then the Hexguard |
 | 10020105 "Laser Lockdown" | the Servitor at the entrance, its terminal, and the lasers of the front door go out. Then a Servitor and a terminal three times: ground floor, outside, upper floor |
-| 10020101 "Research Center Break-in", 10020203 "Take the Initiative" | three times: a Servitor comes with others and leaves a battery, which has to be carried to the barrier. Then the barrier is gone, and the Captain behind it comes with his guards |
+| 10020101 "Research Center Break-in", 10020203 "Take the Initiative" | seven times: a Servitor comes, at first with others, and leaves a battery, which has to be carried to the barrier. Then the barrier is gone, and the Captain behind it comes with his guards |
+| 10030303 "Illegal Detainment" | Vex and Cabal fight around a cage of light; when they and the Sphinx are defeated the cage is gone, and the Juggernaut in it fights |
+| 10030301 "Eye for an Eye" | the guards, then twice an Incendior: his explosive goes to a tank, is shot there, and the tank bursts |
 | 10020303 "Stop the Transport" | a chase: a Captain at a device flees twice, then two Heavy Shanks guard him (below) |
 | 10020201 "Trap Removal" | a chase through mines and lasers (below) |
 
@@ -119,7 +121,14 @@ is taken; only then does the next one begin.
 - **Batteries** (`server/frontbatteries.py`): three Servitors in each of the two scripts are called "drops a ball" (`掉球魔眼`); the battery (`Strike2Ball`), its socket
   (`Strike2Transmission`) and the barrier (`EffectDoor`) are those of a strike, and so is carrying it. It lies where the Servitor died; if that is behind the barrier, high up or far off,
   where the Servitor came. Only one can carry it. If he dies, goes away or leaves the game, it lies there again.
-  Ours: that it takes all three (the scripts don't say how many), that they come one after the other, and who comes with which. Searched the web, found nothing.
+  A [video of the Break-in](https://www.youtube.com/watch?v=D0QefPeLWog) (found on 2027-01-01) shows that it takes seven, with "Barriers deactivated: 1/7" and so on
+  (`MessageData` de00006 to de00012). "Take the Initiative" has the same text and the client no other messages for it, so it is seven there, too.
+  Ours: that they come one after the other (in the video two batteries can lie there at once), who comes with which, and that the last four Servitors come alone.
+- **The explosives** of 10030301 (`server/frontfuses.py`, [video](https://www.youtube.com/watch?v=2NWIMkeyarg)): one player takes what the Incendior leaves and has 25 seconds to put it
+  down at the tank. Then it is a target, and one hit is enough. Ours: who is too late finds it where it was, who comes with the two Incendiors, and that the second one is where the script
+  has "dropping monster 1" (`掉落怪1`). Not done: the ship that brings soldiers (`SpawnShip`), and the seconds on the screen: the server counts them, whether the client shows them is not checked.
+- **The cage** of 10030303 ([video](https://www.youtube.com/watch?v=e3JI-HdeK-o)) is an effect of the level script (`罩子`). Ours: with which group the Sphinx comes, as the
+  script does not name it, and the order of the waves. Not done: the Juggernaut cannot be seen in the cage before it opens.
 - Ours: which Shrieker, Sphinx and wave comes in which step, that the rows of crystals come one after the other, and that one hit is enough. The text "Defeat the
   Hexguard conducting the ritual." of 10020106 is not used: when it was shown is not known.
 
@@ -149,21 +158,22 @@ The other tasks (those of the bosses) are not done yet.
 
 ## The bosses: what their scripts have and we do not use yet
 
-All six have the parts of their level scripts now (below). Searched the web three times for their names and for the title of
-the fight, "Cull the Leader" (2026-12-31), found nothing. The texts are in the order that they seem to have; the script does not say it, and never how much health
+All six have the parts of their level scripts now (below). Two of them are in videos: the [Devil Shank](https://www.youtube.com/watch?v=u1m2nNmid2k) and the
+[Bracus](https://www.youtube.com/watch?v=qzflwEFQHBk) (searched on 2027-01-01 for "Cull the Leader"; read from the small preview pictures, one every two and every five seconds).
+For the other four nothing was found. There the texts are in the order that they seem to have; the script does not say it, and never how much health
 he has left when something begins.
 
 All six also have four places with `赞美太阳` ("praise the sun") in their names, and five of them something hidden: "Draw the Sword..." in 10020161, "Admire the Crystal" in the
 others but 10030307. What it was for is not known.
 
 **The Devil Shank** (10020207, `server/frontboss.py`): its texts are five parts: the boss, his Servitors, the boss, his Servitors, the boss. While three Servitors live nothing
-hurts him, and a beam goes from each to him. Ours: that the Servitors come at 70 % and at 35 % of his health, numbers 1 to 3 first and then 4 to 6 (the script numbers them and
+hurts him, and a beam goes from each to him. The video shows the same, and his bar stands at 66 % and at 33 % meanwhile: two thirds and one third. Ours: numbers 1 to 3 first and then 4 to 6 (the script numbers them and
 the beams alike), that he goes to the left and then to the right meanwhile ("to the left", "to the right" in the script), and which helpers come when. Not done: the four
 guerrillas with their ways, the two skiffs, and the way for a retreat.
 
 **Gur'om, the Towering** (10030261, `server/frontboss.py`, `server/frontbombs.py`): the boss, a shield generator, the boss, the other generator, the boss. While the generator
 stands nothing hurts him. Two soldiers come who are in the script by themselves; where the first of them dies lies a bomb ("Pick Up Bomb"), the slag of the strikes, and thrown at
-the generator it breaks that. Shots do nothing to it. Ours: 70 % and 35 %, that these soldiers have the bomb (the script puts both bombs at the generators, and nothing says who
+the generator it breaks that. Shots do nothing to it. Ours: two thirds and one third as with the Devil Shank, that these soldiers have the bomb (the script puts both bombs at the generators, and nothing says who
 brings them), that everybody has a bomb of his own, the model of the generator (the script names none; it is that of the overload stabilizer, at which slag is thrown in a strike),
 which groups come when, and that he goes to the generator that protects him, over the points of the script there. Not done: the explosion of a generator, the lamps and projections.
 
@@ -175,7 +185,7 @@ cells), the cage that brings cells, and the two skiffs.
 
 **Urusius, Overloaded Terminus** (10030161, `server/frontboss.py`, `server/frontcannons.py`): the boss, three of his nodes, the boss, the other five, the boss. While nodes stand nothing hurts him.
 Two Minotaurs come, and when the first of them dies an Arc Cranium lies where he came from: where he dies can be inside a rock, as in a game. Its ray breaks the nodes, and nothing else does: the script gives them one skill that counts (`effectSkillList` 210023), and that
-is the one of the Cranium. Beams go from him to the five, as the script says; for the three it has none. Ours: 70 % and 35 %, that the Minotaurs have the Cranium (as in the Nexus, and in Terminal Overload in *Destiny 2*, which has three nodes, too:
+is the one of the Cranium. Beams go from him to the five, as the script says; for the three it has none. Ours: two thirds and one third as with the Devil Shank, that the Minotaurs have the Cranium (as in the Nexus, and in Terminal Overload in *Destiny 2*, which has three nodes, too:
 [Shacknews](https://www.shacknews.com/article/134967/destiny-2-terminal-overload); by his name nothing was found on 2027-01-01), that
 everybody has one of his own, eight hits for a node (as for a lens in the Nexus), which groups come when, that the second pair comes at the "transit" point of the script (`bb-中转`) near him and not 65 m away, and
 the model of a node: that of the Vex puzzle in the same place, because a node breaks with the effect of that puzzle. Not done: the snipers' places, and the cage with his name, which holds three Goblins.
@@ -186,11 +196,11 @@ an ability with the sword in hand does not do it. He does not count as an enemy 
 held, which groups come when, that one blow is enough and that everybody has swords of his own. Not done: the pillar of light in the air, and the trigger with two seconds in the middle of the swords.
 Searched on 2027-01-01 for his name with the Front Lines: found nothing.
 
-**The Bracus** (10030307, `server/frontboss.py`, `server/frontcharges.py`): the boss; a keg beside his device, which has to be shot; the boss; four Decurions; the boss. Where a Decurion came from lies a bomb
+**The Bracus** (10030307, `server/frontboss.py`, `server/frontcharges.py`): first a keg beside his device, which has to be shot, and he is not there yet; then the boss; at half of his health four Decurions; the boss until he is dead (video: about 0:05, 0:50, 3:05, 3:40). Where a Decurion came from lies a bomb
 when he is dead. Carried into the container of one of the four devices (`s4804`, "shield breaker" in the model table) it sets that off: a warning, then an explosion (`ExplodeArea`: the client plays `warnEffect`
 as long as `explodeDelay` says, and `explodeEffect` when `active` changes). If the Bracus stands there at that moment his shield is gone. He goes from one device to the next, over the points of the script.
-Ours: 70 % and 35 %, three seconds of warning, nine metres, eight seconds at each device, that everybody has bombs of his own and that one is there again when it was for nothing, which groups come when, and the
-looks of keg (`s4404`), bomb (`o3951`) and explosion (`me20847`). Not done: the ship that brings enemies (`SpawnShip`). Searched on 2027-01-01 for his name with the Front Lines: found nothing.
+Ours: three seconds of warning, nine metres, eight seconds at each device, that everybody has bombs of his own and that one is there again when it was for nothing, which groups come when, and the
+looks of keg (`s4404`), bomb (`o3951`) and explosion (`me20847`). Not done: the ship that brings enemies (`SpawnShip`).
 
 **Beams** (`server/frontbeams.py`): a `LinkEffectMgrEntity` names two things by their keys. The client waits until both are there and takes the beam away when one of them dies
 (`LinkEffectMgrEntity.UseWaitAttachDataSet`, `_OnEntityInDeathState`), so the server only says that there is one, and gives enemies the key that they have in the script.

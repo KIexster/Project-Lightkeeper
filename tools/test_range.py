@@ -10,6 +10,7 @@ import simfight  # noqa: E402
 from simfight import check, clock, done  # noqa: E402
 import enemies  # noqa: E402
 import hotfix  # noqa: E402
+import prologue  # noqa: E402
 import training  # noqa: E402
 
 DREG = "Common_Fallen_Dreg_Pistol_Normal"
@@ -27,6 +28,9 @@ real, hotfix.rows = hotfix.rows, keep
 training.for_client()
 hotfix.rows = real
 hotfix.opnames = lambda: {"opnames": {}, "caches": {}}  # as with runtime/opmap.json
+hotfix.range_panel_again = lambda: ["the panel"]
+told = []
+hotfix.send = lambda session, bodies, eid=None: told.extend(bodies)
 CONSOLE = b"C" * 16, "InteractEntity", {}, (0.0, 0.0, 0.0)
 
 
@@ -96,6 +100,7 @@ check("it is closed: they come below the console again", (s.training.fights, s.g
 before = list(s.training.switches)
 s.training.told(training.PAGE_CLOSED)
 check("another page is closed: nothing", list(s.training.switches) == before, True)
+check("the display is opened again each time, if it is gone", told == ["the panel"] * 2, True)
 press(s, training.REST)
 check("once more changes nothing", (s.training.fights, lines(s)) == (False, ["Offensive Enemies", "Passive Enemies (Active)"]), True)
 s.combat.shots = 0
@@ -117,6 +122,24 @@ check("they shoot again", s.combat.shots > 0, True)
 hotfix.opnames = lambda: None
 check("without opmap.json they are lines that the client has", [s.training.line(kind) for kind in (training.WAKE, training.REST)] == [1008, 1009], True)
 check("and nothing is sent", training.for_client() == [], True)
+
+# ---- what counts is what the numbers on the screen say ----
+for endless in (True, False):
+    s = hall()
+    s.hints, s.counted, s.enemy_dies = [], [], lambda *args: None
+    s.entity_call = lambda method, *args, **kwargs: s.hints.extend(line[2] for line in args[0]) if method == "Behavior.ShowDamageHintList" else None
+    s.training.dealt = lambda amount, how, place: s.counted.append(amount)
+    s.training.choose({101: {0: DREG}}, endless=endless)
+    eid = s.training.groups[0].members[0].eid
+    hit, full = {prologue.KEY_HIT_POS: [0.0, 0.0, 0.0]}, s.full[eid]
+    s.damage(eid, hit, full / 4, how="aw01a09")
+    catch, s.shields.catch = s.shields.catch, lambda eid, amount, how, hit, element=None: (amount * 0.75, {prologue.shields.KEY_CAUGHT: amount * 0.25})
+    s.damage(eid, hit, full / 4, how="aw01a09")
+    s.shields.catch = catch
+    check(f"each hit, with what a shield caught, {endless}", [round(one / full, 6) for one in s.counted] == [0.25, 0.25], True)
+    s.damage(eid, hit, full * 3, how="aw01a09")
+    check(f"the last one: all of it only if nobody dies, {endless}", round(s.counted[-1] / full, 4), 3.0 if endless else 0.5625)
+    check(f"and that is what he sees, {endless}", endless is False or [round(one, 3) for one in s.hints] == [round(one, 3) for one in s.counted], True)
 
 # ---- nobody dies there ----
 s = hall()

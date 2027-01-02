@@ -194,6 +194,9 @@ if hotfix.opnames():
     windows = hotfix.range_windows()
     check("the page of the training computer closes its windows, at Esc and when it goes",
           [b"InputFuncExitUI" in one for one in windows] == [True, False], True)
+    check("the damage panel: Esc does not close it, and it comes back; History has the mouse",
+          ([name.encode() in one for one, (_, _, name, _) in zip(hotfix.range_panel_stays(), hotfix.RANGE_SWITCHES)],
+           hotfix.RANGE_PANEL.encode() in hotfix.range_panel_again()[0]) == ([True, True], True), True)
     check("all of them, each time", all(name.encode() in one for name in hotfix.RANGE_WINDOWS for one in windows), True)
 else:
     print("no runtime/opmap.json: the changes for the client were not made")

@@ -61,6 +61,17 @@ there any more) and `RequestResetMonster` (the same enemies again). When the pla
 Each field is a change of its own (`set_attr`). A finished count is followed by an empty one at once, and the client puts the finished one into its
 history. An empty list is sent with oper 1; with the oper of a map the client does not find the entry, and each change is an error report.
 
+A hit counts as the number on the screen shows it, with what a shield caught. An enemy that can die gives no more than the health it had left; one with
+unlimited health gives all of it, also of the hit that fills its bar again (ours, as what a shield caught: in the recording nobody had such enemies).
+The client shows the total rounded up, and divides it by the seconds since the first hit, also while he does nothing.
+
+The display (`ShootingRangeDataUIProxy`) is opened by the data entity, once, when the player comes in. It is in the client's list of open pages, so Esc
+closed it when the mouse was free (Alt held), and it stayed away. `hotfix.range_panel_stays` takes that from it, and `hotfix.range_panel_again` opens it
+once more if it is gone when a page is closed. Its window History now frees the mouse while it is open, and Esc closes it.
+
+The bar at the top is there from the first choice on: Reset Combatants (`RequestResetMonster`), Clear Combatants (`RequestClearMonster`), Change Combatant
+(the page of the console) and Invite Teammates, which says that there are none. FIRETEAM says "No Team Data" to somebody alone. Both are the client's.
+
 **They fight back (ours).** The client knows no such setting. The console has two more lines, always both: `Offensive Enemies` and `Passive Enemies`.
 The one that holds says `(Active)`. The texts are rows of our own in `InteractData`, sent at the login (`training.for_client`); without
 `runtime/opmap.json` the lines are `Start Test` and `End Test`, which the client has. Each line is a thing of its own in the place of the console, and

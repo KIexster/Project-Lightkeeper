@@ -1712,7 +1712,7 @@ class Prologue:
                 if self.strikes.cordon:
                     amount = self.cordon.taken(monster, amount, blast)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
-            whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
+            whole = amount + (caught := shown.pop(shields.KEY_CAUGHT, 0.0))
             if whole > 0 and camps.of(enemy):
                 enemy.by.add(self)
             if whole > 0 and hasattr(enemy, "helped"):
@@ -1722,7 +1722,7 @@ class Prologue:
             left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
             amount = max(0.0, hp - left)  # some bosses stop at a certain health: that is no kill
             self.strikes.dealt(enemy, min(hp, amount))
-            self.training.dealt(self.training.cost(monster, hp, amount), how, hit.get(KEY_HIT_POS))
+            self.training.dealt(self.training.cost(monster, hp, amount, caught, whole + shown.get(shields.KEY_BURST, 0.0)), how, hit.get(KEY_HIT_POS))
             if hit and how is not None:
                 self.feats.dealt(monster, min(hp, amount), weak, how, math.dist(self.position, enemy.pos), blast)
             if not self.beginner:

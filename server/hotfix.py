@@ -330,6 +330,50 @@ def range_windows():
             replace(table, page, page, "OnUIHide", made("hide", "old", []), package)]
 
 
+RANGE_PANEL = "ShootingRangeDataUIProxy"  # the damage, and the bar at the top
+
+
+RANGE_SWITCHES = (("GUIProxy.ClanUIProxy", RANGE_PANEL, "CAN_EXIT_CURSOR_CTRL", False),
+                  ("GUIView.ClanUI", "PopShootingRangeDataUI", "TEMP_SHOW_CURSOR", True))
+
+
+def range_panel_stays():
+    """Two switches of the client for its windows, which those of the Training Ground do not set (on a phone they do not matter).
+    The damage panel is in the list of open pages, above the main screen. With the mouse free (Alt held) Esc closes what is at the top of that
+    list, so the panel was gone, and the client opens it only when one comes in. And the window of its button History left the mouse to the
+    camera as soon as Alt was let go: nothing in it could be clicked, and Esc opened the settings. Now the mouse is free while it is open, and
+    Esc closes it."""
+    if not (table := opnames()):
+        return []
+    return [function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", (module,)),
+                     ("IMPORT_NAME", f"NewGUI.{package}"), ("IMPORT_FROM", module), ("STORE_NAME", "module"), ("POP_TOP", 0),
+                     ("LOAD_CONST", value), ("LOAD_NAME", "module"), ("LOAD_ATTR", module), ("STORE_ATTR", switch),
+                     ("LOAD_CONST", None), ("RETURN_VALUE", 0)) for package, module, switch, value in RANGE_SWITCHES]
+
+
+def range_panel_again():
+    """If that panel is closed all the same while one is there, it comes back, as WorldGuildRangeDataEntity opens it:
+
+        place, panel = Game.Space.GetDataEntity(), Game.ProxyMgr.GetProxy("ShootingRangeDataUIProxy", True)
+        if getattr(place, "_InitLevelChanged", None) and not panel.IsOpen():
+            panel.RequestOpenUI()
+            place._UpdateGuildRangeTaskUI()  # the numbers
+            place._InitLevelChanged()  # the bar"""
+    if not (table := opnames()):
+        return []
+    return [function(
+        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("Game",)), ("IMPORT_NAME", "Scene.Entities.Manager.EntityManager"),
+        ("IMPORT_FROM", "Game"), ("STORE_NAME", "Game"), ("POP_TOP", 0),
+        ("LOAD_NAME", "Game"), ("LOAD_ATTR", "Space"), *call("GetDataEntity"), ("STORE_NAME", "place"),
+        ("LOAD_NAME", "Game"), ("LOAD_ATTR", "ProxyMgr"), *call("GetProxy", ("LOAD_CONST", RANGE_PANEL), ("LOAD_CONST", True)), ("STORE_NAME", "panel"),
+        ("PUSH_NULL", 0), ("LOAD_NAME", "getattr"), ("LOAD_NAME", "place"), ("LOAD_CONST", "_InitLevelChanged"), ("LOAD_CONST", None),
+        ("PRECALL", 3), ("CALL", 3), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("LOAD_NAME", "panel"), *call("IsOpen"), ("POP_JUMP_FORWARD_IF_TRUE", "end"),
+        ("LOAD_NAME", "panel"), *call("RequestOpenUI"), ("POP_TOP", 0),
+        ("LOAD_NAME", "place"), *call("_UpdateGuildRangeTaskUI"), ("POP_TOP", 0), ("LOAD_NAME", "place"), *call("_InitLevelChanged"), ("POP_TOP", 0),
+        "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
+
+
 AIM = 7  # UConst.UIEnum.AIM
 
 

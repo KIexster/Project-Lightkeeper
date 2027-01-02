@@ -177,7 +177,10 @@ class Training:
 
     def told(self, command):
         """What the client does. Its page is open after the console was chosen; the lines are left alone until it is closed."""
-        if command == PAGE_CLOSED and self.stale:
+        if command != PAGE_CLOSED or not self.data:
+            return
+        hotfix.send(self.session, hotfix.range_panel_again())
+        if self.stale:
             self.write()
 
     def write(self):
@@ -310,9 +313,10 @@ class Training:
         the water."""
         return self.session.full[eid] if hp <= 0 and eid in self.endless else hp
 
-    def cost(self, eid, hp, amount):
-        """How much of a hit counts: no more than an enemy had left, unless he never dies."""
-        return amount if eid in self.endless and amount < math.inf else min(hp, amount)
+    def cost(self, eid, hp, amount, caught=0.0, whole=0.0):
+        """How much of a hit counts: what his shield caught, and no more than he had left. If he never dies, all of it, as the numbers on the
+        screen say."""
+        return whole if eid in self.endless and amount < whole < math.inf else caught + min(hp, amount)
 
     def tick(self, now):
         if not self.data:

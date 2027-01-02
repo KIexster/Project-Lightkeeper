@@ -18,6 +18,7 @@
 
 enum { MAGIC = 0x3143574f, MOST_FRAMES = 1800, NAME = 4 };  // "OWC1"
 #define FADE_IN .20
+#define BLOW_IN .12  // a blow comes faster
 #define FADE_OUT .25
 typedef struct { uint32_t magic, frames, fps; float joints[CLIP_BONES][3]; } header;  // where the joints are at rest
 typedef struct { header h; float (*frames)[CLIP_BONES][12]; } clip;
@@ -99,9 +100,10 @@ static void between(const float *a, const float *b, float w, const float *rest, 
 static bool fresh(void) { return g_drawn.when > 0 && seconds() - g_drawn.when < .1; }
 static float ease(double t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return (float)(t * t * (3 - 2 * t)); }
 // How much of the clip there is at a time, 0 to 1: it comes, and goes before its end or when it was ended
+static double comes_in(void) { return is_blow(g_name) ? BLOW_IN : FADE_IN; }
 static float share(double t, double length, double ended) {
     if (t < 0 || t >= length) return 0;
-    const double in = ease(t / FADE_IN), out = ease((length - t) / FADE_OUT), end = ended < 0 ? 1 : ease((ended + FADE_OUT - t) / FADE_OUT);
+    const double in = ease(t / comes_in()), out = ease((length - t) / FADE_OUT), end = ended < 0 ? 1 : ease((ended + FADE_OUT - t) / FADE_OUT);
     return (float)(in < out ? in < end ? in : end : out < end ? out : end);
 }
 static bool moved(const float *joint) { return joint[0] || joint[1] || joint[2]; }  // the clip has this bone
@@ -253,7 +255,7 @@ bool own_clip_pose(const char *role, float (*bones)[12], const float *world) {
         const double ended = g_ended > 0 ? g_ended - g_began : -1;
         if (g_clip.frames && g_gathers) did = gathers(&g_clip, t - g_began, ended, &on, bones) || did;
         else {
-            if (g_clip.frames && g_gathered.frames && t - g_began < FADE_IN) did = (g_gathered_goes ? pose : gathers)(&g_gathered, t - g_gathered_began, -1, &on, bones) || did;
+            if (g_clip.frames && g_gathered.frames && t - g_began < comes_in()) did = (g_gathered_goes ? pose : gathers)(&g_gathered, t - g_gathered_began, -1, &on, bones) || did;
             did = (g_clip.frames && pose(&g_clip, t - g_began, ended, g_aims ? &on : NULL, bones)) || did;
         }
         if (g_hold.frames && g_move[AHEAD].frames) { const float up = hovers(since, until); for (int i = 0; i < CLIP_BONES && up > 0; i++) bones[i][7] += up; }

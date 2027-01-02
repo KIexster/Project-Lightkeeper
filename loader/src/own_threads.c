@@ -27,16 +27,19 @@ static void said(const char *s, double now) {  // all that the emulator says, wi
     bool still[2][THREADS] = { { false } };
     if (sscanf(s, "%4[h0-9]", role) != 1 || strlen(role) != 4) role[0] = 0;
     AcquireSRWLockExclusive(&g_lock);
-    for (s = role[0] ? strchr(s, '\n') : NULL; s; s = strchr(s + 1, '\n')) {
+    // First those that are there already, so that what is no longer said makes room for what is new: with all places taken, a second mark on the same three would be lost
+    for (int new_ = 0; new_ < 2; new_++) {
+    for (const char *l = role[0] ? strchr(s, '\n') : NULL; l; l = strchr(l + 1, '\n')) {
         long long id;
         int kind;
         float to[3];
         char line[96];
-        snprintf(line, sizeof line, "%.*s", (int)strcspn(s + 1, "\n"), s + 1);
+        snprintf(line, sizeof line, "%.*s", (int)strcspn(l + 1, "\n"), l + 1);
         if (sscanf(line, "%lld %f %f %f %d", &id, &to[0], &to[1], &to[2], &kind) != 5 || kind < 0 || kind > 1 || !isfinite(to[0]) || !isfinite(to[1]) || !isfinite(to[2])) continue;
         thread *g_threads = g_all[kind];
         int at = -1;
         for (int i = 0; i < THREADS; i++) if (g_threads[i].there && g_threads[i].id == id) at = i;
+        if (at < 0 && !new_) continue;
         for (int i = 0; i < THREADS && at < 0; i++) if (!g_threads[i].there) at = i;
         for (int i = 0; i < THREADS && at < 0; i++) if (g_threads[i].ended > 0) at = i;  // one that goes makes room
         if (at < 0) continue;
@@ -46,6 +49,7 @@ static void said(const char *s, double now) {  // all that the emulator says, wi
         still[kind][at] = true;
     }
     for (int k = 0; k < 2; k++) for (int i = 0; i < THREADS; i++) if (g_all[k][i].there && !still[k][i] && !(g_all[k][i].ended > 0)) g_all[k][i].ended = now;
+    }
     if (role[0]) memcpy(g_role, role, sizeof g_role);
     ReleaseSRWLockExclusive(&g_lock);
 }

@@ -142,7 +142,7 @@ static void read_swarm(const char *path, swarm *s) {
     FILE *f = fopen(path, "r");
     if (!f) return;
     *s = (swarm){ .there = true, .number = 30000, .air = 3000, .closed = .45f, .bursts = .88f, .gone = 1.95f, .wide = .97f, .high = 1.38f, .size = .022f, .bright = 1,
-        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .2f, .arm = 5000, .aura = 1, .thread = 260, .mark = 420, .bracer = 1, .blow = 1100 };
+        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .2f, .arm = 5000, .aura = 1, .thread = 260, .mark = 420, .bracer = 1, .blow = 1500 };
     const struct { const char *name; float *to, least, most; int n; } known[] = { { "number", &s->number, 100, SWARM_MOST, 1 }, { "air", &s->air, 0, SWARM_MOST / 4, 1 }, { "closed", &s->closed, .05f, 5, 1 }, { "bursts", &s->bursts, .1f, 10, 1 },
         { "gone", &s->gone, .2f, 12, 1 }, { "wide", &s->wide, .2f, 4, 1 }, { "high", &s->high, .2f, 4, 1 }, { "size", &s->size, .005f, .3f, 1 }, { "bright", &s->bright, 0, 5, 1 },
         { "colour", s->colour, 0, 1, 3 }, { "second", s->second, 0, 1, 3 }, { "share", &s->share, 0, 1, 1 }, { "arm", &s->arm, 0, SWARM_MOST / 4, 1 }, { "aura", &s->aura, 0, 4, 1 }, { "thread", &s->thread, 0, 2000, 1 }, { "mark", &s->mark, 0, 2000, 1 }, { "bracer", &s->bracer, 0, 4, 1 }, { "blow", &s->blow, 0, 4000, 1 } };
@@ -896,9 +896,12 @@ static _Thread_local struct { VkCommandBuffer cb; LONG frame; uint32_t slot[3]; 
 // The claw of his blow (blows in own_body.vert). The rows of the bones are of no use to it, so they have where his hand and the point of the claw were, the last
 // of them first: as the clip has it at those times, moved to where his hand is now. So it is as round with few pictures a second as with many
 enum { BLOW = 2, PAST = 24, FOREARM = 21, RIGHT_ARM = 25 };
-#define PAST_SECONDS .11
-#define CLAW 1.3f  // metres from his hand to its point
-static const float g_blow_lands[5] = { .34f, .33f, .34f, .33f, .33f };  // seconds: when the arm is out, in the clips that docs/antonio.md is about; as "hits" in character.json
+#define PAST_SECONDS .10
+#define PAST_ENDS .05  // seconds after the blow: then the last moments stay as they are, and with them the scratches in the air
+#define CLAW 1.1f  // metres from his hand to its point
+static const float g_blow_lands[5] = { .24f, .24f, .20f, .23f, .27f };  // seconds: when the arm is out, in the clips that docs/antonio.md is about; as "hits" in character.json
+static struct { double at; int which; } g_struck[4];  // his last blows, when they landed: what they leave on an enemy (threads_wait)
+static unsigned g_strikes;
 static bool blow_waits(const own_body *m, const swarm *s, uint32_t slot) {
     double since, length;
     const int which = s->blow_indices ? own_clip_blow(m->role, &since, &length) : 0;
@@ -919,7 +922,7 @@ static bool blow_waits(const own_body *m, const swarm *s, uint32_t slot) {
     if (!(len > .01f)) return false;
     for (int n = 0; n < PAST; n++) {
         float was[2][3], way[3], l = 0;
-        own_clip_blow_arm(fmax(0, since - n * PAST_SECONDS / (PAST - 1)), was[0], was[1]);
+        own_clip_blow_arm(fmax(0, fmin(since, g_blow_lands[which - 1] + PAST_ENDS) - n * PAST_SECONDS / (PAST - 1)), was[0], was[1]);
         for (int i = 0; i < 3; i++) { way[i] = was[1][i] - was[0][i]; l += way[i] * way[i]; }
         l = fmaxf(sqrtf(l), .01f);
         for (int i = 0; i < 3; i++) {
@@ -944,6 +947,16 @@ static bool blow_waits(const own_body *m, const swarm *s, uint32_t slot) {
         for (int k = 0; k < 3; k++) more[8 + i] += o[16 + 4 * i + k] * (palm[4 * k] * -.36f + palm[4 * k + 1] * .68f + palm[4 * k + 2] * -.64f);
     }
     more[3] = (float)length;
+    // The talons stand side by side across the way that the arm swings, or they would not tear: that is what its way before the blow and at it are both square to
+    float arm[2][2][3], way[2][3], across[3];
+    for (int k = 0; k < 2; k++) {
+        own_clip_blow_arm(fmax(0, lands - (k ? -.005 : .045)), arm[k][0], arm[k][1]);
+        for (int i = 0; i < 3; i++) way[k][i] = arm[k][1][i] - arm[k][0][i];
+    }
+    for (int i = 0; i < 3; i++) across[i] = way[0][(i + 1) % 3] * way[1][(i + 2) % 3] - way[0][(i + 2) % 3] * way[1][(i + 1) % 3];
+    for (int i = 0; i < 3; i++) { more[12 + i] = 0; for (int k = 0; k < 3; k++) more[12 + i] += o[16 + 4 * i + k] * across[k]; }
+    const double landed = GetTickCount64() / 1000. - since + lands;
+    if (since >= lands && fabs(landed - g_struck[g_strikes % 4].at) > .15) { g_strikes++; g_struck[g_strikes % 4].at = landed; g_struck[g_strikes % 4].which = which; }
     return true;
 }
 static void threads_wait(const own_body *m, const bound_now *b, uint32_t slot) {
@@ -962,6 +975,8 @@ static void threads_wait(const own_body *m, const bound_now *b, uint32_t slot) {
         memcpy(o + SWARM_ROWS + 6 * 4, to, sizeof to);
         memcpy(o + SWARM_ROWS + 9 * 4, age, sizeof age);
         memcpy(o + SWARM_ROWS + 10 * 4, gone, sizeof gone);
+        if (kind == THREAD_MARKS) for (int who = 0; who < THREADS; who++) for (int n = 0; n < 4; n++)  // from a blow: then the claw has torn him
+            if (g_struck[n].which && fabs(GetTickCount64() / 1000. - age[who] - g_struck[n].at) < .2) o[SWARM_ROWS + 11 * 4 + who] = (float)g_struck[n].which;
         any = true;
     }
     if ((g_wait.there[BLOW] = blow_waits(m, s, slot))) any = true;

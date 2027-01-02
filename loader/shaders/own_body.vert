@@ -253,6 +253,7 @@ void marks(int a) {
     vec3 eye = rows[a + 7].xyz, chest = end.xyz;
     t += 2. * float(who);
     float stays = 1. - smoothstep(0., 1., gone), fire = exp(-6. * age);
+    int torn = int(rows[a + 251][who] + .5);  // by which blow of his claw, if by one
     if ((picture & 262144u) == 0u) {
         vec3 p = flies(h, g, d, e, t, age) * (1. + .9 * gone * gone) + vec3(0, .7 * gone * gone, 0);
         vec3 next = flies(h, g, d, e, t + .02, age + .02) * (1. + .9 * gone * gone) + vec3(0, .7 * gone * gone, 0);
@@ -271,6 +272,24 @@ void marks(int a) {
         o_eye = eye - w;
         o_uv = vec2(clamp((fract(g * 53.) > .45 ? 1. : .15) + .5 * wave + 1.1 * fire, 0., 1.4) * bright, chance(key + 33013.) < rows[a + 243].w ? 1. : 0.);
         o_whole = vec4(k == 0, k == 1, k == 2, e);
+        return;
+    }
+    if (torn > 0 && at.z > .5 && (id < 1.5 || id > 7.5)) {  // the claw has torn him: four scratches over his chest as the blow went, each a light and its core, in the place of the wave and the sparks
+        const float lean[6] = float[6](0., .30, -.62, .70, -.12, -1.15);  // how the blow went, seen from behind him: 0 level, more is down to the left
+        int n = id < 1.5 ? int(id) : int(id) - 6;  // 0 to 9
+        if (n > 7) return;
+        bool core_ = n < 4;
+        float j = float(n & 3) - 1.5, s = at.x, c = cos(lean[torn]), q = sin(lean[torn]), side_ = torn == 2 || torn == 5 ? 1. : -1.;
+        vec3 f = normalize(eye - chest), r = normalize(cross(vec3(0, 1, 0), f)), up = cross(f, r);
+        vec3 go = (r * c + up * q) * (torn == 1 || torn == 3 ? 1. : 1.), down = up * c - r * q;
+        float at_ = (s - .5) * side_, long_ = (torn == 5 ? 2.1 : 1.6) * (1. - .09 * j * j);
+        vec3 p = chest + f * .45 + go * at_ * long_ + down * (j * .21 + .28 * at_ * at_ + .05 * j * at_);
+        float drawn_ = smoothstep(s - .15, s, age / .07), goes = 1. - smoothstep(.16 + .14 * s, .34 + .26 * s, age), away_ = length(eye - p);
+        vec3 w = p + down * at.y * (core_ ? .048 : .085) * max(1., away_ * .12) * pow(sin(3.14159265 * s), .75);
+        gl_Position = to_screen(a, w);
+        o_normal = f; o_eye = eye - w; o_uv = vec2(at.y, core_ ? 1. : 0.);
+        o_whole = vec4(1. + .8 * fire, core_ ? 1. : 0., 7. * h, core_ ? .33 : .25);
+        o_piece = vec4(drawn_ * goes * (core_ ? 2. : .9) * bright * smoothstep(.4, 1., away_), t, s * 1.6 + j * .37, 0);
         return;
     }
     if (at.z > .5) {  // a ribbon: 0 and 1 the wave of the burst, 2 to 7 the light behind the two swarms of each ring, the rest sparks that fly out of it
@@ -305,7 +324,7 @@ void marks(int a) {
     vec3 out_ = normalize(vec3(h, g, e) - .5 + 1e-4), f = normalize(eye - chest), p;
     float wide, there, much = .5;
     if (core) { p = chest + f * .25; wide = (.2 + .65 * (1. - exp(-9. * age))) * (id < .5 ? 1. : .6); there = smoothstep(0., .03, age) * (1. - smoothstep(.08, .4, age)); much = 1.5; }
-    else if (blast) { p = chest + out_ * (.15 + .65 * (1. - exp(-5. * age)) * (.5 + .5 * d)) + vec3(0, .25 * age, 0); wide = .16 + .34 * (1. - exp(-4. * age)); there = smoothstep(0., .05, age) * (1. - smoothstep(.25, 1.1, age)); much = 1.2; }
+    else if (blast) { p = chest + out_ * (.15 + .65 * (1. - exp(-5. * age)) * (.5 + .5 * d)) + vec3(0, .25 * age, 0); wide = .16 + .34 * (1. - exp(-4. * age)); there = smoothstep(0., .05, age) * (1. - smoothstep(.25, 1.1, age)); much = 1.2; if (torn > 0) { wide *= .6; much = .5; } }
     else if (head) {
         int k = (int(id) - 16) % 3;
         p = chest + ring(k, (k == 1 ? -1. : 1.) * (3.4 * t + 3.14159265 * step(18.5, id) - .12), .72 + .05 * sin(5. * t)) * (1. + .9 * gone * gone) - vec3(0, .1, 0);
@@ -322,7 +341,7 @@ void marks(int a) {
 }
 // ---- the blow of his right arm in his Super: nanites leave the arm and are a claw on it, which goes to pieces after the blow (all Ours) ----
 // bone.x: 0 and 1 the claw, with the light in its talons and, in 1, what its points leave in the air; 2 the same from the other side, and what flies off.
-// Row 240.w: which blow; 241.x: seconds since it began, .y: when it lands; 242.w: how long the claw is; 246: his hand, 247: the way that his arm points, 248: across it.
+// Row 240.w: which blow; 241.x: seconds since it began, .y: when it lands; 242.w: how long the claw is; 246: his hand, 247: the way that his arm points, 248: across it, 249: across the way that it swings.
 // Row 8 on: his hand and that way in the last moments, the last one first (blow_waits in own_body.c).
 void was(int a, float s, out vec3 hand, out vec3 way) {
     float x = clamp(s, 0., 1.) * 23.;
@@ -332,7 +351,7 @@ void was(int a, float s, out vec3 hand, out vec3 way) {
 }
 vec3 talon(vec3 from, vec3 z, vec3 x, vec3 y, float j, float s, float wide, float long_) {  // j: -2 to 2; s: 0 at the hand, 1 the point
     float middle_ = 1. - .07 * j * j;
-    return from + z * (.02 + long_ * middle_ * s * (1. - .10 * s * s)) + x * j * (.034 + wide * sin(2.0 * s)) + y * (.05 * sin(3.14159265 * s) - .22 * long_ * s * s * s);
+    return from + z * (.02 + long_ * middle_ * s * (1. - .10 * s * s)) + x * j * (.034 + wide * sin(2.0 * s)) + y * (.10 * long_ * sin(3.14159265 * s) - .30 * long_ * s * s * s);
 }
 void blows(int a) {
     const vec3 tip[4] = vec3[4](vec3(0, 0, 1.25), vec3(.5, 0, -.6), vec3(-.3, .42, -.6), vec3(-.3, -.42, -.6));
@@ -340,20 +359,20 @@ void blows(int a) {
     int part = int(bone.x), which = int(rows[a + 240].w + .5);
     float t = rows[a + 240].x, age = rows[a + 241].x, lands = rows[a + 241].y, bright = rows[a + 241].w, id = uv.x, key = id + 1733. * float(part) + 91001.;
     float h = chance(key + 1.), g = chance(key + 9001.), d = chance(key + 17003.), e = chance(key + 26007.);
-    vec3 eye = rows[a + 7].xyz, hand = rows[a + 246].xyz, z = rows[a + 247].xyz, x = normalize(rows[a + 248].xyz - z * dot(rows[a + 248].xyz, z) + 1e-5), y = cross(z, x);
-    float grows = smoothstep(0., .75 * lands, age), out_ = smoothstep(lands - .12, lands - .03, age), gone = smoothstep(lands + .10, lands + .42, age), fire = exp(-9. * abs(age - lands));
-    float long_ = rows[a + 242].w * (.22 + .78 * out_) * grows * (which == 3 ? 1.15 : 1.), wide = (which == 1 ? .11 : which == 2 ? .17 : .15) * (.5 + .5 * out_);
+    vec3 eye = rows[a + 7].xyz, hand = rows[a + 246].xyz, z = rows[a + 247].xyz, n_way = length(rows[a + 249].xyz) > 1e-5 ? normalize(rows[a + 249].xyz) : rows[a + 248].xyz, x = normalize(n_way - z * dot(n_way, z) + 1e-5), y = cross(z, x);
+    float grows = smoothstep(0., .75 * lands, age), out_ = smoothstep(lands - .12, lands - .03, age), gone = smoothstep(lands + .17, lands + .42, age), fire = exp(-9. * abs(age - lands));
+    float long_ = rows[a + 242].w * (.22 + .78 * out_) * grows * (which == 5 ? 1.2 : 1.), wide = .20 * (.5 + .5 * out_);
     gl_Position = vec4(0, 0, -1, 1);  // not there
     o_uv = vec2(0); o_normal = vec3(0, 0, 1); o_eye = vec3(0);
     if ((picture & 262144u) == 0u) {
         float j = floor(h * 5.) - 2., s, come = smoothstep(.5 * d, .5 * d + .5, grows);
         vec3 p, along, off;
         float turn = 6.2831853 * g + (e - .5) * 5. * t;
-        if (d < .84) {  // a talon
+        if (d < .92) {  // a talon
             s = pow(fract(e * 7. + .5 * t * (.4 + g)), .8);
             p = talon(hand, z, x, y, j, s, wide, long_); along = normalize(talon(hand, z, x, y, j, s + .02, wide, long_) - p + z * 1e-4);
-            off = (x * cos(turn) + y * sin(turn)) * (.034 * pow(max(1. - s, 0.), .8) + .002);
-        } else if (d < .96) {  // around his hand and up the arm
+            off = (x * cos(turn) + y * sin(turn)) * (.050 * pow(max(1. - s, 0.), .75) + .001);
+        } else if (d < .985) {  // around his hand and up the arm
             s = fract(g * 13. + .35 * t); along = z;
             p = hand + z * (.16 - .46 * s); off = (x * cos(turn) + y * sin(turn)) * (.075 + .045 * sin(3.14159265 * s) + .02 * e);
         } else {  // loose
@@ -363,12 +382,12 @@ void blows(int a) {
         vec3 begin_ = hand - z * (.05 + .25 * h) + off * .4;
         p = mix(begin_, p + off, come);
         vec3 blown = normalize(vec3(h, g, e) - .5 + 1e-4);
-        p += (z * (.5 + 1.1 * g) + blown * (.35 + .6 * d)) * gone * (1.4 - .4 * gone) - vec3(0, .35 * gone * gone, 0);
-        along = normalize(along + blown * 1.5 * gone + off * (d < .84 ? .8 : 2.));
+        p += (z * (.1 + .4 * g) + blown * (.2 + .4 * d)) * gone * (1.4 - .4 * gone) - vec3(0, .35 * gone * gone, 0);
+        along = normalize(along + blown * 1.5 * gone - off * (d < .84 ? 1. : -2.));
         vec3 u = normalize(cross(vec3(0, 1, 0), along) + 1e-5), v = cross(along, u);
         float spin = 40. * h + (2. + 5. * e) * t * (d < .84 ? .2 : 1.);
         u = u * cos(spin) + v * sin(spin); v = cross(along, u);
-        float size = rows[a + 241].z * (.75 + 1.0 * g * g) * come * (1. - gone) * (d < .84 ? 1.7 - .9 * s : 1.);
+        float size = rows[a + 241].z * (.75 + 1.0 * g * g) * come * (1. - gone) * (d < .84 ? 1.3 - .9 * s : .8);
         int corner = int(uv.y), k = corner % 3, n = corner / 3 * 3;
         vec3 q = tip[side[corner]] * vec3(.6, .45, 1.7) * size, n_ = cross(tip[side[n + 1]] - tip[side[n]], tip[side[n + 2]] - tip[side[n]]);
         vec3 w = p + u * q.x + v * q.y + along * q.z;
@@ -390,24 +409,27 @@ void blows(int a) {
             sheet = step(4.5, id);
             there = smoothstep(.2, .7, grows) * (.25 + .75 * out_) * (1. - gone) * smoothstep(0., .08, s) * smoothstep(0., .15, 1. - s); warm = .7 + .9 * fire;
             vec3 look_ = eye - p;
-            vec3 w = p + normalize(cross(along, look_) + 1e-6) * across * (sheet > .5 ? .055 : .018) * (1. - .8 * s);
+            vec3 w = p + normalize(cross(along, look_) + 1e-6) * across * (sheet > .5 ? .06 : .024) * (1. - .9 * s);
             far_ = length(look_);
             gl_Position = to_screen(a, w);
             o_normal = look_ / max(far_, .001); o_eye = eye - w;
             o_piece = vec4(there * bright * (sheet > .5 ? .55 : 1.2), t, s * long_, 0);
-        } else {  // what the claw leaves behind it: twelve bands from his hand to the points, each as a sheet; once for each side
+        } else {  // what the claw tears into the air: behind the point of each talon a scratch, thin at both ends, a core and its light; it stays a moment and goes from its old end on
+            if (part != 1 || id > 9.5) return;
+            float j = mod(id, 5.) - 2., full = rows[a + 242].w * (which == 5 ? 1.2 : 1.), after = age - lands;
             vec3 from, way, next, then_;
             was(a, s, from, way); was(a, s + .02, next, then_);
-            float band = (id + .5 + .5 * (part == 2 ? -across : across)) / 12., reach_ = .15 + (long_ + .1) * band;
-            vec3 w = from + way * reach_;
-            float fast = length(next + then_ * reach_ - w) / (.02 * .11);  // metres a second
-            there = pow(1. - s, 1.8) * smoothstep(0., .03, s) * smoothstep(12., 30., fast) * smoothstep(lands - .09, lands - .04, age) * (1. - smoothstep(lands + .06, lands + .16, age)) * (.06 + .94 * band * band * band) * (1. - smoothstep(.96, 1., band));
-            warm = .35 + .8 * band * (1. - s) + .5 * fire; sheet = 1.;
-            vec3 look_ = eye - w;
+            p = talon(from, way, n_way, normalize(cross(way, n_way) + 1e-5), j, .97, .20, full);
+            along = normalize(p - talon(next, then_, n_way, normalize(cross(then_, n_way) + 1e-5), j, .97, .20, full) + 1e-6);
+            sheet = step(4.5, id);
+            there = smoothstep(-.06, -.01, after) * (1. - smoothstep(.16 - .14 * s, .42 - .22 * s, after)) * (1. - .12 * j * j);
+            warm = .8 + .9 * fire;
+            vec3 look_ = eye - p;
             far_ = length(look_);
+            vec3 w = p + normalize(cross(along, look_) + 1e-6) * across * (sheet > .5 ? .17 : .075) * pow(sin(3.14159265 * clamp(s, .0, 1.)), .8) * (1. - .1 * j * j);
             gl_Position = to_screen(a, w);
-            o_normal = look_ / max(far_, .001); o_eye = look_;
-            o_piece = vec4(there * bright * 1.25, t, s * 2.5 + band, 0);
+            o_normal = look_ / max(far_, .001); o_eye = eye - w;
+            o_piece = vec4(there * bright * (sheet > .5 ? .7 : 2.2), t, s * 1.6 + j * .37, 0);
         }
         o_piece.x *= smoothstep(.3, .9, far_);
         o_uv = vec2(across, sheet > .5 ? 0. : 1.);
@@ -421,7 +443,7 @@ void blows(int a) {
     if (core) { p = hand + z * (.1 + .25 * id * long_); there = grows * (1. - gone) * (.6 + .8 * fire); size = .22 + .12 * fire; }
     else {
         p = from + way * (.1 + (long_ + .1) * (part == 0 ? g : .35 + .65 * g)) + (vec3(h, e, d) - .5) * (.12 + .25 * s) + vec3(0, .2 * s, 0) + z * gone * .7 * g;
-        there = sin(3.14159265 * s) * grows * (.15 + .5 * out_) * (1. - smoothstep(lands + .08, lands + .28, age)); size = .07 + .12 * e + .08 * out_;
+        there = sin(3.14159265 * s) * grows * (.12 + .25 * out_) * (1. - smoothstep(lands + .08, lands + .28, age)); size = .07 + .12 * e + .08 * out_;
     }
     vec3 f = normalize(eye - p), r = normalize(cross(vec3(0, 1, 0), f)), top = cross(f, r);
     float turned = 6.2831853 * g + (e - .5) * 3. * t;

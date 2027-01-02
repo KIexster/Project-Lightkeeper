@@ -4,6 +4,7 @@ import math
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
 import test_frontlines  # noqa: E402
@@ -12,6 +13,7 @@ import combat  # noqa: E402
 import frontboss  # noqa: E402
 import frontcharges  # noqa: E402
 import frontlines  # noqa: E402
+import orbs  # noqa: E402
 import prologue  # noqa: E402
 import steps  # noqa: E402
 import strikes  # noqa: E402
@@ -25,6 +27,9 @@ class Boss(test_frontlines.Players):
 
     def setUp(self):
         super().setUp()
+        silent = patch.object(orbs, "SILENT", float("inf"))  # the players here have the clock of simfight, the bombs the real one
+        silent.start()
+        self.addCleanup(silent.stop)
         self.ana = self.player("1")
         self.made, self.spots = [], {}
         self.watch(self.ana)

@@ -33,8 +33,9 @@ import strikes
 
 
 # What a step has that only its own test plays (test_collapse.py, test_torches.py, test_coliseum.py, test_train.py, test_ginunaga.py, test_zauul.py,
-# test_njorun.py) -> what runs it (courses.Acts)
-OWN = {"remnants": "remnants", "simulation": "simulation", "charges": "power", "shells": "gun", "ginunaga": "duel", "gladsheim": "duel", "njorun": "duel"}
+# test_njorun.py, test_monitor.py) -> what runs it (courses.Acts)
+OWN = {"remnants": "remnants", "simulation": "simulation", "charges": "power", "shells": "gun", "ginunaga": "duel", "gladsheim": "duel", "njorun": "duel",
+       "base": "simulation", "valve": "motraks", "vents": "motraks"}
 
 
 class Guids(dict):

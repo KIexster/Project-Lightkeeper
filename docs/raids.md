@@ -91,7 +91,7 @@ each, and pictures were taken: from where the players come in, and from about 20
 | Kalviks | 210301, 16 | yes, from the side; from the front he stands behind his cover |
 | Labiks-2 | 210401, 15, 24 and 26 | yes, each time from the platform |
 | Solrax and Sorgatt | 210501, 29 and 48 | yes |
-| Motraks-2 | 210601, 11 | yes, from its own height. From where one comes in it is 38 m higher, so one has to look up; not tried |
+| Motraks-2 | 210601, 4, 8 and 11 | yes. Below it hangs 5 m above its base since 2027-01-01 (the level script has it 38 m above, where its rail begins); not tried |
 | Halimedron | 210801, 5 to 7 | yes in the upper arena (then step 16); since 2027-01-01 first in the lower one, not tried |
 | Ogrom, first time | 210701, 8 | yes from the rim (then step 17); since 2027-01-01 one fights in the arena itself, not tried |
 | Ogrom, second time | 210701, 14 | yes from the corridor (then step 30); now in the arena, not tried |

@@ -341,6 +341,7 @@ class Acts:
         self.power = None  # the big power cells that one rolls (powercells.Power)
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
+        self.motraks = None  # what its eye does in this step (overload.Eye, overload.Valve)
         self.simulation = None  # the Eyes and the gaze of the Incomplete Domain (simulation.Simulation)
         self.remnants = None  # the orbs of the Legion Vault (remnants.Remnants)
         self.totems = self.darkness = None
@@ -618,6 +619,17 @@ class Acts:
             import simulation
             self.simulation = simulation.Simulation(self, step["simulation"], step.get("fight") or step.get("text"))
             self.simulation.begin()
+        if self.motraks:
+            self.motraks.leave()
+            self.motraks = None
+        if step.keys() & {"base", "valve", "vents"}:
+            import overload
+            if "base" in step:  # its containers are like those Eyes
+                self.simulation = overload.Base(self, step["base"])
+                self.simulation.begin()
+            else:
+                self.motraks = overload.Valve(self, step["valve"]) if "valve" in step else overload.Eye(self)
+                self.motraks.begin()
         if self.remnants:
             self.remnants.leave()
             self.remnants = None
@@ -727,6 +739,8 @@ class Acts:
 
     def closed(self, monster):
         """The weak spots of an enemy that are none now."""
+        if self.motraks and (shut := self.motraks.closed(monster)) is not None:
+            return shut
         if self.arena and monster == self.arena.beast:
             return self.arena.shut()
         if not self.open or monster not in self.session.fight[:1]:
@@ -738,6 +752,8 @@ class Acts:
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
         if self.bonus and hit:
             amount *= 1 + self.gift_bonus("damageRatio")
+        if self.motraks:
+            amount = self.motraks.struck(monster, enemy, hit, amount)
         if self.remnants and hit:
             amount *= self.remnants.force(who or self.session)
         if self.stage and hit and monster == self.stage.boss:
@@ -1189,6 +1205,9 @@ class Acts:
         if self.simulation:
             self.simulation.leave()
             self.simulation = None
+        if self.motraks:
+            self.motraks.leave()
+            self.motraks = None
         if self.remnants:
             self.remnants.leave()
             self.remnants = None

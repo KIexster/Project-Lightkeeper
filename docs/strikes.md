@@ -382,11 +382,16 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   (`SpecialProcessRebornPoint`), and the names of the groups say where they belong. Ours: which group waits at which point (`P1特殊阶段复活点3` has no floor below it, so another place is used), and that the three waves of
   the last fight come at 75, 50 and 25 percent of the Ogre. Left out: that one Wizard. Not done: the
   cores (`RaidHopeCrystal`), the traps, the doors and the moving wall of fire.
-- **The operation of the key** (`210601`) has its way and the fight with Motraks-2 from `server/monitor.py`. From the client: the respawn points of the
-  way, who is there, and three rooms around the eye with three small eyes at the walls of each (`SpiderEye`; the general plan had put eight of the
-  nine where their guards stand). Ours: that the rooms wake one after the other, at 80, 55 and 30 percent, with their guards. Not done: the heat in
-  the rooms, and the enemies that drop a ball (buff 2448) for the engine in the middle (`CombatDestructible`, two rounds). The groups A0 to C2 have
-  no list of enemies in the client, so they are empty.
+- **The operation of the key**, "The Walls Have Eyes" (`210601`), follows a video, https://www.youtube.com/watch?v=Hn5_1Ii0Gy8 (one picture every 5.1 seconds, a team
+  of six with four bots, Heroic). `server/monitor.py` has the way, `server/overload.py` what Motraks-2 does. One fights it above until 85 % of its health, follows
+  it down, and throws containers into its charging base (12 in the video). Then the rooms burn, everybody goes to the middle, and it can be hurt until 60 %. Then
+  the same again, and then to the end. Measured: a round of the eye takes about 55 seconds (it captures, gives off heat, is weakened), and its health only goes
+  down while it is weakened. From the client: the objectives, the messages `gp06001` to `gp06007`, nine vents with 0.21 % of its health each
+  (`MonsterWeakSpotData`), -60 % for its shield, who leaves a container (`summonPrefabIDs`: `GPMissible`), `SkillLiteTransformData` 10015 and `BulletData` 586 for
+  it, the fires, and the places of who leaves one. Ours: the seconds within a round, that 2 vents and one for each player are enough, 2 containers and two for
+  each player (12 for five or six), 9 seconds until the next one comes, what the fire costs, and how high the eye hangs. Not done: the bubble that
+  catches a player, the doors, and the eye in its base while it charges. Not tried in the game yet: whether `GPMissible` needs more than we send (the table
+  `SunshinePrefabData` is not among those we have), and how high the eye hangs.
 - **The operation "Incomplete Domain"** (`210801`, Halimedron) has its course from `server/torches.py` and `server/simulation.py` since 2027-01-01, after a video with chapters
   (https://www.youtube.com/watch?v=GrQLDlpNkV8) whose objectives are those of the level script one by one:
   1. "Find the Vex portal."

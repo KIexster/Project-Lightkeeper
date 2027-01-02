@@ -48,6 +48,7 @@ import missions  # noqa: E402
 import prologue  # noqa: E402
 import simulation  # noqa: E402
 import remnants  # noqa: E402
+import overload  # noqa: E402
 import rewards  # noqa: E402
 import strikes  # noqa: E402
 
@@ -55,6 +56,7 @@ BEGUN = time.time() // 86400 * 86400 - clock[0]  # every run of a day is the sam
 simfight.Time.time = lambda self: BEGUN + clock[0]  # the two clocks go together
 simulation.time = simfight.Time()  # it came after simfight
 remnants.time = simfight.Time()  # it came after simfight
+overload.time = simfight.Time()  # it came after simfight
 FIRST = 7_000_000_000  # the characters, as in simplayers.py
 ROLES = sorted({*kits.KITS, "h113", "h311"})
 WEAPONS = sorted(combat.table("WeaponData"))

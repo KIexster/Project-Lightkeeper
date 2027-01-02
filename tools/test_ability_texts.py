@@ -6,6 +6,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
 from fighters import M, N, cast, hero, hit, lost, seen, shoot, told, value, wait  # noqa: E402
 from simfight import check, done  # noqa: E402
+import doubles  # noqa: E402
 import kits  # noqa: E402
 import relics  # noqa: E402
 import scenery  # noqa: E402
@@ -237,9 +238,11 @@ for role in "h103", "h104", "h108", "h303", "h305", "h204":
     for place in places[:-1]:
         s.relics.levels[role][place] = 1
     check(f"{role}: nothing before the last step", s.relics.wings(role), 0)
+    check(f"{role}: nor on his card", doubles.shown(s, role, "")["haloEffectLevel"], 0)
     if places:
         s.rewards.spend = lambda cost: True
         s.relics.halo(role, len(places) - 1)
         check(f"{role}: wings with the last one", (told_of.get("haloEffectLevel"), told_of.get("Dress_haloEffectLevel")) == (2, 2), 1)
+        check(f"{role}: and on his card", doubles.shown(s, role, "")["haloEffectLevel"], 2)
 check("Jolder has no halo", any(relics.abilities("h204", place) for place in relics.HALO), 0)
 done()

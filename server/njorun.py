@@ -53,7 +53,8 @@ GLOW, MOVES = 5.0, 12.0  # the harder form: metres around a light in the illusio
 FLOWERS = 4  # of her nine tentacles have a blue eye at first
 STAND, SCREAMS = 0.1, 4.0  # at this share of her health she screams, and nothing hurts her for so many seconds (the seconds are ours)
 SLIDE, CROSSES, FLIES = 60.0, 170.0, 14.0  # seconds after which one is put in the hall in any case; the height at the end of the slide; seconds of the last flight
-TOUCH = 0.7  # of his health: what a tentacle on the slide costs (damageRatio in the level script)
+TOUCH, SPARED = 0.7, 2.0  # of his health: what a tentacle on the slide costs (damageRatio in the level script); seconds until the next one counts, ours:
+# the client reports the same one again after 0.5 s (RaidSeductionDamageTentacle.canTrigger), and two of them kill
 LOWEST = {"rooms": 628.0, "illusion": 530.0, "hall": -6.0}  # metres: who is below has fallen
 BELOW = -80.0  # where she is while nobody sees her
 OFTEN = 0.25
@@ -152,6 +153,8 @@ class Njorun(deathsingers.Told):
         self.middle = tuple(missions.place(next(thing for thing in self.script.values() if thing.get("PrefabID") == BOSS)))
         self.layers, self.since = {}, {}  # player -> how many he has; since when he is where he is, in the light or not
         self.sides = {}  # player -> his room, 0 or 1
+        self.visits = 0  # how often somebody went into the illusion
+        self.touches = {}  # when a tentacle of the slide had somebody
         self.sliding, self.crossed = {}, {}  # who is on the slide: since when; and since when he is past its end
         self.turn, self.half, self.reveals = 0, 0, 0  # an old timer does nothing; how often a rune has been found; the room with the brazier
         self.ready, self.screamed, self.ends = None, False, math.inf
@@ -446,15 +449,16 @@ class Njorun(deathsingers.Told):
         who.teleport((x, y + 0.5, z + 8.0), math.pi)
         self.say(DRAGGED, [one for one in self.session.crew.members() if one is not who])
         self.lay_eye()
-        self.soon(6.0, self.bother)
+        self.visits += 1
+        self.soon(6.0, lambda visit=self.visits: self.bother(visit))
 
-    def bother(self):
+    def bother(self, visit):
         """Some come to him there (guide B 21:01). In the harder form another light is lit, too."""
-        if self.inside:
+        if self.inside and visit == self.visits:  # not for somebody who was there before
             self.beasts = {one for one in self.beasts if self.session.monsters.get(one, 0) > 0}
             if len(self.beasts) < 2:
                 self.beasts |= self.come([(BEAST, self.at(f"球内刷怪{random.randint(1, 5)}"), 0.0)])
-            self.soon(12.0, self.bother)
+            self.soon(12.0, lambda: self.bother(visit))
 
     def out(self):
         """Nobody is in the illusion any more. Says who was."""
@@ -545,6 +549,10 @@ class Njorun(deathsingers.Told):
     def touched(self, thing, who):
         """The client says that a tentacle of the slide has him."""
         if self.phase == "slide" and who in self.sliding and thing in [self.session.acts.scene.get(self.keys[f"GH2第三关造成伤害触手{number}"]) for number in range(1, 7)]:
+            now = time.monotonic()
+            if now - self.touches.get(who, -SPARED) < SPARED:
+                return
+            self.touches[who] = now
             who.combat.wound(None, TOUCH * who.combat.full["hp"], None)
 
     def slides(self, now):

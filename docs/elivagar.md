@@ -95,7 +95,7 @@ There is a [whole fight](https://www.youtube.com/watch?v=ea08NzlCNTg), too: not 
 | Then the teams do the other part. Here the rooms change and not the players: the level script has both sets of things in both rooms | guide B 15:01; client |
 | Two tentacles in a room, one with a blue and one with a red eye. The blue one first, then the other one turns blue. Who shoots a red one dies | guide A 10:21, guide B 16:20 |
 | The health of an eye is a share of that of the tentacle (0.0052), and the tentacle itself is not hurt | client (`MonsterWeakSpotData`) |
-| A slide with six tentacles. Each costs 70 % of the health | guide A 12:41, guide B 23:01; `damageRatio`: client |
+| A slide with six tentacles. Each costs 70 % of the health, for each player at most once in 2 s (ours: the client reports the same one again after 0.5 s) | guide A 12:41, guide B 23:01; `damageRatio`: client |
 | Njorun fights in the hall and can be hurt already. Domes of light take the layers away | guide A 13:00, guide B 23:41 |
 | Her nine tentacles, blue eyes first. Then she pulls everybody to the middle, and then she can be hurt | guide A 13:40 to 14:22, guide B 24:40 to 25:42 |
 | Nearly dead she screams, and for a moment nothing hurts her | guide A 14:41, guide B 26:01 |

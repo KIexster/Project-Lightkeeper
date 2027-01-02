@@ -25,6 +25,7 @@ PANEL = "ClanMonsterMainUIProxy"
 # client has: "Start test" and "End test".
 WAKE, REST = (998201, 998202), (998203, 998204)
 LIKE = {WAKE: 1008, REST: 1009}
+PAGE_CLOSED = 204  # State.Handle of the client: a page that fills the screen is gone (203: it is there)
 NAMES = {WAKE: "Offensive Enemies", REST: "Passive Enemies"}  # also the names by which the client finds the others (hotfix.texts)
 NOW = "{} (Active)"
 WORDS = {  # by osiris.LANGUAGES: as NAMES and NOW
@@ -88,6 +89,7 @@ class Training:
         self.settings = CLOSER, 0, False  # where they come, their level (0: that of the activity), and whether they never die
         self.console = None  # (its entity id, class, properties, place)
         self.switches = {}  # things in the place of the console, one for each line (one with several choices would only say "Talk") -> WAKE or REST
+        self.stale = False  # the line of the console was chosen: these two have to come below it again
         self.pillars, self.endless = set(), set()  # what charges his abilities; the enemies that never die
 
     def enter(self):
@@ -154,7 +156,7 @@ class Training:
         elif eid in self.pillars and choice == NAMELESS:
             self.charge()
         elif self.console and eid == self.console[0]:
-            self.write()
+            self.stale = True
         elif eid in self.switches:
             self.fight(self.switches[eid] == WAKE)
 
@@ -173,9 +175,15 @@ class Training:
         """What the client writes there (InteractData): both can always be chosen, and one says that it holds."""
         return kind[(kind == WAKE) == self.fights] if hotfix.opnames() and not hotfix.preparing() else LIKE[kind]
 
+    def told(self, command):
+        """What the client does. Its page is open after the console was chosen; the lines are left alone until it is closed."""
+        if command == PAGE_CLOSED and self.stale:
+            self.write()
+
     def write(self):
         """The two lines below that of the console. They are made anew each time: the client does not write a line again that is there already, and
         puts the one that was chosen last."""
+        self.stale = False
         for eid in self.switches:
             self.session.remove_entity(eid)
         _, cls, props, place = self.console

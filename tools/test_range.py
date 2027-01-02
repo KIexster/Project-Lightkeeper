@@ -90,7 +90,12 @@ check("the console comes first, then to fight, then not", s.training.asked(list(
 check("another thing is only itself", s.training.asked(b"X" * 16) == [b"X" * 16], True)
 before = list(s.training.switches)
 s.training.use(CONSOLE[0], training.CHOOSE)
-check("its page opens: they stay below it", (s.training.fights, s.gone[-2:] == before) == (False, True), True)
+check("its page opens: nothing changes below it", (s.training.fights, list(s.training.switches) == before) == (False, True), True)
+s.training.told(training.PAGE_CLOSED)
+check("it is closed: they come below the console again", (s.training.fights, s.gone[-2:] == before) == (False, True), True)
+before = list(s.training.switches)
+s.training.told(training.PAGE_CLOSED)
+check("another page is closed: nothing", list(s.training.switches) == before, True)
 press(s, training.REST)
 check("once more changes nothing", (s.training.fights, lines(s)) == (False, ["Offensive Enemies", "Passive Enemies (Active)"]), True)
 s.combat.shots = 0

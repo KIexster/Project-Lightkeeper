@@ -73,14 +73,14 @@ def call(method, *arguments, count=None):
     return [("LOAD_METHOD", method), *arguments, ("PRECALL", count), ("CALL", count)]
 
 
-def replace(table, module, owner, name, new, package="NewGUI.GUIView.GachaUI", more=()):
+def replace(table, module, owner, name, new, package="NewGUI.GUIView.GachaUI", more=(), to=None):
     """The function `name` of a module (of the draws' screen), or of its class `owner`, becomes `new`; the old one is its last argument.
-    more: what the arguments before that are if the caller leaves them out."""
+    more: what the arguments before that are if the caller leaves them out. to: the name that `new` gets instead, and the old one stays."""
     return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", (module,)), ("IMPORT_NAME", package),
                     ("IMPORT_FROM", module), *([("LOAD_ATTR", owner)] if owner else []), ("STORE_NAME", "owner"), ("POP_TOP", 0),
                     *[("LOAD_CONST", value) for value in more],
                     ("LOAD_NAME", "owner"), ("LOAD_ATTR", name), ("BUILD_TUPLE", len(more) + 1), ("LOAD_CONST", new), ("MAKE_FUNCTION", 1),
-                    ("LOAD_NAME", "owner"), ("STORE_ATTR", name), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+                    ("LOAD_NAME", "owner"), ("STORE_ATTR", to or name), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
 
 
 def opnames():
@@ -288,6 +288,46 @@ def peaceful_places():
         ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("PRECALL", 1), ("CALL", 1), ("POP_TOP", 0),
         "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))
     return [replace(table, "CombatInNoCombatUI", "CombatInNoCombatUI", "CmdShot", shot, "NewGUI.GUIView.MainUI")]
+
+
+# above the page of the training computer, the topmost first: the keys for the level, Combatant Settings, and what a group is made of
+RANGE_WINDOWS = (KEYPAD := "ComKeyBoardUIProxy", "ClanMonsterPopSettingUIProxy", "ClanMonsterDetailUIProxy")
+
+
+def range_windows():
+    """Three windows open above the page of the training computer, and the list of open pages (UIStackManager) does not have them. So Esc closed
+    the page below and left the window on the screen: the mouse was the camera's again, and no click reached the window any more. Now Esc
+    closes the window first, and nothing of the page outlives it. The client asks a page for InputFuncExitUI at Esc; this one had none.
+
+        def leave(self, close):          # ClanMonsterMainUI.InputFuncExitUI
+            for name in RANGE_WINDOWS:
+                window = Game.ProxyMgr.GetProxy(name)
+                if window and window.IsOpen():
+                    window.RequestCloseUI()
+                    if name != KEYPAD:   # OK only makes the keys invisible: for the client they are still open, and Esc would seem to do nothing
+                        return           # false: Esc is done
+            close(self)                  # _OnClickBtnClose, the X of the page
+
+        def hide(self, old):             # ClanMonsterMainUI.OnUIHide: the same windows, all of them, then
+            old(self)"""
+    table = opnames()
+    if not table:
+        return []
+
+    def made(name, last, done):
+        steps = []
+        for window in RANGE_WINDOWS:
+            steps += [
+                ("LOAD_FAST", last), ("LOAD_ATTR", "__globals__"), ("LOAD_CONST", "Game"), ("BINARY_SUBSCR", 0), ("LOAD_ATTR", "ProxyMgr"),
+                *call("GetProxy", ("LOAD_CONST", window)), ("STORE_FAST", "window"),
+                ("LOAD_FAST", "window"), ("POP_JUMP_FORWARD_IF_FALSE", window),
+                ("LOAD_FAST", "window"), *call("IsOpen"), ("POP_JUMP_FORWARD_IF_FALSE", window),
+                ("LOAD_FAST", "window"), *call("RequestCloseUI"), ("POP_TOP", 0), *(done if window != KEYPAD else []), window]
+        return function(table, name, ("self", last), ("RESUME", 0), *steps, ("PUSH_NULL", 0), ("LOAD_FAST", last), ("LOAD_FAST", "self"),
+                        ("PRECALL", 1), ("CALL", 1), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0), values=("window",))
+    page, package = "ClanMonsterMainUI", "NewGUI.GUIView.ClanUI"
+    return [replace(table, page, page, "_OnClickBtnClose", made("leave", "close", [("LOAD_CONST", None), ("RETURN_VALUE", 0)]), package, to="InputFuncExitUI"),
+            replace(table, page, page, "OnUIHide", made("hide", "old", []), package)]
 
 
 AIM = 7  # UConst.UIEnum.AIM

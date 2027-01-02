@@ -64,7 +64,12 @@ history. An empty list is sent with oper 1; with the oper of a map the client do
 **They fight back (ours).** The client knows no such setting. The console has two more lines, always both: `Offensive Enemies` and `Passive Enemies`.
 The one that holds says `(Active)`. The texts are rows of our own in `InteractData`, sent at the login (`training.for_client`); without
 `runtime/opmap.json` the lines are `Start Test` and `End Test`, which the client has. Each line is a thing of its own in the place of the console, and
-both are made anew after each choice (`Training.write`): the client writes a line only when its thing is new.
+both are made anew after each choice, or once the page of the console is closed (`Training.write`): the client writes a line only when its thing is
+new.
+
+Combatant Settings (the gear of the page), its keys for the level and the window of a group are not in the client's list of open pages. Esc closed the
+page below them, and they stayed on the screen without a mouse to close them. `hotfix.range_windows` makes Esc close them first, and the page takes them
+all with it.
 
 What he chooses counts at once for those that are there, and is kept in his save. He takes every hit, with its damage, his shield and everything that
 waits for it, but at least one point of health stays (`Training.least`), and who falls into the water is put back on the floor.

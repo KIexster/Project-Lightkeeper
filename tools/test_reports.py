@@ -191,6 +191,10 @@ if hotfix.opnames():
                  hotfix.lumia({"Strike_Normal": 60})):
         check("one function is replaced", len(made), 1)
         check("and it is code", made[0][:1] == marshal.dumps(compile("0", "", "eval"))[:1].replace(b"\xe3", b"c"), True)
+    windows = hotfix.range_windows()
+    check("the page of the training computer closes its windows, at Esc and when it goes",
+          [b"InputFuncExitUI" in one for one in windows] == [True, False], True)
+    check("all of them, each time", all(name.encode() in one for name in hotfix.RANGE_WINDOWS for one in windows), True)
 else:
     print("no runtime/opmap.json: the changes for the client were not made")
 simfight.done()

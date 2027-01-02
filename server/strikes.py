@@ -420,6 +420,7 @@ def team(me, avatar, role):
 # together. Under seven minutes and under ten minutes there is something else, once for the four missions that share it (TargetListenData)
 LEGENDARY, LAST_LEGEND = 27, 15102
 CORE, CORES_A_WEEK = 4500004, 12  # the item; ConstData.LEGEND_WEEKLY_LIMIT_NUM
+ELIVAGAR = range(200501, 200507)  # the raid whose data entity draws the candelabra, the braziers and how far Zau'ul is (ginunaga.py, zauul.py, njorun.py)
 CROTAS_END = range(200601, 200609)  # the raid whose data entity has the clash with Crota (docs/crota.md)
 DOWN = 10.0  # seconds that somebody who comes back waits while all of the others are down. Ours
 WHEEL = 10.0  # seconds that Shifting Gates waits for a client whose loading screen does not say that it has shown the event. Ours
@@ -1128,7 +1129,8 @@ class Strikes:
         """Send the state of the run. Its clock and the start movie still wait for arrival."""
         kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else medley.kind(self.session.dungeon) if self.game is self.ironbar else
                 GAMES[game(self.gameplay)].ENTITY if self.game else
-                "RaidHiveCrotaDataEntity" if self.session.dungeon in CROTAS_END else "DungeonStrikeDataEntity")
+                "RaidHiveCrotaDataEntity" if self.session.dungeon in CROTAS_END else
+                "RaidSeductionDataEntity" if self.session.dungeon in ELIVAGAR else "DungeonStrikeDataEntity")
         if rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES:
             kind = combat.table("DungeonData")[str(self.session.dungeon)]["dataEntity"]
         self.data = self.session.create_in_space(kind, {
@@ -1884,6 +1886,13 @@ class Handlers(fireteams.Handlers, commend.Handlers, doubles.Handlers):
     def cs_InteractAvatar__ExitTransform(self, eid, *rest):
         """He lets go of what he carries: the round button beside the card of the thing (InteractPlayerComponent.ExitTransform)."""
         self.crew.lead.acts.lets_go(self)
+
+    def cs_Navigate__RequestNavPath(self, eid, number, ends, *rest):
+        """The way from one place to another. We have no map of the ground, so only Zau'ul's is known (zauul.py). Without an answer the client
+        takes an empty one after two seconds."""
+        duel = self.crew.lead.acts.duel
+        if hasattr(duel, "path") and len(ends) == 2 and (path := duel.path(ends[1])):
+            self.entity_call("Navigate.OnRequestNavPath", number, [path], eid=eid)
 
     def cs_MovingWallResult(self, eid, out, *rest):
         """Whether he got out of the small room of M11 (lethe.Room)."""

@@ -10,7 +10,6 @@ import base64
 import camps
 import collections
 import functools
-import json
 import math
 import os
 import random
@@ -515,7 +514,7 @@ class Prologue:
             self.floor = min(self.floor, spot[1] - DEEP)
         self.way = math.inf, 0.0, 0.0
         self.falls, self.meets = 0, False
-        self.log(f"prologue: step {self.step} {json.dumps(step)[:200]}")
+        self.log(f"prologue: step {self.step} {ascii(step)[:200]}")
         if "back" in step:  # a checkpoint fills the reserve
             if self.beginner:
                 self.avatar["prologue_step"] = self.step

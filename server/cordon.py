@@ -5,8 +5,8 @@ score is good there), RealmStrikeLevelData and RealmStrikeDiffcultyData (the sta
 RealmStrikeStarRewardData, RealmStrikeAffixGroupData and PrestigeModifierData (the modifiers).
 
 strikes.py plays a run. This is what is around it: the stages that are open, the stars and the rewards, and the score. The client knows what a
-whole run is worth, with its modifiers, and shows it before (RealmStrikeTools.EstimateScoreAndLevel). How the score grows on the way there is
-ours: with each enemy, and all are worth the same. From a certain time on it falls again, each second."""
+whole run is worth, with its modifiers, and shows it before (RealmStrikeTools.EstimateScoreAndLevel). On the way there each enemy counts by its rank,
+and from a certain time on the score only falls, each second: from a recording of the live game (1 January 2027)."""
 import itertools
 import math
 import time
@@ -26,6 +26,8 @@ HARDER = {3001: (1.1, 1.1), 3003: (1.3, 1.2), 1102: (1.2, 1.0)}
 LONGER = 1113  # they hit harder for every minute that the battle lasts, by a tenth, up to twice as hard
 HYPERFUNCTION, COATING = 1101, 1104
 RESISTANCE = {1111: 0.30, 1112: 0.60}
+POINTS = {1: 50, 2: 300, 3: 1500, 4: 3000, 5: 7500, 6: 15000}  # by MonsterPrefab.numericTier, as recorded at stage 1. 5 was not there: ours
+CLEAR = 55650 / 51000  # the recorded run in which nobody was late, and what the client says that it is worth
 SLOTS = {"incAffixs": 3, "decAffixs": 1, "challengeAffixs": 3}  # RealmStrikeTools.EnumAffixKey, and how many of each
 
 
@@ -80,8 +82,13 @@ def opening(state, tower, cycle):
     return level if isinstance(level, int) and 1 <= level <= STAGES else 1
 
 
+def points(prefab):
+    """What an enemy counts, next to the others."""
+    return POINTS.get(combat.table("BasePrefab/MonsterPrefab").get(prefab, {}).get("numericTier", 1), 0)
+
+
 def penalty(tower, seconds):
-    """What he has lost after so long."""
+    """What he has lost after so long, without modifiers."""
     steps = sorted((int(start), rate) for start, rate in conf(tower).get("TimePenalty", {}).items())
     return sum(rate * max(0.0, min(seconds, end) - start) for (start, rate), end in zip(steps, [*(start for start, _ in steps[1:]), math.inf]))
 
@@ -106,6 +113,7 @@ class Cordon:
         self.session = session
         self.wish = DIFFUSION, 1  # the tower and the stage that he wants to play, or plays
         self.with_, self.score, self.sent = {}, 0, 0.0  # with these modifiers; what the client has been told, and when
+        self.earned = 0  # the POINTS of this run, for the host
         self.gear = 1  # the preset that he has voted for
         self.facts = {}  # about the last run, for quests
 
@@ -253,7 +261,7 @@ class Cordon:
 
     def begin(self):
         """The clock starts, and the score is on the screen."""
-        self.score, self.sent = 0, 0.0
+        self.score, self.sent, self.earned = 0, 0.0, 0
         for one in self.session.crew.members():
             one.entity_call("Dungeon.SetGameTime", self.session.strikes.started, eid=one.avatar_id)
 
@@ -265,18 +273,28 @@ class Cordon:
         self.session.set_attr(data, ["realmIncAffixs", eid], mine.modifiers("incAffixs"))
         one.entity_call("Dungeon.SetGameTime", self.session.strikes.started, eid=one.avatar_id)
 
+    def more(self):
+        """By how much his modifiers raise the score, and what he loses when he is late."""
+        table = combat.table("PrestigeModifierData")
+        return max(1, sum(table.get(str(one), {}).get("scoreRatio", 0) for kind in ("challengeAffixs", "decAffixs") for one in self.modifiers(kind)))
+
     def whole(self):
         """What the run is worth."""
-        table = combat.table("PrestigeModifierData")
-        more = sum(table.get(str(one), {}).get("scoreRatio", 0) for kind in ("challengeAffixs", "decAffixs") for one in self.modifiers(kind))
-        return int(conf(self.wish[0])["PreTotalScore"] * stage(*self.wish)["levelScoreRatio"] * max(1, more))
+        return int(conf(self.wish[0])["PreTotalScore"] * stage(*self.wish)["levelScoreRatio"] * self.more())
 
-    def count(self, over=False):
-        """The score now. over: the boss is dead, that is all of it."""
-        strikes = self.session.strikes
-        enemies = sum(len(step["enemies"]) for step in self.session.story if "enemies" in step)
-        done = 1.0 if over else min(1.0, sum(one.kills for one in strikes.team) / max(1, enemies))
-        return max(0, int(self.whole() * done - penalty(self.wish[0], time.time() - strikes.started)))
+    def late(self):
+        """What the time has cost so far."""
+        return penalty(self.wish[0], time.time() - self.session.strikes.started) * self.more()
+
+    def beaten(self, prefab):
+        """An enemy is dead, whoever did it. In the session of the host. From when the score falls nobody counts any more, not even the boss."""
+        if self.session.strikes.cordon and self.session.strikes.started and not self.late():
+            self.earned += points(prefab)
+
+    def count(self):
+        """The score now. That the enemies of our course share what the run is worth is ours: most maps do not have all those of the live game yet."""
+        course = sum(points(prefab) for step in self.session.story for prefab, *_ in step.get("enemies", ()))
+        return max(0, round(self.whole() * CLEAR * self.earned / max(1, course) - self.late()))
 
     def tick(self, now):
         if self.lead is self and self.session.strikes.started and now > self.sent + 1:  # one score, and only the host knows all enemies
@@ -310,12 +328,13 @@ class Cordon:
 
     def won(self):
         """The boss is dead. Returns whether the score is enough."""
-        (tower, level), score = self.wish, self.count(over=True)
+        (tower, level), score = self.wish, self.count()
         self.score, self.sent = score, math.inf
         self.session.set_props(self.session.strikes.data, {"nodeScore": score})
         grade = "CBAS"[sum(score >= needed for needed in grades(tower, level))]
         self.session.log(f"operation cordon: tower {tower}, stage {level}, score {score}: {grade}")
         for one in self.team():
+            one.session.entity_call("Dungeon.EndGameTime", self.session.strikes.started, time.time(), eid=one.session.avatar_id)
             one.passed(tower, level, score, grade)
         return grade != "C"
 
@@ -328,7 +347,7 @@ class Cordon:
             best = it.setdefault("best", {})
             if str(level) not in best or score > best[str(level)]["score"]:
                 best[str(level)] = {"score": score, "role": role}
-            it["passed"], it["open"] = max(it["passed"], level), max(it["open"], min(last(tower), level + 1 + far.get("normal", 0)))
+            it["passed"], it["open"] = max(it["passed"], level), max(it["open"], min(last(tower), level + far.get("normal", 0)))
             it["roles"][role] = max(it["roles"].get(role, 0), level)
             if far.get("starRecord"):
                 it["stars"][role] = max(it["stars"].get(role, 0), level)

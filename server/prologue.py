@@ -1819,6 +1819,8 @@ class Prologue:
 
     def beaten(self, monster):
         """An enemy is dead: by the player, or because it has blown itself up. With the last one the fight is over."""
+        if enemy := self.enemies.find(monster):
+            self.cordon.beaten(enemy.prefab_id)
         self.acts.gone(monster)
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
         if "victory" in step and monster in self.fight[:1]:

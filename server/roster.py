@@ -20,6 +20,7 @@ import osiris
 import roaming
 import roster_kit
 import roster_pictures
+import roster_story
 
 FOLDER = os.environ.get("DRGATE_CHARACTERS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "characters")
 ROLE = re.compile(r"h9\d\d|h111")  # the game has no characters from 900 on, and never had rows for 111, Antonio (docs/antonio.md)
@@ -213,6 +214,38 @@ def everybody():
                 continue
             found[name] = said
     return found
+
+
+@functools.lru_cache(None)
+def stories():
+    """{role: his profile and his diary} (roster_story.py). One that is wrong is left out, and the log says why: he himself is there all the same."""
+    found = {}
+    for role in everybody():
+        try:
+            if story := roster_story.read(os.path.join(FOLDER, role)):
+                found[role] = story
+        except (OSError, ValueError, RecursionError) as error:
+            log(f"characters/{role}: no story pages: {error}")
+    return found
+
+
+def item_texts(name):
+    """The texts of his Light Crystal and his Condensate."""
+    return f"Light Crystal: {name}", f"Opens a talent of {name}.", f"Condensate: {name}", f"For Ascend of {name}."
+
+
+def story_texts(new):
+    """{number of the language: {text: how it is there}} of those who are in these rows (hotfix.texts)."""
+    made = {}
+    for role, story in stories().items():
+        if not any(key == role for _, key, _ in new.get("RoleStoryCtrlData", ())):
+            continue
+        said = everybody()[role]
+        ours = {said["name"], said["description"], said["relic"], *(part[name] for part in said["parts"].values() for name in ("name", "text") if part.get(name)),
+                *item_texts(said["name"])}
+        for number, known in roster_story.texts(role, story, ours).items():
+            made.setdefault(number, {}).update(known)
+    return made
 
 
 @functools.lru_cache(None)
@@ -464,20 +497,25 @@ def rows(table):
         # The numbers of the skills stay those of the kit, and with them their texts, pictures and effects
         made["ReliquaryData"].append((number(said["kit"]), n, {
             "reliquaryID": n, "name": said["relic"], "getDesc": said["relic"], **others, **prime}))
-        made["RoleReliquaryCfgData"].append((number(HOST), n, {"id": n}))
+        pages = table("RoleStoryCtrlData")
+        if role in stories() and (shown := next((one for one in (said["face"], HOST) if one in pages), None)):
+            for name, more in roster_story.rows(role, said, stories()[role], shown, number(HOST), roster_pictures.story(pictures().get(role, {}))).items():
+                made[name] += more
+        else:
+            made["RoleReliquaryCfgData"].append((number(HOST), n, {"id": n}))
         fragment = fragments.get(said["face"]) or fragments.get(HOST, 4320006)  # only the mythic ones have it
         made["RoleFragmentData"].append((fragments.get(HOST, 4320006), CONDENSATE + n, {"fragmentId": CONDENSATE + n, "roleId": role}))
         made["ItemData"] += [
             (face["roleItem"], SELF + n, {"itemID": SELF + n, "clsParam": {"roleID": role}, "name": said["name"], "desc": said["description"],
                                           "accessData2": [], "bitSetIndex": 0}),
-            (face["constellationItem"], CRYSTAL + n, {"itemID": CRYSTAL + n, "clsParam": {"roleID": role}, "name": f"Light Crystal: {said['name']}",
-                                                      "desc": f"Opens a talent of {said['name']}.", "accessData2": [], "bitSetIndex": 0}),
-            (fragment, CONDENSATE + n, {"itemID": CONDENSATE + n, "name": f"Condensate: {said['name']}", "desc": f"For Ascend of {said['name']}.",
+            (face["constellationItem"], CRYSTAL + n, {"itemID": CRYSTAL + n, "clsParam": {"roleID": role}, "name": item_texts(said["name"])[0],
+                                                      "desc": item_texts(said["name"])[1], "accessData2": [], "bitSetIndex": 0}),
+            (fragment, CONDENSATE + n, {"itemID": CONDENSATE + n, "name": item_texts(said["name"])[2], "desc": item_texts(said["name"])[3],
                                         "accessData2": [], "bitSetIndex": 0})]
     return made
 
 
-NAMES = "SkillLite/SkillInfo", "SkillLiteParamData", "RoleData", "RoleFragmentData", "ReliquaryData", "RoleReliquaryCfgData", "ItemData", "WeaponData", "FixPerkData", "BaseModel", FORM_TABLE, *(CAMERAS + name for name in ("CameraLocationData", "CameraSwitchData", "CameraMoverData"))
+NAMES = "SkillLite/SkillInfo", "SkillLiteParamData", "RoleData", "RoleFragmentData", "ReliquaryData", "RoleReliquaryCfgData", "ItemData", "WeaponData", "FixPerkData", "BaseModel", FORM_TABLE, *roster_story.TABLES, *(CAMERAS + name for name in ("CameraLocationData", "CameraSwitchData", "CameraMoverData"))
 
 
 @functools.lru_cache(None)

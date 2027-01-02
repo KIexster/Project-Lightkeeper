@@ -93,10 +93,11 @@ class Roaming(unittest.TestCase):
         _, new, rows = self.rows(said)
         form = {**FORM, **rows[roster.FORM_TABLE][0][2]}
         ns, told, seen, moves, hit, dropped, clock = types.SimpleNamespace, [], [], [], [], [], [100.0]
+        counted = []  # the seconds in it, for his diary
         kit = ns(scenery=ns(flash=lambda look, spot: seen.append(look)), grown=lambda amount, skill: amount * 2,
                  blast=lambda spot, radius, amount, skill, place: hit.append((spot, radius, amount, skill)) or [b"E"])
         session = ns(avatar_id=b"P", position=(1, 2, 3), characters=ns(role="h901"), log=lambda text: None, osiris=None, trove=ns(data=None), monsters={},
-                     set_attr=lambda *what: told.append(what), set_props=lambda eid, props: told.append(props), entity_call=lambda *what, **more: told.append(what),
+                     handbook=ns(diaries=ns(happened=lambda *what: counted.append(what))), set_attr=lambda *what: told.append(what), set_props=lambda eid, props: told.append(props), entity_call=lambda *what, **more: told.append(what),
                      traits=ns(kit=kit, blow=lambda skill: moves.append("super-shot")))
         his = abilities.Abilities.__new__(abilities.Abilities)
         known = {"SkillLite_skillData": {1: {"button": 10}, 2: {"button": 9}, 9019003: {"button": 12}}, "Slot_slotData": {}}
@@ -155,6 +156,7 @@ class Roaming(unittest.TestCase):
             after(10.1)
             self.assertIsNone(his.form)
             self.assertEqual(views, [(True, 7.2, 4.75), (False, *hotfix.PACES)] * 3)  # each time he goes back to his own view and pace
+            self.assertEqual(counted, [("RosterCorrupted", 7, {}), ("RosterCorrupted", 10, {})])  # not the one that was over at once
 
     def test_hold(self):
         said, clock, hit = self.said(charge=1, waits=2, tap=0.4, damage=100, radius=10)["parts"]["super"]["roam"], [100.0], []

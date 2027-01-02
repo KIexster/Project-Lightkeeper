@@ -93,6 +93,7 @@ class Roam:
         self.again = False  # he has asked for it already
         self.lands_at = 0.0  # when the last one hits
         self.turn = 0  # what belongs to another one than this is over
+        self.since = None  # since when he is in it
 
     @property
     def on(self):
@@ -210,6 +211,8 @@ class Roam:
         if not (said := self.on):
             self.clear()
             return
+        if self.since is None:
+            self.since = now
         if self.lands is not None and now >= self.lands:
             self.lands = None
             self.picture(said["arrives"])
@@ -247,3 +250,7 @@ class Roam:
         self.steps = self.free = self.lands_at = 0.0
         self.gathers, self.blow, self.again = False, -1, False
         self.turn += 1
+        if self.since is not None:
+            seconds, self.since = round(time.monotonic() - self.since), None
+            if seconds > 0:
+                self.session.handbook.diaries.happened("RosterCorrupted", seconds, {})  # for his diary (roster_story.py)

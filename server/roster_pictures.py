@@ -16,7 +16,13 @@ KINDS = {
     "duel": (("roleCardPortrait",), (1476, 1916)),
     "card": (("img_card",), (292, 596)),
     "draw": (("gachaImage",), (2048, 1996)),
+    # On his story pages (STORY). The client stretches these to the shape of its own, so any borrowed one will do and the tool presses them together
+    "story": ((), (892, 1080)),
+    "file": ((), (1224, 1080)),
+    "sign": ((), (512, 512)),
+    "flower": ((), (1260, 496)),
 }
+STORY = {"story": ("diaryRoleIcon", "dialogueRoleIcon"), "file": ("profileRoleIcon", "audioRoleIcon"), "sign": ("diaryRoleSign",), "flower": ("profileWeaponIcon",)}  # fields of RoleStoryCtrlData
 SHAPE = 0.03  # how much another shape a borrowed one may have
 LEAST = 0.5  # and how much smaller it may be
 # (its name, the hash of it as in loader/src/title_logo.c, width, height): BC7 with one level, in no table, and none of those of Osiris (osiris.PICTURES)
@@ -44,7 +50,7 @@ FREE = (
 
 def fits(kind, width, height):
     w, h = KINDS[kind][1]
-    return width % 4 == height % 4 == 0 and width >= LEAST * w and abs(width / height / (w / h) - 1) <= SHAPE
+    return width % 4 == height % 4 == 0 and width >= LEAST * w and (kind in STORY or abs(width / height / (w / h) - 1) <= SHAPE)
 
 
 def read(folder):
@@ -65,3 +71,8 @@ def read(folder):
 def looks(said):
     """What is different in RoleData."""
     return {field: name for kind, name in said.items() for field in KINDS[kind][0]}
+
+
+def story(said):
+    """What is different in RoleStoryCtrlData."""
+    return {field: said[kind] for kind, fields in STORY.items() if kind in said for field in fields}

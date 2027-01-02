@@ -463,6 +463,8 @@ class Rewards:
         reward = entry("DestBoxRewardData", box.get("entityRewardIndex")).get("rewardID")
         if reward:
             self.give(reward)
+        if box.get("removePickedAvatarTime", 0) > 0:  # a chest: a butterfly never comes back
+            self.session.handbook.diaries.happened("RosterChest", 1, {})
 
     def multiplied(self, eid, way):
         """How many times he gets the reward of the chest that opens now. That is paid here. way: its row in GameplayRewardData."""

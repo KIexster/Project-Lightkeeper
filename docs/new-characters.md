@@ -46,11 +46,51 @@ Without any, the menus show those of `face`. For pictures of its own, put PNG fi
 | `duel.png` | 1476x1916 | duels |
 | `card.png` | 292x596 | card of the character |
 | `draw.png` | 2048x1996 | draws |
+| `story.png` | 892x1080 | his story pages (below): the diary |
+| `file.png` | 1224x1080 | and his profile: only the upper half is easy to see |
+| `sign.png` | 512x512 | his signature on them |
+| `flower.png` | 1260x496 | his relic on them, lying like a long gun. The main page turns it a quarter to the right, and its ring is around 34% from the left, 48% from the top |
 
-`body.png` has been seen on no screen so far. There are 7 places for heads and 9 for bodies, and none yet for the others:
+`body.png` has been seen on no screen so far. There are 7 places for heads and 9 for bodies and the last four together, and none yet for the others:
 leave those out. Larger ones of the same shape are fine. It writes `pictures.dat` for the loader and `pictures.json` for the server. The client only finds a picture by a
 name of its own, so these borrow the names of pictures that nothing in the game shows any more (`server/roster_pictures.py`), as those of Osiris do
 (`osiris.md`), with the same limits: a GPU without ASTC and a copy of the game with BC7 textures. `--sizes` says how many places are left.
+
+## His story pages
+
+The pages under Memories (profile, files, relic, ghost, diary) are only data in the client: `CharacterStoryTools` reads them by character, so rows of our own are
+enough (`server/roster_story.py`). Without `profile.json` the character has none, as before. Two kinds of files of the player's own, in the folder of the character:
+
+- **`diary-en.md`**, and `diary-cn.md`, `diary-hk.md`, `diary-ja.md`, `diary-es_la.md`: an entry for each `## heading`. `**thick**` stays thick; a section `## Contents`,
+  a line `**Unlock Condition:**` and lines `---` are left out. English has to be there. A language that is left out shows the English one.
+- **`profile.json`**:
+
+```json
+{"ghost": 111,
+ "goals": [{"proficiency": 5}, {"kills": 1024, "race": "Vex"}],
+ "languages": {"en": {"title": "The Doctor", "introduction": "Who he is.", "files": [{"title": "File 1", "text": "..."}],
+                      "relicText": "What his relic is.", "relicFiles": [{"title": "...", "text": "..."}],
+                      "goals": ["Raise his proficiency to Adept I.", "Defeat 1,024 Vex."]},
+               "es_la": {"title": "El doctor", "words": {"the same text of character.json": "how it is in this language"}}}}
+```
+
+Every language has all the fields of the English one (here the Spanish is cut short), and as many files, goals and entries. `ghost` is a row of RoleGhostCfgData. Of the
+texts of `character.json`, `words` says how each is in that language. What opens an entry, one for each in their order:
+
+| Goal | Opens when |
+|---|---|
+| `proficiency: n` | his proficiency is n |
+| `relicPower: n` | the power of his relic is n |
+| `activity: n` | he finishes an activity of that type (gamePlayType); `with: "h309"`: any, with that character in the fireteam |
+| `shell: 1` | he puts a shell on his ghost |
+| `commissions: n`, `place` | he finishes n commissions, of that destination |
+| `kills: n`, `race` | he defeats n, of that race (`monsterType`) |
+| `corrupted: n` | he was n seconds in a Super with `roam`, all of them together. Ours: the game has no event for it |
+| `chests: n` | he opens n chests. Ours, as above |
+| `diary: n` | n other entries are open |
+
+The numbers of the rows are made from that of the character and are larger than any of the game (entries n * 100 + i, files n * 1000 + i, goals n * 10000 + i).
+The texts go to the client at the login through `LocalizeManager.SetHotFixData`, which adds to what is there, in parts of about 8,000 letters for each language.
 
 ## Emotes with movements of your own
 
@@ -400,4 +440,4 @@ The Super of Jolder (229) used to work once per start of the game, for her as we
 at the end of the dome (`SkillShield1.OnFinish`), on the owner of the dome. It looks for the owner in `Summon_ownerID`, which the server did not send, so the
 Super never ended. Now it does (`OWNED` in `server/scenery.py`): three in a row with Zavala, two with Jolder.
 
-`tools/test_roster.py`: made-up tables, no game needed; with Python 3.11 it also runs what the client gets, against stand-ins.
+`tools/test_roster.py`: made-up tables, no game needed; with Python 3.11 it also runs what the client gets, against stand-ins. `tools/test_roster_story.py`: the story pages.

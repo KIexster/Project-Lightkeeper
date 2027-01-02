@@ -10,6 +10,8 @@ import gate
 def pages():
     """Target -> (role, entry, goal). The target blocks are ten apart, including those with only five entries."""
     import characters
+    import roster
+    import roster_story
     goals = combat.table("TargetListenData")
     result = {}
     for role, row in combat.table("RoleStoryCtrlData").items():
@@ -17,7 +19,7 @@ def pages():
             continue
         first = 92080 if role == "h310" else 90000 + int(role[1:]) * 10
         for offset, entry in enumerate(row.get("diary", [])):
-            target = first + offset
+            target = roster_story.target(role, offset) if role in roster.stories() else first + offset
             if goal := goals.get(str(target)):
                 result[target] = role, entry, goal
     return result
@@ -83,6 +85,8 @@ class Diaries:
             weapons = getattr(self.session, "weapons", {})
             equipped = self.session.characters.equips.get(need["roleId"], {})
             return int(sum(self.session.weaponry.power(weapons[uid]) for uid in equipped.values() if uid in weapons) >= need["score"])
+        if event == "ScoreRoleNum" and need.get("scoreType") == "reliquaryScore":  # of a new character (roster_story.py)
+            return self.session.relics.relic_power(need["roleId"]) if need["roleId"] in self.session.relics.levels else 0
         if event == "RoleDiaryUnlock":
             return count(self.records, need)
         return 0
@@ -93,6 +97,7 @@ class Diaries:
         if self.listening is None:
             return
         changed = False
+        facts = {"playedRole": self.session.characters.role, **facts}  # the goals of new characters ask for it (roster_story.GOALS)
         alternatives = [facts]
         if event in ("GamePlaySucceed", "TeamWithOther"):
             for other in self.session.crew.others():

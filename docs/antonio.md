@@ -13,8 +13,10 @@ begins as Wolf.
 | His first ability | never published (2513) | Ecological Shaping: threads of nanites to enemies and allies in front of him (`thread`) | what it does from the names in his scripts, the numbers Ours |
 | His second ability, talents and passive | never published | those of Gwynn (h103) | borrowed: also a Void Warlock |
 | His Super | never published (520) | Nova Warp: he goes where he likes, gathers blasts and blinks (`roam`) | Ours |
-| How he moves, his pictures | none | those of Tan-2 (h104) | `own_body.c` knows how to draw another body over hers |
+| How he moves | none | like Tan-2 (h104) | `own_body.c` knows how to draw another body over hers |
 | His weapons | none | auto rifle `aw01c02`, machine gun `aw16c01` | what his own unfinished row in the client begins with |
+| His profile, diary, signature and portraits | none: only two texts about his relic and the row of his ghost are in the client | the diary is the player's, the rest made from it and from those texts; all of it in the player's folder | Ours |
+| Three of the conditions of his diary | never published | 45 seconds in his Super in all (the diary says a high corruption, which the game does not have); nine other entries open (it says Gold Medal quests, which he has none of); 20 chests in the destinations | Ours, see below |
 | His body | none | the player's own files; in his Super a second one, corrupted by SIVA | Ours |
 
 ## character.json
@@ -213,6 +215,21 @@ none of that over (`SkeletonAnimRatio`, docs/new-characters.md).
 Measured in the game on 2027-01-02: 14 m/s running (7 before), 8.5 to the sides and back (4 before), 7.2 again once the Super is over. The camera went up and down by 3.5 cm with the steps, and
 now does not move at all against him. Of ten blows while he went
 sideways before three Fallen 8 m ahead, each hit at least one of them. Who runs past them has them behind him: then only the fourth blow, which goes all around, hits.
+
+## His profile and his diary
+
+How they are made: docs/new-characters.md, "His story pages". What is his own:
+
+- The client has his relic's two stories without a name (RoleStoryCfgData 1114 and 1115, `???` where his name goes, in all five languages) and Little Oskar (RoleGhostCfgData 111).
+  Whether it has story pictures of his number (`img_story_doc_yx_h111`) is not known: the one try came out black, as below.
+- Numbers: entries 11101 to 11110, goals 1110001 to 1110010 (the game's end at 1000352), files 111001 and on, relic files 111101 and on.
+- What opens the entries, in order: proficiency 5; relic power 11,650; a Shifting Gates (activity type 20); a shell for his ghost; nine commissions in the Red Sea (place 1003);
+  1,024 Vex; 45 seconds in his Super in all, because one lasts 15; the other nine entries; 20 chests; an activity with Helhest (h309).
+- The emulator does not give out the rewards of diary entries, for no character.
+- **Seen in the game** on 2027-01-02: the pages in all five languages, opened by the server on a copy of the save; not by hand through the menus.
+- **Open:** in 2 of 8 runs the pages had their texts but no pictures, buttons or backgrounds at all, also none of the game's. Both were in 100201 (no ground under the
+  starting point), with a slow load (11 and 32 s instead of 3 to 4) and the character dead when the page opened. In Haven, also after a load of 32 s, they came at once. Cause not found.
+- The language that a player chooses is in `external/files/LocalData/Save/LocalizeLocalData` of the writable layer: put it back after a test that changes it.
 
 ## The camera in his Super
 

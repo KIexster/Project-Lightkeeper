@@ -3,8 +3,8 @@
     python -I tools/new_character_pictures.py h901 D:\\somewhere\\pictures
     python -I tools/new_character_pictures.py --sizes
 
-The folder has PNG files with a transparent background: head.png, body.png, tall.png, duel.png, card.png, draw.png. Each can be left out: then the
-character has that of his face. --sizes says how large they should be and how many places are left. --folder: another runtime/characters.
+The folder has PNG files with a transparent background: head.png, body.png, tall.png, duel.png, card.png, draw.png, and story.png, file.png,
+sign.png, flower.png for his story pages. Each can be left out: then the character has that of his face. --sizes says how large they should be and how many places are left. --folder: another runtime/characters.
 Writes pictures.dat (for the loader) and pictures.json (for the server) beside character.json. Start the game again afterwards.
 The pictures belong to the player: never in the repository."""
 import argparse
@@ -85,7 +85,7 @@ def main():
     if want.sizes:
         for kind, (fields, (wide, high)) in roster_pictures.KINDS.items():
             left = sum(one[0] not in taken and roster_pictures.fits(kind, *one[2:]) for one in roster_pictures.FREE)
-            print(f"{kind}.png: {wide}x{high}, {left} places left ({', '.join(fields)})")
+            print(f"{kind}.png: {wide}x{high}, {left} places left ({', '.join(fields or roster_pictures.STORY[kind])})")
         return True
     if not want.id or not want.pictures:
         ask.error("an id and a folder with pictures, or --sizes")

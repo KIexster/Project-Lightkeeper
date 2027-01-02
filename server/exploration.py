@@ -441,6 +441,7 @@ def use(session, eid, choice):
         gate.DB.save()
         session.set_props(eid, {"Status_state": strikes.OPENED, "Interact_enable": 0})
         progress(session, treasure(number)["bubbleID"])
+        session.handbook.diaries.happened("RosterChest", 1, {})
         return
     if choice != INTERACT:
         return

@@ -14,6 +14,7 @@ import knives
 import osiris
 import roaming
 import roster
+import roster_story
 
 OPMAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "opmap.json")
 
@@ -1448,6 +1449,9 @@ def rows(new, worn=None, words=None):
                        *fireteam_page(table), *relics_on_back(table, worn or {}), no_sword_glow(table, own), signatures(table, own)))
     if words:
         bodies.extend(own_words(table, words))
+    for language, known in roster.story_texts(new).items():
+        for part in roster_story.pieces(known):
+            bodies.extend(texts({language: part}))
     if others := {item: role for item, role in roster.items().items() if role in own}:
         bodies.append(role_items(table, others))
         if small := roster.small_pictures():

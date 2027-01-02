@@ -3,7 +3,11 @@ the halo and Ascend.
 
 The client has a skill for each of them. Its other skills ask whether the player has one (LogicArgFunc.HasSkill) and then do what its text says by
 themselves: another ricochet, more threads, a wider explosion. For a passive skill that is the case when its record in SkillLite_skillData has a
-number (cid); with that number its own part begins, too (SkillLiteComponent.EnablePassiveSkillContext). That needs the player to be there."""
+number of the server (servercid); with the other one (cid) its own part begins, too (SkillLiteComponent.EnablePassiveSkillContext). That needs the
+player to be there.
+
+Some parts belong to another spell of his and not to the passive skill: the client has them in SpellTraitClass, and runs one only if its number is in
+SkillTrait_spellActivateInfo (SkillTraitComponent)."""
 import time
 
 import abilities
@@ -15,6 +19,12 @@ import osiris
 import relics
 
 APART = osiris.ROLE, cn_tarik.ROLE  # theirs are in their own modules
+SPELLS = "SkillTrait_spellActivateInfo"  # number of a spell trait -> its level
+# Passive skill -> its spell traits. OURS: which belongs to which, by their names; the others have no code, or kits.py does what they do
+TRAITS = {
+    1800: (12,),  # Kabr's first talent: the beam of Voltaic Slam goes on from whom it hits to others
+    2159: (32, 180),  # Finnala's first: the picture of the health that Funerary Flames gives her
+}
 NUMBERS = 10900000  # their cids are from here on; those of corruption.py are below
 
 
@@ -40,6 +50,7 @@ class Inborn:
         self.session, self.cids = session, {}  # skill -> its number, once it runs
         self.gun = ()  # and those that come with the weapon in his hands (telesto.passive)
         self.guid = None  # what the client calls the player: another one if he was made again
+        self.traits = None  # the spell traits that it knows
 
     @property
     def wanted(self):
@@ -70,7 +81,8 @@ class Inborn:
                     "refreshTime": time.time(), "disable": False, "forbid": False, "stopRecover": False}
 
     def record(self, skill):
-        return {"skillID": skill, "enable": True, "button": 0, "servercid": 0, "cid": self.cids.get(skill, 0), "args": {}}
+        cid = self.cids.get(skill, 0)
+        return {"skillID": skill, "enable": True, "button": 0, "servercid": cid, "cid": cid, "args": {}}
 
     def reset(self):
         """He is somebody else."""
@@ -85,7 +97,12 @@ class Inborn:
         if s.guids[s.avatar_id] != self.guid:  # there they begin again
             self.guid = s.guids[s.avatar_id]
             self.cids.clear()
+            self.traits = {}
         wanted = self.wanted
+        traits = {trait: 1 for skill in wanted for trait in TRAITS.get(skill, ())}
+        if traits != self.traits:
+            self.traits = traits
+            s.set_attr(s.avatar_id, [SPELLS], traits)
         for skill in [skill for skill in self.cids if skill not in wanted]:  # he has taken a step back
             del self.cids[skill]
             if known.pop(skill, None):
@@ -95,5 +112,5 @@ class Inborn:
                 self.cids[skill] = NUMBERS + 2 * next(s.combat.numbers)
                 new = skill not in known
                 known[skill] = self.record(skill)
-                path = () if new else ("cid",)
-                s.set_attr(s.avatar_id, ["SkillLite_skillData", skill, *path], known[skill] if new else self.cids[skill])
+                for path in ((),) if new else (("servercid",), ("cid",)):  # what begins with the second one may ask for the first
+                    s.set_attr(s.avatar_id, ["SkillLite_skillData", skill, *path], self.cids[skill] if path else known[skill])

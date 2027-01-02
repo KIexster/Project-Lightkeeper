@@ -26,7 +26,7 @@ JOLDER, MARU, FINNALA, CASSIAN, RESOLUTE = "h204", "h206", "h207", "h210", "h211
 SIORRA, JAREN, NING, WOLF, HELHEST, UMEKO, TARIQ, EFRIDEET = "h301", "h303", "h305", "h308", "h309", "h310", "h311", "h312"
 # Their skills that something depends on
 SUNSET, SUNRISE, SHIFT, SIDETRICK, SALVO, DRONES, THREADS = 1814, 1813, 1815, 1627, 2805, (1055, 1060), 2621
-MISSILE, VOIDSTEP = 1652, 217
+MISSILE, VOIDSTEP, AGAIN = 1652, 217, 621
 # Seconds that the texts say and no number does: how long Ascend counts after what it waits for, the curse of Siorra ("Corrupt"), the damage
 # resistance of Jaren, how fast hits have to follow each other
 SPIRIT, SHIFTED, OVERSHIELD, CORRUPT, RESISTS, PULLED, ROW = 6.0, 6.0, 6.0, 8.0, 8.0, 15.0, 5.0
@@ -53,7 +53,7 @@ MARKS = {
     UMEKO: {737: "@310_a1_04", 481: "@310_s1_04"},  # Shadow's Curse
     EFRIDEET: {855: "@312_a2_04"},  # a javelin
 }
-SHOWN = {SIORRA: buffs.CORRUPT, ESTELA: buffs.MISFORTUNE}  # how the client shows that mark
+SHOWN = {SIORRA: buffs.CORRUPT}  # how the client shows that mark
 LEAST = 0.1  # OURS: so much of a hit always gets through
 RESISTANCE = TAN, JOLDER, CASSIAN, RESOLUTE, HELHEST, TARIQ  # Ascend makes hits weaker for these, too
 
@@ -241,6 +241,16 @@ class Traits:
             return 0.0
         return number(names[step - 1]) + number("309_t3_02") * self.talent(HELHEST, 3)
 
+    @staticmethod
+    def frail(enemy):
+        """How much harder everything hurts an enemy who is Corrupt (Kit.corrupt). It is a factor of its own, as in the client's DamageFactorData."""
+        return 1 + number("common_qinshi_ratio") * (getattr(enemy, "corrupt", NEVER) > time.monotonic())
+
+    @staticmethod
+    def feeble(enemy):
+        """How hard the hits of an enemy with Suppression still are (Kit.suppress)."""
+        return 1 - number("common_yizhi_ratio") * (getattr(enemy, "suppressed", NEVER) > time.monotonic())
+
     def skill(self, monster, skill, spell):
         """The same for an ability. spell: its effect that has hit."""
         if not self.usable:
@@ -328,11 +338,9 @@ class Traits:
         elif role == UMEKO and skill == VOIDSTEP:
             level = self.session.abilities.number
             self.array = [now + 1.0, now + number("310_a2_03"), level("@310_a2_04")]
-            if self.talent(UMEKO, 1) and now - self.stepped <= number("310_t1_01"):  # the second one
-                self.session.combat.heal(level("@310_t1_02"))
-                self.stepped = NEVER
-            else:
-                self.stepped = now
+            self.stepped = now
+        elif role == UMEKO and skill == AGAIN:  # her first talent: the client puts it on the same button, and lets her use it once
+            self.session.combat.heal(self.session.abilities.number("@310_t1_02"))
         elif role == GWYNN and place in SIGNATURES:
             self.danced = place == ONE
             self.until["piercing"], self.extended = now + number("103_g1_07"), 0
@@ -366,6 +374,9 @@ class Traits:
     def told(self, news):
         """Something of a skill has got somewhere (CMD_NEWS): {64: [effect, entity, skill], 205: {what it is about}}. In there, 9 is what a
         projectile has reached, 13 what the skill makes (as "CreatShield"), 5 what he aimed at."""
+        if self.usable:
+            for one in news.get(203) or ():  # which SkillEvents it was: [[effect, its number]...]
+                self.kit.event(one[1] if isinstance(one, list) and len(one) > 1 else None)
         source, about = news.get(64), news.get(205)
         if not (self.usable and isinstance(source, list) and len(source) > 2 and isinstance(about, dict)):
             return

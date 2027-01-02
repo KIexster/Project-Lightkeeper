@@ -46,7 +46,12 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   opens   (seconds, names): weak spots of the first enemy that can be hit from then on, for one that has no body
   wields  (SkillLiteTransformData, key of the script): each of them has this sword in his hands instead of his weapon (Script.wield)
   arena   the War Beast of the Coliseum and its tamer (coliseum.py)
+  power   big power cells that one rolls into a slot, for a launch pad: the arguments of powercells.Power. They sit fast in their holders
+  frees   those of them that come loose, because their guards are dead
+  charges the step is over when they are in the slot. It goes with `hold`
   cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
+  shells  with `cannon`: each shot needs a cannonball, which an enemy leaves (guns.Shells)
+  heat    heatwaves that burn whoever is not behind cover, as long as the steps have the same (heat.Heat)
   gathers things that he is to use, all of them: (what the button says, their keys) (Script.gather). They are gone then
   aligns  a picture in two halves: he has to stand where they fit together (Script.align). The client sees to that, and says so
   key     the Access Key that he is to take (Script.pick). He has it until a step with `loses`
@@ -73,10 +78,12 @@ import deathsingers
 import enemies
 import gate
 import guns
+import heat
 import lethe
 import mines
 import missions
 import orbs
+import powercells
 import prologue
 import seen
 import storm
@@ -90,7 +97,8 @@ TOWER = "s4383"  # BaseModel: that of the cores of Fulminator
 WEAPON = "InteractWeaponEntity"
 PILLAR = "DynamicPillar"  # the client shows it only if it has seen it closed first
 LOOKS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "customDestroyEffect", "destroyWhenBroken",
-         "ignoredByMonster", "canBeExplode", "materialIDOnDestroy")
+         "ignoredByMonster", "canBeExplode", "materialIDOnDestroy",
+         "pos", "teleportScreenEffect")  # pos: how far a ShootTeleportEntity takes one. The client loads the ground there before
 CARRY = "10008"  # SkillLiteTransformData: he carries a power cell with a shield
 RETURNS = 90.0  # seconds that it lies where somebody has put it down; the time of the sword in Crota's hall (crota.RETURN_SECONDS)
 CELL = "Raid1BarrierBattery"  # SunshinePrefabData, as the level script says
@@ -325,12 +333,16 @@ class Acts:
         self.slag = []  # what lies there or flies (orbs.Slag)
         self.carrier = self.gunner = session  # who has the power cell, and who has such a weapon (crew.py)
         self.keyed = False  # he has the Access Key
-        self.gun = None  # that of the train
+        self.gun = self.blaze = None  # that of the train, and its heatwaves
         self.hot, self.breaks = [], {}  # places that are hot; what is to be shot -> its key
         self.shock = {}  # player -> when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
+        self.power = None  # the big power cells that one rolls (powercells.Power)
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
+        self.motraks = None  # what its eye does in this step (overload.Eye, overload.Valve)
+        self.simulation = None  # the Eyes and the gaze of the Incomplete Domain (simulation.Simulation)
+        self.remnants = None  # the orbs of the Legion Vault (remnants.Remnants)
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
         self.rounds = None  # of Ir Yut (deathsingers.Rounds)
@@ -375,7 +387,16 @@ class Acts:
         self.ride = chase.Ride(session) if "chase" in step else None
         if self.gun:
             self.gun.over()
-        self.gun = guns.Gun(session, self, *step["cannon"]) if "cannon" in step else None
+        self.gun = None
+        if "cannon" in step:
+            self.gun = guns.Shells(session, self, *step["cannon"], step["shells"]) if "shells" in step else guns.Gun(session, self, *step["cannon"])
+            self.gun.begin()
+        if self.blaze and self.blaze.what != step.get("heat"):
+            self.blaze.leave()
+            self.blaze = None
+        if "heat" in step and not self.blaze:
+            self.blaze = heat.Heat(self, step["heat"])
+            self.blaze.begin()
         for who in list(self.swords):
             self.sheathe(who)
         if "wields" in step:
@@ -396,12 +417,21 @@ class Acts:
         if "turns" in step:
             session.later(step["turns"][0], session.step, functools.partial(self.reword, step["turns"][1]))
         if "message" in step:
-            session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
+            for one in session.crew.members():
+                one.entity_call("ShowTipsByMessageID", step["message"], eid=one.avatar_id)
         if self.shut:  # before what this step sets: the next round closes the one in the middle again
             self.shut.leave()
             self.shut = None
         for key, state in step.get("sets", ()):
             self.set(key, state)
+        if "charges" in before and "charges" not in step and self.power:  # it took them too long
+            self.power.end()
+        if "power" in step:
+            self.power = powercells.Power(self, *step["power"])
+        if "frees" in step and self.power:
+            self.power.free(step["frees"])
+        if "charges" in step and (not self.power or self.power.over):
+            session.later(1.0, session.step, session.held)
         if "mines" in step and not self.mines:
             self.mines = mines.Mines(session, self, step["mines"])
         if "storm" in step and not self.storm:
@@ -571,6 +601,31 @@ class Acts:
         elif self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.simulation:
+            self.simulation.leave()
+            self.simulation = None
+        if "simulation" in step:
+            import simulation
+            self.simulation = simulation.Simulation(self, step["simulation"], step.get("fight") or step.get("text"))
+            self.simulation.begin()
+        if self.motraks:
+            self.motraks.leave()
+            self.motraks = None
+        if step.keys() & {"base", "valve", "vents"}:
+            import overload
+            if "base" in step:  # its containers are like those Eyes
+                self.simulation = overload.Base(self, step["base"])
+                self.simulation.begin()
+            else:
+                self.motraks = overload.Valve(self, step["valve"]) if "valve" in step else overload.Eye(self)
+                self.motraks.begin()
+        if self.remnants:
+            self.remnants.leave()
+            self.remnants = None
+        if "remnants" in step:
+            import remnants
+            self.remnants = remnants.Remnants(self, step["remnants"], step["remnants"].get("text"))
+            self.remnants.begin()
         if "song" in step and not self.duel:
             self.duel = deathsingers.Song(session, step["song"])
         if "swords" in step:
@@ -673,6 +728,8 @@ class Acts:
 
     def closed(self, monster):
         """The weak spots of an enemy that are none now."""
+        if self.motraks and (shut := self.motraks.closed(monster)) is not None:
+            return shut
         if self.arena and monster == self.arena.beast:
             return self.arena.shut()
         if not self.open or monster not in self.session.fight[:1]:
@@ -684,6 +741,10 @@ class Acts:
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
         if self.bonus and hit:
             amount *= 1 + self.gift_bonus("damageRatio")
+        if self.motraks:
+            amount = self.motraks.struck(monster, enemy, hit, amount)
+        if self.remnants and hit:
+            amount *= self.remnants.force(who or self.session)
         if self.stage and hit and monster == self.stage.boss:
             return 0.0
         if (soul := getattr(self.duel, "soul", None)) and soul.shuts(monster, who or self.session):
@@ -735,7 +796,8 @@ class Acts:
 
     def busy(self, who):
         """Whether one of the players has something in his hands."""
-        return bool(self.own and self.carrier is who or self.cannon and self.gunner is who or any(one.own and one.holder is who for one in (*self.slag, *filter(None, [self.gun]))))
+        return bool(self.own and self.carrier is who or self.cannon and self.gunner is who or any(one.own and one.holder is who for one in self.slag)
+                    or self.gun and self.gun.busy(who))
 
     def brings(self, step, who):
         """Whether it counts that this player reaches the goal: a power cell has to be with him, if one of them carries it."""
@@ -794,7 +856,7 @@ class Acts:
         if self.code and self.code.use(eid):
             session.later(1.5, session.step, session.held)
         if self.gun:
-            if not self.busy(who):
+            if not self.gun.loads(eid, who) and not self.busy(who):
                 self.gun.use(eid, who)
         if self.altar and not self.altar.ready and not self.altar.shots and not self.altar.guardian and self.step.keys() & {"altar", "throne"}:
             self.altar.use(eid, who)
@@ -974,6 +1036,8 @@ class Acts:
     def lets_go(self, who):
         """He puts the power cell down where he stands: the round button beside its card. Everybody can take it from there. Not in the air, where nobody
         would get to it: on the last ground that he had under his feet, and where his Ghost is if he has died."""
+        if self.gun:
+            self.gun.lets_go(who)
         if self.own and self.carrier is who:
             self.lay_cell(who.combat.ghost if who.combat.dead else who.position if who.landed else who.took_off or who.position)
 
@@ -1115,8 +1179,11 @@ class Acts:
             self.storm.over()
             self.storm = None
         if self.gun:
-            self.gun.rise()
+            self.gun.leave()
             self.gun = None
+        if self.blaze:
+            self.blaze.leave()
+            self.blaze = None
         for who in list(self.swords):
             self.sheathe(who)
         if self.cell:
@@ -1133,6 +1200,15 @@ class Acts:
         if self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.simulation:
+            self.simulation.leave()
+            self.simulation = None
+        if self.motraks:
+            self.motraks.leave()
+            self.motraks = None
+        if self.remnants:
+            self.remnants.leave()
+            self.remnants = None
         if self.duel:
             self.duel.leave()
             self.duel = None
@@ -1158,8 +1234,8 @@ class Acts:
             self.duel.dead(who)
         if self.orbs:
             self.orbs.dead(who)
-        if self.gun and self.gun.holder is who:
-            self.gun.rise()
+        if self.gun:
+            self.gun.dead(who)
         if self.room and who is self.session:
             self.room.dead()
         for one in self.slag:
@@ -1386,6 +1462,10 @@ class Acts:
                 self.session.later(1.5, self.session.step, self.altar.complete)
         if self.duel and enemy:
             self.duel.gone(enemy)
+        if self.gun and enemy:
+            self.gun.gone(enemy)
+        if self.simulation and enemy:
+            self.simulation.gone(enemy)
         for arm in ARMS:
             if enemy and arm in enemy.prefab_id:
                 self.leave(monster, arm)

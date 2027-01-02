@@ -152,8 +152,8 @@ class World:
         self.run(0.5)
 
 
-def last(world):
-    """The palace, from the moment when everybody is in the mirage. Says whether it came to an end."""
+def last(world, away=None):
+    """The palace, from the moment when everybody is in the mirage. Says whether it came to an end. Somebody can be away from the platform."""
     fight = world.fight
     for phase in ("palace", "hall"):
         if fight.phase != phase:
@@ -162,7 +162,12 @@ def last(world):
             world.kill(eid)
         world.run(1.5)
     for one in world.team:
-        one.position = (223.0, 1.0, 753.0)
+        one.position = (223.0, 1.0, 753.0) if one is not away else (223.0, 1.0, 783.0)
+    if away:
+        world.run(50)
+        if fight.phase != "hall":
+            return False
+        world.run(12)
     world.run(17)
     return world.ended == 1
 
@@ -279,7 +284,7 @@ check("who falls is put back", all(one.position[1] > ginunaga.DEEP for one in si
 six.throw(who)
 six.run(4)
 check("after the last gate all six are there", len(six.fight.inside) == 6 and all(one.position[2] > 0 for one in six.team))
-check("and come to the end", last(six))
+check("one who is away from the platform does not hold them up for ever", last(six, six.team[-1]))
 six.fight.leave()
 six.s.acts.duel = None
 count = len(six.waits)

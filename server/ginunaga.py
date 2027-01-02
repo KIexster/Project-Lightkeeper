@@ -46,6 +46,7 @@ PUT, NEAR, DOORWAY = 3.5, 3.0, 5.0  # metres: an orb is in the brazier; he takes
 GROWS = 20.0  # seconds until a purple orb is there again
 HURTS, BLAST = 0.4, 8.0  # the share of his health that a wrong rune costs who is that near to the gate
 STAYS = 6.0  # seconds that one player alone still sees the rune before he is back in the trench
+WAITS = 60.0  # seconds after the first one is on the platform until it goes down without the others. Ours
 DEEP = -22.0  # the height below which one has fallen: both places lie above it
 OFTEN = 0.25
 SYMBOLS = {1: "the first", 2: "the second", 3: "the third"}
@@ -108,6 +109,7 @@ class Ginunaga(deathsingers.Told):
         self.rune, self.shown, self.drowner, self.left, self.close, self.mirage = None, False, None, set(), False, set()
         self.turn = self.lamps = 0  # an old timer does nothing: how often something has begun, and another brazier
         self.last = time.monotonic()
+        self.boards = None  # since when somebody is on the last platform
         acts = session.acts
         for place, key in self.stands.items():
             acts.set(key, {"Status_state": OFF})
@@ -576,7 +578,9 @@ class Ginunaga(deathsingers.Told):
             self.through()
         elif self.phase == "hall" and not self.left:
             up = session.crew.standing()
-            if up and all(self.on_platform(who) for who in up):
+            on = [who for who in up if self.on_platform(who)]
+            self.boards = (self.boards or now) if on else None
+            if on and (len(on) == len(up) or now - self.boards > WAITS):  # end() fetches the others
                 self.sink()
         if self.inside and self.lamp and self.phase in ("trench", "open", "mirage"):
             self.burn(now, passed)

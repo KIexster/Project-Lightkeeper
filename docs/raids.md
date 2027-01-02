@@ -92,8 +92,8 @@ each, and pictures were taken: from where the players come in, and from about 20
 | Labiks-2 | 210401, 15, 24 and 26 | yes, each time from the platform |
 | Solrax and Sorgatt | 210501, 29 and 48 | yes |
 | Motraks-2 | 210601, 11 | yes, from its own height. From where one comes in it is 38 m higher, so one has to look up; not tried |
-| Ogrom, first time | 210701, 17 | yes |
-| Ogrom, second time | 210701, 30 | yes, from the corridor. Before: no, the players were put into a closed corner beside it |
+| Ogrom, first time | 210701, 8 | yes from the rim (then step 17); since 2027-01-01 one fights in the arena itself, not tried |
+| Ogrom, second time | 210701, 14 | yes from the corridor (then step 30); now in the arena, not tried |
 | Halimedron | 210801, 16 | yes |
 | Grogorsa | 210901, 48 | yes |
 | Vanok | 300205, 24 | yes |

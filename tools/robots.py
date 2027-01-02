@@ -46,11 +46,13 @@ import gate  # noqa: E402
 import kits  # noqa: E402
 import missions  # noqa: E402
 import prologue  # noqa: E402
+import remnants  # noqa: E402
 import rewards  # noqa: E402
 import strikes  # noqa: E402
 
 BEGUN = time.time() // 86400 * 86400 - clock[0]  # every run of a day is the same
 simfight.Time.time = lambda self: BEGUN + clock[0]  # the two clocks go together
+remnants.time = simfight.Time()  # it came after simfight
 FIRST = 7_000_000_000  # the characters, as in simplayers.py
 ROLES = sorted({*kits.KITS, "h113", "h311"})
 WEAPONS = sorted(combat.table("WeaponData"))
@@ -274,6 +276,8 @@ class Robot:
             self.uses(acts.gun.eid)
             if acts.gun.holder is me and acts.gun.own and dice.random() < 0.1:
                 self.says("cs_OnHitGP2SpaceShip", about=acts.gun.eid)
+        if acts.remnants and (orbs := acts.remnants.waiting()):
+            return dice.choice(orbs).spot
         duel, cup = acts.duel, acts.altar or acts.duel and acts.duel.cup
         if cup and (not cup.light or cup.who is not me and dice.random() < 0.1):  # he takes it, or it is handed to him
             self.uses(cup.eid)

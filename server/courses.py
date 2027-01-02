@@ -330,6 +330,7 @@ class Acts:
         self.arena = None  # the fight in the Coliseum
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
+        self.simulation = None  # the Eyes and the gaze of the Incomplete Domain (simulation.Simulation)
         self.remnants = None  # the orbs of the Legion Vault (remnants.Remnants)
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
@@ -394,7 +395,8 @@ class Acts:
             session.end_node()
             session.start_node(prologue.NODE_KILL_MONSTER, step.get("quest", session.quest), step["text"], killType=2, num=1, prefabIDs=[])
         if "message" in step:
-            session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
+            for one in session.crew.members():
+                one.entity_call("ShowTipsByMessageID", step["message"], eid=one.avatar_id)
         if self.shut:  # before what this step sets: the next round closes the one in the middle again
             self.shut.leave()
             self.shut = None
@@ -569,6 +571,13 @@ class Acts:
         elif self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.simulation:
+            self.simulation.leave()
+            self.simulation = None
+        if "simulation" in step:
+            import simulation
+            self.simulation = simulation.Simulation(self, step["simulation"], step.get("fight") or step.get("text"))
+            self.simulation.begin()
         if self.remnants:
             self.remnants.leave()
             self.remnants = None
@@ -1127,6 +1136,9 @@ class Acts:
         if self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.simulation:
+            self.simulation.leave()
+            self.simulation = None
         if self.remnants:
             self.remnants.leave()
             self.remnants = None
@@ -1383,6 +1395,8 @@ class Acts:
                 self.session.later(1.5, self.session.step, self.altar.complete)
         if self.duel and enemy:
             self.duel.gone(enemy)
+        if self.simulation and enemy:
+            self.simulation.gone(enemy)
         for arm in ARMS:
             if enemy and arm in enemy.prefab_id:
                 self.leave(monster, arm)

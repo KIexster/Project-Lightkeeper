@@ -1887,6 +1887,13 @@ class Handlers(fireteams.Handlers, commend.Handlers, doubles.Handlers):
         """He lets go of what he carries: the round button beside the card of the thing (InteractPlayerComponent.ExitTransform)."""
         self.crew.lead.acts.lets_go(self)
 
+    def cs_Navigate__RequestNavPath(self, eid, number, ends, *rest):
+        """The way from one place to another. We have no map of the ground, so only Zau'ul's is known (zauul.py). Without an answer the client
+        takes an empty one after two seconds."""
+        duel = self.crew.lead.acts.duel
+        if hasattr(duel, "path") and len(ends) == 2 and (path := duel.path(ends[1])):
+            self.entity_call("Navigate.OnRequestNavPath", number, [path], eid=eid)
+
     def cs_MovingWallResult(self, eid, out, *rest):
         """Whether he got out of the small room of M11 (lethe.Room)."""
         if self.acts.room:

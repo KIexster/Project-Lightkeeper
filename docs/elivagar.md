@@ -39,6 +39,9 @@ Sources: [guide A](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=410s), [guide B
 - Who carries the Eye and dies or leaves: it lies there for the rest of its 15 seconds.
 - Who is down when the baths begin comes back in them, and who is down at their end comes back outside. Who has not jumped after 20 seconds is put in.
 - The Eye counts as placed 3.5 metres from a candelabrum, and as caught 2.5 metres from a player.
+- The red bar at the top: the client knows him and the candelabrum (`bossEntityID`, `candlelabrumID` of `RaidSeductionDataEntity`), but asks the server for the
+  way between them (`Navigate.RequestNavPath`, a number and the two places; the answer is `Navigate.OnRequestNavPath` with the number and a list of ways).
+  The length of the first answer is the whole bar. We answer with what is left of his way. Not yet seen in a game.
 
 Not done: his charge in the baths (`MS_Centurion_Angrybull_CrashTest`, guide B 13:01), and of the harder form the runes, the buff for two players and the 18
 places where one may catch the Eye: it goes by the rules above.

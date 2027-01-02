@@ -40,7 +40,7 @@ files = {}
 archive = subprocess.run(['git', '-C', ROOT, 'archive', '--format=tar', 'HEAD'], capture_output=True, check=True).stdout
 with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
     for one in tar:
-        if one.isfile():
+        if one.isfile() and not one.name.startswith('models/'):  # nobody needs them to play, and they are 100 MB
             files[one.name] = tar.extractfile(one).read()
 ours = set(files)
 for name, path in (('lightkeeper.exe', args.launcher), ('build/loader/drloader.exe', args.loader), *(('python/' + n, p) for n, p in python())):

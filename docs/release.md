@@ -24,7 +24,7 @@ cargo build --release --locked --manifest-path launcher\Cargo.toml
 py -3.14 -I tools\release.py F:\release --loader F:\release\loader\drloader.exe --launcher F:\release\launcher\release\lightkeeper.exe
 ```
 
-Both programs have the C library in them (`MultiThreaded`, `crt-static`). `release.py` takes the files of the last commit and the parts of
+Both programs have the C library in them (`MultiThreaded`, `crt-static`). `release.py` takes the files of the last commit, without `models/`, and the parts of
 the installed Python 3.14 that the server needs, writes the `.zip` and its SHA-256, and stops if it finds files of the game, of
 `runtime\` or the name of your user folder.
 

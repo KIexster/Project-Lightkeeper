@@ -13,6 +13,7 @@ import corruption
 import kits
 import osiris
 import relics
+import roster
 
 APART = osiris.ROLE, cn_tarik.ROLE  # theirs are in their own modules
 NUMBERS = 10900000  # their cids are from here on; those of corruption.py are below
@@ -25,9 +26,10 @@ def of(session, role):
               **session.relics.levels.get(role, {})}
     skills = [int(skill) for place in (relics.PASSIVE, *relics.MASTERY, *relics.TRAITS, *relics.TALENTS, *relics.HALO) if levels.get(place, 0) > 0
               for skill in relics.abilities(role, place)]
-    if saved.get("primeLevel", 0):
+    if saved.get("primeLevel", 0) and not roster.ascends(role):  # ours is all done by the server (traits.py)
         skills += [int(skill) for skill in as_list(combat.table("ReliquaryData").get(role[1:], {}).get("passivePrimeSkill"))]
-    return [skill for skill in dict.fromkeys(skills) if skill != corruption.PASSIVE and abilities.info(skill)]
+    ours = roster.own_talents.skills(role)  # the same: the client has no code for them
+    return [skill for skill in dict.fromkeys(skills) if skill != corruption.PASSIVE and skill not in ours and abilities.info(skill)]
 
 
 def as_list(found):
@@ -55,13 +57,13 @@ class Inborn:
             for skill in wanted:
                 made["SkillLite_skillData"].setdefault(skill, self.record(skill))
             self.energies(made["Slot_slotData"])
-            if self.session.traits.kit.role == self.session.characters.role:
+            if self.session.traits.owner == self.session.characters.role:
                 self.session.traits.kit.arrange(made)
 
     def energies(self, slots):
         """The slots of his passive energies (kits.ENERGIES). How much there is, is said by kits.Kit.show."""
-        role, kit = self.session.characters.role, self.session.traits.kit
-        for skill, (kind, begins) in kits.ENERGIES.get(role, {}).items():
+        role, kit = roster.of(self.session.characters.role), self.session.traits.kit
+        for skill, (kind, begins) in (getattr(kit, "own_energies", None) or kits.ENERGIES.get(role, {})).items():
             if skill in self.wanted:
                 full = float(abilities.number(abilities.info(skill).get("maxEnergy")))
                 slots[kind] = {

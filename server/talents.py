@@ -9,6 +9,7 @@ Ours: that they multiply what the ability does otherwise."""
 import abilities
 import kits
 import relics
+import roster
 
 ONE, TWO, SUPER = "activeSkill_1", "activeSkill_2", "superAbility"  # Abilities.place
 # character: [(which talent, the ability that hurts more, by how much)]
@@ -55,35 +56,43 @@ class Talents:
 
     @property
     def role(self):
-        return self.session.characters.role
+        """Whose talents they are."""
+        return roster.of(self.session.characters.role)
 
-    def has(self, role, talent):
+    def has(self, talent):
         """Whether he has unlocked it: 1 to 6, a trait: -1 to -3, or the halo: 11 to 17. From what is saved, because the login asks before relics.py has filled in its levels."""
+        if 0 < talent <= len(relics.TALENTS) and roster.talents(self.session.characters.role):
+            return False  # his own do other things (own_talents.py)
         places = [*relics.HALO][talent - 11] if talent > 10 else [*relics.TALENTS][talent - 1] if talent > 0 else [*relics.TRAITS][-talent - 1]
-        return self.session.relics.saved(role).get("reliquaryData", {}).get("levelData", {}).get(str(places), 0) > 0
+        return self.session.relics.saved(self.session.characters.role).get("reliquaryData", {}).get("levelData", {}).get(str(places), 0) > 0
 
     def stronger(self, place):
         """How much more an ability hurts. place: Abilities.place."""
-        return 1 + sum(number(name) for talent, where, name in STRONGER.get(self.role, ()) if where == place and self.has(self.role, talent))
+        return 1 + sum(number(name) for talent, where, name in STRONGER.get(self.role, ()) if where == place and self.has(talent))
 
     def burning(self, spell, seconds):
         """How long an enemy burns."""
         role, talent, name = LONGER.get(spell, (None, 0, ""))
-        return number(name) if role and role == self.role and self.has(role, talent) and number(name) else seconds
+        return number(name) if role and role == self.role and self.has(talent) and number(name) else seconds
 
     def quicken(self, made):
         """The skills that he gets (prologue.skills) with their new recharge times. Returns them."""
         for talent, place, name in SOONER.get(self.role, ()):
             first = (relics.abilities(self.role, {ONE: relics.FIRST, TWO: relics.SECOND, SUPER: relics.SUPER}[place]) or ["0"])[0]
             for slot in made.get("Slot_slotData", {}).values():
-                if slot["skillID"] == int(first) and self.has(self.role, talent) and number(name):
+                if slot["skillID"] == int(first) and self.has(talent) and number(name):
                     slot["rateData"]["base"]["rate"] = slot["maxEnergy"] / number(name)
         talent, skills, name = FASTER.get(self.role, (1, (), ""))
         for slot in made.get("Slot_slotData", {}).values():
-            if slot["skillID"] in skills and self.has(self.role, talent):
+            if slot["skillID"] in skills and self.has(talent):
                 slot["rateData"]["base"]["rate"] *= 1 + number(name)
         for slot in made.get("Slot_slotData", {}).values():  # those that can be saved up: more energy, which comes back as fast as before
-            uses = kits.charges(self.role, slot["skillID"], lambda which: self.has(self.role, which))
+            uses = kits.charges(self.role, roster.games(slot["skillID"]), lambda which: self.has(which))
             if uses > 1:
                 slot["maxEnergy"] = slot["curEnergy"] = uses * float(abilities.info(slot["skillID"])["maxEnergy"])
+        for name, part in roster.parts(self.session.characters.role).items():  # a new character can have times of his own
+            first = (relics.abilities(self.session.characters.role, {"super": relics.SUPER, "first": relics.FIRST, "second": relics.SECOND, "melee": relics.MELEE}.get(name, relics.PASSIVE)) or ["0"])[0]
+            for slot in made.get("Slot_slotData", {}).values():
+                if part["cooldown"] and slot["skillID"] == int(first):
+                    slot["rateData"]["base"]["rate"] = float(abilities.info(int(first))["maxEnergy"]) / part["cooldown"]
         return made

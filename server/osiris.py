@@ -275,22 +275,23 @@ def peaceful(spaceno):
 
 
 def helmet(session):
-    """Where Osiris is without his helmet, as the client has it for all: "-bare" in the world, which is only a matter of the space
+    """Where Osiris, or a new character (roster.py), is without his helmet, as the client has it for all: "-bare" in the world, which is only a matter of the space
     (AvatarHeadComponent.InitIsWearHelmet), and "-menu" on the character screen, where it is that of the button
     (cs_Dress__SetHelmetShowFlag in relics.py)."""
-    shown = session.avatar.get("roles", {}).get(ROLE, {}).get("showHelmet", True)
+    shown = session.avatar.get("roles", {}).get(session.characters.role, {}).get("showHelmet", True)
     return ("-bare" if peaceful(session.spaceno) else "") + ("" if shown else "-menu")
 
 
 async def who_plays(was, wait=5):
     """gate.who_plays for the loader (own_body.c), with helmet() behind it: "h113-bare"."""
     import gate
+    import roster  # which imports this module
     end = time.monotonic() + wait
     while True:
         role = await gate.who_plays(None, 0)
         there = [s for s in gate.GateUdp.here.sessions.values() if not s.over and getattr(s, "avatar", None) and s.characters.role == role] if role else []
         if there:
-            role += helmet(there[-1])
+            role += roster.body(there[-1]) + helmet(there[-1])
         if role != was or time.monotonic() > end:
             return role
         await asyncio.sleep(0.1)

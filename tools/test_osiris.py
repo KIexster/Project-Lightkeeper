@@ -816,11 +816,12 @@ class OsirisTests(unittest.TestCase):
             if not table:
                 self.skipTest("no runtime/opmap.json")
             picture = osiris.SIGNATURE_PICTURE.encode()
-            without = hotfix.osiris_signature(table)
+            without = hotfix.signatures(table, (osiris.ROLE,))
             self.assertIn(hotfix.NOBODY.encode(), without)
             self.assertNotIn(picture, without)
             open(osiris.SIGNATURE, "wb").close()
-            self.assertIn(picture, hotfix.osiris_signature(table))
+            self.assertIn(picture, hotfix.signatures(table, (osiris.ROLE,)))
+            self.assertNotIn(picture, hotfix.signatures(table, ("h901",)))  # it is his alone
 
     def test_texts(self):
         """All of his texts are in each language that the game has, with its numbers, and a mod can change no others"""

@@ -273,6 +273,7 @@ int g_vk_capture_frame;  // 0 = off
 // --capture-at SEC (repeatable): capture the first frame presented after SEC seconds of run time.
 double g_vk_capture_at[8];
 int g_vk_capture_at_n;
+double g_vk_record[2];  // from, to: seconds since the first picture
 volatile LONG g_vk_capture_now;  // set by the window message WM_APP+64 (tests): capture the next frame
 static struct { VkQueue q; uint32_t family; } g_queues[16];
 static int g_nqueues;
@@ -425,7 +426,7 @@ static uint32_t find_mem(VkPhysicalDevice pd, uint32_t bits, VkMemoryPropertyFla
         if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) return i;
     return 0;
 }
-static void capture_image(VkQueue q, VkImage image, VkImageLayout layout, VkExtent2D e, VkFormat format, int frame, const char *what) {
+static void capture_image(VkQueue q, VkImage image, VkImageLayout layout, VkExtent2D e, VkFormat format, int frame, const char *what) {  // what: the end of the name; NULL: for --record
     uint32_t family = 0;
     for (int i = 0; i < g_nqueues; i++) if (g_queues[i].q == q) family = g_queues[i].family;
     DEV_FN(vkQueueWaitIdle); DEV_FN(vkCreateBuffer); DEV_FN(vkGetBufferMemoryRequirements); DEV_FN(vkAllocateMemory);
@@ -479,7 +480,18 @@ static void capture_image(VkQueue q, VkImage image, VkImageLayout layout, VkExte
     vkQueueWaitIdle(q);
     uint8_t *px = NULL;
     vkMapMemory(g_dev, mem, 0, bi.size, 0, (void **)&px);
-    if (px) {
+    if (px && !what) {  // --record: the pictures one after the other, as they are
+        static FILE *all;
+        static uint8_t *row_;
+        if (!all) {
+            char path[1200];
+            snprintf(path, sizeof path, "%s\\record.raw", g_opt.data_root);
+            all = fopen(path, "wb");
+            row_ = malloc(bi.size);
+            LOGI("vulkan: recording %ux%u, format %d", w, h, format);
+        }
+        if (all && row_) { memcpy(row_, px, bi.size); fwrite(row_, 1, bi.size, all); fflush(all); }
+    } else if (px) {
         bool rgba = format == VK_FORMAT_R8G8B8A8_UNORM || format == VK_FORMAT_R8G8B8A8_SRGB;
         char path[1200];
         snprintf(path, sizeof path, "%s\\frame_%d%s.bmp", g_opt.data_root, frame, what);
@@ -549,6 +561,15 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
                 capture(q, pi->pImageIndices[0], (int)n), captured = true;
                 break;
             }
+    }
+    if (g_vk_record[1] > 0 && pi->swapchainCount && pi->pSwapchains[0] == g_sc.sc && pi->pImageIndices[0] < g_sc.n) {
+        static ULONGLONG began;
+        static long made;
+        if (!began) began = GetTickCount64();
+        const double t = (double)(GetTickCount64() - began) / 1000.0;
+        if (t >= g_vk_record[0] && t < g_vk_record[1])
+            for (const long due = (long)((t - g_vk_record[0]) * 30) + 1; made < due; made++)  // a slow picture is there more than once, so the time is right
+                capture_image(q, g_sc.img[pi->pImageIndices[0]], VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, g_sc.ext, g_sc.fmt, (int)n, NULL);
     }
     uint32_t family = 0;
     for (int i = 0; i < g_nqueues; i++) if (g_queues[i].q == q) family = g_queues[i].family;

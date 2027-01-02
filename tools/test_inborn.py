@@ -8,13 +8,16 @@ from pathlib import Path
 abilities = types.ModuleType("abilities")
 abilities.info = lambda skill: {"maxEnergy": 100, "useEnergy": 10} if skill == 123 else None
 abilities.number = lambda value: float(value)
-for name in ("cn_tarik", "combat", "corruption", "kits", "osiris", "relics"):
+for name in ("cn_tarik", "combat", "corruption", "kits", "osiris", "relics", "roster"):
     sys.modules[name] = types.ModuleType(name)
 sys.modules["abilities"] = abilities
 sys.modules["cn_tarik"].ROLE = "cn"
 sys.modules["combat"].table = lambda name: {}
 sys.modules["corruption"].PASSIVE = 999
 sys.modules["osiris"].ROLE = "osiris"
+sys.modules["roster"].of = lambda role: role
+sys.modules["roster"].ascends = lambda role: False
+sys.modules["roster"].own_talents = types.SimpleNamespace(skills=lambda role: set())
 sys.modules["kits"].ENERGIES = {"h104": {123: ("kinetic", 20)}}
 sys.modules["relics"].AT_FIRST = ()
 sys.modules["relics"].PASSIVE = "passive"

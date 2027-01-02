@@ -43,7 +43,7 @@ static bool get(table *t, uint64_t key, void *out, size_t size) {
 // ---- the next function: the loader's own hook (System V) or the driver's ----
 #define FUNCTIONS(X) X(CreateImage) X(CreateBuffer) X(CreateImageView) X(CreateShaderModule) X(CreateGraphicsPipelines) X(CreateRenderPass) \
     X(CreateRenderPass2KHR) X(CreateFramebuffer) X(UpdateDescriptorSets) X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdBeginRenderPass) \
-    X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdSetViewport) X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) X(BindBufferMemory) X(BindBufferMemory2) X(BindBufferMemory2KHR) X(MapMemory) X(UnmapMemory) X(QueueSubmit)
+    X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdSetViewport) X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) X(CmdNextSubpass) X(BindBufferMemory) X(BindBufferMemory2) X(BindBufferMemory2KHR) X(MapMemory) X(UnmapMemory) X(QueueSubmit)
 #define X(n) static struct { void *fn; bool sysv; } next_##n;
 FUNCTIONS(X)
 #undef X
@@ -305,7 +305,12 @@ static SYSV void h_CmdDrawIndexed(VkCommandBuffer cb, uint32_t n, uint32_t i, ui
     if (!replaced(cb)) NEXT(CmdDrawIndexed, cb, n, i, f, o, fi);
     if (far_) in_front(cb);
 }
+static SYSV void h_CmdNextSubpass(VkCommandBuffer cb, VkSubpassContents c) {
+    if (own_body_on() && g_actor.cb == cb) own_body_pass_ends(&g_actor);
+    NEXT(CmdNextSubpass, cb, c);
+}
 static SYSV void h_CmdEndRenderPass(VkCommandBuffer cb) {
+    if (own_body_on() && g_actor.cb == cb) own_body_pass_ends(&g_actor);
     NEXT(CmdEndRenderPass, cb);
     if (!active() || t.cb != cb || !t.in_pass) return;
     t.in_pass = false;
@@ -350,7 +355,7 @@ void *vk_follow_hook(const char *name, void *fn, bool sysv) {
     if (!fn || (!g_frame_dump_n && !g_fsr3 && !own_body_on())) return fn;
     if (!g_frame_dump_n && !g_fsr3) {  // only for a body of the player's own: images and passes stay as they are
         static const char *const needed[] = { "vkCreateShaderModule", "vkCreateGraphicsPipelines", "vkUpdateDescriptorSets", "vkCmdBindPipeline", "vkCmdBindDescriptorSets",
-            "vkCmdBindVertexBuffers", "vkCmdBindIndexBuffer", "vkCmdSetViewport", "vkCmdDraw", "vkCmdDrawIndexed", "vkBindBufferMemory", "vkBindBufferMemory2", "vkBindBufferMemory2KHR", "vkMapMemory", "vkUnmapMemory" };
+            "vkCmdBindVertexBuffers", "vkCmdBindIndexBuffer", "vkCmdSetViewport", "vkCmdDraw", "vkCmdDrawIndexed", "vkCmdNextSubpass", "vkCmdEndRenderPass", "vkBindBufferMemory", "vkBindBufferMemory2", "vkBindBufferMemory2KHR", "vkMapMemory", "vkUnmapMemory" };
         bool yes = false;
         for (size_t i = 0; i < sizeof needed / sizeof *needed; i++) yes |= !strcmp(name, needed[i]);
         if (!yes) return fn;

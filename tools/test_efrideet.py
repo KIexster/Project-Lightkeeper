@@ -104,7 +104,7 @@ class EfrideetTests(unittest.TestCase):
         strikes.combat.table = lambda name: {"Data": {"10044": {"tmpUseWeapon": 5, "TransformID": 6}}}
         strikes.skills = lambda *args: None
         nothing = lambda *args, **more: None  # noqa: E731
-        session = SimpleNamespace(avatar_id=b"me", slot="", ammo={}, combat=SimpleNamespace(numbers=iter([1, 2])), set_props=nothing, set_attr=nothing, entity_call=nothing)
+        session = SimpleNamespace(avatar_id=b"me", slot="", ammo={}, abilities=SimpleNamespace(gun=None), combat=SimpleNamespace(numbers=iter([1, 2])), set_props=nothing, set_attr=nothing, entity_call=nothing)
         self.assertEqual(strikes.arm(session, "10044", b"ball", {}), gate.NO_WEAPON)
         session.slot, session.ammo = "kinetic", {"kinetic": []}
         self.assertEqual(strikes.arm(session, "10044", b"ball", {}), "kinetic")

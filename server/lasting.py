@@ -9,6 +9,7 @@ import time
 
 import abilities
 import combat
+import roster
 
 # skill: whose kill it is; cost, every, lasts, most: names in SkillLiteParamData, or numbers; buff: BuffInfo
 Kind = collections.namedtuple("Kind", "skill cost every lasts most buff")
@@ -113,7 +114,7 @@ class Ailments:
 
 def struck(me, who, spell, skill):
     """An ability has cost another player something. What of it goes on?"""
-    ails, role = who.others.pvp.ails, me.characters.role
+    ails, role = who.others.pvp.ails, roster.of(me.characters.role)
     if spell in abilities.BURNS:
         seconds = number(FLAMES.lasts)
         ails.add(me, FLAMES, seconds=seconds if me.others.pvp.fair else me.talents.burning(spell, seconds))
@@ -133,7 +134,7 @@ class Touch:
 
     def spots(self):
         """Where they are, and how near one has to be."""
-        role, kit = self.session.characters.role, self.session.traits.kit
+        role, kit = roster.of(self.session.characters.role), self.session.traits.kit
         if role == MARU:  # she holds it in front of her
             return ([kit.before(1.5)] if kit.engulfs > time.monotonic() else []), TOUCH
         if role == FINNALA or role in BARRIERS:
@@ -146,7 +147,7 @@ class Touch:
         if not spots:
             self.again.clear()
             return
-        role = me.characters.role
+        role = roster.of(me.characters.role)
         for eid in list(me.others.shown):
             who = me.others.pvp.rival(eid)
             if (not who or not who.arrived or not who.position or who.combat.dead or who.others.pvp.over or now < self.again.get(eid, 0.0)

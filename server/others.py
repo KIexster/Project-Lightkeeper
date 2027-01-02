@@ -13,6 +13,7 @@ import types
 
 import bots
 import chat
+import clips
 import gate
 import pvp
 import revive
@@ -30,6 +31,7 @@ IDLE = {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {}, 
 ALONE = "Loading", "Teleport", 329, 241, 61, 33  # states and commands of the arrival: nobody else has anything to do with it
 REBORN = 53  # he is alive again (UConst.StateCmdType)
 SEAT = 97, 98  # getting on a Sparrow and off it: for others, the client does that by itself when driverID changes (VehicleBase._OnSteerVehicle)
+OVER = 305  # State.Handle: an ability is over
 # What the others get of his skills (LogicFlowCmd): a skill, an effect, a hit, a trigger, news of a skill, a cancel, an end. Nothing else, least of
 # all CMD_SKILL_EVENT (24), which can be meant for another entity than the one who sends it
 CASTS = 1, 2, 3, 4, 5, 10, 11
@@ -241,6 +243,9 @@ class Others:
 
     def does(self, call, what, *rest):
         """A jump, a sprint, a shot: the client says what its player does (EntityState), and has a call for each to say it of somebody else."""
+        clips.heard(self.session, call, what)
+        if call == "State.HandleFromRPC" and what == OVER:
+            self.session.abilities.over()
         if not isinstance(what, (int, str)) or not all(isinstance(more, (dict, type(None))) for more in rest) or len(repr((what, rest))) > LONG:
             return
         if what in (revive.HOLDS, revive.LETS_GO):
@@ -292,6 +297,9 @@ class Handlers(revive.Handlers):
 
     def cs_State__ResumeState(self, eid, state, *rest):
         self.others.does("State.ResumeStateFromRPC", state)
+
+    def cs_ChangePerspective(self, eid, view, *rest):
+        self.first_person = view == 1  # he sees it with his own eyes (UConst.PerspectiveTypeEnum); the client says so when he comes and with each change
 
     def cs_State__HandleByList(self, eid, commands, *rest):
         for command in commands if isinstance(commands, (list, tuple)) else ():

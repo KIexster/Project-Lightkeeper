@@ -107,7 +107,9 @@ the turbulence on a coarse grid and dithers it before scaling to the display. It
 
 ### Mods
 
-There is one so far: **Osiris** as a character (`osiris.md`). He is in the game only while his mod is there and on: then the
+There are two: **Osiris** and **Antonio**, both characters.
+
+Osiris (`osiris.md`) is in the game only while his mod is there and on: then the
 server gets `DRGATE_OSIRIS=1`, and otherwise the launcher takes that variable out of its environment. **Import** adds the mod
 from a `.zip` and turns him on. Without it the page does not list him, the game does not have him among the characters, and a save
 where he was chosen starts with Wolf. Nothing is downloaded: the project has no models and
@@ -132,6 +134,17 @@ bring a program nor write elsewhere. It checks the numbers at the start of the f
 in `runtime\mod.new`, and only then replaces what is in `runtime\osiris`. The loader still looks at every vertex when it starts.
 **Remove** deletes files that came from a zip; files that the player put there by hand get a name that ends in `.old1`,
 also when a zip replaces them. Both are refused while a game is open.
+
+**Antonio** (`antonio.md`, "The mod") has the id `antonio` and the same `mod.json`. Some of him is the game's: that is not in the zip, and is made
+from the player's own copy when he is added. So the launcher does not unpack him itself but runs
+
+```powershell
+python -I tools\antonio_mod.py add Antonio.zip --dump dump --runtime runtime
+```
+
+which takes some 14 seconds and ends with 0, or with 2 (no mod), 3 (another mod, or a later kind), 4 (damaged) or 5 (what he needs is not in this copy of the
+game, or cannot be read); the window has a sentence for each. He has no switch: he is in the game while `runtime\characters\h111` is there, and **Remove** deletes
+it. A folder that the player made by hand goes to `runtime\h111.old1` instead, also when a zip replaces it.
 
 The page says so if `runtime\opmap.json` is missing (without it the client never hears of him), or if the loader that was built is
 too old to draw his body.

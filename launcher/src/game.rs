@@ -64,7 +64,7 @@ impl Game {
     }
 
     pub fn mods(&self) -> Mods {
-        Mods::new(&self.runtime)
+        Mods::new(&self.runtime, &self.dump)
     }
 
     pub fn has_apk(&self) -> bool {

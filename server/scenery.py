@@ -103,10 +103,10 @@ class Scenery:
             who.entity_call("SFX.PlayEffectInWorldByServer", one.name, look, list(one.spot), [0.0, math.degrees(yaw), 0.0],
                             float(left if last else PIECE + OVERLAP), [float(size)] * 3, eid=self.session.avatar_id)
 
-    def flash(self, look, spot, seconds=2.0, size=1.0):
+    def flash(self, look, spot, seconds=2.0, size=1.0, yaw=0.0):
         """One that nobody has to remember."""
         for who in self.everybody():
-            who.entity_call("SFX.PlayEffectInWorldByServer", self.name("kit"), look, [float(value) for value in spot], [0.0, 0.0, 0.0], float(seconds),
+            who.entity_call("SFX.PlayEffectInWorldByServer", self.name("kit"), look, [float(value) for value in spot], [0.0, math.degrees(yaw), 0.0], float(seconds),
                             [float(size)] * 3, eid=self.session.avatar_id)
 
     def entity(self, key, cls, props, spot, seconds, yaw=0.0):
@@ -198,6 +198,17 @@ class Scenery:
                 self.running.discard(data[1])
         for who in self.everybody():
             who.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), *event] for event in events], eid=me)
+
+    def link(self, key, look, target, seconds, hand="b_r_hand", body="b_pelvis", begins=None):
+        """An effect from the player to somebody else, for as long as both are there. look: a row of BaseModel; "" takes the one with this key away.
+        SFX.PlayLinkEffectByServer: key, effect, bone, offset, whom, bone, offset, seconds, whether it follows him. Three more can follow (context, effect slots),
+        but the client refuses the whole call if an offset or the context is None.
+        begins: metres to his right, up and ahead from his feet, instead of a bone: a clip of ours moves his hands, and the client does not know it."""
+        me = self.session.avatar_id
+        for who in self.everybody():
+            who.entity_call("SFX.PlayLinkEffectByServer", f"link_{me.decode()}_{key}", look, "Scene Root" if begins else hand,
+                            [-begins[0], begins[1], begins[2]] if begins else [0.0, 0.0, 0.0], target.decode(), body, [0.0, 0.0, 0.0],
+                            float(seconds), True, eid=me)
 
     # ---- states ----
     def mark(self, session, who, cid, state, seconds, count, most):

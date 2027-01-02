@@ -10,7 +10,11 @@ import marshal
 import os
 
 import gate
+import knives
 import osiris
+import roaming
+import roster
+import roster_story
 
 OPMAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "opmap.json")
 
@@ -24,9 +28,10 @@ class Code(bytes):
     """A marshalled code object, as a constant of another one."""
 
 
-def function(table, name, arguments, *instructions, values=()):
+def function(table, name, arguments, *instructions, values=(), rest=False):
     """A code object as CPython 3.11 marshals it. instructions: (name, argument), where the argument is the constant, name or variable
-    itself, and for a jump the text of the label (a text on its own) to go to. values: the other variables besides the arguments."""
+    itself, and for a jump the text of the label (a text on its own) to go to. values: the other variables besides the arguments.
+    rest: the last three arguments are one that is only given by its name, *args and **kwargs."""
     numbers = {name: int(number, 16) for number, name in table["opnames"].items()}
     caches = {int(number, 16): count for number, count in table["caches"].items()}
     consts, names, variables = [], [], [*arguments, *values]
@@ -62,7 +67,9 @@ def function(table, name, arguments, *instructions, values=()):
     def number(value):
         return value.to_bytes(4, "little")
     flags = 3 if variables else 0  # CO_OPTIMIZED | CO_NEWLOCALS
-    return Code(b"c" + number(len(arguments)) + number(0) * 2 + number(STACK) + number(flags) + dump(text) +
+    if rest:
+        flags |= 12  # CO_VARARGS | CO_VARKEYWORDS
+    return Code(b"c" + number(len(arguments) - 3 * rest) + number(0) + number(int(rest)) + number(STACK) + number(flags) + dump(text) +
                 b"(" + number(len(consts)) + b"".join(map(dump, consts)) + dump(tuple(names)) + dump(tuple(variables)) +
                 dump(b"\x20" * len(variables)) + dump("lightkeeper") + dump(name) * 2 + number(1) + dump(b"") * 2)
 
@@ -80,6 +87,14 @@ def replace(table, module, owner, name, new, package="NewGUI.GUIView.GachaUI", m
                     ("IMPORT_FROM", module), *([("LOAD_ATTR", owner)] if owner else []), ("STORE_NAME", "owner"), ("POP_TOP", 0),
                     *[("LOAD_CONST", value) for value in more],
                     ("LOAD_NAME", "owner"), ("LOAD_ATTR", name), ("BUILD_TUPLE", len(more) + 1), ("LOAD_CONST", new), ("MAKE_FUNCTION", 1),
+                    ("LOAD_NAME", "owner"), ("STORE_ATTR", name), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
+def replace_whole(table, package, owner, name, new):
+    """The same for a method of the class `owner` in the module `package`, whatever arguments it is called with: new is a function with rest, and gets the old one as old."""
+    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", (owner,)), ("IMPORT_NAME", package),
+                    ("IMPORT_FROM", owner), ("STORE_NAME", "owner"), ("POP_TOP", 0),
+                    ("LOAD_CONST", "old"), ("LOAD_NAME", "owner"), ("LOAD_ATTR", name), ("BUILD_MAP", 1), ("LOAD_CONST", new), ("MAKE_FUNCTION", 2),
                     ("LOAD_NAME", "owner"), ("STORE_ATTR", name), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
 
 
@@ -313,6 +328,85 @@ def no_aim_in_supers():
     return [replace(table, "PlayerWeaponComponent", "PlayerWeaponComponent", "CmdOpenScope", aim, "Component.PlayerAvatarComponent", more=(False,))]
 
 
+def one_shot_a_press(table, guns):
+    """The gun of a Super (roster.armed) shoots once for each press. Whether a weapon goes on while the button is held is not in its row, but in how
+    the player wants that kind to shoot, and a gun does not even ask the weapon. OperatorGun.IsAuto:
+
+        def auto(self, old):
+            weapon = self.entity.Weapon.weapon
+            return False if weapon and weapon.weaponID in GUNS else old(self)"""
+    auto = function(
+        table, "auto", ("self", "old"), ("RESUME", 0), ("LOAD_FAST", "self"), ("LOAD_ATTR", "entity"), ("LOAD_ATTR", "Weapon"), ("LOAD_ATTR", "weapon"),
+        ("STORE_FAST", "weapon"), ("LOAD_FAST", "weapon"), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
+        ("LOAD_FAST", "weapon"), ("LOAD_ATTR", "weaponID"), ("LOAD_CONST", guns), ("CONTAINS_OP", 0),
+        ("POP_JUMP_FORWARD_IF_FALSE", "other"), ("LOAD_CONST", False), ("RETURN_VALUE", 0),
+        "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("PRECALL", 1), ("CALL", 1), ("RETURN_VALUE", 0), values=("weapon",))
+    return replace(table, "OperatorGun", "OperatorGun", "IsAuto", auto, "Scene.Entities.Skill")
+
+
+SHOT_FIRE = "e303a1fire", "e303a1firefps"  # what the client plays on the gun with each bullet of Blazing Shot, in third and in first person
+SHOT_BEAM = "e303a1beam"  # and along the way of the bullet
+
+
+def no_fire_in_hand(table, own):
+    """Who throws something with Blazing Shot ("release") has no gun there that the fire of the shots could come from. The bullets do not need it.
+    WeaponSFXComponent.PlayEffectWhenValid, that of the guns:
+
+        def quiet(self, effectId, *args, old, **kwargs):
+            if effectId in SHOT_FIRE and self.entity.holder.Role.roleID in OWN: return None
+            return old(self, effectId, *args, **kwargs)"""
+    quiet = function(
+        table, "quiet", ("self", "effectId", "old", "args", "kwargs"), ("RESUME", 0),
+        ("LOAD_FAST", "effectId"), ("LOAD_CONST", SHOT_FIRE), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
+        ("LOAD_FAST", "self"), ("LOAD_ATTR", "entity"), ("LOAD_ATTR", "holder"), ("LOAD_ATTR", "Role"), ("LOAD_ATTR", "roleID"),
+        ("LOAD_CONST", tuple(own)), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "other"), ("LOAD_CONST", None), ("RETURN_VALUE", 0),
+        "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "effectId"), ("BUILD_TUPLE", 2), ("LOAD_FAST", "args"),
+        ("BINARY_OP", 0), ("LOAD_FAST", "kwargs"), ("CALL_FUNCTION_EX", 1), ("RETURN_VALUE", 0), rest=True)
+    return replace_whole(table, "Component.WeaponSystemComponent.WeaponSFXComponent", "WeaponSFXComponent", "PlayEffectWhenValid", quiet)
+
+
+def unseen_shots(table, own):
+    """The bullets of who throws something with Blazing Shot fly unseen, and as fast as that: the hit comes when it is there. BulletManager.CreateBulletByCAID:
+
+        def unseen(self, bulletCAID, args, *more, old, **kwargs):
+            if args.get("trajectoryEffectID") == SHOT_BEAM and Game.Player.Role.roleID in OWN:
+                args["trajectoryEffectID"] = ""
+                args["bulletSpeed"] = args["initSpeed"] = knives.SPEED
+            return old(self, bulletCAID, args, *more, **kwargs)"""
+    package = "Scene.Entities.Bullet.BulletManager"
+    unseen = function(
+        table, "unseen", ("self", "bulletCAID", "args", "old", "more", "kwargs"), ("RESUME", 0),
+        ("LOAD_FAST", "args"), *call("get", ("LOAD_CONST", "trajectoryEffectID")), ("LOAD_CONST", SHOT_BEAM), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "shoot"),
+        ("LOAD_CONST", 0), ("LOAD_CONST", ("Game",)), ("IMPORT_NAME", package), ("IMPORT_FROM", "Game"), ("LOAD_ATTR", "Player"), ("LOAD_ATTR", "Role"),
+        ("LOAD_ATTR", "roleID"), ("STORE_FAST", "role"), ("POP_TOP", 0),
+        ("LOAD_FAST", "role"), ("LOAD_CONST", tuple(own)), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "shoot"),
+        *(one for name, value in (("trajectoryEffectID", ""), ("bulletSpeed", knives.SPEED), ("initSpeed", knives.SPEED))
+          for one in (("LOAD_CONST", value), ("LOAD_FAST", "args"), ("LOAD_CONST", name), ("STORE_SUBSCR", 0))),
+        "shoot", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "bulletCAID"), ("LOAD_FAST", "args"), ("BUILD_TUPLE", 3), ("LOAD_FAST", "more"),
+        ("BINARY_OP", 0), ("LOAD_FAST", "kwargs"), ("CALL_FUNCTION_EX", 1), ("RETURN_VALUE", 0), values=("role",), rest=True)
+    return replace_whole(table, package, "BulletManager", "CreateBulletByCAID", unseen)
+
+
+def one_lock(table, own):
+    """Who throws a single knife marks only one enemy: the one nearest to where he looks, and another one as he turns. Effect 1474 sorts whom it finds by their
+    angle to the camera, 20 times a second, and takes the first six. LogicArgFunc.SortEntityIDListByCameraAngle, which only this effect uses:
+
+        def nearest(entityIDList, checkWeakBone, old):
+            found = old(entityIDList, checkWeakBone)
+            if found and Game.Player.Role.roleID in OWN: return [found[0]]
+            return found"""
+    nearest = function(
+        table, "nearest", ("entityIDList", "checkWeakBone", "old"), ("RESUME", 0),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "entityIDList"), ("LOAD_FAST", "checkWeakBone"), ("PRECALL", 2), ("CALL", 2), ("STORE_FAST", "found"),
+        ("LOAD_FAST", "found"), ("POP_JUMP_FORWARD_IF_FALSE", "all"),
+        ("LOAD_CONST", 0), ("LOAD_CONST", ("Game",)), ("IMPORT_NAME", "Scene.Entities.Bullet.BulletManager"), ("IMPORT_FROM", "Game"), ("LOAD_ATTR", "Player"),
+        ("LOAD_ATTR", "Role"), ("LOAD_ATTR", "roleID"), ("STORE_FAST", "role"), ("POP_TOP", 0),
+        ("LOAD_FAST", "role"), ("LOAD_CONST", tuple(own)), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "all"),
+        ("LOAD_FAST", "found"), ("LOAD_CONST", 0), ("BINARY_SUBSCR", 0), ("BUILD_LIST", 1), ("RETURN_VALUE", 0),
+        "all", ("LOAD_FAST", "found"), ("RETURN_VALUE", 0), values=("found", "role"))
+    return replace(table, "LogicArgFunc", None, "SortEntityIDListByCameraAngle", nearest, package="Scene.Entities.Skill.SkillLite")
+
+
 RANGE = "hn14"  # DestinationMapData: the Training Ground on the map of Haven, MapUITool.SHOOTING_TARGETS
 
 
@@ -332,6 +426,48 @@ def picture(skill, button, icon):
         game, buttons[0], ("POP_JUMP_FORWARD_IF_FALSE", "end"),
         game, *buttons, *call("OverWriteIcon", ("LOAD_CONST", button), ("LOAD_CONST", icon)), ("POP_TOP", 0),
         "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
+
+
+PACES = 7.2, 4.75  # metres a second, running and otherwise: Const.AvatarStandSpeeds of the client, and the most that it allows with any bonus
+MOST_PACES = 10.5, 6.4
+WALKS_MOST = 6.0  # Const.AvatarWalkSpeedMax: EntityBehavior.SetMoveSpeed cuts off a second time
+
+
+def seen_from_behind(on, camera=None, paces=None):
+    """While a Super with "roam" lasts one sees him, as in the game's own ones: who plays in first person would only see arms. The client has a lock for it,
+    with a name for each who wants it, and goes back to the player's own view with the last one (CameraManager.SetLockTpsMode):
+        Game.CameraManager.SetLockTpsMode("lightkeeper", on)
+    The weapon of the kit's own Super, such as the scythe of Gwynn, is not on his back meanwhile. It has to be in his row: without one the client makes no player.
+        Game.Player.Weapon.SetCarryWeaponVisible("lightkeeper", not on)
+    camera: that of his Super (roster.camera). As soon as the movement of the cast is over the client forces the one of every day, whatever stands above it
+    (PlayerWeaponComponent.SwitchCameraNew). So that one is ours as long as it lasts, and has its own name again before the lock is gone:
+        CameraLocationDataEnum.ENUM_TPS_STAND = camera  # or "TPS_STAND"
+        Game.CamMachine.CamPlacer.Enter(camera)  # or Exit, after the other two
+    paces: how fast he runs and how fast he is otherwise, as long as it lasts. The factors of the form do nothing in a "roam": the client reads them once
+    SuperAbility.EnterTransform has run, which the movement of our blank skill does not call. And attributes (incFlexibleSpeed) end at half as much again:
+        Const.AvatarStandSpeeds = 0, 3.375, walk, run
+        Const.AvatarSpeedSprintLimit, Const.AvatarSpeedWalkLimit = (6.8, most), (0, most)
+        Const.AvatarWalkSpeedMax = most
+        Game.Player.Behavior.UpdateSpeed()"""
+    if not (table := opnames()):
+        return []
+    run, walk = paces if on and paces else PACES
+    most = [max(pair) for pair in zip((run, walk), MOST_PACES)]
+    return [function(
+        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("Game",)), ("IMPORT_NAME", "Scene.Entities.Manager.EntityManager"),
+        ("IMPORT_FROM", "Game"), ("STORE_NAME", "Game"), ("POP_TOP", 0),
+        *([("LOAD_CONST", 0), ("LOAD_CONST", ("CameraLocationDataEnum",)), ("IMPORT_NAME", "Component.PlayerAvatarComponent.PlayerWeaponComponent"),
+           ("IMPORT_FROM", "CameraLocationDataEnum"), ("STORE_NAME", "names"), ("POP_TOP", 0),
+           ("LOAD_CONST", camera if on else "TPS_STAND"), ("LOAD_NAME", "names"), ("STORE_ATTR", "ENUM_TPS_STAND")] if camera else []),
+        ("LOAD_NAME", "Game"), ("LOAD_ATTR", "CameraManager"), *call("SetLockTpsMode", ("LOAD_CONST", "lightkeeper"), ("LOAD_CONST", on)), ("POP_TOP", 0),
+        *[("LOAD_NAME", "Game"), ("LOAD_ATTR", "Player"), ("LOAD_ATTR", "Weapon")], *call("SetCarryWeaponVisible", ("LOAD_CONST", "lightkeeper"), ("LOAD_CONST", not on)), ("POP_TOP", 0),
+        *([("LOAD_CONST", 0), ("LOAD_CONST", ("Const",)), ("IMPORT_NAME", "Component.PlayerAvatarComponent.PlayerBehavior"), ("IMPORT_FROM", "Const"), ("STORE_NAME", "Const"), ("POP_TOP", 0),
+           *[step for name, value in (("AvatarStandSpeeds", (0.0, 3.375, walk, run)), ("AvatarSpeedSprintLimit", (6.8, most[0])), ("AvatarSpeedWalkLimit", (0, most[1])),
+                                        ("AvatarWalkSpeedMax", max(walk, WALKS_MOST)))
+             for step in (("LOAD_CONST", value), ("LOAD_NAME", "Const"), ("STORE_ATTR", name))],
+           ("LOAD_NAME", "Game"), ("LOAD_ATTR", "Player"), ("LOAD_ATTR", "Behavior"), *call("UpdateSpeed"), ("POP_TOP", 0)] if paces else []),
+        *([("LOAD_NAME", "Game"), ("LOAD_ATTR", "CamMachine"), ("LOAD_ATTR", "CamPlacer"), *call("Enter" if on else "Exit", ("LOAD_CONST", camera)), ("POP_TOP", 0)] if camera else []),
+        ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
 
 
 def range_on_map():
@@ -385,22 +521,31 @@ MARKER = "/sdcard/lightkeeper-preview-role"
 
 
 def osiris_mark(text):
-    """Tells the loader where he is to be seen besides the world (own_body.c): "h113" on the character screen, "film" in a film,
+    """Tells the loader where he is to be seen besides the world (own_body.c): the character ("h113") on the character screen, "film" in a film,
     as the most valuable player and on the results screen, and nothing elsewhere."""
     return [("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
             *call("open", ("LOAD_CONST", MARKER), ("LOAD_CONST", "w")), *call("write", text), ("POP_TOP", 0)]
 
 
-def osiris_preview_role(table):
-    """Write a local marker when the character screen selects or hides a role."""
+def osiris_mark_after(was, now):
+    """The same, but only if it said `was` until now: another screen may have written it since. Needs a variable "file"."""
+    return [("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
+            *call("open", ("LOAD_CONST", MARKER), ("LOAD_CONST", "a+")), ("STORE_FAST", "file"),
+            ("LOAD_FAST", "file"), *call("seek", ("LOAD_CONST", 0)), ("POP_TOP", 0),
+            ("LOAD_FAST", "file"), *call("read"), ("LOAD_CONST", was), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            *osiris_mark(("LOAD_CONST", now)), "end"]
+
+
+def osiris_preview_role(table, own):
+    """Write a local marker when the character screen selects or hides a role. own: the characters with a body of their own."""
     def report(module, method, role):
         code = function(
             table, "report_preview_role", ("self", "old"),
             ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"),
             ("PRECALL", 1), ("CALL", 1), ("STORE_FAST", "result"),
-            *role, ("LOAD_CONST", "h113"), ("COMPARE_OP", "=="),
+            *role, ("LOAD_CONST", own), ("CONTAINS_OP", 0),
             ("POP_JUMP_FORWARD_IF_FALSE", "other"),
-            ("LOAD_CONST", "h113"), ("JUMP_FORWARD", "write"),
+            *role, ("JUMP_FORWARD", "write"),
             "other", ("LOAD_CONST", ""),
             "write", ("STORE_FAST", "marker"),
             *osiris_mark(("LOAD_FAST", "marker")), ("LOAD_FAST", "result"), ("RETURN_VALUE", 0),
@@ -413,8 +558,8 @@ def osiris_preview_role(table):
     ]
 
 
-def osiris_result(table):
-    """No sword beside him after an activity: his relic is his bracers, and those are on his body.
+def osiris_result(table, own):
+    """No sword beside him after an activity: his relic is his bracers, and those are on his body. The new characters (own) have that of their kit.
 
     ResultViceWorldController._CreateRelics, what the characters there have with them:
         def relics(self, avatar, data, role, old):
@@ -422,6 +567,8 @@ def osiris_result(table):
                 self.reliquaryActor[avatar] = []  # _AttachReliquary looks there for everybody
                 mark("film")
                 return
+            if role in OWN:
+                mark("film")
             old(self, avatar, data, role)
 
     ResultViceWorldController.Destroy:
@@ -433,7 +580,8 @@ def osiris_result(table):
         ("LOAD_FAST", "role"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
         ("BUILD_LIST", 0), ("LOAD_FAST", "self"), ("LOAD_ATTR", "reliquaryActor"), ("LOAD_FAST", "avatar"), ("STORE_SUBSCR", 0),
         *osiris_mark(("LOAD_CONST", "film")), ("LOAD_CONST", None), ("RETURN_VALUE", 0),
-        "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), *[("LOAD_FAST", name) for name in ("self", "avatar", "data", "role")],
+        "other", ("LOAD_FAST", "role"), ("LOAD_CONST", own), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "all"), *osiris_mark(("LOAD_CONST", "film")),
+        "all", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), *[("LOAD_FAST", name) for name in ("self", "avatar", "data", "role")],
         ("PRECALL", 4), ("CALL", 4), ("RETURN_VALUE", 0))
     over = function(
         table, "over", ("self", "old"), ("RESUME", 0), *osiris_mark(("LOAD_CONST", "")),
@@ -442,13 +590,13 @@ def osiris_result(table):
     return [replace(table, screen, screen, name, new, package="NewGUI.GUIView.ResultUI") for name, new in (("_CreateRelics", relics), ("Destroy", over))]
 
 
-def osiris_film(table):
-    """The film of the most valuable player is that of Tan-2: he has the same moves, and none of his own.
+def osiris_film(table, own):
+    """The film of the most valuable player is that of Tan-2: he has the same moves, and none of his own. The same for the new characters.
 
     MovieComponent.PlayMVPMontagePersonal, which takes the film from the fightMontage of a character. His is empty, so that he does not come
     in with it on the character screen:
         def film(self, roleID, dressID, readyCallback=None, old=old):  # called by these names
-            if roleID == ROLE:
+            if roleID in OWN:
                 roleID = LIKE
                 mark("film")
             else:
@@ -456,7 +604,7 @@ def osiris_film(table):
             old(self, roleID, dressID, readyCallback)"""
     film = function(
         table, "film", ("self", "roleID", "dressID", "readyCallback", "old"), ("RESUME", 0),
-        ("LOAD_FAST", "roleID"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
+        ("LOAD_FAST", "roleID"), ("LOAD_CONST", own), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
         ("LOAD_CONST", osiris.LIKE), ("STORE_FAST", "roleID"), *osiris_mark(("LOAD_CONST", "film")), ("JUMP_FORWARD", "play"),
         "other", *osiris_mark(("LOAD_CONST", "")),
         "play", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), *[("LOAD_FAST", name) for name in ("self", "roleID", "dressID", "readyCallback")],
@@ -481,15 +629,38 @@ def osiris_films(table):
             table, "movie", ("self", "movie", "old"), ("RESUME", 0),
             ("LOAD_CONST", "tan2"), ("LOAD_FAST", "movie"), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_TRUE", "end"),
             ("LOAD_FAST", "movie"), *call("startswith", ("LOAD_CONST", "ui_")), ("POP_JUMP_FORWARD_IF_TRUE", "end"),
-            ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
-            *call("open", ("LOAD_CONST", MARKER), ("LOAD_CONST", "a+")), ("STORE_FAST", "file"),
-            ("LOAD_FAST", "file"), *call("seek", ("LOAD_CONST", 0)), ("POP_TOP", 0),
-            ("LOAD_FAST", "file"), *call("read"), ("LOAD_CONST", was), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
-            *osiris_mark(("LOAD_CONST", now)),
-            "end", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "movie"), ("PRECALL", 2), ("CALL", 2),
+            *osiris_mark_after(was, now),
+            ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "movie"), ("PRECALL", 2), ("CALL", 2),
             ("RETURN_VALUE", 0), values=("file",))
         return replace(table, "MovieComponent", "MovieComponent", name, code, package="Component.PlayerAvatarComponent")
     return [movie("_OnEnterMovie", "", "film"), movie("_OnLeaveMovie", "film", "")]
+
+
+def fireteam_page(table):
+    """The page of the fireteam has the body of the menus as well, so the loader has to know when it is there.
+
+    TeamViceWorld, its scene:
+        def create(self, widget, finished, ready, old):
+            mark("film")
+            old(self, widget, finished, ready)
+        def visible(self, on, old):
+            if on:
+                mark("film")
+            elif file.read() == "film":  # not what the screen after it has written
+                mark("")
+            old(self, on)
+        def destroy(self, old):
+            the same as for visible(False)"""
+    def wrapped(name, arguments, *before, more=()):
+        code = function(
+            table, "team", ("self", *arguments, "old"), ("RESUME", 0), *before,
+            ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), *[("LOAD_FAST", argument) for argument in arguments],
+            ("PRECALL", len(arguments) + 1), ("CALL", len(arguments) + 1), ("RETURN_VALUE", 0), values=("file",))
+        return replace(table, "TeamViceWorld", "TeamViceWorld", name, code, package="NewGUI.GUIView.TeamUI", more=more)
+    here, gone = osiris_mark(("LOAD_CONST", "film")), osiris_mark_after("film", "")
+    return [wrapped("CreateTeamViceWorld", ("widget", "finished", "ready"), *here, more=(None, None)),
+            wrapped("SetVisible", ("on",), ("LOAD_FAST", "on"), ("POP_JUMP_FORWARD_IF_FALSE", "off"), *here, ("JUMP_FORWARD", "end"), "off", *gone),
+            wrapped("Destroy", (), *gone)]
 
 
 GHOST_ASIDE = (.2, .25, 0.)  # metres, from where she flies beside the others
@@ -579,6 +750,70 @@ def osiris_float(table):
         ("LOAD_FAST", "args"), ("PRECALL", 3), ("CALL", 3), ("RETURN_VALUE", 0),
         "short", ("PRECALL", 2), ("CALL", 2), ("RETURN_VALUE", 0), values=("start",))
     return replace(table, "SuperAbility", "SuperAbilityComponent", "ExitTransform", leave, package="Component.AvatarComponent", more=(None,))
+
+
+def blow_rings(table, skills):
+    """The button of the blow shows how far these are recharged, as it does for some of the game's own (SkillCloseFireUIActor.CheckStrengthen):
+        SkillUIConst.SPECIAL_CLOSE_FIRE_SKILL.extend(SKILLS)"""
+    return function(
+        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("SkillUIConst",)), ("IMPORT_NAME", "NewGUI.GUIView.MainUI.SkillUI"),
+        ("IMPORT_FROM", "SkillUIConst"), ("LOAD_ATTR", "SPECIAL_CLOSE_FIRE_SKILL"), *call("extend", ("LOAD_CONST", tuple(skills))), ("POP_TOP", 0),
+        ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
+# How the button of a blank ability works, in the client's own words: a press (gesture 1) begins it at once (phase 2), on the ground and in the air.
+# What an ability of the game has besides is left out: it would take his weapon, the camera, the jump or his direction
+BLANK = {"Type": "SkillBase", "skillClsName": "SkillBase", "initComponentByTrack": None,
+         "SkillGestureAbilityComponent": {"Type": "SkillGestureAbilityComponent", "gestureToPhaseMaps": [{"gesture": 1, "phase": 2}], "HoldTimeThreshold": 0.0,
+                                          "needCacheSameSkill": False, "IsIconChangeCorlor": False, "CrosshairID": ""},
+         "SkillCanUseAbilityComponent": {"Type": "SkillCanUseAbilityComponent", "skillFilterCommon": "SkillCommon", "skillFilterType": 1, "useEditorFilter": False,
+                                         "USE_ON_LAND": True, "USE_IN_AIR": True},
+         "SkillBreakAbilityComponent": {"Type": "SkillBreakAbilityComponent", "skillBreakInExitTransform": False,
+                                        "nextFireInvalidWithoutEnergy": True},
+         "SkillUIAbilityComponent": {"Type": "SkillUIAbilityComponent", "resetRunLock": False},
+         "SkillMoveAbilityComponent": {"Type": "SkillMoveAbilityComponent"}}  # moves nobody by itself: the frames FALLS and GLIDES below ask it to
+# One that goes on as long as the button is held: to let go (gesture 2) is its end (phase 5), which the client then tells the server. So is the end of his form
+HELD = {**BLANK, "SkillGestureAbilityComponent": {**BLANK["SkillGestureAbilityComponent"], "gestureToPhaseMaps": [{"gesture": 1, "phase": 2}, {"gesture": 2, "phase": 5}]},
+        "SkillBreakAbilityComponent": {**BLANK["SkillBreakAbilityComponent"], "skillBreakInExitTransform": True}}
+# The step: what lets a frame stop his walking (STANDS) belongs to the part for the body. All else of that part is off, or it would take his weapon and his pose
+STEPPED = {**BLANK, "SkillActionAbilityComponent": {
+    "Type": "SkillActionAbilityComponent", "MAX_SPEED_LEVEL": -1, "MOVE_SPEED_CHANGE_SMOOTH": 0.02, "ACTION_MOTION_SCALE": [1, 1, 1], "GRAPH_ACTION_INDEX": 0, "TEMPLATE": 0,
+    "buildActionTemplate": None, "enterBlendTime": 0.1, "exitBlendTime": 0.1, "RECOVER_IK_BLEND_TIME": 0.1, "HIDE_CARRY_WEAPON_TIME": 0.0, "customShowWeaponTime": 0.0,
+    **dict.fromkeys(("ACTION_TPS", "CAN_WITH_DJUMP_RIGHT_SHOOT", "DISABLE_DOUBLE_JUMP", "DISABLE_FOOT_FIT", "DISABLE_IK", "DISABLE_JUMP", "ENABLE_DEMO_ACTION",
+                     "FULL_MODE_FILTER_MOTION", "FULL_MODE_WEAPON", "HIDE_CARRY_WEAPON", "HIDE_WEAPON", "IS_MELEE_SHARE", "PREPARE_CANCEL_BY_DOUBLE_JUMP",
+                     "SET_FULL_MODE_IN_AIR", "SET_FULL_MODE_WHEN_IDLE", "STOP_SLIP_FIRE", "STOP_SLIP_PREPARE", "skillEndDelayShowWeapon"), False)}}
+
+
+def same_timeline(like, number):
+    """See moved_skill: the two modules of a skill are there for another number too."""
+    skills = "Data.SunshineData.RoleSkillData"
+    same = [("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "sys"), ("STORE_NAME", "sys")]
+    for package, name in ((skills, "%s"), (f"{skills}.GenerateTimelineData", "timeline_%s_data")):
+        same += [("LOAD_CONST", 0), ("LOAD_CONST", ("Data",)), ("IMPORT_NAME", f"{package}.{name % like}"), ("STORE_NAME", "module"),
+                 ("LOAD_NAME", "module"), ("LOAD_NAME", "sys"), ("LOAD_ATTR", "modules"), ("LOAD_CONST", f"{package}.{name % number}"), ("STORE_SUBSCR", 0),
+                 ("LOAD_NAME", "module"), ("LOAD_CONST", 0), ("LOAD_CONST", ("Data",)), ("IMPORT_NAME", package), ("STORE_ATTR", name % number)]
+    return same
+
+
+def moved_skill(table, like, number, fire):
+    """An ability of the game on another button (roster.moved). The client finds the code of a skill, its timeline and what it needs of the player by the
+    number, so ours stands for the same ones:
+
+        old = SkillMeta.GetSkill(like)
+        SkillMeta.SkillID2Class[number] = old.__class__("Skill<number>", (old,), {**old.__dict__, "SkillID": number, "FireType": fire})
+        for package, name in ...:  # RoleSkillData.<number> and GenerateTimelineData.timeline_<number>_data
+            sys.modules[f"{package}.{name % number}"] = module = import_module(f"{package}.{name % like}")
+            setattr(import_module(package), name % number, module)
+
+    The class has all that the old one does in its own __dict__, because LogicFlowContextNewClient.TriggerLogicFlow looks only there."""
+    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("SkillMeta",)), ("IMPORT_NAME", "Universal.CommonMods.LogicFlow"),
+                    ("IMPORT_FROM", "SkillMeta"), ("STORE_NAME", "meta"), ("POP_TOP", 0),
+                    ("LOAD_NAME", "meta"), *call("GetSkill", ("LOAD_CONST", like)), ("STORE_NAME", "old"),
+                    ("PUSH_NULL", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__class__"), ("LOAD_CONST", f"Skill{number}"), ("LOAD_NAME", "old"), ("BUILD_TUPLE", 1),
+                    ("BUILD_MAP", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__dict__"), ("DICT_UPDATE", 1),
+                    ("LOAD_CONST", {"SkillID": number, "FireType": fire}), ("DICT_UPDATE", 1), ("PRECALL", 3), ("CALL", 3),
+                    ("LOAD_NAME", "meta"), ("LOAD_ATTR", "SkillID2Class"), ("LOAD_CONST", number), ("STORE_SUBSCR", 0), *same_timeline(like, number),
+                    ("LOAD_CONST", None), ("RETURN_VALUE", 0))
 
 
 def osiris_mark_place(table):
@@ -734,15 +969,17 @@ def osiris_ring(table):
     return replace(table, "CharacterTreeUI", "CharacterTreeUI", "ShowDynamicAvatar", ring, package="NewGUI.GUIView.CharacterUI", more=(None,))
 
 
-def osiris_signature(table):
-    """His signature on the page where he ascends. The client has the names in the table of the characters' stories, and he has none.
+def signatures(table, own):
+    """The signature on the page where one ascends. The client has the names in the table of the characters' stories. Osiris and the new characters
+    are not in it and would get a white square: that place stays empty, but for the signature of Osiris.
 
     CharacterStoryTools.GetRoleSignImg:
         def signature(role, old):
-            return PICTURE if role == ROLE else old(role)"""
+            return PICTURES[role] if role in PICTURES else old(role)"""
+    pictures = {role: osiris.SIGNATURE_PICTURE if role == osiris.ROLE and os.path.isfile(osiris.SIGNATURE) else NOBODY for role in own}
     signature = function(
-        table, "signature", ("role", "old"), ("RESUME", 0), ("LOAD_FAST", "role"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="),
-        ("POP_JUMP_FORWARD_IF_FALSE", "other"), ("LOAD_CONST", osiris.SIGNATURE_PICTURE if os.path.isfile(osiris.SIGNATURE) else NOBODY),
+        table, "signature", ("role", "old"), ("RESUME", 0), ("LOAD_FAST", "role"), ("LOAD_CONST", pictures), ("CONTAINS_OP", 0),
+        ("POP_JUMP_FORWARD_IF_FALSE", "other"), ("LOAD_CONST", pictures), ("LOAD_FAST", "role"), ("BINARY_SUBSCR", 0),
         ("RETURN_VALUE", 0), "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "role"), ("PRECALL", 1), ("CALL", 1), ("RETURN_VALUE", 0))
     return replace(table, "CharacterStoryTools", None, "GetRoleSignImg", signature, package="NewGUI.GUIView.CharacterStoryUI")
 
@@ -843,12 +1080,385 @@ def osiris_draws(table, picture):
             replace(table, "GachaRewardUI", "GachaSSRItemUI", "SetData", place(("self", "data"), "", [("LOAD_FAST", "self"), ("LOAD_ATTR", "roleID")]))]
 
 
+def small_pictures(table, names):
+    """The small picture of a new character's head (roster.small_pictures) is the large one: no unused picture has a name that ends in "_xs".
+
+    CharacterUtil.GetNewRoleTextureXS, the name of the picture of a character and "_xs":
+        def small(role, old):
+            name = old(role)
+            return NAMES.get(name) or name"""
+    small = function(
+        table, "small", ("role", "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "role"), ("PRECALL", 1), ("CALL", 1),
+        ("STORE_FAST", "name"), ("LOAD_CONST", names), *call("get", ("LOAD_FAST", "name")), ("JUMP_IF_TRUE_OR_POP", "end"), ("LOAD_FAST", "name"),
+        "end", ("RETURN_VALUE", 0), values=("name",))
+    return replace(table, "CharacterUtil", None, "GetNewRoleTextureXS", small, package="NewGUI.GUIView.CharacterUI")
+
+
+def item_pictures(table, icons):
+    """The items of a new character with his own head (roster.item_pictures). Items ask for a picture with "_s", "_xs" or "_l" at the end, by size, and there
+    is only the one without.
+
+    ItemUtil.GetItemIconNoSuffix, GetItemIcon_S, GetItemIcon_XS, GetItemIcon_L, GetItemIcon_XL:
+        def icon(item, old):
+            return ICONS.get(item) or old(item)"""
+    icon = function(table, "icon", ("item", "old"), ("RESUME", 0), ("LOAD_CONST", icons), *call("get", ("LOAD_FAST", "item")), ("JUMP_IF_TRUE_OR_POP", "end"),
+                    ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "item"), ("PRECALL", 1), ("CALL", 1), "end", ("RETURN_VALUE", 0))
+    return [replace(table, "ItemUtil", None, name, icon, package="Public.Utils")
+            for name in ("GetItemIconNoSuffix", "GetItemIcon_S", "GetItemIcon_XS", "GetItemIcon_L", "GetItemIcon_XL")]
+
+
+def relics_on_back(table, places):
+    """The relics of new characters on the character screen: where roster.worn says, instead of in a hand that does not hold them.
+
+    RoleActor._RefreshRelicsEffect, which comes after a relic is bound to the character. The same thing is used again for the next one on the screen,
+    whose relic gets the points from the client, but not the rest:
+        def wear(self, index, relic, talents, old):
+            old(self, index, relic, talents)
+            tach = relic.instance.Tach
+            place = PLACES.get(self.roleID)
+            if place:
+                if not relic.__dict__.get("worn"):
+                    relic.worn = (tach.ScaleMode,)
+                tach.Hardpoint, tach.Basepoint, tach.ScaleMode = place[0], place[1], 1
+            else:
+                if not relic.__dict__.get("worn"):
+                    return
+                place = STANDARD
+                tach.ScaleMode = relic.worn[0]
+            at = tach.Transform
+            at.translation = MType.Vector3(*place[2])
+            at.roll, at.pitch, at.yaw = place[3]
+            at.scale = MType.Vector3(place[4], place[4], place[4])
+            tach.Transform = at
+            relic.SetVisible("worn", place[5])
+
+    On the page of the fireteam TeamViceWorld._AttachRelic, with the role of self.actors[owner]. Osiris has his on his body: nothing there."""
+    standard = (None, None, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 1.0, True)
+    before = [("LOAD_FAST", "relic"), ("LOAD_ATTR", "__dict__"), *call("get", ("LOAD_CONST", "worn"))]
+
+    def part(*path):
+        return [("LOAD_FAST", "place"), *[step for n in path for step in (("LOAD_CONST", n), ("BINARY_SUBSCR", 0))]]
+
+    def put(value, thing, name):
+        return [*value, ("LOAD_FAST", thing), ("STORE_ATTR", name)]
+
+    def vector(*values):
+        return [("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "MType"), *call("Vector3", *[step for value in values for step in value], count=3)]
+
+    def wear(places, arguments, *role):
+        return function(
+            table, "wear", ("self", *arguments, "old"), ("RESUME", 0),
+            ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), *[("LOAD_FAST", argument) for argument in arguments],
+            ("PRECALL", len(arguments) + 1), ("CALL", len(arguments) + 1), ("POP_TOP", 0),
+            ("LOAD_FAST", "relic"), ("LOAD_ATTR", "instance"), ("LOAD_ATTR", "Tach"), ("STORE_FAST", "tach"),
+            ("LOAD_CONST", places), *call("get", *role, ("LOAD_ATTR", "roleID"), count=1), ("STORE_FAST", "place"),
+            ("LOAD_FAST", "place"), ("POP_JUMP_FORWARD_IF_FALSE", "others"),
+            *before, ("POP_JUMP_FORWARD_IF_TRUE", "known"),
+            *put([("LOAD_FAST", "tach"), ("LOAD_ATTR", "ScaleMode"), ("BUILD_TUPLE", 1)], "relic", "worn"),
+            "known", *put(part(0), "tach", "Hardpoint"), *put(part(1), "tach", "Basepoint"), *put([("LOAD_CONST", 1)], "tach", "ScaleMode"),
+            ("JUMP_FORWARD", "both"),
+            "others", *before, ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            ("LOAD_CONST", standard), ("STORE_FAST", "place"),
+            *put([("LOAD_FAST", "relic"), ("LOAD_ATTR", "worn"), ("LOAD_CONST", 0), ("BINARY_SUBSCR", 0)], "tach", "ScaleMode"),
+            "both", ("LOAD_FAST", "tach"), ("LOAD_ATTR", "Transform"), ("STORE_FAST", "at"),
+            *put(vector(part(2, 0), part(2, 1), part(2, 2)), "at", "translation"),
+            *put(part(3, 0), "at", "roll"), *put(part(3, 1), "at", "pitch"), *put(part(3, 2), "at", "yaw"),
+            *put(vector(part(4), part(4), part(4)), "at", "scale"), *put([("LOAD_FAST", "at")], "tach", "Transform"),
+            ("LOAD_FAST", "relic"), *call("SetVisible", ("LOAD_CONST", "worn"), *part(5), count=2), ("POP_TOP", 0),
+            "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0), values=("tach", "place", "at"))
+    page = wear(places, ("index", "relic", "talents"), ("LOAD_FAST", "self"))
+    # A clip of his own is only for the character screen: here he moves like the game's body, and so does what he carries
+    there = {role: (*place[:5], True) for role, place in places.items()}
+    there[osiris.ROLE] = ("HP_weapon_back", "weapon_stow_anchor", *standard[2:5], False)
+    team = wear(there, ("relic", "owner"), ("LOAD_FAST", "self"), ("LOAD_ATTR", "actors"), ("LOAD_FAST", "owner"), ("BINARY_SUBSCR", 0))
+    return [*([replace(table, "ViceWorldRole", "RoleActor", "_RefreshRelicsEffect", page, package="NewGUI.GUICommon")] if places else []),
+            replace(table, "TeamViceWorld", "TeamViceWorld", "_AttachRelic", team, package="NewGUI.GUIView.TeamUI")]
+
+
+def no_sword_glow(table, own):
+    """On the page of the fireteam the pose of Tan-2 has the glow of the sword in it, and those with a body of their own stand there with hers.
+
+    TeamViceWorld._AttachRelic, which comes when somebody is ready to be seen there; the same actor can be somebody else later:
+        def glow(self, relic, owner, old):
+            old(self, relic, owner)
+            actor = self.actors[owner]
+            if actor.roleID in OWN:
+                actor.SetEnableEffectPlay("own body", False)
+            elif "own body" in actor.disableEffectPlayKeys:
+                actor.SetEnableEffectPlay("own body", True)"""
+    def plays(on):
+        return [("LOAD_FAST", "actor"), *call("SetEnableEffectPlay", ("LOAD_CONST", "own body"), ("LOAD_CONST", on), count=2), ("POP_TOP", 0)]
+    glow = function(
+        table, "glow", ("self", "relic", "owner", "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "relic"),
+        ("LOAD_FAST", "owner"), ("PRECALL", 3), ("CALL", 3), ("POP_TOP", 0),
+        ("LOAD_FAST", "self"), ("LOAD_ATTR", "actors"), ("LOAD_FAST", "owner"), ("BINARY_SUBSCR", 0), ("STORE_FAST", "actor"),
+        ("LOAD_FAST", "actor"), ("LOAD_ATTR", "roleID"), ("LOAD_CONST", tuple(own)), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "others"),
+        *plays(False), ("JUMP_FORWARD", "end"),
+        "others", ("LOAD_CONST", "own body"), ("LOAD_FAST", "actor"), ("LOAD_ATTR", "disableEffectPlayKeys"), ("CONTAINS_OP", 0),
+        ("POP_JUMP_FORWARD_IF_FALSE", "end"), *plays(True),
+        "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0), values=("actor",))
+    return replace(table, "TeamViceWorld", "TeamViceWorld", "_AttachRelic", glow, package="NewGUI.GUIView.TeamUI")
+
+
+def own_words(table, words):
+    """Names and texts of abilities that keep the game's number, on the pages of a new character (roster.words): the kit's own character has the same
+    ones and keeps his. All pages ask CharacterUtil.GetSkillUIData for them, by the number alone, so whose page it is comes from who asks: the first
+    one with a roleID. What has no text of its own is the game's, in the player's language, with this character's name instead of the kit's.
+
+        def renamed(role, text):
+            convert = cc.LangWidgetManager.getInstance().convertStringByKey
+            text = convert(text)
+            for kit in WORDS[role]["kits"]:
+                text = re.sub("(?<![A-Za-z])" + re.escape(convert(RoleData.Data[kit]["name"])) + "(?![A-Za-z])", WORDS[role]["name"], text)
+            return text
+        CharacterUtil.renamed = renamed
+
+        def owned(role, skill, found):
+            found = dict(found)
+            for key in ("tipDesc", "detailedDesc"):
+                if key in found:
+                    found[key] = CharacterUtil.renamed(role, found[key])
+            found.update(WORDS[role]["skills"].get(int(skill), {}))
+            return found
+        CharacterUtil.owned = owned
+
+        def said(skill, old):
+            found, frame = old(skill), sys._getframe(1)
+            while found and frame:
+                role = frame.f_locals.get("roleID") or getattr(frame.f_locals.get("self"), "roleID", None)
+                if role:
+                    return CharacterUtil.owned(role, skill, found) if role in WORDS else found
+                frame = frame.f_back
+            return found
+
+        def linked(role, link, level, pvp, others, old):  # GetSkillLinkText: what a marked word in such a text says
+            found = old(role, link, level, pvp, others)
+            return (CharacterUtil.renamed(role, found[0]), found[1]) if role in WORDS else found
+
+        def lasts(role, skill, data, old):  # GetSkillCD: the seconds on the page
+            return WORDS[role]["waits"].get(int(skill)) or old(role, skill, data) if role in WORDS else old(role, skill, data)"""
+    package = "NewGUI.GUIView.CharacterUI"
+
+    def module(name):
+        return [("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", name)]
+
+    def its(name):
+        return [("LOAD_CONST", words), ("LOAD_FAST", "role"), ("BINARY_SUBSCR", 0), ("LOAD_CONST", name), ("BINARY_SUBSCR", 0)]
+
+    def convert(*text):
+        return [*module("cc"), ("LOAD_ATTR", "LangWidgetManager"), *call("getInstance"), *call("convertStringByKey", *text, count=1)]
+
+    def ours():
+        return [("LOAD_CONST", 0), ("LOAD_CONST", ("CharacterUtil",)), ("IMPORT_NAME", package), ("LOAD_ATTR", "CharacterUtil")]
+
+    def again(*text):
+        return [*ours(), *call("renamed", ("LOAD_FAST", "role"), *text, count=2)]
+
+    def field(name):
+        there = [("LOAD_FAST", "found"), ("LOAD_CONST", name), ("BINARY_SUBSCR", 0)]
+        return [("LOAD_CONST", name), ("LOAD_FAST", "found"), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", f"no {name}"),
+                *again(*there), ("LOAD_FAST", "found"), ("LOAD_CONST", name), ("STORE_SUBSCR", 0), f"no {name}"]
+    theirs = convert(("LOAD_CONST", 0), ("LOAD_CONST", ("Data",)), ("IMPORT_NAME", "Data.RoleData"), ("LOAD_ATTR", "Data"),
+                     ("LOAD_FAST", "kit"), ("BINARY_SUBSCR", 0), ("LOAD_CONST", "name"), ("BINARY_SUBSCR", 0))
+    renamed = function(
+        table, "renamed", ("role", "text"), ("RESUME", 0), *convert(("LOAD_FAST", "text")), ("STORE_FAST", "text"),
+        *its("kits"), ("GET_ITER", 0), "next", ("FOR_ITER", "end"), ("STORE_FAST", "kit"),
+        *module("re"), *call("sub", ("LOAD_CONST", "(?<![A-Za-z])"), *module("re"), *call("escape", *theirs, count=1), ("BINARY_OP", 0),
+                             ("LOAD_CONST", "(?![A-Za-z])"), ("BINARY_OP", 0), *its("name"), ("LOAD_FAST", "text"), count=3),
+        ("STORE_FAST", "text"), ("JUMP_BACKWARD", "next"), "end", ("LOAD_FAST", "text"), ("RETURN_VALUE", 0), values=("kit",))
+    owned = function(
+        table, "owned", ("role", "skill", "found"), ("RESUME", 0),
+        ("BUILD_MAP", 0), ("LOAD_FAST", "found"), ("DICT_UPDATE", 1), ("STORE_FAST", "found"), *field("tipDesc"), *field("detailedDesc"),
+        ("LOAD_FAST", "found"), *call("update", *its("skills"), *call("get", *module("builtins"), *call("int", ("LOAD_FAST", "skill")), ("BUILD_MAP", 0), count=2),
+                                      count=1), ("POP_TOP", 0), ("LOAD_FAST", "found"), ("RETURN_VALUE", 0))
+    said = function(
+        table, "said", ("skill", "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "skill"), ("PRECALL", 1), ("CALL", 1),
+        ("STORE_FAST", "found"), ("LOAD_FAST", "found"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        *module("sys"), *call("_getframe", ("LOAD_CONST", 1)), ("STORE_FAST", "frame"),
+        "next", ("LOAD_FAST", "frame"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("LOAD_FAST", "frame"), ("LOAD_ATTR", "f_locals"), *call("get", ("LOAD_CONST", "roleID")), ("STORE_FAST", "role"),
+        ("LOAD_FAST", "role"), ("POP_JUMP_FORWARD_IF_TRUE", "found"),
+        *module("builtins"), *call("getattr", ("LOAD_FAST", "frame"), ("LOAD_ATTR", "f_locals"), *call("get", ("LOAD_CONST", "self")),
+                                   ("LOAD_CONST", "roleID"), ("LOAD_CONST", None), count=3), ("STORE_FAST", "role"),
+        ("LOAD_FAST", "role"), ("POP_JUMP_FORWARD_IF_TRUE", "found"),
+        ("LOAD_FAST", "frame"), ("LOAD_ATTR", "f_back"), ("STORE_FAST", "frame"), ("JUMP_BACKWARD", "next"),
+        "found", ("LOAD_FAST", "role"), ("LOAD_CONST", words), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        *ours(), *call("owned", ("LOAD_FAST", "role"), ("LOAD_FAST", "skill"), ("LOAD_FAST", "found")), ("RETURN_VALUE", 0),
+        "end", ("LOAD_FAST", "found"), ("RETURN_VALUE", 0), values=("found", "frame", "role"))
+    rest = ("role", "link", "level", "pvp", "others")
+    linked = function(
+        table, "linked", (*rest, "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), *[("LOAD_FAST", name) for name in rest],
+        ("PRECALL", 5), ("CALL", 5), ("STORE_FAST", "found"), ("LOAD_FAST", "role"), ("LOAD_CONST", words), ("CONTAINS_OP", 0),
+        ("POP_JUMP_FORWARD_IF_FALSE", "end"), *again(("LOAD_FAST", "found"), ("LOAD_CONST", 0), ("BINARY_SUBSCR", 0)),
+        ("LOAD_FAST", "found"), ("LOAD_CONST", 1), ("BINARY_SUBSCR", 0), ("BUILD_TUPLE", 2), ("RETURN_VALUE", 0),
+        "end", ("LOAD_FAST", "found"), ("RETURN_VALUE", 0), values=("found",))
+    lasts = function(
+        table, "lasts", ("role", "skill", "data", "old"), ("RESUME", 0), ("LOAD_FAST", "role"), ("LOAD_CONST", words), ("CONTAINS_OP", 0),
+        ("POP_JUMP_FORWARD_IF_FALSE", "game"),
+        *its("waits"), ("STORE_FAST", "found"), ("LOAD_FAST", "found"), *call("get", *module("builtins"), *call("int", ("LOAD_FAST", "skill")), count=1),
+        ("STORE_FAST", "found"), ("LOAD_FAST", "found"), ("POP_JUMP_FORWARD_IF_FALSE", "game"), ("LOAD_FAST", "found"), ("RETURN_VALUE", 0),
+        "game", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "role"), ("LOAD_FAST", "skill"), ("LOAD_FAST", "data"), ("PRECALL", 3), ("CALL", 3),
+        ("RETURN_VALUE", 0), values=("found",))
+    makes = [function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", made), ("MAKE_FUNCTION", 0), *ours(), ("STORE_ATTR", name),
+                      ("LOAD_CONST", None), ("RETURN_VALUE", 0)) for name, made in (("renamed", renamed), ("owned", owned))]
+    return [*makes, replace(table, "CharacterUtil", None, "GetSkillUIData", said, package),
+            replace(table, "CharacterUtil", None, "GetSkillLinkText", linked, package, more=(False, None)),
+            replace(table, "CharacterUtil", None, "GetSkillCD", lasts, package, more=(None,))]
+
+
+def role_items(table, items):
+    """The items that stand for new characters (roster.items): the client makes its list of them when it starts, as for Osiris in osiris_draws:
+        CharacterUtil.CONSTELLATION_ITEM_ID_TO_ROLE_ID.update(ITEMS)"""
+    return function(
+        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("CharacterUtil",)), ("IMPORT_NAME", "NewGUI.GUIView.CharacterUI"),
+        ("IMPORT_FROM", "CharacterUtil"), ("LOAD_ATTR", "CONSTELLATION_ITEM_ID_TO_ROLE_ID"), *call("update", ("LOAD_CONST", items)), ("POP_TOP", 0),
+        ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
+# Frames of the timelines of 501, 501, 1774, 2204 and 2204
+FIRES, ENDS, FALLS = "C5R6sdih6jzybeoMZ2HVHK", "3qgkeW9emdhA2dtwfgGxre", "9KussDDhAJo6SexpKV2BtD"
+GLIDES, STANDS = "M44aNby5muJJgrWCG2mQKF", "MwFuMHgyahJAfQb93knNNf"
+FALL, REST = 0.07, 0.15  # seconds: from the top of a jump to the ground at 40 metres a second, and how long the ability goes on after that. Ours
+
+
+def own_timeline(number, *frames):
+    """The timeline of 501 with other frames, each (skill whose it is, its id, what is different). The frames themselves come out of the client's own modules:
+
+        its = module(name); its.__dict__.update(old.__dict__)
+        its.allFrame = {**old.allFrame, FALLS: {**kabr.allFrame[FALLS], "time": ...}, ENDS: {**old.allFrame[ENDS], "time": ...}}
+        its.sortFrameList = its.PlayerSortFrameList = its.TRDSortFrameList = [FIRES, FALLS, ENDS]"""
+    package, name = "Data.SunshineData.RoleSkillData.GenerateTimelineData", f"timeline_{number}_data"
+    track = "xEYMHfEMQ7GokTqRmtUu2Q"  # the only one of 501
+    code = []
+    for skill in sorted({501, *(skill for skill, _, _ in frames)}):
+        code += [("LOAD_CONST", 0), ("LOAD_CONST", ("allFrame",)), ("IMPORT_NAME", f"{package}.timeline_{skill}_data"), ("STORE_NAME", f"of{skill}")]
+    code += [("PUSH_NULL", 0), ("LOAD_NAME", "sys"), ("LOAD_ATTR", "__class__"), ("LOAD_CONST", f"{package}.{name}"), ("PRECALL", 1), ("CALL", 1), ("STORE_NAME", "its"),
+             ("LOAD_NAME", "its"), ("LOAD_ATTR", "__dict__"), *call("update", ("LOAD_NAME", "of501"), ("LOAD_ATTR", "__dict__"), count=1), ("POP_TOP", 0),
+             ("BUILD_MAP", 0), ("LOAD_NAME", "of501"), ("LOAD_ATTR", "allFrame"), ("DICT_UPDATE", 1), ("STORE_NAME", "frames")]
+    for skill, frame, its in frames:
+        code += [("BUILD_MAP", 0), ("LOAD_NAME", f"of{skill}"), ("LOAD_ATTR", "allFrame"), ("LOAD_CONST", frame), ("BINARY_SUBSCR", 0), ("DICT_UPDATE", 1),
+                 ("LOAD_CONST", {**its, "trackId": track, "timerKey": f"{number}_{frame}"}), ("DICT_UPDATE", 1),
+                 ("LOAD_NAME", "frames"), ("LOAD_CONST", frame), ("STORE_SUBSCR", 0)]
+    code += [("LOAD_NAME", "frames"), ("LOAD_NAME", "its"), ("STORE_ATTR", "allFrame")]
+    for order in ("sortFrameList", "PlayerSortFrameList", "TRDSortFrameList"):
+        code += [("LOAD_CONST", [frame for _, frame, _ in frames]), ("LOAD_NAME", "its"), ("STORE_ATTR", order)]
+    return code + [("LOAD_NAME", "its"), ("LOAD_NAME", "sys"), ("LOAD_ATTR", "modules"), ("LOAD_CONST", f"{package}.{name}"), ("STORE_SUBSCR", 0),
+                   ("LOAD_NAME", "its"), ("LOAD_CONST", 0), ("LOAD_CONST", (name,)), ("IMPORT_NAME", package), ("STORE_ATTR", name)]
+
+
+def slam_timeline(number, impact):
+    """For an ability that ends on the ground: the frame of Kabr's barricade that brings him straight down, if he is in the air. The game's jump alone takes
+    1.1 seconds."""
+    return own_timeline(number, (501, FIRES, {}), (1774, FALLS, {"time": round(impact - FALL, 3)}), (501, ENDS, {"time": round(impact + REST, 3)}))
+
+
+def roam_timeline(number, roam):
+    """For the two of a Super with "roam" (roaming.py). The blast: it is over when he lets go of the button (HELD), or after this time. The step: the frame that
+    moves Osiris in his dash, with one speed from its beginning to its end and no fall meanwhile, the way that the stick is pushed (joystickInit), or ahead.
+    His walking would come on top of that, so another frame of the dash stops it meanwhile (STEPPED): it is as long whether he stands or runs.
+    The client moves him with it as with his own legs, so a wall stops him. Nothing else of the dash is there: no flames, no camera, no weapon."""
+    if roster.games(number) == roster.BLANKS["blast"]:
+        return own_timeline(number, (501, FIRES, {}), (501, ENDS, {"time": round(max(roam["charge"] + roam["waits"], roaming.GATHERS), 3)}))
+    fast = round(roam["metres"] / roaming.GLIDE, 3)
+    return own_timeline(number, (501, FIRES, {}), (2204, STANDS, {"time": 0.0, "FrameFilter": None}), (2204, GLIDES, {
+        "time": 0.0, "duration": roaming.GLIDE, "endTimerKey": f"{number}_{GLIDES}_end", "FrameFilter": None, "joystickInit": 1, "defaultAngle": 0.0,
+        "followActionYaw": False, "setHorizontalSpeed": True, "horizontalSpeed": fast, "maxHorizontalSpeed": fast, "horizontalAccSpeed": 0.0,
+        "setVerticalSpeed": True, "verticalspeed": 0.0, "endMaxHorizontalSpeed": 0.0}), (501, ENDS, {"time": roaming.GLIDE + 0.05}))
+
+
+def blank_skill(table, number, fire, button, impact=None, roam=None, element=None):
+    """An ability that is all ours, on a button of the game (roster.BLANKS): the client has the button, the energy and the use, and nothing else happens
+    in it. What it does is up to the server (roster_kit.Made.cast) and to the player's own clip.
+
+        old = SkillMeta.GetSkill(1774)  # Kabr's barricade: an ordinary ability, and the only thing that its class does is OnStart, which puts it up
+        its = {**old.__dict__, "SkillID": number, ...}
+        its.pop("OnStart", None)
+        SkillMeta.SkillID2Class[number] = old.__class__("Skill<number>", old.__bases__, its)
+
+    Its timeline is that of 501, a skill of the game without any code: used at 0, over at 0.6 seconds, no movement, camera, effect or sound. 501 belongs to
+    a drone and does not say how a button works, so RoleSkillData.<number> is a module of our own: {"skillData": BLANK, "trackList": that of 501}.
+    element: his (skillTalentType), or the client gives the button, and the bar of a passive, the blue of Kabr's Arc.
+    impact: when he is to be on the ground, for one that he jumps up with (slam_timeline). roam: for the two of such a Super (roam_timeline)."""
+    package = "Data.SunshineData.RoleSkillData"
+    works = {roster.BLANKS["blast"]: HELD, roster.BLANKS["step"]: STEPPED}.get(roster.games(number), BLANK)
+    data = [("PUSH_NULL", 0), ("LOAD_NAME", "sys"), ("LOAD_ATTR", "__class__"), ("LOAD_CONST", f"{package}.{number}"), ("PRECALL", 1), ("CALL", 1), ("STORE_NAME", "its"),
+            ("LOAD_CONST", {"skillData": works}), ("LOAD_NAME", "its"), ("STORE_ATTR", "Data"),
+            ("LOAD_CONST", 0), ("LOAD_CONST", ("Data",)), ("IMPORT_NAME", f"{package}.501"), ("LOAD_ATTR", "Data"), ("LOAD_CONST", "trackList"), ("BINARY_SUBSCR", 0),
+            ("LOAD_NAME", "its"), ("LOAD_ATTR", "Data"), ("LOAD_CONST", "trackList"), ("STORE_SUBSCR", 0),
+            ("LOAD_NAME", "its"), ("LOAD_NAME", "sys"), ("LOAD_ATTR", "modules"), ("LOAD_CONST", f"{package}.{number}"), ("STORE_SUBSCR", 0),
+            ("LOAD_NAME", "its"), ("LOAD_CONST", 0), ("LOAD_CONST", ("Data",)), ("IMPORT_NAME", package), ("STORE_ATTR", str(number))]
+    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("SkillMeta",)), ("IMPORT_NAME", "Universal.CommonMods.LogicFlow"),
+                    ("IMPORT_FROM", "SkillMeta"), ("STORE_NAME", "meta"), ("POP_TOP", 0),
+                    ("LOAD_NAME", "meta"), *call("GetSkill", ("LOAD_CONST", 1774)), ("STORE_NAME", "old"),
+                    ("BUILD_MAP", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__dict__"), ("DICT_UPDATE", 1),
+                    ("LOAD_CONST", {"SkillID": number, "logicClassID": number, "FireType": fire, "buttonEnum": button, **({"skillTalentType": element} if element else {})}), ("DICT_UPDATE", 1), ("STORE_NAME", "its"),
+                    ("LOAD_NAME", "its"), *call("pop", ("LOAD_CONST", "OnStart"), ("LOAD_CONST", None)), ("POP_TOP", 0),
+                    ("PUSH_NULL", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__class__"), ("LOAD_CONST", f"Skill{number}"), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__bases__"),
+                    ("LOAD_NAME", "its"), ("PRECALL", 3), ("CALL", 3),
+                    ("LOAD_NAME", "meta"), ("LOAD_ATTR", "SkillID2Class"), ("LOAD_CONST", number), ("STORE_SUBSCR", 0), *same_timeline(501, number), *data,
+                    *(slam_timeline(number, impact) if impact else roam_timeline(number, roam) if roam else ()),
+                    ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
+def fed_skill(table, number, shown):
+    """The passive of one whose bar is ours (nourish.py): a class like that of Gwynn's, whose only work is to show the bar of his slot. The client has this one
+    call for all its characters, and the looks of each bar in PassiveArgs:
+
+        old = SkillMeta.GetSkill(221)
+        its = {**old.__dict__, "SkillID": number, "logicClassID": number, "maxEnergy": ..., "OnStart": staticmethod(OnStart)}
+        SkillMeta.SkillID2Class[number] = old.__class__("Skill<number>", old.__bases__, its)
+
+        def OnStart(context):
+            from Scene.Entities.Skill.SkillLite.LogicEffect.LogicEffectVisual import ShowPassiveSlotUINew
+            ShowPassiveSlotUINew(context, context.GetLogicData().GetCaster(), shown, True)"""
+    import nourish
+    starts = function(table, "OnStart", ("context",), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("ShowPassiveSlotUINew",)),
+                      ("IMPORT_NAME", "Scene.Entities.Skill.SkillLite.LogicEffect.LogicEffectVisual"), ("IMPORT_FROM", "ShowPassiveSlotUINew"), ("STORE_FAST", "show"), ("POP_TOP", 0),
+                      ("PUSH_NULL", 0), ("LOAD_FAST", "show"), ("LOAD_FAST", "context"), ("LOAD_FAST", "context"), *call("GetLogicData"), *call("GetCaster"),
+                      ("LOAD_CONST", shown), ("LOAD_CONST", True), ("PRECALL", 4), ("CALL", 4), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0), values=("show",))
+    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("SkillMeta",)), ("IMPORT_NAME", "Universal.CommonMods.LogicFlow"),
+                    ("IMPORT_FROM", "SkillMeta"), ("STORE_NAME", "meta"), ("POP_TOP", 0),
+                    ("LOAD_NAME", "meta"), *call("GetSkill", ("LOAD_CONST", nourish.LIKE)), ("STORE_NAME", "old"),
+                    ("BUILD_MAP", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__dict__"), ("DICT_UPDATE", 1),
+                    ("LOAD_CONST", {"SkillID": number, "logicClassID": number, "maxEnergy": roster.parts(f"h{number // roster.COPY}")["passive"]["bar"]["most"], "useEnergy": 0}),
+                    ("DICT_UPDATE", 1), ("STORE_NAME", "its"),
+                    ("PUSH_NULL", 0), ("LOAD_NAME", "staticmethod"), ("LOAD_CONST", starts), ("MAKE_FUNCTION", 0), ("PRECALL", 1), ("CALL", 1),
+                    ("LOAD_NAME", "its"), ("LOAD_CONST", "OnStart"), ("STORE_SUBSCR", 0),
+                    ("PUSH_NULL", 0), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__class__"), ("LOAD_CONST", f"Skill{number}"), ("LOAD_NAME", "old"), ("LOAD_ATTR", "__bases__"),
+                    ("LOAD_NAME", "its"), ("PRECALL", 3), ("CALL", 3),
+                    ("LOAD_NAME", "meta"), ("LOAD_ATTR", "SkillID2Class"), ("LOAD_CONST", number), ("STORE_SUBSCR", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
+def notice_picture(table, buff, icon):
+    """Another picture for a notice. The client takes it from the class (BuffLiteUIInfo.LoadBuffClass), not from BuffInfo:
+        SkillMeta.GetBuff(buff).BuffIcon = icon"""
+    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("SkillMeta",)), ("IMPORT_NAME", "Universal.CommonMods.LogicFlow"),
+                    ("IMPORT_FROM", "SkillMeta"), ("STORE_NAME", "meta"), ("POP_TOP", 0),
+                    ("LOAD_CONST", icon), ("LOAD_NAME", "meta"), *call("GetBuff", ("LOAD_CONST", buff)), ("STORE_ATTR", "BuffIcon"), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
+def by_the_aim(what, action=None, **more):
+    """One of the small displays beside the crosshair (CrossHairPrgType: 16 is IG_Aim_PrgSkill111, 17 IG_Aim_PrgSuper111, which the client has for Antonio and never
+    shows). action: what it is to do, in its own words; None: it goes.
+        proxy = Game.ProxyMgr.GetProxy(Game.ProxyMgr.ProxyEnum.CrossHairPrgUIProxy)
+        proxy.ShowSkillPrg({"prgType": what, "action": action})  # or HideSkillPrg({"prgType": what})"""
+    if not (table := opnames()):
+        return []
+    said = {"prgType": what, **({"action": action, **more} if action else {})}
+    return [function(
+        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("Game",)), ("IMPORT_NAME", "Scene.Entities.Manager.EntityManager"),
+        ("IMPORT_FROM", "Game"), ("STORE_NAME", "Game"), ("POP_TOP", 0),
+        ("LOAD_NAME", "Game"), ("LOAD_ATTR", "ProxyMgr"),
+        *call("GetProxy", ("LOAD_NAME", "Game"), ("LOAD_ATTR", "ProxyMgr"), ("LOAD_ATTR", "ProxyEnum"), ("LOAD_ATTR", "CrossHairPrgUIProxy"), count=1),
+        *call("ShowSkillPrg" if action else "HideSkillPrg", ("LOAD_CONST", said)), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
+
+
 def preparing():
     return os.environ.get("DRGATE_PREPARE") == "1"
 
 
-def rows(new):
-    """More rows in the client's tables: {table: [(key of the row it is like, its own key, what is different)]}. The client's own way for it:
+def rows(new, worn=None, words=None):
+    """More rows in the client's tables: {table: [(key of the row it is like, its own key, what is different)]}. worn, words: roster.worn, roster.words. The client's own way:
 
         CommonUtil.BeforeHotfixData()  # its tables cannot be changed otherwise
         table.Data[key] = {**table.Data[like], **row}
@@ -877,11 +1487,37 @@ def rows(new):
         ("LOAD_NAME", "CAReleaseUtils"), *call("AfterHotfix", ("LOAD_NAME", name)), ("POP_TOP", 0),
         ("LOAD_NAME", "CommonUtil"), *call("AfterHotfixData"), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
-    if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
-        bodies.extend(osiris_preview_role(table))
-        bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table), osiris_hover(table), osiris_float(table), osiris_mark_place(table),
-                       *osiris_ghost(table), *texts(osiris.texts()), osiris_signature(table)))
-    if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
+    bodies.extend(notice_picture(table, key, row["BuffIcon"]) for _, key, row in new.get("SkillLite/BuffInfo", ()) if "BuffIcon" in row)
+    bodies.extend(fed_skill(table, key, key // roster.COPY) for _, key, row in new.get("SkillLite/SkillInfo", ()) if key != roster.games(key) == roster.BLANKS["bar"])
+    bodies.extend(blank_skill(table, key, row["FireType"], row["buttonEnum"], roster.lands(key), roster.roaming_of(key), row.get("skillTalentType")) if roster.games(key) in roster.BLANKS.values() else
+                  moved_skill(table, roster.games(key), key, row["FireType"]) for _, key, row in new.get("SkillLite/SkillInfo", ()) if roster.games(key) not in (key, roster.BLANKS["bar"]))
+    if blows := [key for _, key, row in new.get("SkillLite/SkillInfo", ()) if roster.games(key) != key and row["FireType"] == 1]:
+        bodies.append(blow_rings(table, blows))
+    if guns := tuple(row["tmpUseWeapon"] for _, _, row in new.get(roster.FORM_TABLE, ()) if row.get("tmpUseWeapon")):
+        bodies.append(one_shot_a_press(table, guns))
+    own = tuple(key for like, key, _ in new.get("RoleData", ()) if key != like)  # not whom the game has and who only gets something else (archetypes.py)
+    if throwers := tuple(key for key in own if roster.everybody().get(key, {}).get("parts", {}).get("first", {}).get("release") is not None):
+        bodies.extend((no_fire_in_hand(table, throwers), unseen_shots(table, throwers)))
+        if one := tuple(key for key in throwers if roster.everybody()[key]["parts"]["first"].get("singleKnife")):
+            bodies.append(one_lock(table, one))
+    if own:  # whoever has a body of his own: the loader has to know where he is to be seen
+        bodies.extend((*osiris_preview_role(table, own), *osiris_result(table, own), osiris_film(table, own), *osiris_films(table),
+                       *fireteam_page(table), *relics_on_back(table, worn or {}), no_sword_glow(table, own), signatures(table, own)))
+    if words:
+        bodies.extend(own_words(table, words))
+    for language, known in roster.story_texts(new).items():
+        for part in roster_story.pieces(known):
+            bodies.extend(texts({language: part}))
+    if others := {item: role for item, role in roster.items().items() if role in own}:
+        bodies.append(role_items(table, others))
+        if small := roster.small_pictures():
+            bodies.append(small_pictures(table, small))
+    if icons := {item: picture for item, picture in roster.item_pictures().items() if any(item == key for _, key, _ in new.get("ItemData", ()))}:
+        bodies.extend(item_pictures(table, icons))
+    if osiris.ROLE in own:
+        bodies.extend((osiris_hover(table), osiris_float(table), osiris_mark_place(table),
+                       *osiris_ghost(table), *texts(osiris.texts())))
+    if any(key == osiris.ROLE and "newRoleIcon" in row for _, key, row in new.get("RoleData", ())):
         bodies.extend((osiris_small_picture(table), osiris_moving_picture(table), osiris_ring(table)))
     if new.get("GachaPoolData"):
         bodies.extend(osiris_draw_pictures(table))

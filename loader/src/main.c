@@ -81,6 +81,10 @@ int main(int argc, char **argv) {
             extern double g_vk_capture_at[8]; extern int g_vk_capture_at_n;
             if (g_vk_capture_at_n < 8) g_vk_capture_at[g_vk_capture_at_n++] = atof(argv[++i]); else i++;
         }
+        else if (!strcmp(argv[i], "--record") && i + 1 < argc) {  // FROM,TO in seconds: runtime/record.raw, 30 pictures a second (docs/window.md)
+            extern double g_vk_record[2];
+            if (sscanf(argv[++i], "%lf,%lf", &g_vk_record[0], &g_vk_record[1]) != 2) { fprintf(stderr, "--record: expected FROM,TO in seconds\n"); return 2; }
+        }
         else if (!strcmp(argv[i], "--dump-frame") && i + 1 < argc) {
             extern double g_frame_dump_at[4]; extern int g_frame_dump_n;
             if (g_frame_dump_n < 4) g_frame_dump_at[g_frame_dump_n++] = atof(argv[++i]); else i++;

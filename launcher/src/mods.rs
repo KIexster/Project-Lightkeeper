@@ -1,8 +1,10 @@
 //! Mods that the player adds from a zip file. A mod is data only: what uses it is in the loader and in the server, so a zip can
-//! never bring a program. There is one so far, Osiris (docs/osiris.md): his body, his idle and his pictures, in runtime\osiris. Nothing is
-//! downloaded, and the project has no models: the zip is made from the player's own files (tools/osiris_mod.py).
+//! never bring a program. There are two. Osiris (docs/osiris.md): his body, his idle and his pictures, in runtime\osiris; the zip is made from
+//! the player's own files (tools/osiris_mod.py). Antonio (docs/antonio.md), in runtime\characters\h111: what the game has on him is not in his
+//! zip, so tools/antonio_mod.py adds him, which makes that from the player's copy of the game. Nothing is downloaded.
 use crate::game::{names_in_zip, set_aside};
 use crate::json::Json;
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::os::windows::process::CommandExt;
@@ -56,6 +58,8 @@ pub enum Problem {
     Unknown,
     /// The loader would not take the model
     Damaged,
+    /// What he needs of the player's copy of the game is not in it
+    Game,
     Failed(io::Error),
 }
 
@@ -73,16 +77,94 @@ pub enum Model {
     FromZip,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Who {
+    Osiris,
+    Antonio,
+}
+
+impl Who {
+    pub fn name(self) -> &'static str {
+        match self {
+            Who::Osiris => "Osiris",
+            Who::Antonio => "Antonio",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Mods {
     runtime: PathBuf,
+    /// The start of the command that adds Antonio; None without Python
+    tool: Option<Vec<OsString>>,
+    dump: PathBuf,
 }
 
-pub type Task = JoinHandle<Result<(), Problem>>;
+pub type Task = JoinHandle<Result<Who, Problem>>;
+
+/// The command of tools/antonio_mod.py, before what it has to do
+pub fn tool(python: &Path, root: &Path) -> Vec<OsString> {
+    vec![python.into(), "-I".into(), root.join(r"tools\antonio_mod.py").into()]
+}
 
 impl Mods {
-    pub fn new(runtime: &Path) -> Mods {
-        Mods { runtime: runtime.into() }
+    pub fn new(runtime: &Path, dump: &Path) -> Mods {
+        Mods { runtime: runtime.into(), tool: None, dump: dump.into() }
+    }
+
+    pub fn with(self, tool: Option<Vec<OsString>>) -> Mods {
+        Mods { tool, ..self }
+    }
+
+    fn antonio(&self) -> PathBuf {
+        self.runtime.join(r"characters\h111")
+    }
+
+    pub fn antonio_model(&self) -> Model {
+        match (self.antonio().join("character.json").is_file(), self.antonio().join(ABOUT).is_file()) {
+            (false, _) => Model::None,
+            (true, false) => Model::Own,
+            (true, true) => Model::FromZip,
+        }
+    }
+
+    /// The tool looks at everything in the zip before it changes anything
+    fn add_antonio(&self, zip: &Path) -> Result<Who, Problem> {
+        let tool = self.tool.as_ref().ok_or_else(|| io::Error::other("Python 3.14"))?;
+        let done = Command::new(&tool[0])
+            .args(&tool[1..])
+            .arg("add")
+            .arg(zip)
+            .arg("--dump")
+            .arg(&self.dump)
+            .arg("--runtime")
+            .arg(&self.runtime)
+            .creation_flags(crate::CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .output()?;
+        match done.status.code() {
+            Some(0) => Ok(Who::Antonio),
+            Some(2) => Err(Problem::NotAMod),
+            Some(3) => Err(Problem::Unknown),
+            Some(4) => Err(Problem::Damaged),
+            Some(5) => Err(Problem::Game),
+            _ => {
+                let said = String::from_utf8_lossy(&done.stderr);
+                Err(io::Error::other(said.trim().lines().last().unwrap_or_default().to_string()).into())
+            }
+        }
+    }
+
+    /// As with the files of Osiris: what came from a zip is deleted, a folder that the player made only gets another name and place
+    pub fn remove_antonio(&self) -> io::Result<()> {
+        match self.antonio_model() {
+            Model::None => Ok(()),
+            Model::FromZip => fs::remove_dir_all(self.antonio()),
+            Model::Own => {
+                let free = (1..).map(|n| self.runtime.join(format!("h111.old{n}"))).find(|p| !p.exists());
+                fs::rename(self.antonio(), free.unwrap())
+            }
+        }
     }
 
     fn folder(&self) -> PathBuf {
@@ -108,7 +190,7 @@ impl Mods {
     }
 
     /// The new files are checked in a folder of their own before any of the old ones goes
-    fn add(&self, zip: &Path) -> Result<(), Problem> {
+    fn add(&self, zip: &Path) -> Result<Who, Problem> {
         let new = self.runtime.join("mod.new"); // only this program makes it, and an earlier try may have left it
         let _ = fs::remove_dir_all(&new);
         fs::create_dir_all(&new)?;
@@ -117,7 +199,7 @@ impl Mods {
         result
     }
 
-    fn add_from(&self, zip: &Path, new: &Path) -> Result<(), Problem> {
+    fn add_from(&self, zip: &Path, new: &Path) -> Result<Who, Problem> {
         let names = names_in_zip(zip).map_err(|e| match e.kind() {
             io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => Problem::NotAMod,
             _ => Problem::Failed(e),
@@ -130,6 +212,9 @@ impl Mods {
         take(new, ABOUT, ABOUT, 64 << 10)?;
         let about = fs::read_to_string(new.join(ABOUT)).ok().and_then(|t| Json::parse(&t)).ok_or(Problem::NotAMod)?;
         let is = |key: &str, value: &str| matches!(about.get(key), Some(Json::Text(t)) if t == value);
+        if is("format", FORMAT) && is("id", "antonio") {
+            return self.add_antonio(zip);
+        }
         if !is("format", FORMAT) || !is("id", "osiris") {
             return Err(Problem::Unknown);
         }
@@ -186,7 +271,7 @@ impl Mods {
         for name in files.into_iter().flatten() {
             fs::rename(new.join(name), self.folder().join(name))?;
         }
-        Ok(())
+        Ok(Who::Osiris)
     }
 
     /// What came from a zip is deleted, as the player still has the zip. Other files only get another name.
@@ -361,7 +446,7 @@ pub mod tests {
     #[test]
     fn a_mod_is_added_replaced_and_removed() {
         let dir = runtime("add");
-        let mods = Mods::new(&dir);
+        let mods = Mods::new(&dir, &PathBuf::new());
         assert_eq!(mods.model(), Model::None);
         mods.start(osiris(&dir)).join().unwrap().unwrap();
         assert_eq!(mods.model(), Model::FromZip);
@@ -392,7 +477,7 @@ pub mod tests {
     #[test]
     fn files_of_the_player_are_kept() {
         let dir = runtime("own");
-        let mods = Mods::new(&dir);
+        let mods = Mods::new(&dir, &PathBuf::new());
         fs::create_dir(dir.join("osiris")).unwrap();
         fs::write(dir.join("osiris/body.osm"), "mine").unwrap();
         assert_eq!(mods.model(), Model::Own);
@@ -405,7 +490,7 @@ pub mod tests {
     #[test]
     fn other_files_are_refused_and_change_nothing() {
         let dir = runtime("refused");
-        let mods = Mods::new(&dir);
+        let mods = Mods::new(&dir, &PathBuf::new());
         mods.add(&osiris(&dir)).unwrap();
         fs::write(dir.join("text.zip"), "hello").unwrap();
         let short = body()[..5000].to_vec();
@@ -431,13 +516,67 @@ pub mod tests {
         assert!(!dir.join("mod.new").exists());
     }
 
-    /// Set LIGHTKEEPER_MOD to a zip and LIGHTKEEPER_RUNTIME to a folder: adds it there, as the window does
+    /// A command in the place of the tool. What the tool would be told comes after it, and is nothing but a remark.
+    pub fn stand_in(text: &str) -> Vec<OsString> {
+        ["cmd", "/c"].into_iter().chain(text.split(' ')).chain(["&rem"]).map(OsString::from).collect()
+    }
+
+    /// What the tool ends with decides what the window says.
+    #[test]
+    fn antonio_is_added_by_his_tool() {
+        let dir = runtime("antonio");
+        let zip = antonio(&dir);
+        let run = |text: &str| Mods::new(&dir, &PathBuf::new()).with(Some(stand_in(text))).add(&zip);
+        assert_eq!(run("exit 0").unwrap(), Who::Antonio);
+        assert!(matches!(run("exit 2"), Err(Problem::NotAMod)) && matches!(run("exit 3"), Err(Problem::Unknown)));
+        assert!(matches!(run("exit 4"), Err(Problem::Damaged)) && matches!(run("exit 5"), Err(Problem::Game)));
+        assert!(matches!(run("echo no room 1>&2 &exit 1"), Err(Problem::Failed(e)) if e.to_string() == "no room"));
+        // Without Python
+        assert!(matches!(Mods::new(&dir, &PathBuf::new()).add(&zip), Err(Problem::Failed(_))));
+    }
+
+    #[test]
+    fn a_folder_of_the_player_is_kept() {
+        let dir = runtime("antonio-own");
+        let mods = Mods::new(&dir, &PathBuf::new());
+        let folder = dir.join(r"characters\h111");
+        fs::create_dir_all(&folder).unwrap();
+        assert_eq!(mods.antonio_model(), Model::None);
+        fs::write(folder.join("character.json"), "mine").unwrap();
+        assert_eq!(mods.antonio_model(), Model::Own);
+        mods.remove_antonio().unwrap();
+        assert_eq!(fs::read_to_string(dir.join(r"h111.old1\character.json")).unwrap(), "mine");
+        from_zip(&dir);
+        assert_eq!(mods.antonio_model(), Model::FromZip);
+        mods.remove_antonio().unwrap();
+        assert!(!folder.exists() && !dir.join("h111.old2").exists());
+    }
+
+    /// As the tool leaves him
+    pub fn from_zip(dir: &Path) {
+        let folder = dir.join(r"characters\h111");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("character.json"), "{}").unwrap();
+        fs::write(folder.join(ABOUT), about("antonio")).unwrap();
+    }
+
+    pub fn antonio(dir: &Path) -> PathBuf {
+        zip(dir, "Antonio año.zip", &[(ABOUT, about("antonio"))])
+    }
+
+    /// Set LIGHTKEEPER_MOD to a zip and LIGHTKEEPER_RUNTIME to a folder: adds it there, as the window does. For Antonio also LIGHTKEEPER_PYTHON,
+    /// and LIGHTKEEPER_DUMP if the copy of the game is not in dump
     #[test]
     #[ignore]
     fn a_real_zip() {
         let path = |name| PathBuf::from(std::env::var_os(name).unwrap());
-        let mods = Mods::new(&path("LIGHTKEEPER_RUNTIME"));
-        mods.add(&path("LIGHTKEEPER_MOD")).unwrap();
-        assert_eq!(mods.model(), Model::FromZip);
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let python = std::env::var_os("LIGHTKEEPER_PYTHON").map(PathBuf::from);
+        let dump = std::env::var_os("LIGHTKEEPER_DUMP").map_or_else(|| root.join("dump"), PathBuf::from);
+        let mods = Mods::new(&path("LIGHTKEEPER_RUNTIME"), &dump).with(python.map(|p| tool(&p, root)));
+        match mods.add(&path("LIGHTKEEPER_MOD")).unwrap() {
+            Who::Osiris => assert_eq!(mods.model(), Model::FromZip),
+            Who::Antonio => assert_eq!(mods.antonio_model(), Model::FromZip),
+        }
     }
 }

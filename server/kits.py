@@ -685,6 +685,10 @@ def kit(role):
 
 
 def of(traits):
+    import roster  # it needs gate, which imports this module
+    if parts := roster.parts(traits.owner):
+        import roster_kit
+        return roster_kit.of(traits, parts)
     return KITS.get(traits.role, Kit)(traits)
 
 

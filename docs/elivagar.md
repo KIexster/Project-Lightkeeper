@@ -5,7 +5,7 @@ dungeon of its own. All three are made from the videos.
 
 ## Ginunaga
 
-`server/ginunaga.py`, tested by `tools/test_ginunaga.py`. **Not yet tried in a game** (2027-01-01).
+`server/ginunaga.py`, tested by `tools/test_ginunaga.py`. Played in a real game on 2027-01-02 by one player, whose enemies the server killed: from the first gate to the end, without an error.
 
 Sources: [guide A](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=60s), [guide B](https://www.youtube.com/watch?v=xDHfDMYw6LA&t=40s): their transcripts, and of
 guide A the pictures up to 1:40. "Client" is the level script, the tables and the scripts of the client.
@@ -37,7 +37,8 @@ Missing: what only the harder form has (a buff that one has to fetch before one 
 
 ## Gladsheim: Zau'ul
 
-`server/zauul.py`, tested by `tools/test_zauul.py`. **Not yet tried in a game** (2027-01-01).
+`server/zauul.py`, tested by `tools/test_zauul.py`. Played in a real game on 2027-01-02 by one player, whose enemies the server killed: the three candelabra, his stand without the red spots, the baths and his death, without an
+error. Not seen: his whole way to a candelabrum (only its first metres), and what happens when he gets there.
 
 Sources: [guide A](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=410s), [guide B](https://www.youtube.com/watch?v=xDHfDMYw6LA&t=378s),
 [a whole fight](https://www.youtube.com/watch?v=YmW9l3qa5gg). "Client" is the level script, the tables and the scripts of the client.
@@ -80,7 +81,8 @@ places where one may catch the Eye: it goes by the rules above.
 
 ## Hvergelmir: Njorun
 
-`server/njorun.py`, tested by `tools/test_njorun.py`. **Not yet tried in a game** (2027-01-01).
+`server/njorun.py`, tested by `tools/test_njorun.py`. Played in a real game on 2027-01-02 by one player, whose enemies the server killed: the brazier, the three runes, the slide, her flower and her death, without an error. Not seen: the
+illusion, which needs two.
 
 Sources: [guide A, 9:45](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=585s), [guide B, 14:00](https://www.youtube.com/watch?v=xDHfDMYw6LA&t=840s),
 [guide C, 3:00 to 31:00](https://www.youtube.com/watch?v=Pv6MQ_5gDXE&t=180s) (only this fight, in its harder form); only their transcripts.

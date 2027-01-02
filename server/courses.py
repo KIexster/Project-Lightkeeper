@@ -329,6 +329,7 @@ class Acts:
         self.arena = None  # the fight in the Coliseum
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
+        self.remnants = None  # the orbs of the Legion Vault (remnants.Remnants)
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
         self.rounds = None  # of Ir Yut (deathsingers.Rounds)
@@ -567,6 +568,13 @@ class Acts:
         elif self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.remnants:
+            self.remnants.leave()
+            self.remnants = None
+        if "remnants" in step:
+            import remnants
+            self.remnants = remnants.Remnants(self, step["remnants"], step["remnants"].get("text"))
+            self.remnants.begin()
         if "song" in step and not self.duel:
             self.duel = deathsingers.Song(session, step["song"])
         if "swords" in step:
@@ -680,6 +688,8 @@ class Acts:
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
         if self.bonus and hit:
             amount *= 1 + self.gift_bonus("damageRatio")
+        if self.remnants and hit:
+            amount *= self.remnants.force(who or self.session)
         if self.stage and hit and monster == self.stage.boss:
             return 0.0
         if (soul := getattr(self.duel, "soul", None)) and soul.shuts(monster, who or self.session):
@@ -1116,6 +1126,9 @@ class Acts:
         if self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.remnants:
+            self.remnants.leave()
+            self.remnants = None
         if self.duel:
             self.duel.leave()
             self.duel = None

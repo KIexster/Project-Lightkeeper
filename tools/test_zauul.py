@@ -13,6 +13,7 @@ import simfight  # noqa: E402  (it loads the server's modules in the right order
 import combat  # noqa: E402
 import missions  # noqa: E402
 import orbs  # noqa: E402
+import strikes  # noqa: E402
 import zauul  # noqa: E402
 
 BOSS = b"boss"
@@ -162,6 +163,15 @@ one.run(16)
 check("then it is back in the middle, and nobody has it", not fight.orb.own and fight.orb.home == fight.above(0) and one.said(zauul.RETURNS), True)
 one.carry()
 check("in the first candelabrum he sets off", fight.leg == 0 and bool(one.boss.way), True)
+whole, goal = one.fight.path(one.fight.places[1]), one.fight.places[1]
+check("the red bar: the client gets his way, from him to the candelabrum", tuple(whole[0]) == tuple(one.boss.pos) and zauul.math.dist(whole[-1], goal) < 8, True)
+check("but no way to another place", one.fight.path(one.fight.places[2]) is None, True)
+asked = []
+him = SimpleNamespace(crew=SimpleNamespace(lead=SimpleNamespace(acts=SimpleNamespace(duel=one.fight))), entity_call=lambda *args, eid=None: asked.append((*args, eid)))
+strikes.Handlers.cs_Navigate__RequestNavPath(him, b"me", 7, [[0.0, 0.0, 0.0], list(goal)])
+check("the answer has the number of the question", asked == [("Navigate.OnRequestNavPath", 7, [whole], b"me")], True)
+strikes.Handlers.cs_Navigate__RequestNavPath(him, b"me", 8, [[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]])
+check("another question has none", len(asked), 1)
 check("for one player alone at 40 % of his pace", one.boss.speed, 2.38 * 0.4)
 check("on his way his body cannot be hurt", one.hit("body", 1e6), 0.0)
 full = one.s.full[BOSS]

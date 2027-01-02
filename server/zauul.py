@@ -360,6 +360,13 @@ class Gladsheim(deathsingers.Told):
             self.session.enemies.walk(boss, [list(point) for point in self.route])
             boss.speed *= self.pace()
 
+    def path(self, goal):
+        """For the red bar at the top: what is left of his way. The client asks for it again and again (RaidSeductionDataEntity._OnBossPosTimerTick), takes
+        its first answer for the whole way, and shows how much of that he has done. None: it asks for something else."""
+        if self.phase != "walk" or self.at is None or math.dist(goal, self.places[self.at]) > PUT:
+            return None
+        return [list(point) for point in (self.enemy.pos, *(self.route or [self.enemy.pos]))]
+
     def length(self):
         points = [self.enemy.pos, *self.route]
         return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
@@ -542,5 +549,6 @@ def story(plan, things):
     him = next(enemy for enemy in boss["enemies"] if enemy[0] == BOSS)
     at = next(tuple(missions.place(things[key])) for key in named(things, "复活点").values())
     return [start, {**start, "go": missions.GO, "at": at, "range": 8.0, "back": (at, 0.0), "floor": -40.0},
-            {**{key: value for key, value in boss.items() if key != "help"}, "enemies": [him], "back": (at, 0.0), "floor": -40.0, "gladsheim": {"crews": crews(plan, things), "begins": (him[1], him[2])}},
+            {**{key: value for key, value in boss.items() if key != "help"}, "enemies": [him], "back": (at, 0.0), "floor": -40.0,
+             "gladsheim": {"crews": crews(plan, things), "begins": (him[1], him[2])}},
             *plan[plan.index(boss) + 1:]]

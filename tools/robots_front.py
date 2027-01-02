@@ -31,6 +31,7 @@ import frontbatteries  # noqa: E402
 import frontbombs  # noqa: E402
 import frontboss  # noqa: E402
 import frontcannons  # noqa: E402
+import frontfuses  # noqa: E402
 import frontcharges  # noqa: E402
 import frontlines  # noqa: E402
 import frontmines  # noqa: E402
@@ -259,16 +260,17 @@ class Fight(test_frontlines.Players):
         if not things or self.dice.random() >= often:
             return
         able, stood = one.frontlines.joined and not one.combat.dead, one.position
-        for there, spot in ((screen.batteries, things.spot), (screen.sockets, things.place(frontbatteries.SOCKET))):
+        goal = things.socket and things.place(things.socket)  # the explosives of frontfuses.py have another one in each step
+        for there, spot in ((screen.batteries, things.spot), (screen.sockets, goal)):
             if not there or not spot:
                 continue
             one.position = tuple(spot) if self.dice.random() < 0.8 else one.position
-            near, before, left = math.dist(one.position, spot) < frontbatteries.NEAR, things.holder, things.left
+            near, before, left = math.dist(one.position, spot) < frontbatteries.NEAR, things.holder, (things.left, getattr(things, "placed", False))
             one.frontlines.use(next(iter(there)))
             if there is screen.batteries:
                 if things.holder is not (one if able and near and not before else before):
                     self.fault("somebody else has the battery than should")
-            elif things.left != left - (able and near and before is one):
+            elif ((things.left, getattr(things, "placed", False)) != left) != bool(able and near and before is one):
                 self.fault("the barrier has another number of batteries than it should")
             if self.dice.random() < 0.5:  # the other one comes later
                 break
@@ -426,6 +428,8 @@ class Fight(test_frontlines.Players):
                 seen = [battery["visible"] for battery in screen.batteries.values()], [door["Status_state"] for door in screen.doors.values()]
                 if isinstance(things, frontcannons.Cell):  # a dome, which is gone when it is open
                     want, seen = (want[0], bool(things.left)), (seen[0], bool(screen.scenery))
+                elif isinstance(things, frontfuses.Fuses):  # no barrier, but a container as long as one is to come
+                    want, seen = (want[0], bool(things.home and not things.placed)), (seen[0], bool(screen.sockets))
                 # One who came when the barrier was open has none
                 screen.wrong = screen.wrong + 1 if seen != want and not (not things.left and seen == ([], [])) else 0
                 if screen.wrong == 3:

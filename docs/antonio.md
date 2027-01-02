@@ -132,6 +132,8 @@ His scripts in the client still say what both did, and it still has the HUD that
 - The client takes the picture of a notice from its class, `BuffIcon` of `SkillMeta.GetBuff(3379)` and `(3380)`, not from BuffInfo: a changed row did nothing, and a
   new row with a number of its own showed nothing at all. `hotfix.notice_picture` changes the class. Their green ground is that of the client for every good state.
   Seen in the game on 2027-01-02: all seven, on and off, and both notices.
+- His Light Crystal has a picture of the player's own too (`crystal.png`), and with it he has all 16 that the loader takes for a character. Seen on the page of
+  his talents and in the window of the item.
 
 **What is made of it:**
 

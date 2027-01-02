@@ -281,8 +281,11 @@ def small_pictures():
 
 
 def item_pictures():
-    """{item: the picture of its character's head} (hotfix.item_pictures). Without one of his own they have those of his face, as he does everywhere."""
-    return {base + number(role): said["head"] for role, said in pictures().items() if "head" in said for base in (SELF, CRYSTAL, CONDENSATE)}
+    """{item: the picture of its character's head, or for his Light Crystal the one of that} (hotfix.item_pictures). Without one of his own they have those
+    of his face, as he does everywhere."""
+    kinds = {SELF: ("head",), CRYSTAL: ("crystal", "head"), CONDENSATE: ("head",)}
+    return {base + number(role): said[kind] for role, said in pictures().items() for base, wanted in kinds.items()
+            for kind in [next((one for one in wanted if one in said), None)] if kind}
 
 
 def of(role):

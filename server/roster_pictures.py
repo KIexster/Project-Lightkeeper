@@ -32,6 +32,7 @@ KINDS = {
     "bar": ((), (80, 80)),
     "restless": ((), (76, 76)),  # the two notices of a bar (nourish.py)
     "wild": ((), (76, 76)),
+    "crystal": (("constellationIcon",), (252, 252)),  # his Light Crystal, also as an item (roster.item_pictures)
 }
 SKILLS = "first", "second", "secondon", "super", "bar", "restless", "wild"
 STORY = {"story": ("diaryRoleIcon", "dialogueRoleIcon"), "file": ("profileRoleIcon", "audioRoleIcon"), "sign": ("diaryRoleSign",), "relic": ("profileWeaponIcon",),

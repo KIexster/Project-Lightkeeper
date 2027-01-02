@@ -1101,6 +1101,14 @@ class RosterTests(unittest.TestCase):
             kit.wild, kit.swarm = True, ({}, 9019002)
             self.assertEqual(([*kit.notices()], kit.pictures()), ([(b"P", nourish.SHOWS_WILD)], on))
 
+    def test_crystal_picture(self):
+        """His Light Crystal has its own picture, or that of his head; his other items keep that of the head."""
+        for drawn, want in (({"head": "a", "crystal": "b"}, ("a", "b", "a")), ({"head": "a"}, ("a", "a", "a")), ({"crystal": "b"}, (None, "b", None)), ({}, (None,) * 3)):
+            with mock.patch.object(roster, "pictures", lambda: {"h901": drawn}):
+                found = roster.item_pictures()
+            self.assertEqual(tuple(found.get(base + roster.number("h901")) for base in (roster.SELF, roster.CRYSTAL, roster.CONDENSATE)), want)
+        self.assertEqual(roster_pictures.looks({"crystal": "b"}), {"constellationIcon": "b"})
+
     def test_places(self):
         """The list of borrowed pictures has nothing twice and nothing of Osiris', and every kind is spelled as roster.LOOKS has it."""
         with open(os.path.join(ROOT, "loader", "src", "portrait.c"), encoding="utf-8") as file:

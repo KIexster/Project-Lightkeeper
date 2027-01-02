@@ -53,6 +53,7 @@ Without any, the menus show those of `face`. For pictures of its own, put PNG fi
 | `relicfile.png` | 1260x496 | his relic on its own page, when it should not be the same picture: this page does not turn it, its middle is in the middle of the picture, and what is seen above the title is from 15% to 70% of the height. Without it that page has `relic.png` too |
 | `page.png` | 1260x544 | behind the text of his files, faint, with edges that fade away. Without it there are Guardians of the game |
 | `relicpage.png` | 1260x544 | the same behind the texts of his relic |
+| `crystal.png` | 252x252 | his Light Crystal, which pays for his talents. Without it that item has `head.png`, as his other items do |
 
 And for the screen during play, white on a transparent background (the colour comes from the button behind them):
 
@@ -70,7 +71,7 @@ text of the scripts, or whose content is there twice. The hash in `title_logo.c`
 gives the one that was read from the running game before.
 
 `body.png` has been seen on no screen so far. There are 7 places for heads and 9 for bodies and the last four of the first table together, and none yet for the others:
-leave those out. Larger ones of the same shape are fine. It writes `pictures.dat` for the loader and `pictures.json` for the server. The client only finds a picture by a
+leave those out. `crystal.png` borrows one of the two places for `super.png`. The loader takes 16 pictures for a character. Larger ones of the same shape are fine. It writes `pictures.dat` for the loader and `pictures.json` for the server. The client only finds a picture by a
 name of its own, so these borrow the names of pictures that nothing in the game shows any more (`server/roster_pictures.py`), as those of Osiris do
 (`osiris.md`), with the same limits: a GPU without ASTC and a copy of the game with BC7 textures. `--sizes` says how many places are left.
 

@@ -7,10 +7,19 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 ## The Abyss (200601 and 200605)
 - **The way**: the hall above with its first fights, then down (he would fall for a kilometre), 16 lanterns (`HiveLamp`, `Hive光能灯笼1` to `16`), the
   bridge and the door at the end. A lantern lights up on arrival, and its enemies come.
-- **The five altars**. Take the Chalice at the marker and let it fill (15 seconds solo), then approach the marked lantern.
+- **The five altars**. Take the Chalice at the marker, let it fill (15 seconds) and place it on the podium, then approach the marked lantern.
   One member can do this for everyone. Death or leaving during the fill frees it for another player. The server sends
-  `afterActiveAltarNum` at the lantern. A filled Chalice counts for the team even if the carrier dies on the way.
-  We chose lamps 1, 4, 8, 12 and 16 on normal. On hard the fifth stop is at 14, the site with five rune targets.
+  `afterActiveAltarNum` at the lantern. Once it is placed it counts for the team, even if the carrier dies on the way.
+  We chose lamps 1, 4, 8, 12 and 14 in both forms. The script has podiums at 1, 4 to 8, 10 to 12, 14 and 16; the one at 16 is beside the last plate,
+  where a team can leave the Chalice ([3:46](https://www.youtube.com/watch?v=5_eodwoVrUU&t=226s)), and has neither champion nor runes in either form.
+- **Champions (normal)**. None at the first podium, then two Rapid-Fire, then two Spread ([3:14](https://www.youtube.com/watch?v=5_eodwoVrUU&t=194s)), and the roster
+  has just these four. Each has a place near his podium (`刷怪笼-勇士4` to `14`). He locks it: the client has the message "The Podium has been locked. Defeat the
+  combatants to unlock it." (gt02076), and the script an effect for closed and one for released at just these podiums (`领奖台封闭特效`, `领奖台解除特效`). The harder
+  form has its Knights at these places, and its champions stay where the general plan puts them.
+- **The podium** (`HiveLightAltar`). The client shows its button ("Place Chalice", InteractData 201) only to the one who carries the Chalice, and not while
+  one stands on it (`placeChaliceEntityID`). Live the Chalice is filled, handed on ("Wait for the Chalice to fill, then give it to an ally."), and the other one
+  places it. Ours: one player alone places the full Chalice himself and is Enlightened by that; the button comes when the Chalice is full or somebody has its
+  light already; the Chalice lies 3 metres from each podium, so nobody has to carry it all the way; where there are runes (harder form) nobody has to place it yet.
   Each stop uses the same underground Chalice at a new position. After four minutes the course can proceed without
   finishing that stop, with no point sent.
 - **Hard rune targets**. Starting at the second altar, charge the Chalice and shoot the marked runes. If another
@@ -28,7 +37,15 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
   checkpoint. Each attempt gets a fresh minute. Weight of Darkness slows walking and sprinting between lamps.
   A 20% penalty is our choice. The client gets it separately from equipment bonuses. Required fights and Chalice pickups
   have their own pacing. The last wave opens the exit door and brings up the bridge.
-- **Not done**: manually depositing the Chalice and suppressing abilities in darkness.
+- **The last plate** (`crota.Throne`). An Enlightened player gives his light to it ("Submit Enlightenment", InteractData 203; the client shows that button only
+  with the buff 2790), the bridge grows, and then enemies stop it until they are dead ([3:41](https://www.youtube.com/watch?v=5_eodwoVrUU&t=221s), harder form
+  [9:37](https://www.youtube.com/watch?v=dVvSBWIhogE&t=577s)). The Chalice can be left on the podium beside the plate. Ours: 40 seconds for the bridge, that it stops
+  once, at the half, and that the Knights of the last fight are those who stop it (harder form: its two Spread champions, too).
+- **Not done**: placing the Chalice after the runes (harder form), carrying one Chalice all the way, and suppressing abilities in darkness.
+- **The hidden chest** (`crota.Secret`, both forms): along the wall on the left there is a door, and the chest is behind it
+  ([1:42](https://www.youtube.com/watch?v=5_eodwoVrUU&t=102s)). The level script has both (`模型门`, `隐藏宝箱`), near the sixth lantern. It gives no items, but
+  Triumph 17029, which waits for the button 196 in this space, and that gives a chat emote. Each player opens it for himself. Ours: the door opens when
+  somebody is within 6 metres; the script gives it no button.
 
 ## The Bridge (200602 and 200606)
 
@@ -48,10 +65,20 @@ Code: `crota.crossing` (the steps), `crota.Totems`, `deathsingers.Crossing` and 
 4. **The totems** (4:48). An Annihilator Knight walks to the nearest totem. When he is there, its clock runs for 12 seconds (`countdown` in the script), and
    then the whole team dies, unless somebody has killed him before. The client shows the clock, the ring and the warning by itself (`HiveAnnihilationTotems`: ACTIVE, `enterTimestamp`,
    `leaveTimestamp`, `leftTime`). With a team one comes every 45 seconds; alone one comes with each bearer, and no other, as nobody could stop him from over there (ours).
+   But in hidden games (2027-01-01) the host, and so also one player alone, never saw that warning, and the second player always did, wherever the two stood. Both clients
+   get the same bytes at the same moment; why the host's client shows nothing is not known. So the whole team has a line on the left with the same clock,
+   "A Knight is at a totem! Kill him." (ours, `Totems.warn`), for the totem that kills first. No other line covers it meanwhile. The client does not show a
+   line again by itself when the newer one goes, so the one before is sent again, here and after the Oversoul.
    At the far totems only those stop who come from there; the script has places for more.
 5. **Two Spread champions** (7:31), where the script has places for them (`刷怪笼-对面左勇士2`, `右`). The roster has four of them; the other two stay on the near bank.
 6. **The last Gatekeepers** (7:31). The Chalice stands at the back. Who touches it makes the whole team Enlightened, everybody can take a sword from a pedestal, and two
-   Gatekeepers have to die by them. Then the way goes on to the end of the far bank.
+   Gatekeepers have to die by them. Then the encounter is over (7:55). The other fights of the far bank come before the two champions; until 2027-01-01 they came
+   after the Gatekeepers, and with them those of the passage, so nobody could win without going through it.
+7. **The hidden chest** (7:55 to 9:04, `crota.Passage`), after the reward and "STAY". On the left is "Explore to receive an additional reward." (the client's text).
+   Two players stand on the two sides of the door at the back. One lifts the Chalice behind it; when it is full another takes it from him, and he is Enlightened and
+   can go through a green wall (`过滤门`, `canPassBuffID` 2790). Behind each of the two walls a Shrieker wakes up, and when it is dead the wall is gone. Thralls are in
+   there, too, as in the pictures of the video at 8:30. The Chalice goes onto the podium at the end, and then the chest is there: Triumph 17030 and its emote.
+   Ours: one player alone opens the door, and has the light himself when the Chalice is full; a full Chalice stays in one's hands; the client leaves after 10 minutes instead of 100 seconds.
 
 Who dies with a sword loses it: it lies again where the script has the bearer, and its Gatekeeper waits. After 30 minutes it goes on without the swords, so that nobody is stuck (ours).
 
@@ -70,14 +97,23 @@ The script of the harder form says nothing of the Knights for the totems; they c
 SpaceData starts over 1100 metres below the near plate, and on hard the general course visits the far bank first: both have a course of their own.
 
 ## Ir Yut (200603 and 200607)
-- Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes
-  two `Wizard_Hive_Incarnation` enemies. The general plan put them in an earlier fight with two Knights.
-- On hard, the Knights stay there and the two phantoms appear at their original positions when Ir Yut reaches
-  half health or the first 120 seconds expire. Both phantoms must die before damage can resume.
-  The second 120 seconds start when the last phantom dies. Ir Yut keeps her remaining health.
-  If she survives, the team loses the encounter. The other four waves do not protect her.
-  The timing, threshold and immunity are local rules. Normal mode keeps its original encounters.
-- The phantom phase has been simulated, but sight lines and movement still need a playthrough.
+- Both level scripts place two phantoms to her left and right. Only the list of the harder form (200607) has
+  the two `Wizard_Hive_Incarnation`; in the normal form they come from the level script. The general plan put them in an earlier fight.
+- **How it goes** (`deathsingers.Rounds`, both forms), after a [whole run](https://www.youtube.com/watch?v=ikcYHWmbN-Q&t=2070s) in the normal form and two
+  guides ([31:12](https://www.youtube.com/watch?v=dVvSBWIhogE&t=1872s), [11:22](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=682s)):
+  1. When the Wizards of the choir are dead, she can be hurt for some time. In the preview pictures of the run (one each 10 seconds) "Defeat Ir Yut." stands on
+     the left in four of them, 34:50 to 35:20, and no longer at 35:30. So it takes 30 to 50 seconds; here it is 40.
+  2. At about half health two shades come and protect her. In the run one hears "Shadows" at 35:03, and at 35:00 her bar is at about a half. The time goes on
+     meanwhile: the guide says to kill them as quickly as possible for that reason.
+  3. When the time is over, she summons the Shield Singers again, and she keeps her health. First come two Shinka Zealots (the line on the left says so, and
+     [11:20](https://www.youtube.com/watch?v=5_eodwoVrUU&t=680s)), then the runes, the swords and the Wizards, from the Chalice on. The gate stays open.
+  4. That goes on until she is dead: so say the guide to "Another Calamity" ([11:43](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=703s)) and the one to the
+     normal form (11:20). The fan wiki (docs/raids.md) said that the team dies after the second time. The page could not be read again on 2027-01-01, and the
+     client has no line for it, so here it does not.
+- **From the client**: its lines for all of it, `MessageData` gt02060 to gt02063 ("The Shield Singers' song has abated. Ir Yut is about to become vulnerable.",
+  "Ir Yut is vulnerable.", "Ir Yut summons shades to protect her.", "Ir Yut summons the Shield Singers again.").
+- **Ours**: who is alone has 120 seconds, two have 60. That the shades come once, at exactly half health. A room in which somebody stands when she sings again stays
+  open, and no Wizard comes there. After half an hour the choir is silent by itself, so that nobody is stuck.
 
 ### The runes, the locks and the choir (200603 and 200607, `server/deathsingers.py`)
 
@@ -87,9 +123,19 @@ Enlightened players kill with swords (10:11), and then Ir Yut can be hurt. Its e
 they come from the level script. That has one rune at each of the four chains of the gate, where the harder form has three, and one at each room. So here the
 four runes at the gate are all different and show from the start, and each Knight brings one of those that are left.
 
-**Ours in both forms**: one Knight after the other, one Wizard after the other, and a line on the left of the screen that tells each player what to do next.
+**Three rooms at once** (both forms): three Knights with runes, three swords, three Wizards
+([10:11](https://www.youtube.com/watch?v=5_eodwoVrUU&t=611s), [25:41](https://www.youtube.com/watch?v=dVvSBWIhogE&t=1541s)). In the harder form the first open
+door begins the Deathsong, and ten seconds later all three Wizards have to be dead, or the team dies
+([11:00](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=660s)). The client has the line for it, gt02064 "The Shield Singers chant the Deathsong.", and its
+objective of that name exists only for the harder form. A player cannot have a rune and a sword there, so each room needs two.
+- **Ours**: with fewer than six players fewer rooms at once in the harder form (four: two, then one; two or three: one after the other, without the clock). In the normal
+  form as many as there are players, up to three. After a Deathsong the same rooms are shut again; the live game may begin from further back. If so many leave
+  that two players for each room are no longer there, the clock does not start, and if only those with a sword are left, one of the swords goes.
+  In the live game a rune can be at two doors; here it is at one.
+
+**Ours in both forms**: at the gate one Knight after the other, and a line on the left of the screen that tells each player what to do next.
 A line of his own has a node that begins with `own` (`lines.ALONE`); every other line of the host goes to all (`Crew.set`), so it is sent to the host only.
-**Missing**: three rooms at the same time, and the second round when Ir Yut survives.
+**Missing**: the Knights at the gate at the same time, and the Shriekers and the short time there that the guide to the harder form tells of (8:46).
 
 **Harder form (200607)**: its list has the seven Knights with runes and the six bearers of swords. It was
 played in the game on 2026-12-30: the Chalice, the swords and the blows with real taps, the locks partly; a script moved the player and killed the Knights and bearers.
@@ -102,20 +148,31 @@ played in the game on 2026-12-30: the Chalice, the swords and the blows with rea
   with a rune (`Dungeon3InteractWeaponCondition`), and only who is Enlightened sees the button of a sword.
 - **The runes at the locks need a model** (`charid`) that the level script does not name. Without one `Destructible.InitLogic` fails, and the client does not show them. Ours
   is `s3127`, an empty one: the rune itself is an effect.
-- **Ours**: one Wizard after the other, without the ten seconds that a team has for all three, and without the end after two tries. A mark shows the right
+- **Ours**: a mark shows the right
   rune at the lock. A wrong one costs nothing. Which rooms, which Knight and which rune are random. Four light blows or two heavy ones kill a Wizard. The button
   of the rune (84), as the client has no number for it. After half an hour it goes on without the choir.
 
 ## Crota (200604)
-- **The order**: his guards in the hall, Crota, the Oversoul, then the inner arena, and Crota once more. The
+- **The order**: his guards in the hall, Crota with the Oversoul, then the inner arena, and Crota once more. The
   general plan had him last, but in the hall. The chest is in the inner arena, and the level script has eight respawn points on the way there (six in
   the harder form), so the end must be there.
-- **Ours**: that he goes at half of his health and comes back with it, and that the player is put into the inner arena.
+- **When he goes**: with 15 % of his bar left. Measured in the small preview pictures of three videos of the live game, all between 15 and 16.5 %:
+  [5_eodwoVrUU](https://www.youtube.com/watch?v=5_eodwoVrUU&t=971s), [r_6nHJKGqe8](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=1026s) and
+  [ikcYHWmbN-Q](https://www.youtube.com/watch?v=ikcYHWmbN-Q&t=3058s). In the last fight he has 22 to 35 % again: he has eaten some of the Thralls. It was half before, a guess.
+- **Ours**: that the player is put into the inner arena.
 - **The way inside is not done.** Of the eight points at least three have no ground ((-87,203,249), (-77,207,324) and (-84,206,340), measured in the
   game): what one walks on there, or what carries one across, is not there yet. So the player is put at the last one, beside the arena.
-- The Oversoul gets its own phase after the first duel. Take the Chalice again and charge it.
-  Only Enlightened players can hurt the Oversoul. If it survives for 60 seconds (our estimate),
-  the standing team falls and can try again from the checkpoint. Dying costs the player their light.
+- **The Oversoul** (`server/oversoul.py`) comes behind him while he can be hurt, with the client's own line "The Oversoul has appeared."
+  Only the Enlightened can hurt it. If it is still there at the end, the team dies ([16:45](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=1005s)).
+  If he flees before that, it does not matter ([15:44](https://www.youtube.com/watch?v=5_eodwoVrUU&t=944s)).
+  - **From the preview pictures** (one each 10 seconds): the line counts down. It says 20 and then 10 in two videos, and 23 is the highest seen. Ten seconds
+    before the "20" it is not there. So it takes 23 to 30 seconds, and it comes within some 10 seconds after the shield has broken.
+  - **From the client**: it shows the line (`MessageData` gt02074) for 30 seconds, measured in the game: still there after 29.0, gone after 30.2. So 30 it is.
+    Live has the number beside it; `ShowTipsByMessageID` shows only the text, so here it is the clock of the line on the left. The text stays for its 30 seconds,
+    also when the Oversoul is dead before.
+  - **Ours**: 5 seconds until it comes, and that his shield is up again when its time is over (35 seconds). One player alone has 60: his light is gone with the sword, so he has to fill the Chalice first.
+    Crota's shield stays down until he has killed it, and then the 35 seconds to hurt him begin again.
+    The line on the left, which says whether one can hurt it, and for how long it is still there.
 
 ### His shield and the swords (`crota.Duel`)
 What we have are two videos of the live game, read by their automatic subtitles (2026-12-29), and a fan
@@ -188,7 +245,7 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
   There are still no pillars to light or jumps on the way. The marker replaces those outside who see the rune.
 - **The end** (`crota.meal`). Four Thralls float around him. Every 10 seconds, from 30 seconds on, he eats one that is still alive, which gives him 5 % of his
   health. The Thralls and their places are from the level script, that he heals himself from them is from the videos, and the numbers are ours. He has no shield there.
-- **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul follows the duel instead of overlapping it.
+- **Not as in the live game, yet:** nobody can help in a clash.
 
 ## Passing the Chalice
 

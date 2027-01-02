@@ -263,7 +263,7 @@ class Fights:
                 one.session.camps.follow(self.crowds, self.field)
             return
         again, waiting = [(living(group), tuple(group.points[0])) for group in self.crowds if living(group)], self.waiting
-        won = self.boss and not living(self.crowds[0])
+        won = self.boss and not getattr(self.task, "later", False) and not living(self.crowds[0])
         self.remove()
         if not won:
             self.waiting = [again, *waiting]
@@ -287,7 +287,7 @@ class Fights:
 
     def fight(self):
         alive = self.alive()
-        if self.boss and self.crowds and not any(self.crowds[0].owner.monsters.get(enemy.eid, 0) > 0
+        if self.boss and self.crowds and not getattr(self.task, "later", False) and not any(self.crowds[0].owner.monsters.get(enemy.eid, 0) > 0
                                                  for enemy in self.crowds[0].members):  # the others flee when he is dead
             self.remove()
             return self.done()

@@ -33,6 +33,7 @@ SHOWN = 100  # clans in a list. Ours
 EVERY = 2.0  # seconds: how often to look who has come or gone
 NOBODY = {"Guild_" + name: value for name, value in
           {"id": "", "uid": 0, "name": "", "brief": "", "level": 0, "leaderId": "", "joinTime": 0.0, "post": 0, "isCreator": False,
+           "acquiredLevel": 0, "acquiredSeasonLevel": 0,
            "clientSettingData": {}}.items()} | {"GuildChallenge_selfChallenges": {}, "GuildChallenge_contributeExp": 0, "GuildChallenge_acquiredSeasonChallenges": {}}
 FIRST = "id", "uid", "name", "notice", "brief", "motto", "tags", "created"  # what version 1 wants to find in avatar["clan"]
 
@@ -172,6 +173,7 @@ class Clan:
         own = {"id": clan["id"], "uid": clan["uid"], "name": clan["name"], "brief": clan["brief"], "level": clan.get("level", 1), "joinTime": one["joined"],
                "leaderId": me if first == self.roleid() else here[first].avatar_id.decode() if first in here else away(first),
                "post": one["post"], "isCreator": one["post"] == LEADER,
+               "acquiredLevel": one.get("claimed", 0), "acquiredSeasonLevel": one.get("claimedSeason", 0),
                "clientSettingData": {int(key): value for key, value in self.session.avatar["clan"].get("seen", {}).items()}}
         return {**{"Guild_" + name: value for name, value in own.items()}, **self.session.goals.props(),
                 "GuildHome_useGuildHomeForLogin": bool(self.session.avatar.get("denLogin")),
@@ -461,6 +463,14 @@ class Clan:
                 self.session.set_attr(self.session.avatar_id, ["Guild_clientSettingData", key], value)
         gate.DB.save()
 
+    def claim(self):
+        """He takes the rewards of the levels that the clan has reached. They are materials for the clan, and it has had them at each new level (goals.grow):
+        so nothing is added here, and ten members do not get them ten times. The client has to know up to which level he has taken them."""
+        if clan := self.state():
+            clan["members"][self.roleid()].update(claimed=clan.get("level", 1), claimedSeason=clan.get("seasonLevel", 0))
+            self.changed(True, "the rewards of its levels are taken")
+            self.sync()
+
     def leave(self):
         """The Glimmer is not given back."""
         clan = self.state()
@@ -616,6 +626,9 @@ class Handlers:
 
     def cs_Guild__ReqSetGuildInfo(self, eid, given=None, *rest):
         self.clan.change(given)
+
+    def cs_Guild__ReqAcquireLevelReward(self, eid, *rest):
+        self.clan.claim()
 
     def cs_Guild__ReqUpdateClientSettingData(self, eid, given=None, *rest):
         self.clan.saw(given)

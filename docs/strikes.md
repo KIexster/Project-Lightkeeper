@@ -34,7 +34,7 @@ So the course is written down in `COURSES`, one step after another, from a recor
 ([recordings.md](recordings.md)). What the recording does not show is ours, and marked so in the code.
 
 Three more strikes and three operations are read off a video ([below](#strikes-and-operations-from-a-video)). The others have neither. Their course
-is worked out from the level script, with guesses ([below](#the-strikes-operations-and-raids-that-nobody-has-recorded)). A recording, from the start to the chest, would
+is worked out from the level script, with guesses ([below](#the-strikes-operations-and-raids-worked-out-from-the-level-script)). A recording, from the start to the chest, would
 replace those guesses with facts. The live servers close on February 21, 2027. After that nobody can make one.
 
 ## Getting the data
@@ -266,7 +266,10 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
 - **The tunnel of the Nexus**: five belts that speed up the Sparrow (`AccelerateArea`; the client does that) and three fans of beams (`LaserEntity`).
   They turn by 45° a second, clockwise for him who comes, as in the video. The level script does not say that. Whether a beam hurts is not known.
 - **Hot ground** (the key `bursts`). When a Stabilizer in the room of Tog'urk breaks, the platform in front of it gets hot and stays so (`左灼烧范围特效1`
-  and the others). It costs 110 every half second; in the video it was 100 to 130. Ours: how far it reaches (10 m) and the warning of 1.5 s.
+  and the others). It costs 110 every half second; in the video it was 100 to 130. Where: the level
+  script has the areas (`左蒸汽灼烧雷达1` to 3, `右…`, `中后…1` to 6), but not their size. Ours: 6 m around each and around the glow, and the warning of 1.5 s. Until
+  2027-01-01 it was one circle of 10 m, and whoever came back after the last Stabilizer stood in it. 3 m around
+  that place never get hot.
 - **What one sees** (`sets`, `Script.about`): the steam over the vent of the Foundry and the air that rises, the current that Vanok draws out of
   the towers, the one that comes out of their cores when his Servitors are dead, and how a core breaks. The effects and their places are in the
   level scripts. When they are there is from the video for the vent, the current and the cores, and ours for the rest.
@@ -307,7 +310,23 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
 - **Not there yet**: the last fight with Kalviks is at the top, not on the way up. The elevator of the raid that one charges is
   missing, Break In has none of its time limits, and nobody has to help him.
 
-## The strikes, operations and raids that nobody has recorded
+## The strikes, operations and raids worked out from the level script
+
+**There are videos of most of them.** Until 2027-01-01 this page said that nobody had recorded them, because nobody had searched YouTube for their English names. So what follows is
+what we built without a source. Before changing one of them, watch its video, and say there what is from it:
+
+| Ours, below | Called | Video |
+|---|---|---|
+| raid `200501` | Elivagar: Ginunaga | made from both guides ([elivagar.md](elivagar.md)): [guide, 0:41](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=41s), [another one](https://www.youtube.com/watch?v=xDHfDMYw6LA) |
+| raid `200502`, Zau'ul | Elivagar: Gladsheim | [guide, 6:50](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=410s), [whole fight](https://www.youtube.com/watch?v=YmW9l3qa5gg) |
+| raid `200503`, Njorun | Elivagar: Hvergelmir | made from both guides ([elivagar.md](elivagar.md)): [guide, 9:45](https://www.youtube.com/watch?v=4FTX_r0pMEQ&t=585s), [whole fight](https://www.youtube.com/watch?v=ea08NzlCNTg) |
+| strike `998501` | Coliseum | [whole strike](https://www.youtube.com/watch?v=nfdtbH1aLUo) |
+| strike `300701` | Apadana | [whole strike](https://www.youtube.com/watch?v=oo2Y07fmtI8) |
+| operation `210701`, Ogrom | Legion Vault | [guide](https://www.youtube.com/watch?v=zHTdmF0fnEw) |
+| operation `210801`, Halimedron | Incomplete Domain | [guide](https://www.youtube.com/watch?v=GrQLDlpNkV8) |
+| operation `210901`, the train | Thundering Rails | [guide](https://www.youtube.com/watch?v=WiX-lpDrxtE) |
+
+Of `210401`, `210501` and `210601` only guides to the Lumiflies came up, not yet watched.
 
 "The Pit" has its course from a recording (`strikes.COURSES`). For all others `missions.plan` works one out from the level script, as
 for the missions ([missions.md](missions.md) says how, and what of it is a guess). That covers the kinds of
@@ -320,22 +339,40 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - The order in an operation is that of the names: "2楼" (floor 2), "P2", "房间2" (room 2), "刷怪笼2-" (cage 2), and in each of these parts
   "波次3-1" (wave 3). The return points are called "阶段3" (phase 3). A boss comes at the end of his part, and the greatest one at the end
   of all, or the one at the chest if there are several (`ending()`). Where a boss belongs is ours.
-- **Coliseum** (`998501`) has a last fight of its own (`server/coliseum.py`, `missions.ENDS`). Nobody has recorded it. From the client are: the
+- **Coliseum** (`998501`) has a last fight of its own (`server/coliseum.py`, `missions.ENDS`), not yet compared with the video. From the client are: the
   order, out of the commentator's lines (`game_Strike_Strike5_Strike05_part7_1` to `_10`: the War Beast begins, its tamer joins, each falls by
   itself); the traps (`CabalTrap` tells the server with `ReqEntityEnterClientRadar` when that beast steps into one, and only then); the beast's five
   weak spots, legs and tail; and who stands on the terraces in which phase (names in the level script). Ours: when a phase begins (75 and 40
   percent of what the two have together), that a trap holds the beast for 8 seconds and opens again after 25, and that its weak spots are open
   just then. Only the three arena `CabalTrap` entities can trigger the hold. The cage shares their scene and previously
   could start the same hold and cooldown if reported as the trigger. A blow that is still to come has to be dropped when a trap catches it: after the state 269 it is a script error.
+  A caught beast is drawn into the trap: the server names it as `trapTargetID`, after the state 269, because the client only draws in a beast that is stunned (`CabalTrap._TryStart`).
+  Its way has two launch pads that have to be charged ("Use power cells to charge the portal.", "That portal also seems to require recharge, Wolf."; `server/powercells.py`). From
+  the client: cells as big as a player (`MovingBall`) sit in holders, three before the first pad and one on the floating island; one rolls them into a slot, and a pad that is
+  not ACTIVE throws nobody. The client of who pushed last works out the way of a cell and reports it (`ReqSyncByClient`), as with the football. "Due to the low number of real
+  players, the mechanic is completed in advance." is a line of the script, so fewer cells are enough for fewer players. Ours: as many cells as players; that a cell comes loose when those
+  nearest to its holder are dead; that it comes again when it is 12 m below the slot or has not moved for 60 s while nobody is within 15 m; and that the pad works after seven minutes anyway. The objectives of the parts and the lines of the
+  parts 1 to 6 are the client's, too; where each begins is ours. The general plan went from the canyon arena back into the cave before it, which no pad leads to: now the cave comes first.
+  Searched on 2027-01-01 for "Destiny Rising Coliseum strike guide power cell ball push charge portal": found nothing. Not tried in a game yet, and not done: somebody who comes
+  later sees a cell in its holder until it moves.
 - **Apadana** (`300701`) has its bosses from `server/apadana.py`. From the client: who is there (`DungeonMonstersData`; with this course the
   numbers of all kinds are exactly those of the list) and the parts of the last fight (level script `RSS6`). Six "keepers of the dream" stand
   around Jaloc, Dreamkeeper; then comes the phantom of Ta'mor; in another place six more keepers, three tentacles while Ta'mor watches, and
-  Ta'mor himself. Ours: that the keepers protect Jaloc two at a time (at 100, 66 and 33 percent), when the helpers of the phantom come, and who
+  Ta'mor himself. Ours: that the six keepers protect Jaloc when he has half of his health, when the helpers of the phantom come, and who
   is in the groups without a list. The Arc and the Solar form (`Strike6_..._Boss_Arc`, `_Solar_Float`) are not in the list of this strike.
   A tentacle has seven weak spots in `MonsterWeakSpotData`. One, at its top (`..._WS4`), has no health of its own: it is open while the tentacle
   lives, and a shot there does six times the damage (`hitRatio` 5, as with the core of a Walker). That this is the one is our reading; a player's
   guide of the raid with Njorun only says that one shoots a glowing spot on each tentacle. The other six, three "right" and three "wrong" ones at
   its foot with 16 and 8 percent of its health, stay shut and count as no weak spot: nothing in the client says when they open or what a wrong one does.
+  The palace is there twice, and its illusion is 234.4 m above it. From the client: four rifts lead up (`UniversalPortal`, "Enter the illusion via the
+  rift."), and three bells, which the texts call crystals, lead down when one shoots them (`ShootTeleportEntity`, `pos` is the way down; "Shatter the crystal
+  and leave the illusion."); and "Defeat 6 Psions.", so they come at once. That is how one gets past the broken bridge (rift 5, bell 7) and the fans
+  (rift 9, bell 11). Until 2027-01-01 the course went there through the real palace. Ours: the health of a bell, that the whole team goes with the
+  first one, and that one comes out straight above a rift where the level script has no return point. Searched on 2027-01-01 for "Destiny Rising Apadana strike
+  guide": no written guide, and the videos (https://www.youtube.com/watch?v=dlrBdQ2DBjg, https://www.youtube.com/watch?v=oo2Y07fmtI8) have no speech about it; not seen yet,
+  YouTube refused the download. Not tried in a game yet.
+  The client loads the ground at the other end before one is there: of a rift from `targetPos`, when one is within 50 m (`UniversalPortal.PortalScenePreLoading`), and of a
+  bell from `pos` (`ShootTeleportEntity.PostInit`), so both are sent. Not done: the eyes that close and open on the screen at each jump (`NotifyWillTeleport`, `PlayTeleportEffect`).
 - **The operation on the tracks** (`210401`) has its way and its Servitor (Labiks-2, Ablator) from `server/track.py`. The general plan wanted the
   player within 26 m of each group, but in the parts 2 and 3 he stands on a platform over a chasm, and the enemies on others: the nearest group is
   31 m away, so nobody could get past part 2. From the client: the places where the platforms begin and end, the groups (they stand where the
@@ -348,27 +385,46 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   (`SpecialProcessRebornPoint`), and the names of the groups say where they belong. Ours: which group waits at which point (`P1特殊阶段复活点3` has no floor below it, so another place is used), and that the three waves of
   the last fight come at 75, 50 and 25 percent of the Ogre. Left out: that one Wizard. Not done: the
   cores (`RaidHopeCrystal`), the traps, the doors and the moving wall of fire.
-- **The operation of the key** (`210601`) has its way and the fight with Motraks-2 from `server/monitor.py`. From the client: the respawn points of the
-  way, who is there, and three rooms around the eye with three small eyes at the walls of each (`SpiderEye`; the general plan had put eight of the
-  nine where their guards stand). Ours: that the rooms wake one after the other, at 80, 55 and 30 percent, with their guards. Not done: the heat in
-  the rooms, and the enemies that drop a ball (buff 2448) for the engine in the middle (`CombatDestructible`, two rounds). The groups A0 to C2 have
-  no list of enemies in the client, so they are empty.
-- **The operation of the collapse** (`210701`, twice Ogrom the Cursed) has its way from `server/collapse.py`: along the numbered respawn points, first one way with its hall and
-  Gladiator, then the other. The general plan mixed the turrets and the waves of both. Ours: which group waits at which point, and that he is put at the
-  beginning of each way, because we know nothing in the level script that leads there. **Not solved:** the floor in the middle
-  of both arenas, three `BrokenAnimFloor` things each. Without it one falls through. We created them with the status 2, 256, 258 and 1, before he
-  came and while he stood at the door: he still falls. The rim around the middle is solid (measured in 20 places), and
-  the Gladiators stand on it, so the fights are there: he is put on the rim of the first arena, and the second is fought from the corridor before it (x = -177.5: from there one sees him 50 m away; eight places around that arena had no ground), and the mutants
-  that belong to the middle stand beside the Gladiator. Not done: that the floor breaks, and the phantoms (`输出幻影`).
-- **The operation of the torches** (`210801`, "Incomplete Domain", with Halimedron) has its way from `server/torches.py`: three places with a candelabrum each, then the lower and the upper arena.
-  From the client: who is there, the names of the groups ("0-1" to "0-7" first, then "1-1" and so on) and the respawn points. Ours: the order of
-  the places, three waves in each, that he is put at the beginning of each, and that the Minotaur is only in the upper arena (in the game he goes
-  from one to the other). Not done: the sparks that one gathers and brings to the candelabra, the nets, the way between the arenas.
-- **The raid with Njorun, the Ahamkara** (`200503`, harder `200506`) ends with him now (`server/ahamkara.py`). The general plan left him out, because the
-  game's list has him with "Test" at the end of his name. From the client: he and the chest are in the middle of the first hall, two rooms are high
-  above it, and there is a place "inside the ball" with six waves. Ours: that one meets him first and last, that he goes at half of his health and
-  comes back with it, and that the player is put in the hall again. Not done: the six places to capture in the hall, the balls that one carries,
-  the flight through the tunnel, and his long tentacles (`CompositeMonster`). Four tentacles of the list are missing.
+- **The operation of the key**, "The Walls Have Eyes" (`210601`), follows a video, https://www.youtube.com/watch?v=Hn5_1Ii0Gy8 (one picture every 5.1 seconds, a team
+  of six with four bots, Heroic). `server/monitor.py` has the way, `server/overload.py` what Motraks-2 does. One fights it above until 85 % of its health, follows
+  it down, and throws containers into its charging base (12 in the video). Then the rooms burn, everybody goes to the middle, and it can be hurt until 60 %. Then
+  the same again, and then to the end. Measured: a round of the eye takes about 55 seconds (it captures, gives off heat, is weakened), and its health only goes
+  down while it is weakened. From the client: the objectives, the messages `gp06001` to `gp06007`, nine vents with 0.21 % of its health each
+  (`MonsterWeakSpotData`), -60 % for its shield, who leaves a container (`summonPrefabIDs`: `GPMissible`), `SkillLiteTransformData` 10015 and `BulletData` 586 for
+  it, the fires, and the places of who leaves one. Ours: the seconds within a round, that 2 vents and one for each player are enough, 2 containers and two for
+  each player (12 for five or six), 9 seconds until the next one comes, what the fire costs, and how high the eye hangs. Not done: the bubble that
+  catches a player, the doors, and the eye in its base while it charges. Not tried in the game yet: whether `GPMissible` needs more than we send (the table
+  `SunshinePrefabData` is not among those we have), and how high the eye hangs.
+- **The operation "Incomplete Domain"** (`210801`, Halimedron) has its course from `server/torches.py` and `server/simulation.py` since 2027-01-01, after a video with chapters
+  (https://www.youtube.com/watch?v=GrQLDlpNkV8) whose objectives are those of the level script one by one:
+  1. "Find the Vex portal."
+  2. "Destroy the first "simulation."" (0/10): marked Minotaurs leave an Eye of Njorun each, and the Eyes go into the brazier. "Find the Next Brazier". The second one is the same.
+  3. "Pursue the Boss", "Defeat the boss to stop the "simulation."" down to 80 %, "Throw the Eye of Njorun at the core" (0/2), on to 40 %, then the upper arena with (0/4), and the rest.
+  4. All the time "Gaze into the Abyss" (BuffInfo 1100018) grows by one every five seconds and kills at ten. Where a marked one dies there is a safe zone for some time.
+  The third brazier of the level script, the lowest place, is not used: it has no respawn point, its sparks lie in a folder "abandoned" (废弃的火花), and the client only knows a first
+  brazier and a battle after it (gp08001, gp08002). Until then we had sent the players there. Its 38 enemies do not come. The four Minotaurs of the list come as often as it takes.
+  Ours: how large and how long a safe zone is, one marked Minotaur at a time for one player and two for more, that an Eye counts three for one player and two for two (so four or five
+  are enough), the gaze at half the pace for one, that it goes on after 15 minutes although a brazier is not full, that a spark takes the gaze away (nobody says what the sparks do), which enemies come when, and that one is put into the domain.
+  The four launch pads of the level script are there from the beginning, as in every mission (`Prologue.furnish`), and the light on three of them.
+  Not done: the crystal (`DCCrystal` "爬塔幻影水晶" near the third brazier; what it was for is not known), and the nets that sweep the arenas (`ElectricityNetEntity`, in the video during the throws). Known of the nets: 15 in the level script (seven
+  below, eight above), each goes once across its arena in 13 or 14 seconds (`MovingEnt`; `courses.Acts.move` can do that). Missing: which effect a net is made of
+  (`wallEffectID`) and how wide it is and where its holes are (`radarFillStatus`): the client gets these from the server, and the level script does not say them. **Not tried in a game yet**; to look at first: the
+  portal and the way from the first to the second brazier (after four minutes the players are brought on), the bubble of the safe zone, and whether an Eye hits Halimedron.
+- **The operation "Legion Vault"** (`210701`, twice Ogrom the Cursed) has its course from `server/collapse.py` and `server/remnants.py` since 2027-01-01. Two videos show it
+  (https://www.youtube.com/watch?v=1jeGnc8ymRY, https://www.youtube.com/watch?v=zHTdmF0fnEw with its chapters in the description); the texts of the level script say the same:
+  1. "Touch the remnant rationality to open the vault door.", "Plunder the vault."
+  2. "Direct the remnant rationality to ignite the vault brazier." (0/4): two blue orbs on each side of an abyss. Each waits until somebody is there, and flies to its next stop.
+  3. "Defeat the Sand Eater soldiers to lure out the guard.", "Defeat the guard to open the vault." (0/2)
+  4. "Direct the remnant rationality to ignite the central brazier." (0/4), "Defeat Ogrom.": nothing hurts him until four more orbs are back in the brazier in the middle.
+     Who stands beside it then has the buff 2775, "Rational Criticism". The same four parts come a second time on the other way.
+  From the level script: each orb's way (`MovingEnt.destPositions`, `moveTotalTime`), the respawn points beside three places of each way, three sets of four ways for each arena,
+  three floors that break in each, the doors. Ours: that an orb waits just at those three places, that one drives it from 3.5 m away, that the brazier burns for 90 seconds (in both
+  videos he was dead before), that one floor breaks with each of the first two sets and the third stays, a quarter more damage beside the brazier, and when the "mutants" of the arenas come. The client's own objective
+  has a counter that ours has not. Not done: that one is thrown into the vault's dream and to the second way (we put him there), and the buff in the pit below the floor.
+  **Not tried in a game yet.** To look at first: the floor of both arenas (`BrokenAnimFloor`). Before 2027-01-01 we created it with the status 2, 256, 258 and 1, and one fell through,
+  so the fights were on the rim. The client builds something solid for every status but BROKEN (`BrokenAnimFloor._OnStateChanged`, `RigidBodyComponent.CreateModelDataRB`), and in the
+  videos everybody stands on it. So the players are sent to it again. If they still fall, the fight needs another place.
+- **The raid with Njorun, the Ahamkara** (`200503`, harder `200506`) has a fight of its own now: [elivagar.md](elivagar.md), `server/njorun.py`.
 - To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them, and no playlist, event
@@ -393,7 +449,7 @@ come is ours, and who plays past that hour has the old ones until the next login
 ## The Legendary Campaign
 
 `ActivityRuleData.gameplayType` 27: sixteen missions of the story in a hard form, alone. They have their own level scripts and run like the
-strikes that nobody has recorded.
+strikes worked out from the level script.
 
 | Property of the player | |
 |---|---|

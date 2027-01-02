@@ -32,13 +32,25 @@ import frontlines
 import strikes
 
 
+# What a step has that only its own test plays (test_collapse.py, test_torches.py, test_coliseum.py, test_train.py, test_ginunaga.py, test_zauul.py,
+# test_njorun.py, test_monitor.py) -> what runs it (courses.Acts)
+OWN = {"remnants": "remnants", "simulation": "simulation", "charges": "power", "shells": "gun", "ginunaga": "duel", "gladsheim": "duel", "njorun": "duel",
+       "base": "simulation", "valve": "motraks", "vents": "motraks"}
+
+
+class Guids(dict):
+    """Nothing here has a number for the client (remove_entity and others look whether it has), but who asks for one gets one."""
+    def __missing__(self, eid):
+        return 1
+
+
 def player():
     session = simfight.session()
     session.log, session.entity_call = Mock(), Mock()
     session.rewards.won, session.rewards.give = Mock(), Mock()
     session.characters.equips[session.characters.role] = {}
     session.arrived = session.settled = True
-    session.space_id, session.in_space = "haven", {}
+    session.space_id, session.in_space, session.guids = "haven", {}, Guids(session.guids)
 
     def enter(dungeon, place=None, **opts):
         session.entry = opts
@@ -1392,6 +1404,11 @@ class Routes(unittest.TestCase):
                     self.assertIsNone(session.acts.materials)
                     parts.refresh()
                     self.assertFalse(parts.drops)
+            elif own := next((name for name in OWN if name in step), None):  # those fights have tests of their own
+                self.assertTrue(getattr(session.acts, OWN[own]))
+                if "hold" not in step:
+                    self.assertEqual(len(session.fight), len(step["enemies"]))
+                session.held()
             elif "code" in step:
                 for terminal in [eid for _, eid in session.acts.code.order] or list(session.acts.code.right):
                     session.acts.use(terminal)
@@ -1424,7 +1441,7 @@ class Routes(unittest.TestCase):
                 self.assertFalse(session.acts.keyed)
                 session.acts.use(session.acts.key)
                 self.assertTrue(session.acts.keyed)
-            elif "breaks" in step and session.dungeon in (210101, 300205, 300206, 300501, 300601, 300602):
+            elif "breaks" in step and session.dungeon in (210101, 300205, 300206, 300501, 300601, 300602, 300701):
                 self.assertTrue(session.acts.things)
                 session.later.reset_mock()
                 for target in list(session.acts.things):
@@ -1475,10 +1492,32 @@ class Routes(unittest.TestCase):
                 session.held()
             elif "song" in step:
                 self.choir(session)
+            elif "throne" in step:
+                altar = session.acts.altar
+                session.acts.use(altar.eid)
+                for _ in range(crota.FULL - 1):
+                    session.later.call_args.args[-1]()
+                session.acts.use(altar.podium)
+                session.acts.use(altar.button)
+                session.later.call_args.args[-1]()
+                self.assertTrue(altar.stops)
+                for eid in [*altar.stops]:
+                    session.damage(eid, {}, 1e9)
+                session.later.call_args.args[-1]()
             elif "altar" in step:
                 session.position = step["at"]
                 altar = session.acts.altar
-                self.charge(session, altar)
+                if step["runes"]:
+                    self.charge(session, altar)
+                else:
+                    session.acts.use(altar.eid)
+                    for _ in range(crota.FULL - 1):
+                        session.later.call_args.args[-1]()
+                    if step["champion"]:
+                        self.assertFalse(altar.usable)
+                        session.damage(altar.champion, {}, 1e9)
+                    session.acts.use(altar.podium)
+                    self.assertIn(session, altar.lit)
                 guardian = altar.guardian
                 if step["runes"]:
                     self.assertTrue(guardian)
@@ -1556,29 +1595,6 @@ class Routes(unittest.TestCase):
                     self.assertIn("Dungeon.Failed", [c.args[0] for c in session.entity_call.call_args_list])
                     session.rewards.give.assert_not_called()
                     return
-                if "oversoul" in step:
-                    soul = session.acts.soul
-                    self.assertIsNone(session.acts.duel)
-                    self.assertIn(soul.eid, session.in_space)
-                    session.acts.use(soul.eid)
-                    grow = session.later.call_args.args[-1]
-                    session.acts.dead()
-                    grow()
-                    self.assertEqual(soul.light, 0)
-                    hp = session.monsters[soul.boss]
-                    session.damage(soul.boss, {}, 1e9)
-                    self.assertEqual(session.monsters[soul.boss], hp)
-                    self.charge(session, soul)
-                    self.assertEqual(session.acts.struck(soul.boss, None, {}, 1, object()), 0)
-                    session.acts.dead()
-                    self.assertFalse(soul.lit)
-                    self.charge(session, soul)
-                    with patch.object(session.crew, "wipe") as wipe:
-                        soul.expire()
-                        wipe.assert_called_once()
-                        self.assertFalse(soul.lit)
-                        self.assertEqual(session.later.call_args.args[-1], soul.expire)
-                    self.charge(session, soul)
                 session.later.reset_mock()
                 orbs = session.acts.orbs
                 if orbs and orbs.eyes:  # without an orb nothing hurts them
@@ -1617,7 +1633,13 @@ class Routes(unittest.TestCase):
                         session.damage(monster, {}, 1e9)
                     elif "swords" in step and duel.holds(monster):
                         self.clashes(session, duel, monster)
+                        self.oversoul(session, duel)
                         session.damage(monster, {}, 1e9)
+                        with patch.object(session.crew, "wipe") as wipe:  # he has fled: the Oversoul goes, and kills nobody
+                            simfight.clock[0] += 61
+                            duel.soul.watch(duel.soul.eid)
+                            wipe.assert_not_called()
+                        self.assertIsNone(duel.soul.eid)
                     elif duel and duel.holds(monster):
                         duel.strike(monster, {}, 2101, session)
                         duel.strike(monster, {}, 2101, session)
@@ -1626,11 +1648,6 @@ class Routes(unittest.TestCase):
                 # A skiff can schedule drops after the phase transition.
                 self.assertEqual(sum(call.args[1:] == (index, session.held) for call in session.later.call_args_list), 1)
                 session.held()
-                if "oversoul" in step:
-                    self.assertIsNone(soul.eid)
-                    with patch.object(session.crew, "wipe") as wipe:
-                        soul.expire()
-                        wipe.assert_not_called()
         self.assertEqual(session.step, len(session.story))
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
@@ -2189,7 +2206,45 @@ class Routes(unittest.TestCase):
             session.later.call_args.args[-1]()
         self.assertIn(session, cup.lit)
 
-    def clashes(self, session, duel, boss):
+    def oversoul(self, session, duel):
+        """It comes while he can be hurt. Only the light hurts it, it kills the team at the end, and when Crota goes, it is there no more."""
+        import oversoul
+        soul, health = duel.soul, session.monsters[duel.boss]
+        for last in (False, True):
+            soul.come()
+            eid, hp = soul.eid, session.monsters[soul.eid]
+            session.damage(eid, {}, 1e9)
+            self.assertEqual(session.monsters[eid], hp)
+            self.assertEqual(soul.told[session], oversoul.FILL)
+            if last:
+                break
+            with patch.object(session.crew, "wipe") as wipe:
+                simfight.clock[0] += 61
+                soul.watch(eid)
+                wipe.assert_called_once()
+            self.assertIsNone(soul.eid)
+            self.assertNotIn(eid, session.in_space)
+            self.assertTrue(duel.holds(duel.boss))  # his shield is up again
+            self.clashes(session, duel, duel.boss, 1)
+        self.charge(session, duel.cup)
+        with patch.object(oversoul.strikes, "objective") as line:  # each text has a node of its own, with the time that is left
+            soul.watch(eid)
+            soul.watch(eid)
+            line.assert_called_once()
+            self.assertEqual((line.call_args.args[1], line.call_args.args[3]), (oversoul.NODE + "S", oversoul.SHOOT))
+            self.assertLessEqual(line.call_args.kwargs["seconds"], oversoul.ALONE)
+        window = duel.window
+        duel.close(window - 1)
+        self.assertFalse(duel.holds(duel.boss))  # alone: it stays down meanwhile
+        with patch.object(session, "tell_again") as again:
+            session.damage(eid, {}, 1e9)
+            again.assert_called_once()  # the line before it
+        self.assertIsNone(soul.eid)
+        self.assertEqual(duel.window, window + 1)
+        soul.come()
+        self.assertEqual(session.monsters[duel.boss], health)
+
+    def clashes(self, session, duel, boss, before=0):
         import crota
         portal = duel.portal
         for remaining in (1, 0):
@@ -2212,8 +2267,8 @@ class Routes(unittest.TestCase):
             simfight.clock[0] += crota.FREE + 1
             duel.wake(duel.clashes)
             self.assertEqual(duel.left, remaining)
-            self.assertEqual(session.triumphs.count(12802), 1)
-            self.assertEqual(session.triumphs.count(12804), int(not remaining))
+            self.assertEqual(session.triumphs.count(12802), 0)  # that one is for the Bridge
+            self.assertEqual(session.triumphs.count(12804), int(before or not remaining))
 
     def test_crota(self):
         self.addCleanup(simfight.clock.__setitem__, 0, simfight.clock[0])
@@ -2226,9 +2281,7 @@ class Routes(unittest.TestCase):
                 list(run.plan)
                 run.arrive()
                 self.assertEqual(sum("swords" in step for step in session.story), 1)
-                self.assertEqual(sum("oversoul" in step for step in session.story), 1)
                 asyncio.run(self.clear_course(session))
-                self.assertIsNone(session.acts.soul)
                 self.assertEqual(session.triumphs.count(17031), 1)
 
     def choir(self, session):
@@ -2240,21 +2293,21 @@ class Routes(unittest.TestCase):
             eid = next(eid for eid in session.helpers if session.monsters.get(eid, 0) > 0 and session.enemies.find(eid).prefab_id == kind)
             session.damage(eid, {}, 1e9)
 
-        locks = song.total
-        self.assertEqual(locks, 7 if session.dungeon == 200603 else 4)
+        self.assertEqual(song.total, 7 if session.dungeon == 200603 else 4)
         for door in range(-len(song.signs) + bool(song.signs), 4):  # in the normal form each chain at the gate has a rune
             kill(deathsingers.KNIGHT)
-            session.acts.use(song.rune)
-            shot = next(eid for eid, rune in song.shots.items() if rune == song.index)
+            room, = song.rooms
+            session.acts.use(room.rune)
+            shot = next(eid for eid, rune in room.shots.items() if rune == room.index)
             self.assertTrue(session.acts.hit(shot, None))
             if door > 0:
                 kill(crota.BEARER)
                 self.charge(session, song.cup)
-                session.acts.use(song.sword)
-                self.assertTrue(song.own)
+                session.acts.use(song.swords[0].sword)
+                self.assertTrue(song.held_by(session))
                 for _ in range(2):
-                    song.strike(song.singer, {}, 2101, session)
-                self.assertIsNone(song.singer)
+                    song.strike(room.singer, {}, 2101, session)
+                self.assertNotIn(room, song.rooms)
         self.assertEqual(session.later.call_args.args[-1], session.held)
         session.held()
 
@@ -2298,6 +2351,7 @@ class Routes(unittest.TestCase):
                 run.arrive()
                 self.assertEqual(session.position, missions.begin(session.dungeon)[0])
                 asyncio.run(self.clear_course(session))
+                self.assertEqual(session.triumphs.count(12802), 1)
                 self.assertIn("HiveGroupBridge", [kind for kind, props in session.in_space.values()])
 
     def test_rift_sections(self):

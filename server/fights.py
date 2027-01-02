@@ -148,6 +148,7 @@ LOOKS = {
     ("RedSea_Frontline_human_0[34]", "^可破坏物"): "s4621",  # OURS: "Red Sea, puzzle, Vex Conflux node". The devices beside it are the "Vex Conflux" of that puzzle
     ("RedSea_Frontline_human_Boss_01", "^L1vex节点"): "s4621",  # the same: when it breaks they both have the effect "Red Sea, Vex puzzle - node breaks"
     ("RedSea_Frontline_curse_Boss_new", "^卡巴尔炸药桶$"): "s4404",  # OURS: "explosive barrel, model". Its prefab is a powder keg of the Cabal, and no model has that name
+    ("RedSea_Frontline_curse_01_new", "^目标炸药"): "o3951",  # the explosive that one puts there, as it lies there before
     ("RedSea_Frontline_cabal_Boss_01", "^护罩生成装置"): "s5179",  # OURS: the overload stabilizer of the Cabal, at which slag is thrown in a strike, too
 }
 SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customShowEffect",

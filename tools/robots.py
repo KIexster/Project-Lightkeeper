@@ -27,7 +27,7 @@ options.add_argument("--seconds", type=float, default=55)
 options.add_argument("--seed", type=int, default=1)
 options.add_argument("--part", default="0/1")
 options.add_argument("--only", default="")
-options.add_argument("--players", type=int, help="1 to 3, else in turn")
+options.add_argument("--players", type=int, help="1 to 6, else 1 to 3 in turn")
 options.add_argument("--calm", action="store_true")
 options.add_argument("--steps", action="store_true")
 options.add_argument("--tail", action="store_true")
@@ -42,16 +42,21 @@ from simfight import clock  # noqa: E402
 import abilities  # noqa: E402
 import combat  # noqa: E402
 import crota  # noqa: E402
-import deathsingers  # noqa: E402
 import gate  # noqa: E402
 import kits  # noqa: E402
 import missions  # noqa: E402
 import prologue  # noqa: E402
+import simulation  # noqa: E402
+import remnants  # noqa: E402
+import overload  # noqa: E402
 import rewards  # noqa: E402
 import strikes  # noqa: E402
 
 BEGUN = time.time() // 86400 * 86400 - clock[0]  # every run of a day is the same
 simfight.Time.time = lambda self: BEGUN + clock[0]  # the two clocks go together
+simulation.time = simfight.Time()  # it came after simfight
+remnants.time = simfight.Time()  # it came after simfight
+overload.time = simfight.Time()  # it came after simfight
 FIRST = 7_000_000_000  # the characters, as in simplayers.py
 ROLES = sorted({*kits.KITS, "h113", "h311"})
 WEAPONS = sorted(combat.table("WeaponData"))
@@ -221,6 +226,7 @@ class Robot:
         dice, lead = self.dice, session.crew.lead
         alive = [eid for eid, hp in lead.monsters.items() if hp > 0 and eid in lead.places]
         spot = self.raid(session, lead, alive) or aim(lead)
+        alive = [eid for eid in alive if eid in lead.places]  # his sword may have killed one
         if alive and (spot is None or dice.random() < 0.3):
             x, y, z = lead.places[dice.choice(alive)]
             spot = x + dice.uniform(-5, 5), y, z + dice.uniform(-5, 5)
@@ -238,7 +244,9 @@ class Robot:
             if dice.random() < 0.3:
                 self.says("cs_Finish", about=thing)
         for orb in acts.slag:  # what he has thrown comes down somewhere, mostly where it belongs
-            if orb.holder is session and dice.random() < 0.1:
+            if orb.holder is session and acts.simulation and acts.simulation.goal and dice.random() < 0.3:
+                self.says("cs_MissileEntity__CalibrationEntityPosition", [*acts.simulation.goal], about=orb.eid)
+            elif orb.holder is session and dice.random() < 0.1:
                 self.says("cs_MissileEntity__OnHitScene", dice.choice([*acts.spots.values(), session.position]), about=orb.eid)
         if session.ammo and (session.slot not in session.ammo or dice.random() < 0.01):  # another weapon into his hands
             session.slot = dice.choice([*session.ammo])
@@ -272,24 +280,44 @@ class Robot:
         acts, dice, me = lead.acts, self.dice, session
         if acts.gun:
             self.uses(acts.gun.eid)
+            balls = getattr(acts.gun, "balls", ())
+            if any(ball.own and ball.holder is me for ball in balls):  # to the loader with it, or he lets go of it on his way
+                self.uses(acts.gun.loader, 0.3)
+                if dice.random() < 0.01:
+                    self.says("cs_InteractAvatar__ExitTransform")
+                if not acts.gun.loaded:
+                    return acts.gun.spot
+            for ball in balls:
+                if not ball.own:
+                    self.uses(ball.eid, 0.3)
+                    if dice.random() < 0.5:
+                        return ball.spot
             if acts.gun.holder is me and acts.gun.own and dice.random() < 0.1:
                 self.says("cs_OnHitGP2SpaceShip", about=acts.gun.eid)
-        duel, cup = acts.duel, acts.altar or acts.soul or acts.duel and acts.duel.cup
+        if acts.simulation and any(eye.own and eye.holder is me for eye in acts.simulation.eyes) and dice.random() < 0.5:
+            return acts.simulation.goal
+        if acts.remnants and (orbs := acts.remnants.waiting()):
+            return dice.choice(orbs).spot
+        duel, cup = acts.duel, acts.altar or acts.duel and acts.duel.cup
         if cup and (not cup.light or cup.who is not me and dice.random() < 0.1):  # he takes it, or it is handed to him
             self.uses(cup.eid)
+        if acts.altar and acts.altar.usable and cup.who is me:
+            self.uses(acts.altar.podium)
+        if getattr(acts.altar, "button", None) and not acts.altar.on and me in acts.altar.lit:
+            self.uses(acts.altar.button)
         if acts.altar and acts.altar.shots and (me not in acts.altar.lit or len(lead.crew.members()) == 1 or dice.random() < 0.05) and dice.random() < 0.1:
             acts.hit(dice.choice([eid for eid, (_, right) in acts.altar.shots.items() if right or dice.random() < 0.1] or [*acts.altar.shots]), None, me)
-        if acts.totems and acts.totems.left:
-            spots = [spot for spot, _ in acts.totems.left.values()]
-            return spots[self.number % len(spots)]
+        if acts.totems and acts.totems.since:  # a Knight stands at one of them
+            return acts.totems.places[next(iter(acts.totems.since))][0]
         if not duel:
             return None
-        self.uses(duel.sword)
-        if isinstance(duel, deathsingers.Song):
-            self.uses(duel.rune)
-            if duel.holding and dice.random() < 0.1:
-                acts.hit(next((eid for eid, rune in duel.shots.items() if rune == duel.index or dice.random() < 0.2), None), None, me)
-        if duel.own and duel.holder is me:
+        for sword in getattr(duel, "swords", None) or getattr(duel, "blades", None) or [duel]:
+            self.uses(getattr(sword, "sword", None))
+        for room in getattr(duel, "rooms", ()):  # the choir
+            self.uses(room.rune)
+            if room.holding and (duel.ready() or dice.random() < 0.01) and dice.random() < 0.1:
+                acts.hit(next((eid for eid, rune in room.shots.items() if rune == room.index or dice.random() < 0.2), None), None, me)
+        if duel.held_by(me) if hasattr(duel, "held_by") else duel.own and duel.holder is me:
             foe = next((eid for eid in alive if duel.holds(eid)), None) or next(iter(alive), None)
             if foe and dice.random() < 0.2:
                 blow = self.new()
@@ -444,7 +472,7 @@ class Course:
                 last, since = at, clock[0]
             elif all(one.away or not one.session or one.session.crew.lead is not lead for one in self.in_it):
                 since = clock[0]  # nobody is there
-            elif clock[0] > since + STANDS * (4 if lead.story[lead.step:] and lead.story[lead.step].keys() & {"song", "swords"} else 1) and lead is self.lead() and 0 <= lead.step < len(lead.story):
+            elif clock[0] > since + STANDS * (4 if lead.story[lead.step:] and lead.story[lead.step].keys() & {"song", "choir", "swords"} else 1) and lead is self.lead() and 0 <= lead.step < len(lead.story):
                 self.stood.append((lead.step, *sorted(lead.story[lead.step].keys() - {"at", "range", "floor", "land", "quest", "back"})))
                 faults.guarded(lead.next_step)
                 since = clock[0]
@@ -485,7 +513,7 @@ def main():
             break
         dice = random.Random(f"{wanted.seed} {number}")
         random.seed(dice.random())  # that of the server
-        those = {str(FIRST + one): {"name": f"Sim{one}", "roleid": str(FIRST + one), "role": dice.choice(ROLES), "teamLevel": 60} for one in range(1, 4)}
+        those = {str(FIRST + one): {"name": f"Sim{one}", "roleid": str(FIRST + one), "role": dice.choice(ROLES), "teamLevel": 60} for one in range(1, 7)}
         gate.DB.avatars = lambda *args, those=those: those
         course = Course(kind, number, wanted.players or 1 + (turn + wanted.seed) % 3, dice)
         loop.run_until_complete(course.play())

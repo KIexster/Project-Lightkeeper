@@ -1,6 +1,7 @@
 """Prison passcode rules without game data: server/codes.py."""
 import importlib.util
 import os
+import random
 import sys
 import types
 import unittest
@@ -122,9 +123,10 @@ class CodeTest(unittest.TestCase):
 
     def test_in_the_order_of_the_nodes(self):
         """The harder form: what the client needs to show the two parts one after the other, and only that order is right."""
+        random.seed(1)  # the same result each time
         places = set()
         for nodes in (2, 4):
-            for _ in range(60):
+            for _ in range(200):
                 self.setUp()
                 code, wiped, lines = self.ordered(nodes)
                 sign = next(props for eid, props in self.created if eid == code.signs[0])

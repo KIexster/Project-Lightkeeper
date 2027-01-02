@@ -4,7 +4,7 @@ import collections
 import os
 import sys
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
@@ -62,7 +62,7 @@ def bridge(dungeon):
     plan, level = missions.plan(dungeon), missions.script(dungeon)
     home, yaw = missions.begin(dungeon)
     at = next(n for n, step in enumerate(plan) if "zone" in step)
-    held, over, way, champions, after = plan[at:at + 5]
+    (held, over), (way, champions, after) = plan[at:at + 2], plan[-3:]
     check("two Spread champions over there, before the last Gatekeepers", [enemy[0] for enemy in champions["enemies"]] == [crota.SPREAD] * 2, True)
     check("one goes there first", way["at"] == after["gatekeepers"]["spot"] and way["back"] == after["back"], True)
     plate, seconds = held["zone"]
@@ -79,16 +79,99 @@ def bridge(dungeon):
         enemies = [enemy[1] for step in part for enemy in step.get("enemies", ())]
         check("only enemies on this bank", bool(enemies) and all(crota.math.dist(pos, bank) < crota.math.dist(pos, other) for pos in enemies), True)
     swordsmen = {crota.BEARER, crota.GATEKEEPER}
-    check("both banks have the whole roster, without those of the swords", collections.Counter(e[0] for step in plan for e in step.get("enemies", ()))
+    check("both banks have the whole roster, without those of the swords", collections.Counter(
+        e[0] for group in [*(step.get("enemies", ()) for step in plan), *after["passage"]["groups"]] for e in group)
           == {kind: count for kind, count in missions.listed(dungeon).items() if kind not in swordsmen}, True)
     check("places for everybody", [len(swords[kind]) for kind in ("relics", "stands", "guards")] == [5, 5, 2] and len(swords["bearers"]) == 3 and len(swords["knights"]) == 2, True)
     near = lambda spot, bank, other: crota.math.dist(spot, bank) < crota.math.dist(spot, other)  # noqa: E731
     check("bearers on this side, Gatekeepers on that one", all(near(e[1], home, far) for kind in ("bearers", "knights") for e in swords[kind])
           and all(near(e[1], far, home) for e in (*swords["guards"], *after["gatekeepers"]["guards"])), True)
+    for size in (1, 2, 3):
+        hidden_way(dungeon, after["passage"], size)
     for size in (1, 2, 6):
         (signs if "altars" in swords else cross)(dungeon, plan, at, size)
     plate_kept(swords["plate"], home, far)
     check("symbols only in the harder form", "altars" in swords, dungeon == 200606)
+
+
+def hidden_way(dungeon, way, size):
+    """After the Bridge: the door for two, the Chalice, two walls with a Shrieker each, the podium and the chest."""
+    (host, team), made, timers, told = team_of(size), {}, [], []
+    last = team[-1]
+    host.dungeon, things, far = dungeon, missions.script(dungeon), (-650.0, -1142.0, 646.0)
+    place = lambda key: tuple(missions.place(things[key]))  # noqa: E731
+
+    def create(cls, props, spot, *more):
+        eid = b"%s%d" % (cls.encode(), len(made))
+        made[eid] = dict(props, at=spot)
+        host.guids[eid] = 1
+        return eid
+
+    def reinforce(enemies):
+        for kind, *_ in enemies:
+            eid = b"foe%d" % (len(host.helpers) + 1)
+            made[eid], host.monsters[eid] = {"kind": kind}, 100.0
+            host.helpers.append(eid)
+    host.create_in_space, host.reinforce = create, reinforce
+    host.set_props = lambda eid, props: made[eid].update(props)
+    host.remove_entity = lambda eid: made.pop(eid) and host.guids.pop(eid, None)
+    host.later = lambda seconds, step, what: timers.append(what)
+    host.set_attr = lambda *args: None
+    host.enemies.find = lambda eid: SimpleNamespace(prefab_id=made[eid]["kind"])
+    host.crew.standing = host.crew.members = lambda: team
+    for who in team:
+        who.dungeon, who.position, who.combat.dead, who.leviathan.buff = dungeon, far, False, lambda *args: None
+        who.triumphs.happened = lambda event, who=who, **facts: told.append((who, facts["interactID"]))
+        who.set_props = host.set_props
+
+    def turn(times=1):
+        for _ in range(times):
+            calls, timers[:] = timers[:], []
+            for call in calls:
+                call()
+    path, host.helpers[:] = crota.Passage(host.acts, way), []
+    state = lambda key: made.get(host.acts.scene.get(key), {})  # noqa: E731
+    walls = [wall for wall, *_ in way["walls"]]
+    check("door and walls are shut", state(way["door"])["Status_state"] == crota.DOOR_SHUT and all(
+        state(wall)["canPassBuffID"] == crota.LIGHT for wall in walls), True)
+    host.position = way["plates"][0]
+    turn(2)
+    check("the door needs two, or one who is alone", path.open, size == 1)
+    last.position = way["plates"][0 if size == 1 else 1]
+    turn(2)
+    check("the door is open, the Chalice is there", path.open and state(way["door"])["Status_state"] == crota.DOOR_OPENS and made[path.eid]["at"] == place(way["first"]), True)
+    check("the first enemies", len(host.helpers), len(way["groups"][0]))
+    for who in team:
+        who.position = place(way["first"])
+    path.use(path.eid, host)
+    check("one can put it down from now on", path.usable, True)
+    turn(crota.FULL + 3)
+    check("nobody takes it from him: it stays in his hands", path.who is host and path.light == crota.FULL and path.lit == ([host] if size == 1 else []), True)
+    if size > 1:
+        path.use(path.eid, last)
+        check("who gave it away is Enlightened", path.lit == [host] and path.who is last, True)
+    host.position = way["walls"][0][2]
+    turn()
+    check("in front of the wall nothing wakes up", path.eyes == [None, None], True)
+    for n, (wall, glow, spot, eye) in enumerate(way["walls"]):
+        host.position = tuple(spot[i] + (eye[i] - spot[i]) * 0.3 for i in range(3))
+        turn()
+        check("the Shrieker behind it wakes up", made[path.eyes[n]]["kind"].count("Shrieker") == 1 and wall in host.acts.scene, True)
+        turn(2)
+        host.monsters[path.eyes[n]] = 0
+        turn()
+        check("it is dead and the wall is gone", path.eyes[n] == crota.GONE and wall not in host.acts.scene and glow not in host.acts.scene, True)
+    check("all of them came, once", len(host.helpers), sum(map(len, way["groups"])))
+    path.use(path.podium, team[0] if size > 1 else simfight.session())
+    check("only the carrier puts it down", path.chest is None, True)
+    path.use(path.podium, path.who)
+    check("the Chalice stands there", state(way["podium"])["placeChaliceEntityID"] == path.eid.decode() and not path.light and not path.usable, True)
+    for who in (*team, *team):
+        who.position = place(way["chest"])
+        check("the chest is there for all", path.use(path.chest.eid, who), True)
+    check("one Triumph each", told == [(who, crota.HIDDEN_CHEST) for who in team], True)
+    path.use(path.eid, host)
+    check("nobody takes the Chalice any more", path.light, 0)
 
 
 def team_of(size):
@@ -104,7 +187,7 @@ def team_of(size):
 
 def cross(dungeon, plan, at, size):
     """The swords, one after the other or several at once, and the last Gatekeepers."""
-    over, after = plan[at + 1], plan[at + 4]
+    over, after = plan[at + 1], plan[-1]
     home, far = over["back"][0], over["crossing"]["far"]
     hero, team = team_of(size)
     hero.dungeon, hero.strikes.data, hero.mission, hero.step, hero.arrived = dungeon, b"data", dungeon, at + 1, True
@@ -233,7 +316,7 @@ def cross(dungeon, plan, at, size):
             who.position = home
             duel.turned_back(who, over["back"])
         check("each sword is another one of the script", len(set(relics)), count)
-        hero.step, held[:] = at + 4, []
+        hero.step, held[:] = len(plan) - 1, []
         hero.acts.begin(after)
         duel = hero.acts.duel
         check("two last Gatekeepers", len(of(crota.GATEKEEPER)), 2)
@@ -395,16 +478,23 @@ def totems(dungeon):
         watch.tick()
         check("he is on his way", len(walks), 1)
         knight.pos, knight.post = walks[0][1][-1], None
+        told, attr, again = [], hero.set_attr, Mock()
+        hero.tell_again = again
+        hero.set_attr = lambda eid, path, value, *args: told.append((path[1], value)) if path[1].startswith("totem") else attr(eid, path, value, *args)
         set_, hero.acts.set = hero.acts.set, lambda key, state, **more: sets.append((key, state))
         watch.tick()
         (key, state), = sets
         check("the client shows its clock", state["Status_state"] == 2 and state["leftTime"] == 12.0 and knight.stands, True)
+        check("everybody reads it, with the same clock", len(told) == 1 and told[0][1]["startDataJs"]["timeLimit"] == 12.0, True)
         clock.return_value = 11.9
         watch.tick()
+        check("the line is sent once", len(told), 1)
         check("the team still lives", wipe.call_count, 0)
         foes.remove(knight)
         watch.tick()
         check("he is dead, the clock is off", sets[-1] == (key, {"Status_state": 0, "leaveTimestamp": crota.NOW}), True)
+        check("and so is the line", told[1:] == [(told[0][0], None)], True)
+        check("the line before it comes again", again.call_count, 1)
         foes.append(knight)
         watch.tick()
         hero.acts.begin({"totems": keys})
@@ -412,9 +502,21 @@ def totems(dungeon):
         clock.return_value = 24.0
         watch.tick()
         check("its end kills the team, once", wipe.call_count == 1 and killed == [b"k"] and not watch.since, True)
+        check("another line the second time, gone at the end", len(told) == 4 and told[2][0] != told[0][0] and told[3] == (told[2][0], None), True)
+        watch.since = {keys[0]: 20.0, keys[1]: 15.0}
+        watch.warn(25.0)
+        check("of two the one that kills first", told[-1][1]["startDataJs"]["timeLimit"], 2.0)
+        del watch.since[keys[1]]
+        watch.warn(25.0)
+        check("then the other one", told[-1][1]["startDataJs"]["timeLimit"], 7.0)
+        lines_ = deathsingers.Told()
+        lines_.session, lines_.told, lines_.nodes = hero, {}, {}
+        lines_.next = lambda player: ("text", 0, 1)
+        lines_.watch()
+        check("no other line covers it", len(lines_.told), 0)
         hero.acts.set = set_
         hero.acts.begin({})
-        check("nothing stays", hero.acts.totems is None and not set(keys) & set(hero.acts.scene), True)
+        check("nothing stays", hero.acts.totems is None and told[-1][1] is None and not set(keys) & set(hero.acts.scene), True)
 
 
 for dungeon in crota.CROSSING:
@@ -422,8 +524,9 @@ for dungeon in crota.CROSSING:
     totems(dungeon)
 
 for dungeon in crota.ABYSS:
-    plan = missions.plan(dungeon)
-    who = collections.Counter(enemy[0] for step in plan for enemy in step.get("enemies", ()))
+    plan = [{key: value for key, value in step.items() if key != "secret"} for step in missions.plan(dungeon)]  # its door looks by itself: hidden_chest
+    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *filter(None, [step.get("champion")]),
+                              *step.get("throne", {}).get("begin", ()), *step.get("throne", {}).get("stop", ())))
     check("everybody of the game's list, and nobody else", who == collections.Counter(missions.listed(dungeon)), True)
     lit = [step for step in plan if any(state == crota.LIT for _, state in step.get("sets", ()))]
     check("16 lanterns", len(lit), 16)
@@ -444,12 +547,16 @@ for dungeon in crota.ABYSS:
     check("everybody is near", max(far) < 75, True)
     check("the bridge is there at the end", plan[-1]["sets"][0][1] == crota.BRIDGE and "enemies" not in plan[-1], True)
     door = next(key for key, thing in missions.script(dungeon).items() if thing["Type"] == "HiveDungeon1AnimationDoor")
-    check("the last fight opens the exit", (door, {"Status_state": 1}) in plan[-2]["sets"] and (door, crota.OPENED) in plan[-1]["sets"], True)
+    check("the last fight opens the exit", (door, {"Status_state": 1}) in plan[-2]["sets"] and "throne" in plan[-2] and (door, crota.OPENED) in plan[-1]["sets"], True)
     check("no more lantern at the exit", "lantern" not in plan[-1] and not plan[-1].get("darkness"), True)
     check("places that courses.py can use as keys", all(isinstance(enemy[1], tuple) for step in plan for enemy in step.get("enemies", ())), True)
 
     stops = [i for i, step in enumerate(plan) if "altar" in step]
     check("the five altars", [plan[i + 1].get("lantern") for i in stops] == list(range(1, 6)), True)
+    if dungeon == 200601:  # the guide to the normal mode: none at the first, then two Rapid-Fire and two Spread
+        kinds = [plan[i]["champion"] and crota.CHAMPION.search(plan[i]["champion"][0])[1] for i in stops]
+        check("a champion at each altar but the first", kinds == [None, "ROF", "ROF", "AOE", "AOE"], True)
+        check("and nowhere else", sum(bool(crota.CHAMPION.search(enemy[0])) for step in plan for enemy in step.get("enemies", ())), 0)
     fresh, other = simfight.session(), simfight.session()
     fresh.dungeon, fresh.strikes.data = dungeon, b"raid"
     timers, advances, counts, placed = [], [], [], []
@@ -457,7 +564,8 @@ for dungeon in crota.ABYSS:
     fresh.held = lambda: advances.append(True)
     clocks, wipes = [], []
     fresh.crew.wipe = lambda: wipes.append(True)
-    fresh.reinforce = lambda enemies: None  # puzzle fallback when no guardian comes
+    fresh.reinforce = lambda enemies: fresh.helpers.append(b"champion") if crota.CHAMPION.search(enemies[0][0]) else None  # puzzle fallback when no guardian comes
+    buttons = []
 
     def show(eid, props):
         if eid == b"raid":
@@ -465,6 +573,8 @@ for dungeon in crota.ABYSS:
                 counts.append(props["afterActiveAltarNum"])
             else:
                 clocks.append(props["darknessWipeOutConfCountDown"])
+        elif "Interact_num" in props:
+            buttons.append(props["Interact_num"])
 
     fresh.set_props = show
     fresh.create_in_space = lambda kind, props, spot, *more: placed.append((kind, spot)) or str(len(placed)).encode()
@@ -473,7 +583,9 @@ for dungeon in crota.ABYSS:
     for count, i in enumerate(stops, 1):
         fresh.acts.begin(plan[i])
         cup = fresh.acts.altar
-        check("Chalice at the altar", placed[-1] == (crota.CUP, plan[i]["at"]), True)
+        (kind, spot), = [one for one in placed if one[0] == crota.CUP][-1:]
+        check("Chalice beside the altar", 2.9 < crota.math.dist(spot, plan[i]["at"]) < 3.1, True)
+        check("the podium is there, without a button", any(kind == "HiveLightAltar" and tuple(at) == plan[i]["at"] for kind, at in placed) and not cup.usable, True)
         fresh.acts.use(cup.eid, other)
         fresh.acts.use(cup.eid)
         check("the team has one carrier", cup.who is other and cup.light == 1, True)
@@ -481,8 +593,20 @@ for dungeon in crota.ABYSS:
         fresh.acts.use(cup.eid)
         timers.pop(0)()
         check("no extra light from a dead carrier", cup.who is fresh and cup.light == 1, True)
-        for _ in range(crota.FULL):
+        for _ in range(crota.FULL if plan[i]["runes"] else crota.FULL - 1):
             timers.pop(0)()
+        if not plan[i]["runes"]:
+            check("it waits for the podium", cup.light == crota.FULL and not timers and not cup.ready, True)
+            if plan[i]["champion"]:
+                fresh.acts.use(cup.podium)
+                check("locked while the champion lives", not cup.usable and not cup.ready and cup.champion == b"champion", True)
+                fresh.acts.gone(b"champion")
+                fresh.helpers.remove(b"champion")
+            check("the button is there", cup.usable and buttons[-1] == 1, True)
+            fresh.acts.use(cup.podium, other)
+            check("only who carries it can place it", cup.ready, False)
+            fresh.acts.use(cup.podium)
+            check("it stands on the podium", cup.ready and not cup.light and not cup.usable, True)
         if plan[i]["runes"]:
             good = [eid for eid, (_, right) in cup.shots.items() if right]
             wrong = next(eid for eid, (_, right) in cup.shots.items() if not right)
@@ -552,13 +676,39 @@ for dungeon in crota.ABYSS:
     for _ in range(crota.FULL - 1):
         timers.pop()()
     fresh.acts.use(cup.eid, other)
+    check("after a handoff the receiver can place it at once", cup.who is other and cup.light == 1 and cup.lit == [fresh] and cup.usable, True)
+    fresh.acts.use(cup.podium, other)
+    check("both have its light", cup.ready and cup.lit == [fresh, other], True)
     fresh.acts.begin(plan[stops[0] + 1])
     for call in timers:
         call()
     timers.clear()
-    check("a handoff leaves the receiver carrying to the lamp", cup.who is other and cup.light == 1 and cup.lit == [fresh], True)
     fresh.acts.begin({})
     check("handoff lights one lamp and clears both buffs", len(advances) == 6 and counts[-1] == 1 and not cup.lit and not cup.light, True)
+    fresh.acts.begin(plan[-2])  # the last plate
+    throne, last, said = fresh.acts.altar, plan[-2]["throne"], []
+    fresh.reinforce = lambda enemies: fresh.helpers.extend(f"{n} of {len(enemies)}".encode() for n in range(len(enemies)))
+    throne.say, fresh.helpers = said.append, []
+    check("the Knights stop the bridge", sum("Knight" in enemy[0] for enemy in last["stop"]) == 6 and len(last["begin"]) > 5, True)
+    fresh.acts.use(throne.button)
+    check("nobody has the light yet", throne.on, False)
+    fresh.acts.use(throne.eid)
+    for _ in range(crota.FULL - 1):
+        timers.pop()()
+    fresh.acts.use(throne.podium)
+    check("placing it goes on with nothing", throne.lit == [fresh] and not throne.on and len(advances) == 6, True)
+    fresh.acts.use(throne.button)
+    check("the light goes into the plate", throne.on and not throne.lit and len(fresh.helpers) == len(last["begin"]), True)
+    timers.pop()()
+    check("halfway the bridge stops", len(throne.stops) == len(last["stop"]) and not timers, True)
+    for eid in [*throne.stops]:
+        check("until all of them are dead", bool(timers), False)
+        fresh.acts.gone(eid)
+    timers.pop()()
+    check("then it is there", len(advances) == 7 and len(said) == 3, True)
+    fresh.acts.begin(plan[-1])
+    check("nothing stays but the bridge", fresh.acts.altar is None and last["slate"] not in fresh.acts.scene and last["bridge"] in fresh.acts.scene, True)
+    timers.clear()
     timed = [step for step in plan if step.get("darkness")]
     check("fifteen crossings in darkness", len(timed), 15)
     other.dungeon, other.crew.host = dungeon, fresh
@@ -583,14 +733,13 @@ for dungeon in crota.CROTA:
     final = missions.plan(dungeon)
     who = collections.Counter(enemy[0] for step in final for enemy in step.get("enemies", ()))
     want = collections.Counter(missions.listed(dungeon))
-    who += collections.Counter(enemy[0] for step in final for enemy in step.get("beyond", {}).get("crew", ()))
+    who += collections.Counter(enemy[0] for step in final if "beyond" in step for enemy in (*step["beyond"]["crew"], step["beyond"]["soul"]))
     check("Crota: everybody of the game's list but the four Thralls, which float at the end, and he a second time",
           who - want == collections.Counter([crota.BOSS]) and list((want - who).values()) == [4], True)
     first, last = [at for at, step in enumerate(final) if any(enemy[0] == crota.BOSS for enemy in step.get("enemies", ()))]
-    soul = next(at for at, step in enumerate(final) if any(enemy[0] == crota.SOUL for enemy in step.get("enemies", ())))
     chest = next(crota.missions.place(thing) for thing in missions.script(dungeon).values() if thing["Type"] == "UniversalTreasureBox")
     put = [at for at, step in enumerate(final) if "take" in step]
-    check("Crota, the Oversoul, the inner arena, Crota again at the end", first < soul < put[0] < last == len(final) - 1 and len(put) == 1, True)
+    check("Crota with the Oversoul, the inner arena, Crota again at the end", final[first]["beyond"]["soul"][0] == crota.SOUL and first < put[0] < last == len(final) - 1 and len(put) == 1, True)
     check("he comes back with the health he had", final[first]["until"] == final[last]["starts"], True)
     check("he is put beside the arena, where there is ground", crota.math.dist(final[put[0]]["take"][0], chest) < 45, True)
     check("the last fight is where the chest is", crota.math.dist(final[last]["enemies"][0][1], chest) < 10, True)
@@ -841,7 +990,7 @@ next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.
 check("the shield is broken, the sword gone", duel.sword is None and duel.own is None and arms[-1] is False, True)
 check("and the light with it", lit[-1] == (session.avatar_id, crota.LIGHT, 0), True)
 check("a shot counts now", acts.struck(boss, foes[boss], hit, 100.0), 100.0)
-check("it is back after a while, counted from when he can shoot", crota.OPEN < waits[-1][0] <= crota.OPEN + crota.FREE, True)
+check("it is back after a while, counted from when he can shoot", crota.oversoul.OPEN < waits[-1][0] <= crota.oversoul.OPEN + crota.FREE, True)
 waits[-1][1]()
 check("and nothing else hurts him again", acts.struck(boss, foes[boss], hit, 100.0), 0.0)
 acts.over()
@@ -994,19 +1143,60 @@ crota.strikes.skills(fresh, form, False)
 check("without it, the fire button shoots", sent["Slot_slotData", 0] == {"skillID": 1003}, True)
 check("and the other buttons of the sword are gone", sent["Slot_slotData", 70] is None, True)
 
-# Ir Yut has both incarnations in the hard roster only.
+# The hidden chest of the Abyss: a door that opens for who comes near, and a Triumph for each who opens the chest
+def hidden_chest(dungeon):
+    one, other, made, later, told = simfight.session(), simfight.session(), {}, [], []
+    things = missions.script(dungeon)
+    ways = [step["secret"] for step in missions.plan(dungeon) if "secret" in step]
+    check("every way to a lantern knows the chest", len(ways) == 17 and len(set(ways)) == 1, True)
+    door, chest = ways[0]
+    for who in (one, other):
+        who.dungeon, who.combat.dead, who.position = dungeon, False, (0.0, 0.0, 0.0)
+        who.triumphs.happened = lambda event, who=who, **facts: told.append((who, event, facts["interactID"]))
+        who.set_props = lambda eid, props, who=who: made[eid].append((who, props))
+    one.create_in_space = lambda cls, props, spot, *more: made.setdefault(cls.encode(), [(None, props)]) and one.guids.__setitem__(cls.encode(), 0) or cls.encode()
+    one.later = lambda seconds, step, what: later.append(what)
+    one.crew.standing = lambda: [one, other]
+    secret = crota.Secret(one.acts, door, chest)
+    secret.watch()
+    check("the door is shut", made[b"Door"][-1][1]["Status_state"] == crota.DOOR_SHUT and len(later) == 1, True)
+    secret.use(secret.chest.eid, one)
+    check("nobody opens the chest from far away", not told, True)
+    other.position = tuple(missions.place(things[door]))
+    later.pop()()
+    check("somebody is at the door: it opens, once", made[b"Door"][-1][1]["Status_state"] == crota.DOOR_OPENS and not later, True)
+    for who in (one, other, other):
+        who.position = tuple(missions.place(things[chest]))
+        check("the chest is his", secret.use(secret.chest.eid, who), True)
+    check("each gets his Triumph, once", told == [(one, "ActiveInteract", 196), (other, "ActiveInteract", 196)], True)
+    check("each sees only his own open", [who for who, _ in made[b"TreasureBoxBase"][1:]] == [one, other], True)
+    check("other things are none of its business", secret.use(b"something", one), False)
+
+
+for dungeon in crota.ABYSS:
+    hidden_chest(dungeon)
+
+# The Triumphs of a whole team
+for dungeon, what, done, lamps, feat in (
+        (200601, "lanterns", (5,), 5, "crotaLightLamp"), (200605, "lanterns", (2, 2, 2, 2, 2), 5, "crotaLightLamp"), (200601, "lanterns", (1,), 1, None),
+        (200601, "lanterns", (5, 1), 5, None), (200601, "lanterns", (4,), 4, None), (200605, "lanterns", (2, 2, 2, 2, 1, 1), 5, "crotaLightLamp"),
+        (200602, "bearers", (0, 7), 0, "crotaKillSwordman"), (200606, "bearers", (1, 6), 0, None), (200602, "bearers", (0, 0), 0, None),
+        (200603, "singers", (1, 2), 0, "crotaKillWizard"), (200607, "singers", (0, 3), 0, None), (200603, "bearers", (3,), 0, None), (200604, "bearers", (3,), 0, None)):
+    check(f"{what} {done} in {dungeon}", crota.feat(dungeon, [collections.Counter({what: n}) for n in done], lamps) == feat, True)
+
+# Ir Yut has both shades in both forms. The list of the normal form leaves them out.
 for dungeon in (200603, 200607):
     plan = missions.plan(dungeon)
     fight = plan[-1]
     guards = fight.get("wards", [])
     who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
-        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *(
+        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group if dungeon == 200607 or enemy[0] != crota.PHANTOM), *(
         enemy for group in step.get("song", {}).values() for enemy in group if dungeon == 200607)))  # the list of the normal form leaves those out
     check("Ir Yut: original roster", who == collections.Counter(missions.listed(dungeon)), True)
     check("no empty fights", all(step["enemies"] for step in plan if "enemies" in step), True)
     check("four reinforcement waves", len(fight["help"]), 4)
-    check("only hard mode has two damage windows", "ir_yut" in fight, dungeon == 200607)
-    check("only hard mode has a phantom phase", len(guards), int(dungeon == 200607))
+    check("both forms have rounds, which begin with two Shinka Zealots", "ir_yut" in fight and len(fight["zealots"]), 2)
+    check("both forms have the shades", len(guards), 1)
 
 _, pair, _ = guards[0]
 check("missing phantom data keeps the original fight", crota.ir_yut([fight]) == [fight], True)
@@ -1042,35 +1232,72 @@ def spawn(group):
 session.reinforce = spawn
 acts = session.acts
 acts.step, acts.wards, acts.cries = fight, list(guards), []
-timers, losses = [], []
-session.later = lambda delay, step, callback: timers.append(callback) if delay == deathsingers.WINDOW else None
-session.crew.wipe = lambda: losses.append("wipe")
-session.strikes.lost = lambda: losses.append("failed")
-deathsingers.opening(acts)
-session.monsters[boss] = acts.hurt(boss, 0.0)
-check("a lethal hit stops at half health", session.monsters[boss], 50.0)
-check("only phantoms protect her", acts.guards == {b"0", b"1"} and enemies[boss].immune, True)
-acts.gone(b"0")
-check("one still protects her", enemies[boss].immune, True)
-check("the second clock waits for both phantoms", len(timers), 1)
-session.damage(boss, {}, 1000.0)
-check("a hit while shielded does no damage", session.monsters[boss], 50.0)
-acts.gone(b"1")
-check("vulnerable despite other helpers", enemies[boss].immune, False)
-check("no second shield", acts.hurt(boss, 0.0), 0.0)
-check("second opening starts", len(timers), 2)
-timers[0]()
-check("the first timeout cannot end the second opening", not losses, True)
-session.monsters[boss] = 0
-timers[1]()
-check("defeating her beats the clock", not losses, True)
+timers, told = [], []
+session.later = lambda delay, step, callback: timers.append((delay, callback))
+session.crew.wipe = lambda: told.append("wipe")
+session.entity_call = lambda name, *what, eid=None: told.append(what[0]) if name == "ShowTipsByMessageID" else None
 
-session.monsters[boss], acts.wards, session.helpers = 81.0, list(guards), []
-deathsingers.opening(acts)
-timers[-1]()
-check("first timeout brings phantoms at current health", enemies[boss].immune and session.monsters[boss] == 81.0, True)
-acts.gone(b"1")
-acts.gone(b"0")
-timers[-1]()
-check("second timeout wipes and ends the attempt", losses == ["wipe", "failed"], True)
+
+class Choir:  # the runes, the swords and the Wizards: tools/test_deathsingers.py
+    TITLE = ""
+
+    def __init__(self, session, crew, rounds):
+        self.rounds, self.left = rounds, False
+
+    def gone(self, enemy):
+        self.rounds.gone(enemy.eid)
+
+    def leave(self):
+        self.left = True
+
+
+def due(seconds):
+    return next(what for delay, what in reversed(timers) if delay == seconds)
+
+
+with patch.object(deathsingers, "Song", Choir):
+    session.monsters[boss] = 100.0
+    rounds = acts.rounds = deathsingers.Rounds(acts)
+    long = deathsingers.WINDOW * 3
+    check("one can hurt her, alone for three times as long", (told, enemies[boss].immune, timers[-1][0]) == ([deathsingers.VULNERABLE], False, long), True)
+    session.monsters[boss] = acts.hurt(boss, 0.0)
+    check("a lethal hit stops at half health", session.monsters[boss], 50.0)
+    check("only the shades protect her", acts.guards == {b"0", b"1"} and enemies[boss].immune and told[-1] == deathsingers.SHADES, True)
+    acts.gone(b"0")
+    check("one still protects her", enemies[boss].immune, True)
+    session.damage(boss, {}, 1000.0)
+    check("a hit while shielded does no damage", session.monsters[boss], 50.0)
+    acts.gone(b"1")
+    check("vulnerable despite other helpers, and the time has gone on", (enemies[boss].immune, len(timers)) == (False, 1), True)
+    check("no second shield", acts.hurt(boss, 0.0), 0.0)
+    session.monsters[boss], first, session.helpers = 30.0, due(long), [b"other"]
+    first()
+    song = acts.duel
+    check("the time is over: she sings again, and nobody dies", (told[-1], enemies[boss].immune, type(song)) == (deathsingers.AGAIN, True, Choir), True)
+    check("two Zealots first", len(rounds.zealots), 2)
+    check("she keeps her health", session.monsters[boss], 30.0)
+    rounds.silent()
+    check("the choir is dead: she is about to be vulnerable", song.left and acts.duel is None and told[-1] == deathsingers.ABATED and
+          enemies[boss].immune, True)
+    rounds.silent()
+    check("that counts once", told.count(deathsingers.ABATED) == 2 and rounds.turn == 3, True)
+    due(deathsingers.SOON)()
+    check("and then she is", told[-1] == deathsingers.VULNERABLE and not enemies[boss].immune, True)
+    turn = rounds.turn
+    first()
+    check("the clock of the first round does not end this one", rounds.vulnerable and rounds.turn == turn, True)
+    session.monsters[boss] = 0
+    due(long)()
+    check("defeating her beats the clock", rounds.vulnerable and acts.duel is None and "wipe" not in told, True)
+
+    session.monsters[boss], acts.wards, session.helpers = 81.0, list(guards), []
+    rounds = acts.rounds = deathsingers.Rounds(acts)
+    acts.guard()
+    due(long)()
+    rounds.silent()
+    due(deathsingers.SOON)()
+    check("shades who are left still protect her in the next round", enemies[boss].immune, True)
+    acts.gone(b"1")
+    acts.gone(b"0")
+    check("until they are dead", enemies[boss].immune, False)
 simfight.done()

@@ -4,6 +4,7 @@ import math
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here is not the one of Python
 import test_frontlines  # noqa: E402
@@ -12,6 +13,7 @@ import combat  # noqa: E402
 import frontboss  # noqa: E402
 import frontcharges  # noqa: E402
 import frontlines  # noqa: E402
+import orbs  # noqa: E402
 import prologue  # noqa: E402
 import steps  # noqa: E402
 import strikes  # noqa: E402
@@ -25,6 +27,9 @@ class Boss(test_frontlines.Players):
 
     def setUp(self):
         super().setUp()
+        silent = patch.object(orbs, "SILENT", float("inf"))  # the players here have the clock of simfight, the bombs the real one
+        silent.start()
+        self.addCleanup(silent.stop)
         self.ana = self.player("1")
         self.made, self.spots = [], {}
         self.watch(self.ana)
@@ -91,7 +96,7 @@ class Devil(Boss):
 
     def test_twice_his_servitors_protect_him(self):
         self.assertEqual((self.part(), self.servitors(), self.boss().immune), (1.0, [], False))
-        for least in (0.7, 0.35):
+        for least in (frontboss.FIRST, frontboss.SECOND):
             self.strike()
             self.assertAlmostEqual(self.part(), least)
             self.assertEqual((len(self.servitors()), len(self.beams()), self.boss().immune), (3, 3, True))
@@ -125,7 +130,7 @@ class Devil(Boss):
         self.ana = ben
         self.wait()
         self.assertEqual((len(self.servitors()), self.boss().immune), (3, True))
-        self.assertAlmostEqual(self.part(), 0.7)
+        self.assertAlmostEqual(self.part(), frontboss.FIRST)
 
 
 class Gurom(Boss):
@@ -152,7 +157,7 @@ class Gurom(Boss):
         self.watch(ben)
         ben.position = self.ana.position
         self.wait()
-        for least, thrower, other in ((0.7, self.ana, ben), (0.35, ben, self.ana)):
+        for least, thrower, other in ((frontboss.FIRST, self.ana, ben), (frontboss.SECOND, ben, self.ana)):
             self.strike()
             self.assertAlmostEqual(self.part(), least)
             self.assertEqual((self.boss().immune, len(self.bearers()), self.task.bombs), (True, 2, None))
@@ -235,7 +240,7 @@ class Urusius(Lent):
         self.watch(ben)
         ben.position = self.ana.position
         self.wait()
-        for least, nodes, beams in (0.7, 3, 0), (0.35, 5, 1):
+        for least, nodes, beams in (frontboss.FIRST, 3, 0), (frontboss.SECOND, 5, 1):
             self.strike()
             self.assertAlmostEqual(self.part(), least)
             self.assertEqual((self.boss().immune, len(self.minotaurs())), (True, 2))
@@ -534,15 +539,21 @@ class Bracus(Lent):
         self.watch(self.ben)
         self.ben.position = self.ana.position
         self.wait()
-        self.strike()
-        self.assertTrue(self.boss().immune)
+        self.assertNotIn(frontboss.BOSSES[self.script][0], [enemy.prefab_id for enemy in self.ana.frontlines.alive()])  # he is still to come
+        for enemy in self.ana.frontlines.alive():  # and it is not over when those at the device are dead
+            self.ana.damage(enemy.eid, {}, 1e9)
+        self.wait()
+        self.assertIsNotNone(self.task)
         keg = [self.there("Destructible", one) for one in (self.ana, self.ben)]
         self.assertEqual([len(one) for one in keg], [1, 1])
         self.assertTrue(self.ana.frontlines.hit(keg[0][0]))
         self.wait()
         self.assertEqual([self.there("Destructible", one) for one in (self.ana, self.ben)], [[], []])
-        self.assertFalse(self.boss().immune)
+        self.assertEqual((self.part(), self.boss().immune), (1.0, False))
+        self.assertIn(self.boss(), self.ana.frontlines.crowds[0].members)
         self.strike()
+        self.assertAlmostEqual(self.part(), frontboss.HALF)
+        self.assertTrue(self.boss().immune)
         self.assertEqual(len(self.task.living(self.ana.frontlines.alive())[0]), 4)
         self.assertEqual([len(self.there("InteractSubmitorEntity", one)) for one in (self.ana, self.ben)], [4, 4])
         self.assertEqual(self.there("InteractWeaponEntity"), [])
@@ -623,6 +634,19 @@ class Bracus(Lent):
         self.assertEqual(self.task.charges.held, {})
         self.wait()
         self.take_bomb(self.ben)
+
+    def test_who_had_everybody_leaves_before_he_comes(self):
+        """The others go on with the device, and he comes to them."""
+        self.ben = self.player("2")
+        self.watch(self.ben)
+        self.ben.position = self.ana.position
+        self.go_away(self.ana)
+        self.ana = self.ben
+        self.wait()
+        self.assertEqual((self.ana.frontlines.joined, self.task.later), (True, True))
+        self.ana.frontlines.hit(self.there("Destructible")[0])
+        self.wait()
+        self.assertEqual(self.part(), 1.0)
 
     def test_he_goes_from_one_to_the_next(self):
         """So the right moment comes for each of them."""

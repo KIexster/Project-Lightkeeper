@@ -4,7 +4,7 @@
 a fan wiki about this game (as of 2026-11-19), in our own words. A raid is for six players. Here one can play it alone, so each part needs a
 way for one player, which should help less the more players there are. How the parts work is in [strikes.md](strikes.md) and [crota.md](crota.md).
 
-## Fall of the Great Spire (built from a video)
+## Gauntlet: Onslaught, the raid on the Eclipse Monolith (built from a video; a fan wiki calls it "Fall of the Great Spire")
 
 | Part | Live | Missing here |
 |---|---|---|
@@ -91,10 +91,10 @@ each, and pictures were taken: from where the players come in, and from about 20
 | Kalviks | 210301, 16 | yes, from the side; from the front he stands behind his cover |
 | Labiks-2 | 210401, 15, 24 and 26 | yes, each time from the platform |
 | Solrax and Sorgatt | 210501, 29 and 48 | yes |
-| Motraks-2 | 210601, 11 | yes, from its own height. From where one comes in it is 38 m higher, so one has to look up; not tried |
-| Ogrom, first time | 210701, 17 | yes |
-| Ogrom, second time | 210701, 30 | yes, from the corridor. Before: no, the players were put into a closed corner beside it |
-| Halimedron | 210801, 16 | yes |
+| Motraks-2 | 210601, 4, 8 and 11 | yes. Below it hangs 5 m above its base since 2027-01-01 (the level script has it 38 m above, where its rail begins); not tried |
+| Halimedron | 210801, 5 to 7 | yes in the upper arena (then step 16); since 2027-01-01 first in the lower one, not tried |
+| Ogrom, first time | 210701, 8 | yes from the rim (then step 17); since 2027-01-01 one fights in the arena itself, not tried |
+| Ogrom, second time | 210701, 14 | yes from the corridor (then step 30); now in the arena, not tried |
 | Grogorsa | 210901, 48 | yes |
 | Vanok | 300205, 24 | yes |
 | Zephyrus | 300501, 18 | yes, from the side; where one comes in a pillar covers most of him |
@@ -112,7 +112,7 @@ The videos, by the minute, are in [issue 358](https://github.com/KIexster/Projec
 |---|---|---|
 | The Abyss | a plate makes the first bridge. In the maze the chalice goes to a pedestal at each lantern, five times, and who is "Enlightened" renews a clock of one minute. When it is over the team dies. At each pedestal a Knight whom nothing hurts, until the right symbols around him are shot | Manual deposits are missing. Hard has four immune Knights. If the reader falls or leaves, everyone gets the clues. A nearby teammate can take a full Chalice. The clock runs between lanterns. Here one player charges the Chalice at each of five marked positions |
 | The Bridge | only who is "Enlightened", or has the sword or the chalice, gets over it alive. Somebody stands on the plate, somebody crosses with the sword and kills those over there whom only a sword hurts. Somebody has to stand under both totems. Six swords go across, each to the pedestal with its symbol, then six Knights whom only swords hurt | The same in the normal form, with as many swords as there are players, five at most, and two for one player alone ([crota.md](crota.md)). The bridge stays without anybody on the plate. Missing: the champions before the last Gatekeepers, and the symbols of the harder form |
-| The Deathsingers | Knights leave runes. These open the lock at the chalice, and three rooms, each with a Wizard for somebody with the sword. From the first open door there are 10 seconds for all three Wizards. Then one can hurt Ir Yut, twice at most (wiki), then the team dies | Both forms have the runes, the chains and three rooms, one after the other and without the ten seconds. The harder one then has two local 120-second openings with the phantoms between them. In the normal one the second round is missing |
+| The Deathsingers | Knights leave runes. These open the lock at the chalice, and three rooms, each with a Wizard for somebody with the sword. From the first open door there are 10 seconds for all three Wizards. Then one can hurt Ir Yut, again and again until she is dead (two guides; the wiki says twice at most, then the team dies) | Both forms have the runes, the chains and three rooms, at once if there are enough players, with the ten seconds in the harder one. If Ir Yut survives, the choir comes again ([crota.md](crota.md#ir-yut-200603-and-200607)) |
 | Crota | [crota.md](crota.md#his-shield-and-the-swords-crotaduel) | the pillars and the jumps behind the portal. The shared clock uses a local 90 seconds. See crota.md for the local Oversoul rules |
 
 **All four parts of Crota's End need the chalice**, so it comes first. The client already has its rules ([crota.md](crota.md#what-the-client-knows-of-it-clientaddonsraidhive)),

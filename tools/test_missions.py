@@ -5,6 +5,7 @@ import os
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
+import coliseum  # noqa: E402
 import missions  # noqa: E402
 
 FEW = 80  # so many of the listed enemies may be missing in all of these missions together: those that no group can take
@@ -35,16 +36,27 @@ check("two far away from each other are two bosses", missions.staged(line, forms
 last = [step for step in missions.plan(604601) if "enemies" in step][-1]
 check("the great sword at the end of M11 comes while Zauul lives (test_lethe.py)", [one[0][-6:] for _, (one,), _ in last["wards"]] == ["Boss_A", "Boss_B"], True)
 
+# These bring their enemies while they run, as often as it takes: test_zauul.py, test_ginunaga.py and test_njorun.py look at them
+RUNNING = {"gladsheim", "ginunaga", "njorun"}
 missing = {}
 for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
     plan = missions.plan(dungeon) if dungeon not in missions.WRITTEN and dungeon not in missions.STRIKES else []
-    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
-        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *step.get("beyond", {}).get("crew", ()), *(
-        enemy for group in step.get("song", {}).values() for enemy in group)))
+    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *step.get("around", ()), *(
+        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *step.get("beyond", {}).get("crew", ()), *filter(None, [step.get("beyond", {}).get("soul"), step.get("champion")]), *step.get("throne", {}).get("begin", ()), *step.get("throne", {}).get("stop", ()), *(
+        enemy for group in (*step.get("song", {}).values(), *step.get("passage", {}).get("groups", ())) for enemy in group)))
     if swords := next((step["crossing"] for step in plan if "crossing" in step), None):  # they come as often as it takes (deathsingers.Crossing)
         who.update(dict.fromkeys({enemy[0] for kind in ("bearers", "guards") for enemy in swords[kind]}, 99))
+    if dungeon == 210801:  # those of the abandoned place do not come, and the marked Minotaurs as often as it takes (torches.py, test_torches.py)
+        who.update(missions.listed(dungeon))
+    if dungeon == 210601:  # the rooms wake in waves, and those with containers come as often as it takes (monitor.py, test_monitor.py)
+        who.update(enemy[0] for step in plan if "base" in step for _, group in step["waves"] for enemy in group)
+        who.update(kind for kind in missions.listed(dungeon) if "_Servitor_" in kind or "_HeavyShank_" in kind)
+    if dungeon == 998501:  # the arena at the end brings them in its phases (coliseum.py, test_coliseum.py)
+        things = missions.script(dungeon)
+        who.update(things[key]["PrefabID"] for name, key in coliseum.named(things).items() if things[key].get("PrefabID") and name.startswith(
+            tuple(one for phase in coliseum.PHASES for group in phase for one in group)))
     left = {kind: number for kind, number in (collections.Counter(missions.listed(dungeon)) - who).items() if not missions.EXTRAS.search(kind)}
-    if plan and left:
+    if plan and left and not any(step.keys() & RUNNING for step in plan):
         missing[dungeon] = sum(left.values())
     check(f"{dungeon}: somebody in each fight", all(step["enemies"] for step in plan if "enemies" in step), True)
 print(f"{sum(missing.values())} enemies of the lists are missing:", missing)

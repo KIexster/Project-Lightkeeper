@@ -96,7 +96,13 @@ def arena(step):
     session.strikes.protect = lambda enemy, on: session.shields_.append(on)
     session.fight, session.monsters[boss], session.full[boss] = [boss], 100.0, 100.0
     session.position = (0.0, 500.0, 0.0)
-    session.acts.step = step
+    session.acts.step, session.acts.states, put = step, {}, session.acts.set
+
+    def note(key, state, **more):
+        session.acts.states[key] = state
+        return put(key, state, **more)
+
+    session.acts.set = note
     session.acts.remnants = remnants.Remnants(session.acts, step["remnants"], step["remnants"].get("text"))
     session.acts.remnants.begin()
     return session, loop
@@ -156,6 +162,8 @@ for step in ogroms:
     for number in range(4):  # the third set comes again and again
         loop.run(4)
         check(f"round {number}: four remnants in the corners", [orb.at for orb in team.orbs] == [1] * 4 and [orb.key for orb in team.orbs] == what["rounds"][number % 3], True)
+        check(f"round {number}: one of the floors is still whole", sum(
+            session.acts.states.get(floor) == remnants.BROKEN for floor in what["floors"]), min(number + 1, 2))
         check(f"round {number}: the brazier is out", what["fire"] in session.acts.scene, False)
         for left in (3, 2, 1, 0):
             orb = team.orbs[0]

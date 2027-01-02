@@ -380,7 +380,7 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
      Who stands beside it then has the buff 2775, "Rational Criticism". The same four parts come a second time on the other way.
   From the level script: each orb's way (`MovingEnt.destPositions`, `moveTotalTime`), the respawn points beside three places of each way, three sets of four ways for each arena,
   three floors that break in each, the doors. Ours: that an orb waits just at those three places, that one drives it from 3.5 m away, that the brazier burns for 90 seconds (in both
-  videos he was dead before), that one more floor breaks with each set, a quarter more damage beside the brazier, and when the "mutants" of the arenas come. The client's own objective
+  videos he was dead before), that one floor breaks with each of the first two sets and the third stays, a quarter more damage beside the brazier, and when the "mutants" of the arenas come. The client's own objective
   has a counter that ours has not. Not done: that one is thrown into the vault's dream and to the second way (we put him there), and the buff in the pit below the floor.
   **Not tried in a game yet.** To look at first: the floor of both arenas (`BrokenAnimFloor`). Before 2027-01-01 we created it with the status 2, 256, 258 and 1, and one fell through,
   so the fights were on the rim. The client builds something solid for every status but BROKEN (`BrokenAnimFloor._OnStateChanged`, `RigidBodyComponent.CreateModelDataRB`), and in the

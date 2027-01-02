@@ -38,7 +38,7 @@ check("the great sword at the end of M11 comes while Zauul lives (test_lethe.py)
 missing = {}
 for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
     plan = missions.plan(dungeon) if dungeon not in missions.WRITTEN and dungeon not in missions.STRIKES else []
-    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
+    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *step.get("around", ()), *(
         enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *step.get("beyond", {}).get("crew", ()), *filter(None, [step.get("beyond", {}).get("soul"), step.get("champion")]), *step.get("throne", {}).get("begin", ()), *step.get("throne", {}).get("stop", ()), *(
         enemy for group in (*step.get("song", {}).values(), *step.get("passage", {}).get("groups", ())) for enemy in group)))
     if swords := next((step["crossing"] for step in plan if "crossing" in step), None):  # they come as often as it takes (deathsingers.Crossing)

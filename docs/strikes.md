@@ -327,6 +327,15 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   percent of what the two have together), that a trap holds the beast for 8 seconds and opens again after 25, and that its weak spots are open
   just then. Only the three arena `CabalTrap` entities can trigger the hold. The cage shares their scene and previously
   could start the same hold and cooldown if reported as the trigger. A blow that is still to come has to be dropped when a trap catches it: after the state 269 it is a script error.
+  A caught beast is drawn into the trap: the server names it as `trapTargetID`, after the state 269, because the client only draws in a beast that is stunned (`CabalTrap._TryStart`).
+  Its way has two launch pads that have to be charged ("Use power cells to charge the portal.", "That portal also seems to require recharge, Wolf."; `server/batteries.py`). From
+  the client: cells as big as a player (`MovingBall`) sit in holders, three before the first pad and one on the floating island; one rolls them into a slot, and a pad that is
+  not ACTIVE throws nobody. The client of who pushed last works out the way of a cell and reports it (`ReqSyncByClient`), as with the football. "Due to the low number of real
+  players, the mechanic is completed in advance." is a line of the script, so fewer cells are enough for fewer players. Ours: as many cells as players; that a cell comes loose when those
+  nearest to its holder are dead; that it comes again when it is 12 m below the slot or has not moved for 60 s; and that the pad works after seven minutes anyway. The objectives of the parts and the lines of the
+  parts 1 to 6 are the client's, too; where each begins is ours. The general plan went from the canyon arena back into the cave before it, which no pad leads to: now the cave comes first.
+  Searched on 2027-01-01 for "Destiny Rising Coliseum strike guide power cell ball push charge portal": found nothing. Not tried in a game yet, and not done: somebody who comes
+  later sees a cell in its holder until it moves.
 - **Apadana** (`300701`) has its bosses from `server/apadana.py`. From the client: who is there (`DungeonMonstersData`; with this course the
   numbers of all kinds are exactly those of the list) and the parts of the last fight (level script `RSS6`). Six "keepers of the dream" stand
   around Jaloc, Dreamkeeper; then comes the phantom of Ta'mor; in another place six more keepers, three tentacles while Ta'mor watches, and

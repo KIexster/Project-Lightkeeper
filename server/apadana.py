@@ -96,8 +96,9 @@ def story(plan, things):
         if "take" not in after:
             x, y, z = spot(pad)
             after["take"] = (x, y + RISES + 0.3, z), after["back"][1]
+        # targetPos: the client loads the ground there when he is within 50 m
         return [{"go": ENTER, "at": spot(pad), "range": STEPS_IN, "floor": spot(pad)[1] - missions.FALL,
-                 "sets": [(pad, {"Status_state": guns.THERE, "GuideUI_visible": 1}), (glow, None)]}, after]
+                 "sets": [(pad, {"Status_state": guns.THERE, "GuideUI_visible": 1, "targetPos": list(after["take"][0])}), (glow, None)]}, after]
 
     def crystal(number, after):
         """He shoots a crystal, and is in the real palace in the next step."""

@@ -9,6 +9,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import apadana  # noqa: E402
 import combat  # noqa: E402
+import courses  # noqa: E402
 import missions  # noqa: E402
 import walker  # noqa: E402
 
@@ -65,8 +66,11 @@ check("every place, and where one comes back, is on the side where one is", all(
 for number in ups:
     there, pad = plan[number + 1]["take"][0], plan[number]["at"]
     check(f"step {number}: the rift is lit, and gone after it", plan[number]["sets"][0][1]["Status_state"] == 258 and all(state == -1 for _, state in plan[number + 1]["sets"]), True)
+    check(f"step {number}: the client can load the ground there before", plan[number]["sets"][0][1]["targetPos"] == list(there), True)
     check(f"step {number}: one comes out above it", math.dist(there[::2], pad[::2]) < 13 and there[1] - pad[1] > 230, True)
 for number in downs:
+    thing = plan[number]["breaks"][0][0]
+    check(f"step {number}: the client hears how far the crystal takes one", {"pos", "teleportScreenEffect"} <= {*courses.LOOKS} & missions.script(DUNGEON)[thing]["Property"].keys(), True)
     there, thing = plan[number + 1]["take"][0], plan[number]["at"]
     check(f"step {number}: one comes out below the crystal", math.dist(there[::2], thing[::2]) < 0.1 and abs(thing[1] - there[1] - 234.1) < 0.1, True)
 order = [next(number for number, step in enumerate(plan) if step is one) for one in (captain, shadow, tentacles)]

@@ -343,6 +343,8 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   first one, and that one comes out straight above a rift where the level script has no return point. Searched on 2027-01-01 for "Destiny Rising Apadana strike
   guide": no written guide, and the videos (https://www.youtube.com/watch?v=dlrBdQ2DBjg, https://www.youtube.com/watch?v=oo2Y07fmtI8) have no speech about it; not seen yet,
   YouTube refused the download. Not tried in a game yet.
+  The client loads the ground at the other end before one is there: of a rift from `targetPos`, when one is within 50 m (`UniversalPortal.PortalScenePreLoading`), and of a
+  bell from `pos` (`ShootTeleportEntity.PostInit`), so both are sent. Not done: the eyes that close and open on the screen at each jump (`NotifyWillTeleport`, `PlayTeleportEffect`).
 - **The operation on the tracks** (`210401`) has its way and its Servitor (Labiks-2, Ablator) from `server/track.py`. The general plan wanted the
   player within 26 m of each group, but in the parts 2 and 3 he stands on a platform over a chasm, and the enemies on others: the nearest group is
   31 m away, so nobody could get past part 2. From the client: the places where the platforms begin and end, the groups (they stand where the

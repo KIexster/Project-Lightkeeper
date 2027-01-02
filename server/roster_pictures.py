@@ -24,7 +24,16 @@ KINDS = {
     "relicfile": ((), (1260, 496)),
     "page": ((), (1260, 544)),
     "relicpage": ((), (1260, 544)),
+    # On the screen during play (SKILLS): white on transparent, the colour comes from the button behind
+    "first": ((), (112, 112)),
+    "second": ((), (112, 112)),
+    "secondon": ((), (112, 112)),  # while an ability with "swarm" is on
+    "super": ((), (260, 260)),
+    "bar": ((), (80, 80)),
+    "restless": ((), (76, 76)),  # the two notices of a bar (nourish.py)
+    "wild": ((), (76, 76)),
 }
+SKILLS = "first", "second", "secondon", "super", "bar", "restless", "wild"
 STORY = {"story": ("diaryRoleIcon", "dialogueRoleIcon"), "file": ("profileRoleIcon", "audioRoleIcon"), "sign": ("diaryRoleSign",), "relic": ("profileWeaponIcon",),
          "page": ("page.file",), "relicpage": ("page.relic",), "relicfile": ("page.picture",)}  # fields of RoleStoryCtrlData; page.: the icon of his rows of RoleStoryCfgData, and of RoleReliquaryCfgData (roster_story.rows)
 SHAPE = 0.03  # how much another shape a borrowed one may have
@@ -49,6 +58,26 @@ FREE = (
     ("cloth_yx_h211_t2_0002_xl", 0x9bfd5f1eaf2913d9, 632, 1080),
     ("cloth_yx_h211_t3_0001_xl", 0x8e3c6177aab4d07e, 632, 1080),
     ("cloth_yx_h303_t2_0005_xl", 0x69def3e22bf7c517, 632, 1080),
+    # Older copies of pictures of abilities. These are in no table and in no text of the scripts, and no other picture of a size like these has the same
+    # content; their hashes were made from the packs (docs/new-characters.md). NOT checked: layouts
+    ("UI_202a1", 0x60981c8d37b75bdd, 112, 112),
+    ("UI_202a2", 0x9e79728b44488697, 112, 112),
+    ("UI_301a1", 0xdf23043c95c033ca, 112, 112),
+    ("UI_301a2_1", 0x0734ad1042c3574c, 112, 112),
+    ("UI_202s1", 0xe01b63bfa3e57706, 260, 260),
+    ("UI_301s1", 0xd42f1accaf4ef4c0, 260, 260),
+    ("UI_104n1", 0xea93c98fa9028c4b, 80, 80),
+    ("UI_104n2", 0x5f46b810bc6eda1a, 80, 80),
+    ("UI_104n3", 0x25baa6c3cf932ff8, 80, 80),
+    ("UI_104p1", 0x7d54cbb5385515d6, 80, 80),
+    ("UI_202n1", 0x8446558f570e28f8, 80, 80),
+    ("UI_202n2", 0x476e49bdfd5de01e, 80, 80),
+    ("UI_202n3", 0xa056977ccd16504f, 80, 80),
+    ("UI_202p1", 0xee574f32fb0d6815, 80, 80),
+    ("UI_301n1", 0x557a299687fec108, 80, 80),
+    ("UI_301n2", 0xf6334cfc1eb02f85, 80, 80),
+    ("UI_301n3", 0x9f4a1a65038316b9, 80, 80),
+    ("UI_301p1", 0x689dcb7666dd372a, 80, 80),
 )
 
 

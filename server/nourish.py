@@ -10,6 +10,7 @@ import threads
 
 SLOT, LIKE = 90, 221  # kits.PASSIVE_SLOT; Gwynn's passive: whose row and class his are like
 TABLE, LIKE_BAR = "SkillLite/CustomLE/PassiveArgs", 111  # how the client shows the bar of each character; that of Antonio is there
+SIGNS = "SkillLite/BuffInfo"
 BY_THE_AIM, OFF, ON = 16, "switch_heal", "switch_damage"  # CrossHairPrgType.Skill_519: two dots beside the crosshair, and which of them is chosen
 ACTIVE, RESTLESS = 1 / 3, 2 / 3  # of the bar
 SHOWS_RESTLESS, SHOWS_WILD = 3379, 3380  # rows of BuffInfo that the client still has for these two, with a picture each
@@ -35,6 +36,12 @@ def row(n, bar):
     return LIKE_BAR, n, {"PassivePrgID": n, "icon": bar["icon"], "slotID": SLOT, "progressSegmentRatio": (34.0, 33.0, 33.0)}
 
 
+def signs(drawn):
+    """Of the client's BuffInfo: the two notices with pictures of his own (hotfix.notice_picture). drawn: {kind: picture} (roster_pictures.SKILLS). Their own rows
+    change: nothing else in the game has them, and the client shows nothing for a row with a new number. With two characters like him the pictures are those of the last one."""
+    return [(like, like, {"BuffIcon": drawn[kind]}) for like, kind in ((SHOWS_RESTLESS, "restless"), (SHOWS_WILD, "wild")) if kind in drawn]
+
+
 class Fed:
     """Goes before roster_kit.Made."""
     def begin(self):
@@ -45,6 +52,7 @@ class Fed:
         self.own_energies = {self.own: (SLOT, 0.0)}
         self.amounts = {self.own: 0.0}
         self.wild, self.swarm = False, None  # out of control; (rule, skill) while the ability is on
+        self.drawn_on = roster.pictures().get(self.traits.owner, {}).get("secondon")
         self.looked, self.aim = self.now, [None, None, 0.0]  # [since when the client knows it, what it shows, when it is told again]
 
     @property
@@ -95,6 +103,10 @@ class Fed:
         if self.wild or self.share_of >= RESTLESS:
             found[me, SHOWS_WILD if self.wild else SHOWS_RESTLESS] = 1, math.inf, 1
         return found
+
+    def pictures(self):
+        """While his ability is on its button has another one."""
+        return {**super().pictures(), **({self.swarm[1]: self.drawn_on} if self.swarm and self.drawn_on else {})}
 
     def silence(self):
         import hotfix

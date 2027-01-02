@@ -1429,6 +1429,14 @@ def fed_skill(table, number, shown):
                     ("LOAD_NAME", "meta"), ("LOAD_ATTR", "SkillID2Class"), ("LOAD_CONST", number), ("STORE_SUBSCR", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
 
 
+def notice_picture(table, buff, icon):
+    """Another picture for a notice. The client takes it from the class (BuffLiteUIInfo.LoadBuffClass), not from BuffInfo:
+        SkillMeta.GetBuff(buff).BuffIcon = icon"""
+    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("SkillMeta",)), ("IMPORT_NAME", "Universal.CommonMods.LogicFlow"),
+                    ("IMPORT_FROM", "SkillMeta"), ("STORE_NAME", "meta"), ("POP_TOP", 0),
+                    ("LOAD_CONST", icon), ("LOAD_NAME", "meta"), *call("GetBuff", ("LOAD_CONST", buff)), ("STORE_ATTR", "BuffIcon"), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
 def by_the_aim(what, action=None, **more):
     """One of the small displays beside the crosshair (CrossHairPrgType: 16 is IG_Aim_PrgSkill111, 17 IG_Aim_PrgSuper111, which the client has for Antonio and never
     shows). action: what it is to do, in its own words; None: it goes.
@@ -1479,6 +1487,7 @@ def rows(new, worn=None, words=None):
         ("LOAD_NAME", "CAReleaseUtils"), *call("AfterHotfix", ("LOAD_NAME", name)), ("POP_TOP", 0),
         ("LOAD_NAME", "CommonUtil"), *call("AfterHotfixData"), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
+    bodies.extend(notice_picture(table, key, row["BuffIcon"]) for _, key, row in new.get("SkillLite/BuffInfo", ()) if "BuffIcon" in row)
     bodies.extend(fed_skill(table, key, key // roster.COPY) for _, key, row in new.get("SkillLite/SkillInfo", ()) if key != roster.games(key) == roster.BLANKS["bar"])
     bodies.extend(blank_skill(table, key, row["FireType"], row["buttonEnum"], roster.lands(key), roster.roaming_of(key), row.get("skillTalentType")) if roster.games(key) in roster.BLANKS.values() else
                   moved_skill(table, roster.games(key), key, row["FireType"]) for _, key, row in new.get("SkillLite/SkillInfo", ()) if roster.games(key) not in (key, roster.BLANKS["bar"]))

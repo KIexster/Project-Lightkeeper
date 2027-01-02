@@ -356,24 +356,24 @@ def says(part):
     return name | ({"tipDesc": part["text"], "detailedDesc": part["text"], "TEXT_TOKEN": {}, "ALL_TEXT_TOKEN": {}} if part["text"] else {})
 
 
-def moved(said, relics, skills):
+def moved(said, relics, skills, drawn={}):
     """(what taken() has, the rows of SkillInfo that it needs): an ability of somebody else that the game has on another button than the kit has
-    there gets that button, and a number of its own. Those that take its place now and then stay behind."""
+    there gets that button, and a number of its own. Those that take its place now and then stay behind. drawn: his own pictures (pictures())."""
     made, more, n = taken(said, relics), [], number(said["id"])
     for name, part in said["parts"].items():
         field = roster_kit.PLACES.get(name)
         if "bar" in part:
             own = n * COPY + BLANKS["bar"]
-            more.append((nourish.LIKE, own, {"SkillID": own, "FireType": nourish.SLOT, "maxEnergy": part["bar"]["most"], "useEnergy": 0, "icon": part["bar"]["icon"],
-                                             "IconList": [part["bar"]["icon"]], **says(part)}))
+            more.append((nourish.LIKE, own, {"SkillID": own, "FireType": nourish.SLOT, "maxEnergy": part["bar"]["most"], "useEnergy": 0, "icon": (icon := drawn.get("bar", part["bar"]["icon"])),
+                                             "IconList": [icon], **says(part)}))
         if part.get("blank"):
             usual = relics.get(said["kit"][1:], {}).get(field) or 0
             usual = int((usual if isinstance(usual, list) else [usual])[0])
             if button := skills.get(str(usual)):
-                own = n * COPY + BLANKS[name]
+                own, icon = n * COPY + BLANKS[name], drawn.get(name, part.get("icon"))
                 more.append((usual, own, {"SkillID": own, "FireType": button.get("FireType"), "buttonEnum": button.get("buttonEnum", 0), "bNeedTarget": False,
                                           **({"skillTalentType": button["skillTalentType"]} if button.get("skillTalentType") else {}),
-                                          **({"icon": part["icon"], "IconList": [part["icon"]]} if part.get("icon") else {}),
+                                          **({"icon": icon, "IconList": [icon]} if icon else {}),
                                           **({"cd": part["cooldown"]} if part["cooldown"] else {}), **says(part)}))
                 made[field] = str(own) if name == "super" else [str(own)]
             if roam := part.get("roam"):
@@ -481,7 +481,8 @@ def rows(table):
         n, kit, face, host = number(role), roles.get(said["kit"], {}), roles.get(said["face"], {}), roles.get(HOST, {})
         if not (kit and face and host):
             continue  # without the tables there is nobody
-        others, copies = moved(said, relics, skills)
+        drawn = pictures().get(role, {})
+        others, copies = moved(said, relics, skills, drawn)
         own, new = {**relics.get(said["kit"][1:], {}), **others}, {str(key): row for _, key, row in copies}
         buttons = [(new | skills).get(str((own.get(field) or [None])[0]), {}).get("FireType") for field in ("activeSkill_1", "activeSkill_2")]
         if said["parts"] and buttons[0] is not None and buttons[0] == buttons[1]:
@@ -489,7 +490,8 @@ def rows(table):
             continue
         made["SkillLite/SkillInfo"] += copies
         if bar := said["parts"].get(roster_kit.PASSIVE, {}).get("bar"):
-            made[nourish.TABLE].append(nourish.row(n, bar))
+            made[nourish.TABLE].append(nourish.row(n, {**bar, "icon": drawn.get("bar", bar["icon"])}))
+            made[nourish.SIGNS] += nourish.signs(drawn)
         for field, makes in ("shots", armed), ("roam", roams):
             if field in said["parts"].get("super", {}):
                 for name, more in makes(said, table, new | skills, own).items():
@@ -533,7 +535,7 @@ def rows(table):
     return made
 
 
-NAMES = "SkillLite/SkillInfo", "SkillLiteParamData", "RoleData", "RoleFragmentData", "ReliquaryData", "RoleReliquaryCfgData", "ItemData", "WeaponData", "FixPerkData", "BaseModel", FORM_TABLE, nourish.TABLE, *roster_story.TABLES, *(CAMERAS + name for name in ("CameraLocationData", "CameraSwitchData", "CameraMoverData"))
+NAMES = "SkillLite/SkillInfo", "SkillLiteParamData", "RoleData", "RoleFragmentData", "ReliquaryData", "RoleReliquaryCfgData", "ItemData", "WeaponData", "FixPerkData", "BaseModel", FORM_TABLE, nourish.TABLE, nourish.SIGNS, *roster_story.TABLES, *(CAMERAS + name for name in ("CameraLocationData", "CameraSwitchData", "CameraMoverData"))
 
 
 @functools.lru_cache(None)

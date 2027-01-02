@@ -114,7 +114,7 @@ class StoryTests(unittest.TestCase):
             (_, _, page), = roster.for_client(gate.TABLES)["RoleStoryCtrlData"]
         self.assertEqual(page["diaryRoleIcon"], "free_c")
         self.assertFalse({"diaryRoleSign", "profileWeaponIcon", "profileRoleIcon"} & page.keys())
-        self.assertEqual({*roster_pictures.STORY}, {kind for kind, (fields, _) in roster_pictures.KINDS.items() if not fields})
+        self.assertEqual({*roster_pictures.STORY, *roster_pictures.SKILLS}, {kind for kind, (fields, _) in roster_pictures.KINDS.items() if not fields})
 
     def test_behind_him(self):
         """The sign of his own element and the places of another character, and his own pictures on the pages of his files."""

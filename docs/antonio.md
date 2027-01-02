@@ -127,6 +127,11 @@ His scripts in the client still say what both did, and it still has the HUD that
 - Two small displays beside the crosshair, `IG_Aim_PrgSkill111` and `IG_Aim_PrgSuper111`, which are `CrossHairPrgType` 16 and 17. The first has two dots, a pale and a violet one, and an arrow
   over that of them which is chosen (`switch_heal`, `switch_damage`). The second is for the Super 520 and is not used here.
 - No picture is his: the icon of `Skill2705` is `102a1`, that of Ikora, and the one of his bar `103a2`, that of Gwynn.
+- So the seven on his buttons, his bar and its two notices are the player's own drawings (`first`, `second`, `secondon`, `super`, `bar`, `restless`, `wild` in
+  new-characters.md; they stay in the folder of the character). The button of Nanotech Creation has another one while it is on (`Fed.pictures`, with `Kit.repaint`).
+- The client takes the picture of a notice from its class, `BuffIcon` of `SkillMeta.GetBuff(3379)` and `(3380)`, not from BuffInfo: a changed row did nothing, and a
+  new row with a number of its own showed nothing at all. `hotfix.notice_picture` changes the class. Their green ground is that of the client for every good state.
+  Seen in the game on 2027-01-02: all seven, on and off, and both notices.
 
 **What is made of it:**
 
@@ -276,7 +281,6 @@ the view that he had before came back.
 ## Open
 
 - His Super 520 with 584 as it was meant, with the display `IG_Aim_PrgSuper111`, and his talents.
-- Pictures of his own for his abilities.
 - The client asks for voice lines of his own (`char_antonio_combat_super_0060`). Whether its packs have any has not been looked at.
 - His effects (Void and SIVA), pictures of his own and a switch in the launcher.
 - The film of the most valuable player and the results screen.

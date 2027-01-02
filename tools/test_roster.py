@@ -298,6 +298,10 @@ class RosterTests(unittest.TestCase):
             for body in hotfix.by_the_aim(16, "switch_heal") + hotfix.by_the_aim(16):
                 exec(marshal.loads(body), {"__builtins__": __builtins__})
             self.assertEqual(shown, [{"prgType": 16, "action": "switch_heal"}, {"prgType": 16}])
+            notice = type("Buff3379", (), {"BuffIcon": "118"})
+            modules["Universal.CommonMods.LogicFlow"].SkillMeta.GetBuff = {3379: notice}.get
+            exec(marshal.loads(hotfix.notice_picture(table, 3379, "his")), {"__builtins__": __builtins__})
+            self.assertEqual(notice.BuffIcon, "his")
 
     def test_blast_visual_scale(self):
         rule = {"when": "cast", "do": "blast", "damage": 900, "radius": 7, "look": "test"}
@@ -1075,6 +1079,27 @@ class RosterTests(unittest.TestCase):
             self.assertEqual(roles["h901"]["roleIcon"], "free_a")
             self.assertEqual(roster.small_pictures(), {"free_a_xs": "free_a"})
             self.assertEqual([line.split(":")[0] for line in self.said], ["characters/h902", "characters/h903"])
+
+    def test_skill_pictures(self):
+        """His own pictures on the buttons, the bar and its notices; without them those of the game."""
+        names = {"first": "a", "second": "b", "secondon": "c", "super": "d", "bar": "e", "restless": "f", "wild": "g"}
+        self.assertEqual(names.keys(), {*roster_pictures.SKILLS})
+        parts = {"passive": roster.ability({"bar": {}}, "passive", "h103"),
+                 "second": roster.ability({"blank": True, "icon": "102a1", "rules": [{"when": "cast", "do": "swarm", "damage": 40}]}, "second", "h103")}
+        said, relics, skills = {"id": "h901", "kit": "h103", "parts": parts}, {"103": {"activeSkill_2": ["218"]}}, {"218": {"FireType": 51, "buttonEnum": 9}}
+        for drawn, icons in (names, ["e", "b"]), ({}, ["118", "102a1"]):
+            self.assertEqual([(row["icon"], row["IconList"]) for _, _, row in roster.moved(said, relics, skills, drawn)[1]], [(icon, [icon]) for icon in icons])
+        self.assertEqual(nourish.signs(names), [(3379, 3379, {"BuffIcon": "f"}), (3380, 3380, {"BuffIcon": "g"})])
+        self.assertEqual(nourish.signs({}), [])
+        self.assertEqual(roster_pictures.looks(names) | roster_pictures.story(names), {})  # nothing in the menus
+        session = types.SimpleNamespace(characters=types.SimpleNamespace(role="h901"), avatar_id=b"P", guids=set(), combat=None)
+        for drawn, on in (names, {9019002: "c"}), ({}, {}):
+            with mock.patch.object(roster, "pictures", lambda: {"h901": drawn}):
+                traits = types.SimpleNamespace(session=session, role="h103", owner="h901", until={}, scenery=None, always=lambda monster: 0)
+                kit = traits.kit = roster_kit.of(traits, parts)
+            self.assertEqual(kit.pictures(), {})
+            kit.wild, kit.swarm = True, ({}, 9019002)
+            self.assertEqual(([*kit.notices()], kit.pictures()), ([(b"P", nourish.SHOWS_WILD)], on))
 
     def test_places(self):
         """The list of borrowed pictures has nothing twice and nothing of Osiris', and every kind is spelled as roster.LOOKS has it."""

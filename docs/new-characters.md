@@ -54,7 +54,22 @@ Without any, the menus show those of `face`. For pictures of its own, put PNG fi
 | `page.png` | 1260x544 | behind the text of his files, faint, with edges that fade away. Without it there are Guardians of the game |
 | `relicpage.png` | 1260x544 | the same behind the texts of his relic |
 
-`body.png` has been seen on no screen so far. There are 7 places for heads and 9 for bodies and the last four together, and none yet for the others:
+And for the screen during play, white on a transparent background (the colour comes from the button behind them):
+
+| File | Size | Where |
+|---|---|---|
+| `first.png`, `second.png` | 112x112 | the buttons of his two abilities |
+| `secondon.png` | 112x112 | that of the second one while it is on (`swarm`) |
+| `super.png` | 260x260 | the button of his Super, which stands on a corner: 20 pixels from its edges are enough |
+| `bar.png` | 80x80 | beside the bar of his passive (`bar`) |
+| `restless.png`, `wild.png` | 76x76 | the notices of that bar at two thirds and when it is full |
+
+Those of the abilities need `"blank": true`, and go before the `icon` in `character.json`. Their places are older copies of pictures of abilities of the
+game (`UI_202a1` and others). They were found without opening the game: each picture of a fitting size in the packs, without those whose name is in a table or a
+text of the scripts, or whose content is there twice. The hash in `title_logo.c` is over the first level as the packs have it; for `role_h1002` it
+gives the one that was read from the running game before.
+
+`body.png` has been seen on no screen so far. There are 7 places for heads and 9 for bodies and the last four of the first table together, and none yet for the others:
 leave those out. Larger ones of the same shape are fine. It writes `pictures.dat` for the loader and `pictures.json` for the server. The client only finds a picture by a
 name of its own, so these borrow the names of pictures that nothing in the game shows any more (`server/roster_pictures.py`), as those of Osiris do
 (`osiris.md`), with the same limits: a GPU without ASTC and a copy of the game with BC7 textures. `--sizes` says how many places are left.

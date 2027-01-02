@@ -278,6 +278,18 @@ class Robot:
         acts, dice, me = lead.acts, self.dice, session
         if acts.gun:
             self.uses(acts.gun.eid)
+            balls = getattr(acts.gun, "balls", ())
+            if any(ball.own and ball.holder is me for ball in balls):  # to the loader with it, or he lets go of it on his way
+                self.uses(acts.gun.loader, 0.3)
+                if dice.random() < 0.01:
+                    self.says("cs_InteractAvatar__ExitTransform")
+                if not acts.gun.loaded:
+                    return acts.gun.spot
+            for ball in balls:
+                if not ball.own:
+                    self.uses(ball.eid, 0.3)
+                    if dice.random() < 0.5:
+                        return ball.spot
             if acts.gun.holder is me and acts.gun.own and dice.random() < 0.1:
                 self.says("cs_OnHitGP2SpaceShip", about=acts.gun.eid)
         if acts.simulation and any(eye.own and eye.holder is me for eye in acts.simulation.eyes) and dice.random() < 0.5:

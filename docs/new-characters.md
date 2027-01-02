@@ -288,7 +288,7 @@ more in the map of the blast, and the end in its timeline at 3 seconds and not a
   person. Without them it begins at the right hand of the game's body, which a clip of ours does not move, and in first person that is so near to the eye that it fills the picture.
   `cs_ChangePerspective` in `server/others.py` hears which view he has.
 - `"look": "nanites"` is no effect of the game: the loader draws that thread from both hands of his own body (docs/antonio.md, "Threads of our own"). It needs `swarm.txt`, and has no use for
-  `hand` and `eye`. Only the player sees it.
+  `hand` and `eye`. Only the player sees it. With it, `mark` (seconds, 0) lets each enemy who has a thread at the end burst and keep nanites around him; that hurts nobody.
 
 ## The parts
 

@@ -97,7 +97,10 @@ know where a clip of ours has his hands. Now the one rule that is left has `"loo
 - In first person the game draws the arms before the world, which would paint over light that leaves no depth. So the threads wait for the end of that pass (`own_body_pass_ends`, called from
   vkCmdEndRenderPass and vkCmdNextSubpass in `vk_follow.c`) with the bones and the camera of the body that was drawn.
 - `thread 260` in `swarm.txt`: how many nanites each thread has, at most 2000; 0: no threads. Colours, `size`, `bright` and `share` are those of the swarm.
-- Other players do not see them: the client gets no effect for them.
+- When the time is over, each enemy who still has a thread gets a burst, just as his threads come loose, and is marked for 6 seconds (`mark`): most of the nanites that were blown away
+  come back and fly in swarms on three tilted rings around him, the rest where they like, with a little of the Void. They follow him, and fly away when he falls or the time is over.
+  It is only to be seen: no damage, and nothing for allies. `marks` in `own_body.vert` has all of it; `mark 420` in `swarm.txt` is how many nanites each has (0: none, and no burst).
+- Other players do not see threads or marks: the client gets no effect for them.
 
 ## Standing still in the Super, and his hands
 

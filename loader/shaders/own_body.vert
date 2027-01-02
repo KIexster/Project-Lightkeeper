@@ -219,6 +219,107 @@ vec3 strand(float s, float k, float t) {  // k: which one; they begin in one poi
     float angle = k * 2.3999632 + 6.5 * s * (mod(k, 2.) < .5 ? 1. : -1.) + 1.9 * t + .8 * sin(5. * s - 2.3 * t + k);
     return middle_of(s) + (g_side * cos(angle) + g_up * sin(angle)) * r + g_up * open * .03 * sin(9. * s + 3.1 * t + 1.7 * k);
 }
+// ---- who is marked: a burst when his thread comes loose, and nanites that stay around him (all Ours) ----
+// The rows are as for the threads: row 246 on has where his chest is, 249 the seconds since the burst, 250 how much of the mark is gone.
+// Three rings are tilted around him. Most nanites fly on them, in swarms with a tail, and the rest where they like.
+vec3 ring(int k, float angle, float wide) {
+    float tilt = k == 0 ? .30 : k == 1 ? -.55 : .95, around = float(k) * 2.1;
+    vec3 u = vec3(cos(around), 0, sin(around)), v = vec3(-sin(around) * cos(tilt), sin(tilt), cos(around) * cos(tilt));
+    return (u * cos(angle) + v * sin(angle)) * wide;
+}
+vec3 flies(float h, float g, float d, float e, float t, float age) {  // where a nanite is from his chest
+    int k = int(d * 2.999);
+    float way = k == 1 ? -1. : 1.;
+    vec3 blown = normalize(vec3(h, g, e) - .5 + 1e-4) * (.5 + 1.1 * g) * (1. - exp(-7. * age)), his;
+    if (h < .72) {
+        float tail = e * e * 1.5, swarm_ = floor(g * 2.) * 3.14159265;
+        his = ring(k, way * (3.4 * t + swarm_ - tail), .72 + .05 * sin(5. * t + 9. * g) + .10 * (fract(g * 37.) - .5) * (.4 + tail)) + vec3(0, .08 * (fract(g * 91.) - .5) - .1, 0);
+    } else {
+        float turn = 6.2831853 * g + (e < .5 ? 1. : -1.) * (1.2 + 2. * e) * t;
+        his = vec3(cos(turn), 0, sin(turn)) * (.45 + .2 * sin(2.3 * t + 17. * g)) + vec3(0, .85 * sin(1.1 * t * (.6 + e) + 31. * d) - .1, 0);
+    }
+    return mix(blown, his, smoothstep(.22, .95, age + .25 * (e - .5)));
+}
+void marks(int a) {
+    const vec3 tip[4] = vec3[4](vec3(0, 0, 1.25), vec3(.5, 0, -.6), vec3(-.3, .42, -.6), vec3(-.3, -.42, -.6));
+    const int side[12] = int[12](0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2);
+    int who = int(bone.x);
+    vec4 end = rows[a + 246 + who];
+    gl_Position = vec4(0, 0, -1, 1);  // not there
+    o_uv = vec2(0); o_normal = vec3(0, 0, 1); o_eye = vec3(0);
+    if (end.w < .5) return;
+    float t = rows[a + 240].x, age = rows[a + 249][who], gone = rows[a + 250][who], id = uv.x, key = id + 1409. * float(who) + 51001.;
+    float h = chance(key + 1.), g = chance(key + 9001.), d = chance(key + 17003.), e = chance(key + 26007.), bright = rows[a + 241].w;
+    vec3 eye = rows[a + 7].xyz, chest = end.xyz;
+    t += 2. * float(who);
+    float stays = 1. - smoothstep(0., 1., gone), fire = exp(-6. * age);
+    if ((picture & 262144u) == 0u) {
+        vec3 p = flies(h, g, d, e, t, age) * (1. + .9 * gone * gone) + vec3(0, .7 * gone * gone, 0);
+        vec3 next = flies(h, g, d, e, t + .02, age + .02) * (1. + .9 * gone * gone) + vec3(0, .7 * gone * gone, 0);
+        vec3 z = normalize(next - p + 1e-5), x = normalize(cross(vec3(0, 1, 0), z) + 1e-5), y;
+        float spin = (3. + 6. * e) * t + 40. * h;
+        p += chest;
+        y = cross(z, x); x = x * cos(spin) + y * sin(spin); y = cross(z, x);
+        float size = rows[a + 241].z * (.9 + 1.1 * g * g) * smoothstep(0., .05, age) * stays * smoothstep(.3, .9, length(eye - p));
+        size = max(size, .0028 * length(eye - p) * smoothstep(0., .05, age) * stays);  // or nobody would see them from afar
+        float wave = pow(.5 + .5 * sin(4. * t + 6.2831853 * d), 4.);
+        int corner = int(uv.y), k = corner % 3, n = corner / 3 * 3;
+        vec3 q = tip[side[corner]] * vec3(.5, .4, 1.5) * size, n_ = cross(tip[side[n + 1]] - tip[side[n]], tip[side[n + 2]] - tip[side[n]]);
+        vec3 w = p + x * q.x + y * q.y + z * q.z;
+        gl_Position = to_screen(a, w);
+        o_normal = normalize(x * n_.x + y * n_.y + z * n_.z);
+        o_eye = eye - w;
+        o_uv = vec2(clamp((fract(g * 53.) > .45 ? 1. : .15) + .5 * wave + 1.1 * fire, 0., 1.4) * bright, chance(key + 33013.) < rows[a + 243].w ? 1. : 0.);
+        o_whole = vec4(k == 0, k == 1, k == 2, e);
+        return;
+    }
+    if (at.z > .5) {  // a ribbon: 0 and 1 the wave of the burst, 2 to 7 the light behind the two swarms of each ring, the rest sparks that fly out of it
+        float s = at.x, there, much, violet = 1., thick;
+        vec3 p, along;
+        if (id < 7.5 && id > 1.5) {
+            int k = (int(id) - 2) % 3;
+            float way = k == 1 ? -1. : 1., angle = way * (3.4 * t - 2.2 * s + 3.14159265 * step(4.5, id));
+            p = chest + ring(k, angle, .72 + .05 * sin(5. * t)) * (1. + .9 * gone * gone) - vec3(0, .1, 0); along = (ring(k, angle - .05, .72) - ring(k, angle + .05, .72)) * way;  // the way that s goes, or its back is to the eye
+            there = smoothstep(.55, 1.1, age) * stays * pow(1. - s, 1.6) * smoothstep(0., .04, s); much = 2.3; thick = .022 * (1. - .7 * s); violet = k == 1 ? 1. : 0.;
+        } else if (id < 1.5) {
+            float angle = 6.2831853 * s, wide = (id < .5 ? 1.45 : 1.05) * (1. - exp(-6.5 * age));
+            vec3 u = id < .5 ? vec3(1, 0, 0) : normalize(cross(vec3(0, 1, 0), eye - chest)), v = id < .5 ? vec3(0, 0, 1) : normalize(cross(eye - chest, u));
+            p = chest + (u * cos(angle) + v * sin(angle)) * wide * (1. + .03 * sin(9. * angle + 7. * g)); along = v * cos(angle) - u * sin(angle);
+            there = smoothstep(0., .03, age) * (1. - smoothstep(.15, .6, age)); much = 2.; thick = .06 * (1. - .6 * smoothstep(0., .45, age)); violet = id < .5 ? 1. : 0.;
+        } else {
+            vec3 out_ = normalize(vec3(h, .25 + .75 * g, e) - .5 + 1e-4);
+            float far_ = (.6 + .9 * d) * (1. - exp(-8. * age)), tail = far_ * (1. - exp(-8. * max(0., age - .07)) * .85 - .15 * exp(-3. * age));
+            p = chest + out_ * mix(far_, min(tail, far_), s) - vec3(0, 1.2 * age * age, 0); along = -out_;
+            there = smoothstep(0., .03, age) * (1. - smoothstep(.2, .65, age)) * (1. - s); much = 2.2; thick = .02; violet = fract(id * .5) < .25 ? 1. : 0.;
+        }
+        vec3 look_ = eye - p;
+        float away = length(look_);
+        vec3 w = p + normalize(cross(along, look_) + 1e-6) * at.y * max(thick, .0022 * away);
+        gl_Position = to_screen(a, w);
+        o_normal = look_ / max(away, .001); o_eye = eye - w; o_uv = vec2(at.y, 0);
+        o_whole = vec4(much, violet, 31. * h, .25);
+        o_piece = vec4(there * smoothstep(.4, 1., away) * bright, t, 0, 0);
+        return;
+    }
+    bool core = id < 2., blast = !core && id < 16., head = !core && !blast && id < 22.;  // the fire in the middle, the smoke of the burst, a light in each swarm, and the Void that stays
+    vec3 out_ = normalize(vec3(h, g, e) - .5 + 1e-4), f = normalize(eye - chest), p;
+    float wide, there, much = .5;
+    if (core) { p = chest + f * .25; wide = (.2 + .65 * (1. - exp(-9. * age))) * (id < .5 ? 1. : .6); there = smoothstep(0., .03, age) * (1. - smoothstep(.08, .4, age)); much = 1.5; }
+    else if (blast) { p = chest + out_ * (.15 + .65 * (1. - exp(-5. * age)) * (.5 + .5 * d)) + vec3(0, .25 * age, 0); wide = .16 + .34 * (1. - exp(-4. * age)); there = smoothstep(0., .05, age) * (1. - smoothstep(.25, 1.1, age)); much = 1.2; }
+    else if (head) {
+        int k = (int(id) - 16) % 3;
+        p = chest + ring(k, (k == 1 ? -1. : 1.) * (3.4 * t + 3.14159265 * step(18.5, id) - .12), .72 + .05 * sin(5. * t)) * (1. + .9 * gone * gone) - vec3(0, .1, 0);
+        wide = .15 + .03 * sin(13. * t + id); there = smoothstep(.55, 1.1, age) * stays; much = .9;
+    } else { float turn = 6.2831853 * g + .9 * t; p = chest + vec3(cos(turn) * .4, 1.5 * fract(h + .18 * t) - .95, sin(turn) * .4); wide = .18 + .12 * e; there = smoothstep(.5, 1.2, age) * stays * sin(3.14159265 * fract(h + .18 * t)) * .9; }
+    vec3 r = normalize(cross(vec3(0, 1, 0), f)), top = cross(f, r);
+    float turned = 6.2831853 * g + (e - .5) * 2. * t;
+    vec2 c = mat2(cos(turned), sin(turned), -sin(turned), cos(turned)) * at.xy * wide;
+    vec3 w = p + r * c.x + top * c.y;
+    gl_Position = to_screen(a, w);
+    o_normal = f; o_eye = eye - w; o_uv = at.xy;
+    o_whole = vec4(much, core && id > .5 || head && (int(id) - 16) % 3 != 1 ? 0. : 1., 31. * h, core || head ? 0. : 1.);
+    o_piece = vec4(there * smoothstep(.5, 1.6, length(eye - p)) * bright, t, 0, 0);
+}
 void threads(int a) {
     const vec3 tip[4] = vec3[4](vec3(0, 0, 1.25), vec3(.5, 0, -.6), vec3(-.3, .42, -.6), vec3(-.3, -.42, -.6));
     const int side[12] = int[12](0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2);
@@ -299,7 +400,7 @@ void main() {
     o_lamp = vec4(rows[a + 7].xyz - to_world(a, lamp.xyz), lamp.w * (1. - smoothstep(7.05, 8.21, time)));
     if ((picture & 2048u) != 0u) { crystal(a, lamp, time); return; }
     o_whole = o_piece = vec4(0);
-    if ((picture & 1048576u) != 0u) { threads(a); return; }
+    if ((picture & 1048576u) != 0u) { if (rows[a + 240].y > .5) marks(a); else threads(a); return; }
     if ((picture & 524288u) != 0u) { on_him(a); return; }
     if ((picture & 393216u) != 0u) { nanite(a); return; }
     vec4 x = vec4(0), y = x, z = x;

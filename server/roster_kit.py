@@ -37,7 +37,7 @@ DO = {
     # field, shares: for who is in it, and so many seconds longer once he has left it
     "throw": {"damage": DAMAGE, "speed": (5.0, 100.0, 30.0), "range": (2.0, 60.0, 25.0), "width": (0.2, 5.0, 1.5), "delay": (0.0, 2.0, 0.2)},
     # after so many seconds something flies out of his hand, to the first one on the line that he looks along, or as far as it goes. The rules for "hit" follow
-    "thread": {"damage": HEALTH, "heal": HEALTH, "seconds": SECONDS, "every": (0.2, 5.0, 0.3), "range": (2.0, 60.0, 25.0), "angle": (5.0, 180.0, 60.0),
+    "thread": {"mark": (0.0, 30.0, 0.0), "damage": HEALTH, "heal": HEALTH, "seconds": SECONDS, "every": (0.2, 5.0, 0.3), "range": (2.0, 60.0, 25.0), "angle": (5.0, 180.0, 60.0),
                "most": (1.0, 8.0, 3.0), "repair": (1.0, 30.0, 5.0), "stacks": (1.0, 10.0, 5.0)},
     # "look" joins his right hand to whoever is in front of him, enemies and allies apart (most of each, angle: the whole cone), and again and again something goes
     # along it: damage for an enemy; for an ally one more "stack" of healing each second, for "repair" seconds from the last one.
@@ -83,6 +83,8 @@ def check(rules, name, moments=WHEN):
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not least <= value <= most:
                 raise ValueError(f"{where}: {field} has to be a number from {least:g} to {most:g}")
             done[field] = float(value)
+        if done.get("mark") and done["look"] != threads.NANITES:
+            raise ValueError(f"{where}: mark needs \"look\": \"{threads.NANITES}\"")
         made.append(done)
     return made
 
@@ -367,6 +369,10 @@ class Made:
 
         def pulse():
             if gone() or self.now >= until - 0.01:
+                if rule["mark"] and not gone():
+                    for enemy in [enemy for enemy in self.foes() if enemy.eid in tied]:
+                        threads.mark(self.session, enemy.eid, lambda enemy=enemy: enemy.pos if self.session.spaceno == space and
+                                     any(one.eid == enemy.eid for one in self.foes()) else None, rule["mark"])
                 untie()
                 return
             enemies = self.cone(rule, [(enemy.eid, enemy.pos) for enemy in self.foes()])

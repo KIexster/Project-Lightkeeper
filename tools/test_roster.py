@@ -424,7 +424,7 @@ class RosterTests(unittest.TestCase):
         done, links, places, clock = [], [], [], [100.0]
         rule = {"when": "cast", "do": "thread", "seconds": 3, "damage": 60, "heal": 10, "look": "line", "most": 2}
         said = roster.check({**GOOD, "kit": {"like": "h103", "first": {"blank": True, "rules": [rule]}}}, "h901")
-        for wrong in {"when": "hit"}, {"angle": 200}, {"most": 0}, {"hand": 1}, {"hand": [1, 2]}, {"eye": [0, 0, 9]}, {"eye": [0, "1", 1]}:
+        for wrong in {"when": "hit"}, {"angle": 200}, {"most": 0}, {"hand": 1}, {"hand": [1, 2]}, {"eye": [0, 0, 9]}, {"eye": [0, "1", 1]}, {"mark": 6}:
             with self.assertRaises(ValueError):
                 roster.check({**GOOD, "kit": {"like": "h103", "first": {"rules": [{**rule, **wrong}]}}}, "h901")
         spots = {b"A": (0.0, 0.0, 12.0), b"B": (1.0, 0.0, 6.0), b"C": (0.0, 0.0, -3.0), b"D": (0.0, 0.0, 30.0), b"E": (9.0, 0.0, 3.0), b"F": (0.0, 0.0, 20.0)}
@@ -498,15 +498,34 @@ class RosterTests(unittest.TestCase):
             with mock.patch.object(threads, "time", types.SimpleNamespace(monotonic=lambda: clock[0])):
                 his.do_thread({**his.rules["activeSkill_1"][0], "look": threads.NANITES}, (0.0, 0.0, 0.0), 11, (11, 7))
                 role, *lines = threads.now(me.session).split("\n")
-                self.assertEqual((role, sorted(line.split(" ", 1)[1] for line in lines)), ("h901", ["0.00 1.10 12.00", "0.00 1.10 20.00"]))
+                self.assertEqual((role, sorted(line.split(" ", 1)[1] for line in lines)), ("h901", ["0.00 1.10 12.00 0", "0.00 1.10 20.00 0"]))
                 del spots[b"A"]
                 after(1)
-                self.assertEqual([line.split(" ", 1)[1] for line in threads.now(me.session).split("\n")[1:]], ["0.00 1.10 20.00"])
+                self.assertEqual([line.split(" ", 1)[1] for line in threads.now(me.session).split("\n")[1:]], ["0.00 1.10 20.00 0"])
                 after(4)
                 self.assertEqual(threads.now(me.session), "h901")
                 threads.tie(me.session, "left", b"F", lambda: (1.0, 2.0, 3.0), 1)  # nobody takes it away: it goes by itself
                 clock[0] += 2
                 self.assertEqual((threads.now(me.session), threads.now(None)), ("h901", ""))
+                # marked at the end: a while, but not longer than he is there
+                spots[b"A"] = (0.0, 0.0, 12.0)
+                his.do_thread({**his.rules["activeSkill_1"][0], "look": threads.NANITES, "mark": 6.0}, (0.0, 0.0, 0.0), 11, (11, 7))
+                self.assertEqual([line[-1] for line in threads.now(me.session).split("\n")[1:]], ["0", "0"])
+                after(3.2)
+                self.assertEqual(sorted(line.split(" ", 1)[1] for line in threads.now(me.session).split("\n")[1:]), ["0.00 1.10 12.00 1", "0.00 1.10 20.00 1"])
+                del spots[b"A"]
+                self.assertEqual([line.split(" ", 1)[1] for line in threads.now(me.session).split("\n")[1:]], ["0.00 1.10 20.00 1"])
+                me.session.spaceno = 2
+                self.assertEqual(threads.now(me.session), "h901")
+                me.session.spaceno = 1
+                threads.mark(me.session, b"F", lambda: (1.0, 2.0, 3.0), 6)
+                after(6.2)
+                self.assertEqual(threads.now(me.session), "h901")
+                # who falls himself marks nobody
+                his.do_thread({**his.rules["activeSkill_1"][0], "look": threads.NANITES, "mark": 6.0}, (0.0, 0.0, 0.0), 11, (11, 7))
+                me.session.combat.dead = True
+                after(4)
+                self.assertEqual(threads.now(me.session), "h901")
             self.assertEqual(links, [])
 
     def test_other_button(self):

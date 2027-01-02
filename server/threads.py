@@ -9,6 +9,7 @@ CHEST = 1.1  # metres from the feet: where a thread ends. Ours
 MOST = 3  # as many at once as the loader draws
 NANITES = "nanites"  # as the look of a rule
 tied = {}  # avatar_id -> {(key, whom): (number, where, until)}
+marked = {}  # avatar_id -> {whom: the same}: who keeps nanites around him after his thread
 _number = 0  # of each thread
 _said = 0, ""  # the last thing that was told to the loader, and its number
 
@@ -20,22 +21,34 @@ def tie(session, key, whom, where, seconds):
     tied.setdefault(session.avatar_id, {})[key, whom] = _number, where, time.monotonic() + seconds + 0.5
 
 
+def mark(session, whom, where, seconds):
+    """A burst at whom, and nanites that stay around him. where: as for tie; None as soon as he is no more."""
+    global _number
+    _number = _number % 99999999 + 1
+    his = marked.setdefault(session.avatar_id, {})
+    his.pop(whom, None)  # the last marks go first if there are too many
+    his[whom] = _number, where, time.monotonic() + seconds
+
+
 def untie(session, key, whom):
     tied.get(session.avatar_id, {}).pop((key, whom), None)
 
 
 def now(session):
-    """"h111", and for each thread a line: its number and where it ends."""
+    """"h111", and for each thread a line: its number, where it ends, and 0. The same with 1 for each mark."""
     if session is None:
         return ""
     lines = []
-    for one, (number, where, until) in list(tied.get(session.avatar_id, {}).items()):
-        at = where()
-        if time.monotonic() > until:
-            del tied[session.avatar_id][one]
-        elif at and all(math.isfinite(value) for value in at):
-            lines.append(f"{number} {at[0]:.2f} {at[1] + CHEST:.2f} {at[2]:.2f}")
-    return "\n".join([session.characters.role, *lines[:MOST]])
+    for kind, all_of in enumerate((tied, marked)):
+        his, some = all_of.get(session.avatar_id, {}), []
+        for one, (number, where, until) in list(his.items()):
+            at = where()
+            if time.monotonic() > until or kind and not at:
+                del his[one]
+            elif at and all(math.isfinite(value) for value in at):
+                some.append(f"{number} {at[0]:.2f} {at[1] + CHEST:.2f} {at[2]:.2f} {kind}")
+        lines += some[-MOST:] if kind else some[:MOST]
+    return "\n".join([session.characters.role, *lines])
 
 
 async def who_plays(was, wait=5):

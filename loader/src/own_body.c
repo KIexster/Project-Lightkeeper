@@ -56,7 +56,7 @@ static buffer g_actors;
 static VkShaderModule g_vert, g_frag;
 static VkDescriptorSetLayout g_set_layout;
 // The bodies that the player has: that of Osiris, and one for each of the new characters who has any (docs/new-characters.md). A body is read when
-// it is first wanted, and stays. Indices: all, then those of the arms, then the solid ones again from both sides. In each what is only light comes
+// it is first wanted, and stays. Indices: all, then those of the arms, then the solid ones again from both sides, then the whole arms. In each what is only light comes
 // last, and before it, in the first and the third, the pieces of the helmet. In the first his sword is after all that
 enum { BODIES = 9, NAME = 4 };  // Osiris and roster.MOST of the server
 typedef struct {
@@ -64,7 +64,7 @@ typedef struct {
     bool osiris;  // the light, the feathers and the crystal of the character screen are his alone
     volatile LONG ready;
     buffer mesh, pictures, held;  // held: what he has in his hand on the character screen
-    uint32_t vertices, indices, bare, solid, over, sword, arms, arms_over;
+    uint32_t vertices, indices, bare, solid, over, sword, arms, arms_over, whole, whole_over;  // whole: the arms with the upper arms
     VkDeviceSize at_indices, at_streams[STREAMS], at_far, at_shade;
     VkDescriptorSet set;
     float (*idle)[BONES][12];
@@ -235,10 +235,12 @@ static bool sound(const header *h, const vertex *v, const uint32_t *index) {  //
     for (uint32_t k = 0; k < h->indices; k++) if (index[k] >= h->vertices) return false;
     return true;
 }
-static bool of_arm(const vertex *v) {  // most of its weight is below the elbow: the upper arm would be right in front of the eye
-    static const uint8_t more[] = { 61, 57 };
+// Most of its weight is below the elbow: with a gun the upper arm would be right in front of the eye. whole: also above it, for a clip of ours with bare hands
+// (NEAR_BARE), which stretches the arms: without it their cut ends and the inside of the sleeves are in the picture
+static bool of_arm(const vertex *v, bool whole) {
+    static const uint8_t more[] = { 61, 57 }, upper[] = { 49, 22 };
     int sum = 0;
-    for (int j = 0; j < 4; j++) sum += v->weight[j] * (memchr(g_hand, v->bone[j], sizeof g_hand) || memchr(more, v->bone[j], sizeof more));
+    for (int j = 0; j < 4; j++) sum += v->weight[j] * (memchr(g_hand, v->bone[j], sizeof g_hand) || memchr(more, v->bone[j], sizeof more) || (whole && memchr(upper, v->bone[j], sizeof upper)));
     return sum > 127;
 }
 static void smaller(uint32_t *to) {  // each level from the one before
@@ -257,24 +259,27 @@ static bool place(own_body *m, const header *h, const vertex *v, const uint32_t 
     const VkDeviceSize n = h->vertices, i = (VkDeviceSize)h->indices * 4;
     m->vertices = h->vertices; m->indices = h->indices;
     m->at_indices = n * sizeof *v;
-    VkDeviceSize at = m->at_indices + i * 4;
+    VkDeviceSize at = m->at_indices + i * 5;
     static const uint32_t stride[STREAMS] = { 24, 16, 8 };
     for (int s = 0; s < STREAMS; s++) { m->at_streams[s] = at; at += n * stride[s]; }
     m->at_far = at; m->at_shade = at + n * 8;
     if (!host_buffer(&m->mesh, at + n * 16, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) return false;
     memcpy(m->mesh.at, v, n * sizeof *v);
     uint32_t *o = (uint32_t *)(m->mesh.at + m->at_indices);
-    for (int part = 0, at_ = 0, arm = 0; part < 4; part++) {  // the body, the helmet, the light, the sword
+    for (int part = 0, at_ = 0, arm = 0, whole = 0; part < 4; part++) {  // the body, the helmet, the light, the sword
         for (uint32_t k = 0; k < h->indices; k += 3) {
             const vertex *a = &v[index[k]];
             if (part_of(a) != part) continue;
             memcpy(o + at_, index + k, 12); at_ += 3;
             // Without what glows but is solid: so near, it hides the arm
-            if (part < 3 && !(a->picture & 256) && of_arm(a) && of_arm(&v[index[k + 1]]) && of_arm(&v[index[k + 2]])) { memcpy(o + h->indices + arm, index + k, 12); arm += 3; }
+            if (part == 3 || (a->picture & 256)) continue;
+            const vertex *c = &v[index[k + 1]], *d = &v[index[k + 2]];
+            if (of_arm(a, false) && of_arm(c, false) && of_arm(d, false)) { memcpy(o + h->indices + arm, index + k, 12); arm += 3; }
+            if (of_arm(a, true) && of_arm(c, true) && of_arm(d, true)) { memcpy(o + 4 * (size_t)h->indices + whole, index + k, 12); whole += 3; }
         }
         if (part == 0) m->bare = at_;
-        if (part == 1) { m->solid = at_; m->arms = arm; }
-        if (part == 2) { m->over = at_ - m->solid; m->arms_over = arm - m->arms; }
+        if (part == 1) { m->solid = at_; m->arms = arm; m->whole = whole; }
+        if (part == 2) { m->over = at_ - m->solid; m->arms_over = arm - m->arms; m->whole_over = whole - m->whole; }
         if (part == 3) m->sword = at_ - m->solid - m->over;
     }
     o += 2 * (size_t)h->indices;
@@ -941,7 +946,8 @@ static bool arms(const own_body *m, const bound_now *b, uint32_t n) {
         row[0] = -to[0][i]; row[1] = to[1][i]; row[2] = to[2][i]; row[3] = o[28 + i] - to[1][i] * NEAR_EYE;
     }
     if (is == NEAR_BACK) for (int i = 0; i < 3; i++) o[19 + 4 * i] -= to[1][i] * down;
-    draw(m, b->cb, b, slot, m->indices, m->arms, m->indices + m->arms, m->arms_over, false);
+    if (is == NEAR_BARE) draw(m, b->cb, b, slot, 4 * m->indices, m->whole, 4 * m->indices + m->whole, m->whole_over, false);
+    else draw(m, b->cb, b, slot, m->indices, m->arms, m->indices + m->arms, m->arms_over, false);
     draw_on_him(m, b, slot, true);
     const own_body *his_gun = &g_guns[nth(m)];
     if (is == NEAR_OURS && his_gun->ready) {

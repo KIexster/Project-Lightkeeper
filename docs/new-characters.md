@@ -282,6 +282,8 @@ more in the map of the blast, and the end in its timeline at 3 seconds and not a
 - `first-near.dat`, also from `tools/near_clip.py`, is for first person. While the button is held the hands are out of the picture. If both hands are more than 0.5 m under the eye in
   its last picture, the game's own arms come up from below after it, as after a Super; otherwise they are there at once. What shines on the gun during an ability, and the glass of its
   sight, are draws of their own with one colour; they go with the gun (`near_shines` in `own_body.c`).
+  While it plays, the arms are drawn up to the shoulder (`whole` in `own_body.c`). With a gun they end at the elbow, or the upper arm would be right before the eye; a clip that
+  stretches the arms showed that cut and the inside of the sleeves (the player saw it with Antonio's Soul Siphon).
 - `thread` can have `after` (seconds after the button), `hand` and `eye` (three numbers: metres to his right, up and ahead from his feet): where the picture begins, in third and in first
   person. Without them it begins at the right hand of the game's body, which a clip of ours does not move, and in first person that is so near to the eye that it fills the picture.
   `cs_ChangePerspective` in `server/others.py` hears which view he has.

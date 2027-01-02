@@ -94,7 +94,7 @@ class Body:
         self.hurt = now
         caught = min(self.life["shield"], damage * combat.SHIELD_RATE)
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - (damage - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE))
-        if self.life["hp"] <= 0:
+        if self.life["hp"] <= 0 and not self.bot.falls(killer):
             self.dead, self.ghost, self.rises, self.killer = True, self.bot.position, now + self.bot.sleeps, killer
             self.told.clear()
             self.bot.strikes.deaths += 1
@@ -192,6 +192,10 @@ class Bot:
 
     def teleport(self, position, yaw):
         self.put(position, yaw)
+
+    def falls(self, killer):
+        """True: he is not dead yet, although he has no health left."""
+        return False
 
     def face(self, spot):
         x, y, z = self.position

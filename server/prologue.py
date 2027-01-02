@@ -1290,7 +1290,7 @@ class Prologue:
         if strikes.HAND in self.ammo:  # he still has a weapon in his hands that he has found (strikes.arm)
             slot = strikes.HAND
         elif self.others.pvp.arsenal:
-            slot = "kinetic"
+            slot = self.others.pvp.arsenal.slot(self, slot)
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
         self.perks.swap(slot)
@@ -1642,6 +1642,9 @@ class Prologue:
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
+            arsenal = self.others.pvp.arsenal
+            if arsenal and (amount := arsenal.against(self, weapon, grenade)) is not None:
+                return self.damage(monster, hit, amount, how=weapon, blast=bool(grenade))
             closed = enemy.walker.closed if enemy.walker else self.crew.lead.acts.closed(monster)
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid) or {"weaponID": weapon, **self.frontlines.lent}  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
@@ -1782,6 +1785,8 @@ class Prologue:
     def enemy_dies(self, monster, enemy, by):
         """An enemy dies. by: the entity id of who has done it."""
         lead = self.crew.lead
+        if (match := lead.strikes.ironbar.match) and match.rules:
+            match.rules.slain(monster, enemy, by)
         if enemy and enemy.bursts:
             # The owner advances the wave and runs the fuse even if the shooter leaves.
             (enemy.group.owner if camps.of(enemy) else lead).combat.burst(enemy)

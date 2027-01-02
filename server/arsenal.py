@@ -66,6 +66,13 @@ class Arsenal(medley.Rules):
         one.draw(one.slot)
         one.abilities.hold(self.cannon)  # else the fire button has the skill of the weapon before, and does nothing
 
+    def endless(self, weapon):
+        """The reserve of the cannon lasts forever, as that of other primary weapons."""
+        return weapon == self.cannon and None
+
+    def filled(self, weapon, loaded, reserve):
+        """As everywhere in a match."""
+
     def tick(self, now):
         host = self.match.session
         for station in self.stations:

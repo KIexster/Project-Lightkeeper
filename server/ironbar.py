@@ -24,11 +24,11 @@ import others
 import pvp
 import pvpbots
 
-IRON_BAR, CLASH, ELIMINATION, RUMBLE = 11, 12, 13, 14  # ActivityRuleData.gameplayType
-ZONES = {IRON_BAR: 3, CLASH: 0, ELIMINATION: 1, RUMBLE: 0}  # so many a map of it has
+IRON_BAR, CLASH, ELIMINATION, RUMBLE, SNOWBALL = 11, 12, 13, 14, missions.SNOWBALL  # ActivityRuleData.gameplayType
+ZONES = {IRON_BAR: 3, CLASH: 0, ELIMINATION: 1, RUMBLE: 0, SNOWBALL: 0}  # so many a map of it has
 ENTITY = "DungeonPvpDataEntity"
 ENTITIES = ENTITY, elimination.ENTITY, *medley.KINDS  # DungeonData.dataEntity
-BOTS = ENTITY, elimination.ENTITY, medley.CLONES, medley.TAG, medley.ARSENAL  # those of them that our bots can play
+BOTS = ENTITY, elimination.ENTITY, medley.CLONES, medley.TAG, medley.ARSENAL, medley.SNOW  # those of them that our bots can play
 ZONE, BIRTH, DEPOT = "OccupyPointPVP", "RebornPoint", "HeavyBulletDepot"
 NEAR = 6.0  # metres to the box of ammunition, with something for the way of the news. Ours
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
@@ -92,7 +92,11 @@ def births(place):
 def ends(place):
     """Where the two teams begin: the level script has one place for each (BornPoint). They look at the middle of the zones, or of the map, which is
     ours: the places have no direction of their own."""
-    spots = [missions.place(thing) for thing in missions.script(place).values() if thing["Type"] == missions.BORN][:2]
+    spots = [missions.place(thing) for thing in missions.script(place).values() if thing["Type"] == missions.BORN]
+    if medley.kind(place) == medley.SNOW:  # three for each team, red first: one of each, as their names say
+        import snowball  # it needs strikes, which has this module
+        spots = [spot for side in snowball.SIDES for _, spot in [*snowball.named(place, missions.BORN, side).values()][:1]]
+    spots = spots[:2]
     goals = [spot for _, spot in zones(place).values()] or spots
     middle = [sum(spot[axis] for spot in goals) / max(1, len(goals)) for axis in range(3)]
     return [(tuple(spot), math.atan2(middle[0] - spot[0], middle[2] - spot[2])) for spot in spots]
@@ -211,7 +215,9 @@ class Bar:
 
     def run(self):
         return {"readyTime": 0.0, "startTime": 0.0, "endTime": 0.0, "extraTime": 0, "camp2Score": {},
-                **({"curRound": 0, "bornLimit": True} if elimination.plays(self.session.dungeon) else {})}
+                **({"curRound": 0, "bornLimit": True} if elimination.plays(self.session.dungeon) else {}),
+                **({"campInfo": {camp: {"camp": camp, "snowmanLevel": 0, "redBoxLevel": 0, "greenBoxLevel": 0, "goldenBoxLevel": 0}
+                                 for camp in rule(self.session.strikes.gameplay).get("teamCamp") or [101, 102]}} if medley.kind(self.session.dungeon) == medley.SNOW else {})}
 
     def begin(self, data):
         self.match = Match(self.session, data, self.session.strikes.gameplay)
@@ -513,6 +519,8 @@ class Match:
 
     def birth(self, who):
         """Where he comes back."""
+        if self.rules and (own := self.rules.birth(who)):
+            return own
         enemies = [one.position for one in self.here() if self.side(one) != self.side(who) and one.position]
         friends = [one.position for one in self.here() if self.side(one) == self.side(who) and one is not who and not one.combat.dead]
         return birth(self.place, friends, enemies)

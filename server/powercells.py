@@ -19,6 +19,7 @@ DEAD, WORKS = 1, 2  # of the launch pad
 NEAR, HIGH = 3.0, 4.0  # metres: the radius of the slot (`shapeArgs`); the cell itself is not low
 DEEP = 12.0  # metres below the slot: there is no ground any more. Ours
 LOST = 60.0  # seconds that a cell lies somewhere until it is back in its holder: it can be stuck. Ours
+BESIDE = 15.0  # metres: while somebody is so near to it, it stays: he may be fighting. Ours
 GONE = -1  # courses.GONE
 DRAWN = 2.0  # seconds until the slot has drawn a cell in
 FEW = "TID_ETS_Strike5_NOD.8iRDs8A5E5WzwYmyz7ewk2.Data.content"  # "Due to the low number of real players, ..."
@@ -34,7 +35,8 @@ class Power:
         self.home = {cell: tuple(missions.place(things[cell])) for cell in self.cells}
         self.goal = tuple(missions.place(things[slot]))
         self.loose, self.inside = {}, set()  # cell -> when it has moved for the last time, or None if it is still at home
-        self.pushes, self.pusher = {}, {}
+        self.pushes, self.pusher, self.spot = {}, {}, {}
+        self.drawing = None  # the cell that the slot draws in
         self.done = self.over = False
         self.works(DEAD)
         acts.set(slot, LOOSE)
@@ -84,7 +86,7 @@ class Power:
         self.session.entity_call("RespSyncByClient", me, {**state, "frame": self.pushes[cell]}, eid=eid)
         if self.loose[cell] is None:
             timers.later(self.session, LOST, lambda: self.look(cell))
-        self.loose[cell] = time.monotonic()
+        self.loose[cell], self.spot[cell] = time.monotonic(), tuple(place)
         if math.dist(place[::2], self.goal[::2]) < NEAR and abs(place[1] - self.goal[1]) < HIGH:
             self.takes(cell, eid)
         elif place[1] < self.goal[1] - DEEP:
@@ -94,6 +96,8 @@ class Power:
         """Whether it lies somewhere and nobody gets it on."""
         if self.acts is not self.session.acts or self.over or cell in self.inside or self.loose.get(cell) is None:
             return
+        if self.acts.near(self.spot[cell], BESIDE):
+            self.loose[cell] = time.monotonic()
         rest = self.loose[cell] + LOST - time.monotonic()
         if rest > 0:
             timers.later(self.session, rest, lambda: self.look(cell))
@@ -108,6 +112,7 @@ class Power:
     def takes(self, cell, eid):
         """It is in the slot."""
         self.inside.add(cell)
+        self.drawing = cell
         self.session.set_props(eid, {"lastPushAvatarId": "", "isPause": True})
         self.acts.set(self.cells[cell], EMPTY)
         self.acts.set(self.slot, {"trapTargetID": eid.decode()})
@@ -118,7 +123,8 @@ class Power:
 
     def drawn(self, cell):
         if self.acts is self.session.acts:
-            self.acts.set(self.slot, {"trapTargetID": ""})
+            if self.drawing == cell:  # else the next one is on its way in
+                self.acts.set(self.slot, {"trapTargetID": ""})
             self.acts.set(cell, GONE)
 
     def charged(self):

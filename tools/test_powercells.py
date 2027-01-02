@@ -155,6 +155,14 @@ wait(40)
 check("while it rolls it stays", host.acts.scene[ball] == old)
 wait(30)
 check("when it lies there it comes again", host.acts.scene[ball] != old)
+host.crew.standing, host.position = (lambda: [host]), (765.0, -6.0, 150.0)
+old = host.acts.scene[ball]
+roll(host, ball, [760, -6, 150], True)
+wait(200)
+check("not while somebody is beside it", host.acts.scene[ball] == old)
+host.position = (700.0, 0.0, 150.0)
+wait(70)
+check("but when he has left it", host.acts.scene[ball] != old)
 old = host.acts.scene[ball]
 wait(300)
 check("at home it can wait", host.acts.scene[ball] == old)
@@ -174,6 +182,17 @@ for number, cell in enumerate(cells):
     roll(host, cell, goal, True, ben)
     wait(3)
 check("now it works", host.props[host.pads[pad]]["Status_state"], powercells.WORKS)
+
+host, (ben, cid), cells, slot, pad = begin(0, 3)
+host.acts.power.free(cells)
+roll(host, cells[0], goal, True)
+wait(1)
+roll(host, cells[1], goal, True, ben)
+second = host.acts.scene[cells[1]].decode()
+wait(1.5)
+check("the slot goes on with a second one", thing(host, slot)["trapTargetID"] == second and cells[0] not in host.acts.scene)
+wait(1)
+check("and lets go of that, too", thing(host, slot)["trapTargetID"] == "")
 
 # too long, and somebody who leaves
 host, _, cells, slot, pad = begin(0)

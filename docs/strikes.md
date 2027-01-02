@@ -332,7 +332,7 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   the client: cells as big as a player (`MovingBall`) sit in holders, three before the first pad and one on the floating island; one rolls them into a slot, and a pad that is
   not ACTIVE throws nobody. The client of who pushed last works out the way of a cell and reports it (`ReqSyncByClient`), as with the football. "Due to the low number of real
   players, the mechanic is completed in advance." is a line of the script, so fewer cells are enough for fewer players. Ours: as many cells as players; that a cell comes loose when those
-  nearest to its holder are dead; that it comes again when it is 12 m below the slot or has not moved for 60 s; and that the pad works after seven minutes anyway. The objectives of the parts and the lines of the
+  nearest to its holder are dead; that it comes again when it is 12 m below the slot or has not moved for 60 s while nobody is within 15 m; and that the pad works after seven minutes anyway. The objectives of the parts and the lines of the
   parts 1 to 6 are the client's, too; where each begins is ours. The general plan went from the canyon arena back into the cave before it, which no pad leads to: now the cave comes first.
   Searched on 2027-01-01 for "Destiny Rising Coliseum strike guide power cell ball push charge portal": found nothing. Not tried in a game yet, and not done: somebody who comes
   later sees a cell in its holder until it moves.

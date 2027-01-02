@@ -200,6 +200,8 @@ class Simulation(deathsingers.Told):
                 session.remove_entity(eid)
         standing = [one for one in session.crew.standing() if one.position]
         for eye in list(self.eyes):
+            if eye not in self.eyes:  # the one before it has filled the brazier, and then none of them is left
+                continue
             eye.tick(now)
             if eye.own and "candle" in self.what and eye.holder.position and self.at_goal(eye.holder.position):
                 self.placed(eye)

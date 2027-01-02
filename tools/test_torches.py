@@ -140,6 +140,20 @@ for step in (plan[1], plan[3]):
     check("no spark and no Eye is left", any(key in session.acts.scene for key in step["simulation"]["sparks"]) or bool(session.acts.slag), False)
 
 session, loop, log, team = start(plan[1])
+kill(session, loop, log)
+loop.run(simulation.RETURNS)
+kill(session, loop, log)
+first, second = team.eyes
+team.count = 9
+first.take(session)
+second.lie(tuple(a + 5 for a in second.home))
+second.until = 0.0
+session.position = team.goal
+team.look()
+check("the one that fills the brazier takes the others with it, for good", team.count == 10 and not team.eyes and second.eid is None, True)
+check("there is time for ten of them", all(step["hold"] >= 900 for step in (plan[1], plan[3])), True)
+
+session, loop, log, team = start(plan[1])
 kill(session, loop, log).take(session)
 eye = team.eyes[0]
 x, y, z = team.goal

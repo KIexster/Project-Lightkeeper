@@ -3,7 +3,7 @@ From the level script: where each of them is, over which points it flies, how lo
 From two videos (https://www.youtube.com/watch?v=1jeGnc8ymRY, https://www.youtube.com/watch?v=zHTdmF0fnEw, whose author writes "chase the 4 blue orbs"
 and "the boss is currently immune"): that an orb waits until somebody is there, that Ogrom can be hurt only when all four have lit the brazier in the
 middle, and that the floor of his arena breaks.
-Ours: how near one has to be, how long the brazier burns, that each round breaks one more part of the floor, and how much stronger one is beside it."""
+Ours: how near one has to be, how long the brazier burns, that the first two rounds break a part of the floor each, and how much stronger one is beside it."""
 import asyncio
 import math
 import time
@@ -130,7 +130,7 @@ class Remnants:
         self.round, self.burning = self.round + 1, False
         for key in (self.what["fire"], self.what["area"]):
             self.acts.set(key, GONE)
-        if self.round < len(self.what["floors"]):
+        if self.round < len(self.what["floors"]) - 1:  # the last one stays: nobody has seen what is left without it, and one has to stand somewhere
             self.acts.set(self.what["floors"][self.round], BROKEN)
         self.warm()
         self.boss(True)

@@ -254,6 +254,45 @@ static void files(void) {
     CHECK(p_rmdir(P("d")) == 0 && p_rmdir(P("e")) == 0);
 }
 
+// Python's shutil.rmtree only goes into a folder if lstat() and fstat() name the same file (os.path.samestat)
+static bool same_file(const char *path, int fd) {
+    FN(int, lstat, const char *, uint64_t *);
+    FN(int, fstat, int, uint64_t *);
+    uint64_t a[18], b[18];  // bionic's struct stat begins with st_dev and st_ino
+    return !p_lstat(path, a) && !p_fstat(fd, b) && a[0] == b[0] && a[1] == b[1];
+}
+
+static void same_files(void) {
+    enum { RDWR = 2, CREAT = 0x40, DIRECTORY = 0x10000 };
+#define PHONE "/storage/emulated/0/Android/data/com.netease.g108na/files/"
+    FN(int, open, const char *, int, int);
+    FN(int, close, int);
+    FN(int, dup, int);
+    FN(int64_t, write, int, const void *, size_t);
+    FN(int, mkdir, const char *, uint32_t);
+    FN(int, rmdir, const char *);
+    FN(int, unlink, const char *);
+    p_mkdir(P("d"), 0755);
+    int dir = p_open(P("d"), DIRECTORY, 0), file = p_open(P("d/a"), RDWR | CREAT, 0644), other = p_open(P("d/b"), RDWR | CREAT, 0644);
+    CHECK(same_file(P("d"), dir) && same_file(P("d/a"), file) && same_file(P("d/b"), other));
+    CHECK(!same_file(P("d/a"), other) && !same_file(P("d"), file));
+    int twice = p_dup(file);
+    CHECK(same_file(P("d/a"), twice));
+    p_close(twice), p_close(file), p_close(other), p_close(dir);
+    p_unlink(P("d/a")), p_unlink(P("d/b")), p_rmdir(P("d"));
+
+    // In the copy from the phone: the same until somebody writes, and then in the writable folder
+    wchar_t phone[2048], at[2100];
+    CHECK(vfs_lower_dir(PHONE, phone, 2048));
+    _snwprintf(at, 2100, L"%ls\\same.txt", phone);
+    fclose(_wfopen(at, L"wb"));
+    dir = p_open(PHONE "LocalData", DIRECTORY, 0);
+    file = p_open(PHONE "same.txt", RDWR, 0);
+    CHECK(same_file(PHONE "LocalData", dir) && same_file(PHONE "same.txt", file));
+    CHECK(p_write(file, "x", 1) == 1 && same_file(PHONE "same.txt", file));
+    p_close(file), p_close(dir);
+}
+
 static double now_ms(void) {
     LARGE_INTEGER t, f;
     QueryPerformanceCounter(&t);
@@ -359,11 +398,106 @@ static void failed_graphics(void) {  // all through the path that the game asks 
     p_unlink(AT "GraphicConfig.ini");
 }
 
+static void text_of(const char *path, char *out, size_t n) {  // as the game reads it
+    FN(int, open, const char *, int, int);
+    FN(int, close, int);
+    FN(int64_t, read, int, void *, size_t);
+    memset(out, 0, n);
+    int f = p_open(path, 0, 0);
+    if (f < 0) return;
+    p_read(f, out, n - 1);
+    p_close(f);
+}
+static void put_mine(const char *path, const char *text) {  // in the writable folder, as the game does
+    wchar_t at[2048];
+    vfs_translate_write(path, at, 2048, false);
+    put(at, text, strlen(text));
+}
+
+static void left_patch(void) {
+#define PATCH AT "Patch/"
+#define MD5 PATCH "patchmd5_android64_emulator.txt"
+    FN(int, access, const char *, int);
+    FN(int, unlink, const char *);
+    FN(int, rmdir, const char *);
+    wchar_t phone[2048], md5[2100], list[2100], at[2100], root[1024];
+    char text[64];
+    utf8_to_w(g_opt.data_root, root, 1024);
+    CHECK(vfs_lower_dir(AT, phone, 2048));
+    _snwprintf(at, 2100, L"%ls\\Patch", phone);
+    CreateDirectoryW(at, NULL);
+    _snwprintf(list, 2100, L"%ls\\Patch\\Patch.mpkinfo", phone);
+    _snwprintf(md5, 2100, L"%ls\\Patch\\patchmd5_android64_emulator.txt", phone);
+    put(list, "whole", 5);
+    put_mine(PATCH "Patch.mpkinfo", "broken");
+    put_mine(MD5, "2025");
+    CHECK(!patch_forgive());  // no version in the copy of the game: nothing that one could go back to
+    p_unlink(MD5);
+    put(md5, "2026", 4);
+    CHECK(!patch_forgive());  // a start as always: the game keeps the list that it has written
+    text_of(PATCH "Patch.mpkinfo", text, sizeof text);
+    same_text(__LINE__, text, "broken");
+    put_mine(MD5, "2026");
+    CHECK(!patch_forgive());  // the same version again
+
+    for (int way = 0; way < 4; way++) {
+        put_mine(PATCH "Patch.mpkinfo", "broken");
+        if (way == 0) put_mine(MD5, "2025");        // another version, just as long
+        else if (way == 1) put_mine(MD5, "2026 ");  // longer
+        else if (way == 2) p_unlink(MD5);           // the game has deleted it
+        else {                                      // the game has deleted all of it, what it wrote as well
+            p_unlink(MD5), p_unlink(PATCH "Patch.mpkinfo");
+            CHECK(p_rmdir(AT "Patch") == 0);
+        }
+        _snwprintf(at, 2100, L"%ls\\Patchwork", phone);
+        put(at, "", 0);
+        p_unlink(AT "Patchwork");  // deleted too, but it isn't in this folder
+        CHECK(p_access(MD5, 0) == (way < 2 ? 0 : -1));
+        CHECK(patch_forgive() && !patch_forgive());
+        text_of(MD5, text, sizeof text);
+        same_text(__LINE__, text, "2026");
+        text_of(PATCH "Patch.mpkinfo", text, sizeof text);
+        same_text(__LINE__, text, "whole");
+        CHECK(p_access(AT "Patchwork", 0) == -1);
+        _snwprintf(at, 2100, L"%ls\\old-patch\\%d\\Patch.mpkinfo", root, way + 1);
+        CHECK((GetFileAttributesW(at) != INVALID_FILE_ATTRIBUTES) == (way < 3));  // kept in another place
+    }
+    // Somebody has a file of it open: all stays as it is, and the next start tries again
+    put_mine(PATCH "Patch.mpkinfo", "broken");
+    p_unlink(MD5);
+    vfs_translate(PATCH "Patch.mpkinfo", at, 2048);
+    HANDLE busy = CreateFileW(at, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+    CHECK(!patch_forgive() && p_access(MD5, 0) == -1 && GetFileAttributesW(at) != INVALID_FILE_ATTRIBUTES);
+    CloseHandle(busy);
+    CHECK(patch_forgive() && p_access(MD5, 0) == 0);
+    CHECK(GetFileAttributesW(md5) != INVALID_FILE_ATTRIBUTES && GetFileAttributesW(list) != INVALID_FILE_ATTRIBUTES);  // the copy is never touched
+}
+
+// What an earlier run has left
+static void clear(const wchar_t *dir) {
+    wchar_t at[2048];
+    _snwprintf(at, 2048, L"%ls\\*", dir);
+    WIN32_FIND_DATAW found;
+    HANDLE h = FindFirstFileW(at, &found);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (!wcscmp(found.cFileName, L".") || !wcscmp(found.cFileName, L"..")) continue;
+        _snwprintf(at, 2048, L"%ls\\%ls", dir, found.cFileName);
+        SetFileAttributesW(at, FILE_ATTRIBUTE_NORMAL);
+        if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) clear(at), RemoveDirectoryW(at);
+        else DeleteFileW(at);
+    } while (FindNextFileW(h, &found));
+    FindClose(h);
+}
+
 int main(void) {
     char temp[MAX_PATH];
     GetTempPathA(sizeof temp, temp);
     snprintf(g_opt.data_root, sizeof g_opt.data_root, "%sdrloader_libc_test", temp);
     CreateDirectoryA(g_opt.data_root, NULL);
+    wchar_t root[1024];
+    utf8_to_w(g_opt.data_root, root, 1024);
+    clear(root);
     snprintf(g_opt.dump_root, sizeof g_opt.dump_root, "%s\\phone", g_opt.data_root);
     for (char *c = (snprintf(temp, sizeof temp, "%s\\data\\com.netease.g108na\\files\\LocalData\\", g_opt.dump_root), temp) + strlen(g_opt.data_root) + 1; (c = strchr(c, '\\')); c++) {
         *c = 0;
@@ -383,8 +517,10 @@ int main(void) {
     long_double();
     streams();
     files();
+    same_files();
     epolls();
     failed_graphics();
+    left_patch();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed != 0;
 }

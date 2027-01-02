@@ -210,6 +210,22 @@ bool vfs_is_whiteout(const char *path) {
     return wo_hidden(norm);
 }
 
+// The dump's entries in this directory, and the directory itself, are not deleted any more.
+static void wo_forget(const char *dir) {
+    size_t l = strlen(dir);
+    AcquireSRWLockExclusive(&g_wo_lock);
+    wo_load();
+    int kept = 0;
+    for (int i = 0; i < g_nwo; i++) {
+        if (!strncmp(g_wo[i], dir, l) && (g_wo[i][l] == 0 || g_wo[i][l] == '/')) free(g_wo[i]);
+        else g_wo[kept++] = g_wo[i];
+    }
+    bool changed = kept < g_nwo;
+    g_nwo = kept;
+    if (changed) wo_save();
+    ReleaseSRWLockExclusive(&g_wo_lock);
+}
+
 // Computes the upper (writable) path and, when the mapping has one, the lower (read-only) path.
 static bool map_paths(const char *path, wchar_t *upper, wchar_t *lower, size_t n) {
     if (!path || !*path) return false;
@@ -462,4 +478,42 @@ bool graphics_forgive(void) {
     done |= forgive_driver(LOCAL_DATA "GraphicConfig.ini", &failed);
     if (done && !failed) LOGW("graphics: an earlier start failed. The game would now look for a driver for phones and crash; it starts as usual instead");
     return done;
+}
+
+static bool same_content(const wchar_t *a, const wchar_t *b) {
+    FILE *f = _wfopen(a, L"rb"), *g = _wfopen(b, L"rb");
+    bool same = f && g;
+    for (int c = 0; same && c != EOF;) same = (c = fgetc(f)) == fgetc(g);
+    if (f) fclose(f);
+    if (g) fclose(g);
+    return same;
+}
+
+// The game compares the version of its patch with that of the server, which is the one in the dump. If its own is another one, or is gone, it
+// begins to patch. It can't get to the end of that here, as the files are only on NetEase's servers, and stays on its loading screen at every start.
+// It deletes its own when it finds something damaged, and an old one can lie in the writable folder after the dump was updated. So what the game has
+// written and deleted in Patch is put aside, and it starts with what is in the dump. See docs/patch_state.md. Returns whether that was done.
+bool patch_forgive(void) {
+    static const char dir[] = LOCAL_DATA "Patch", version[] = LOCAL_DATA "Patch/patchmd5_android64_emulator.txt";
+    wchar_t mine[2048], dumped[2048], to[1200];
+    if (!map_paths(version, mine, dumped, 2048) || !dumped[0] || !exists_w(dumped)) return false;
+    if (exists_w(mine) ? same_content(mine, dumped) : !vfs_is_whiteout(version)) return false;
+    map_paths(dir, mine, dumped, 2048);
+    if (exists_w(mine)) {
+        char name[1200];
+        int n = 0;
+        do {
+            snprintf(name, sizeof name, "%s\\old-patch\\%d", g_opt.data_root, ++n);
+            utf8_to_w(name, to, 1200);
+        } while (exists_w(to));
+        ensure_parent_w(to);
+        if (!MoveFileExW(mine, to, 0)) {
+            LOGW("patch: an earlier start has left a patch that can't be finished, and it can't be put aside (error %lu): the game will probably stay at 4 %%", GetLastError());
+            return false;
+        }
+        LOGW("patch: what the game had written in LocalData/Patch is in %s now", name);
+    }
+    wo_forget(dir);
+    LOGW("patch: an earlier start has left a patch that can't be finished. The game starts with the files of the dump instead");
+    return true;
 }

@@ -34,6 +34,7 @@ typedef struct {
     volatile int64_t counter;          // FD_EVENT
     struct ep_item *ep; int nep;       // FD_EPOLL interest list; h is an event that ends its wait
     SRWLOCK look;                      // held by the epoll_wait that goes through the list
+    uint64_t ino;                      // FD_FILE: the st_ino that stat() gives for its path
     volatile LONG uses;                // counts reads, writes and other uses, for the epoll sets fd is in
 } fdent;
 typedef struct ep_item { int fd; uint32_t events; uint64_t data; uint32_t seen; LONG uses; int64_t when; } ep_item;
@@ -73,6 +74,7 @@ static void close_at(fdent *e) {
 }
 // Copy-on-write: a dump file opened for writing is read in place; it is copied to the writable layer
 // only on the first real write (the game opens multi-GB packages O_RDWR and never writes to them).
+static uint64_t ino_of(const wchar_t *w);
 static bool cow_materialize(fdent *e) {
     if (!e->cow) return true;
     LARGE_INTEGER zero = { 0 }, pos;
@@ -85,6 +87,7 @@ static bool cow_materialize(fdent *e) {
     CloseHandle(e->h);
     e->h = h;
     e->cow = false;
+    e->ino = ino_of(w);
     e->track = 0;  // now the copy in the writable layer
     close_at(e);
     SetFilePointerEx(h, pos, NULL, FILE_BEGIN);
@@ -158,6 +161,14 @@ static void fill_stat(l_stat *st, DWORD attrs, uint64_t size, FILETIME at, FILET
     st->st_ctime_nsec = filetime_to_unix_ns(ct, &st->st_ctime_);
 }
 
+// st_ino, from the path: stat() need not open the file for it. fstat() has to give the same one. Python's shutil.rmtree compares
+// them, takes a folder with two different ones for a symbolic link and leaves it, and the game tries again for ever (docs/patch_state.md).
+static uint64_t ino_of(const wchar_t *w) {
+    uint64_t ino = 0;
+    for (; *w; w++) ino = ino * 31 + *w;
+    return ino;
+}
+
 static int stat_path_(const char *path, l_stat *st) {
     size_t slen;
     char *syn = vfs_synthetic(path, &slen);
@@ -176,10 +187,8 @@ static int stat_path_(const char *path, l_stat *st) {
         LOGD("stat(%s) failed", path);
         return -1;
     }
-    uint64_t ino = 0;
-    for (const wchar_t *p = w; *p; p++) ino = ino * 31 + *p;
     fill_stat(st, d.dwFileAttributes, (uint64_t)d.nFileSizeHigh << 32 | d.nFileSizeLow, d.ftLastAccessTime,
-              d.ftLastWriteTime, d.ftCreationTime, ino);
+              d.ftLastWriteTime, d.ftCreationTime, ino_of(w));
     return 0;
 }
 
@@ -258,6 +267,7 @@ static int do_open_(const char *path, int flags, int mode) {
     g_fds[fd].h = h;
     g_fds[fd].flags = flags;
     g_fds[fd].cow = cow;
+    g_fds[fd].ino = ino_of(w);
     if (!dir && (acc == 0 || cow)) g_fds[fd].track = prefetch_track(w, h);
     snprintf(g_fds[fd].path, sizeof g_fds[fd].path, "%s", path);
     LOGD("open(%s, %#x) -> fd %d%s", path, flags, fd, cow ? " (copy-on-write)" : "");
@@ -495,7 +505,7 @@ static SYSV int sh_fstat(int fd, l_stat *st) {
     BY_HANDLE_FILE_INFORMATION bi;
     if (!GetFileInformationByHandle(e->h, &bi)) { SET_ERRNO(errno_from_win32(GetLastError())); return -1; }
     fill_stat(st, bi.dwFileAttributes, (uint64_t)bi.nFileSizeHigh << 32 | bi.nFileSizeLow, bi.ftLastAccessTime,
-              bi.ftLastWriteTime, bi.ftCreationTime, (uint64_t)bi.nFileIndexHigh << 32 | bi.nFileIndexLow);
+              bi.ftLastWriteTime, bi.ftCreationTime, e->ino);
     return 0;
 }
 static SYSV int sh_stat(const char *p, l_stat *st) { return stat_path(p, st); }

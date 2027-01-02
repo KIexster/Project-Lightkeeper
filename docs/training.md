@@ -61,9 +61,13 @@ there any more) and `RequestResetMonster` (the same enemies again). When the pla
 Each field is a change of its own (`set_attr`). A finished count is followed by an empty one at once, and the client puts the finished one into its
 history. An empty list is sent with oper 1; with the oper of a map the client does not find the entry, and each change is an error report.
 
-**They fight back (ours).** The client knows no such setting. A second choice at the console says what will happen: `End Test` while they fight, `Start Test` while they only stand
-there. It counts at once for those that are there, and is kept in his save. He takes every hit, with its damage, his shield and everything that waits for it, but at
-least one point of health stays (`Training.least`), and who falls into the water is put back on the floor.
+**They fight back (ours).** The client knows no such setting. The console has two more lines, always both: `Offensive Enemies` and `Passive Enemies`.
+The one that holds says `(Active)`. The texts are rows of our own in `InteractData`, sent at the login (`training.for_client`); without
+`runtime/opmap.json` the lines are `Start Test` and `End Test`, which the client has. Each line is a thing of its own in the place of the console, and
+both are made anew after each choice (`Training.write`): the client writes a line only when its thing is new.
+
+What he chooses counts at once for those that are there, and is kept in his save. He takes every hit, with its damage, his shield and everything that
+waits for it, but at least one point of health stays (`Training.least`), and who falls into the water is put back on the floor.
 
 ## What is ours, and what is missing
 

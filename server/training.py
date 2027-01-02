@@ -11,6 +11,8 @@ import combat
 import gate
 import goals
 import haven
+import hotfix
+import osiris
 import prologue
 import strikes
 
@@ -18,7 +20,18 @@ SPACE, SCRIPT, ENTITY = 9982, "TrainingGround", "WorldGuildRangeDataEntity"
 SPAWN = (-57.0, -11.0, -124.0), 0.0
 ENTER, CHOOSE, AMMO, NAMELESS = 145, 133, 144, 99  # InteractData. The last one is what the client says for a thing without choices, as a pillar
 PANEL = "ClanMonsterMainUIProxy"
-WAKE, REST = 1008, 1009  # ours: a second line at the console, "Start test" or "End test": the enemies fight, or they are only targets
+# Ours: two more lines at the console, whether the enemies fight or are only targets. The client gets rows of our own for them in InteractData
+# (for_client): (the line, the same while it is what holds now). Without runtime/opmap.json nothing can be sent, and they are two lines that the
+# client has: "Start test" and "End test".
+WAKE, REST = (998201, 998202), (998203, 998204)
+LIKE = {WAKE: 1008, REST: 1009}
+NAMES = {WAKE: "Offensive Enemies", REST: "Passive Enemies"}  # also the names by which the client finds the others (hotfix.texts)
+NOW = "{} (Active)"
+WORDS = {  # by osiris.LANGUAGES: as NAMES and NOW
+    "es_la": ("Enemigos ofensivos", "Enemigos pasivos", "{} (activo)"),
+    "ja": ("攻撃する敵", "攻撃しない敵", "{}（有効）"),
+    "cn": ("会攻击的敌人", "不攻击的敌人", "{}（生效中）"),
+    "hk": ("會攻擊的敵人", "不攻擊的敵人", "{}（生效中）")}
 OWN = 1001  # avatar2level: a copy of the place that belongs to one player. While he has one, the display counts for him
 SPOTS = (-25.5, -10.8, -67.2), (-20.7, -10.8, -69.8), (-26.5, -10.8, -55.9), (-27.7, -10.8, -61.6), (-15.1, -10.8, -69.5)
 CENTRE = -18.5, -60.5  # of the round floor on which they stand (measured)
@@ -49,6 +62,18 @@ def scripts():
     return [SCRIPT]
 
 
+def for_client():
+    """The two lines of the console, for hotfix.send. Only these rows are new: "Start test" and "End test" stay what they are elsewhere."""
+    rows = [(LIKE[kind], number, {"InteractID": number, "time": 0.0, "icon": "icon_monster", "text": text})
+            for kind, name in NAMES.items() for number, text in zip(kind, (name, NOW.format(name)))]
+    said = {}
+    for language, (*words, now) in WORDS.items():
+        known = said[osiris.LANGUAGES[language]] = {}
+        for name, word in zip(NAMES.values(), words):
+            known.update({name: word, NOW.format(name): now.format(word)})
+    return [*hotfix.rows({"InteractData": rows}), *hotfix.texts(said)]
+
+
 class Training:
     """The visit of a session's player."""
     def __init__(self, session):
@@ -61,7 +86,8 @@ class Training:
         self.count, self.counts = None, 0  # what he has done since the first hit, and how many counts there were
         self.chosen = {}  # the enemies that he wanted: {activity: {spot: kind}}
         self.settings = CLOSER, 0, False  # where they come, their level (0: that of the activity), and whether they never die
-        self.switch = None  # a second thing in the place of the console: one with two choices would only say "Talk", and ask then
+        self.console = None  # (its entity id, class, properties, place)
+        self.switches = {}  # things in the place of the console, one for each line (one with several choices would only say "Talk") -> WAKE or REST
         self.pillars, self.endless = set(), set()  # what charges his abilities; the enemies that never die
 
     def enter(self):
@@ -110,7 +136,8 @@ class Training:
         if cls == "SupplyPoint":
             self.supplies.add(eid)
         elif cls == "InteractEntity":
-            self.switch = self.session.create_in_space(cls, {**props, **haven.usable(self.offer), "GuideUI_visible": 0}, level.place(thing))
+            self.console = eid, cls, props, level.place(thing)
+            self.write()
         elif cls == "GuildRangeChargeSpiling":
             self.pillars.add(eid)
         elif cls == "TrackBall":
@@ -126,8 +153,10 @@ class Training:
             self.supply()
         elif eid in self.pillars and choice == NAMELESS:
             self.charge()
-        elif eid == self.switch and choice in (WAKE, REST):
-            self.fight(choice == WAKE)
+        elif self.console and eid == self.console[0]:
+            self.write()
+        elif eid in self.switches:
+            self.fight(self.switches[eid] == WAKE)
 
     @property
     def least(self):
@@ -140,16 +169,30 @@ class Training:
         """Ours: from the start they do; what he has chosen last is kept."""
         return not self.session.avatar.get("rangeCalm", False)
 
-    @property
-    def offer(self):
-        """The console offers only the change that is possible, which says how it is now."""
-        return REST if self.fights else WAKE
+    def line(self, kind):
+        """What the client writes there (InteractData): both can always be chosen, and one says that it holds."""
+        return kind[(kind == WAKE) == self.fights] if hotfix.opnames() and not hotfix.preparing() else LIKE[kind]
+
+    def write(self):
+        """The two lines below that of the console. They are made anew each time: the client does not write a line again that is there already, and
+        puts the one that was chosen last."""
+        for eid in self.switches:
+            self.session.remove_entity(eid)
+        _, cls, props, place = self.console
+        self.switches = {self.session.create_in_space(cls, {**props, **haven.usable(self.line(kind)), "GuideUI_visible": 0}, place): kind
+                         for kind in (WAKE, REST)}
+
+    def asked(self, eid):
+        """The client wants to know what one can do with this thing. It shows the lines in the order of the answers, so all of the console come
+        together."""
+        lines = [self.console[0], *self.switches] if self.console else []
+        return lines if eid in lines else [eid]
 
     def fight(self, on):
         """The enemies fight back from now on, those that are there as well, or they do nothing any more."""
         self.session.avatar["rangeCalm"] = not on
         gate.DB.save()
-        self.session.set_props(self.switch, haven.usable(self.offer))
+        self.write()
         for group in self.groups:
             if not on and group.alert:
                 self.session.enemies.notice(group, False)

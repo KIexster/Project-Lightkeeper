@@ -9,9 +9,42 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here
 import simfight  # noqa: E402
 from simfight import check, clock, done  # noqa: E402
 import enemies  # noqa: E402
+import hotfix  # noqa: E402
 import training  # noqa: E402
 
 DREG = "Common_Fallen_Dreg_Pistol_Normal"
+
+
+rows = {}
+
+
+def keep(new):
+    rows.update(new)
+    return []
+
+
+real, hotfix.rows = hotfix.rows, keep
+training.for_client()
+hotfix.rows = real
+hotfix.opnames = lambda: {"opnames": {}, "caches": {}}  # as with runtime/opmap.json
+CONSOLE = b"C" * 16, "InteractEntity", {}, (0.0, 0.0, 0.0)
+
+
+def console(s):
+    s.training.data, s.training.console = b"D" * 16, CONSOLE
+    s.training.write()
+
+
+def press(s, kind):
+    """He chooses this line, whatever it says."""
+    eid = next(eid for eid, one in s.training.switches.items() if one == kind)
+    s.training.use(eid, s.training.line(kind))
+
+
+def lines(s):
+    """What the console says now."""
+    names = {number: text for _, number, row in rows["InteractData"] for text in [row["text"]]}
+    return [names[s.training.line(kind)] for kind in s.training.switches.values()]
 
 
 def hall():
@@ -20,10 +53,10 @@ def hall():
     s = simfight.session()
     s.combat.props()
     s.spaceno, s.position, s.arrived, s.landed = training.SPACE, (-20.0, -10.8, -80.0), True, True
-    s.sent = []
-    s.set_props = lambda eid, props, *rest: s.sent.append((eid, props))
+    s.gone = []
+    s.remove_entity = s.gone.append
     s.create_in_space = s.create_entity = lambda *args, **kwargs: os.urandom(8).hex().encode()
-    s.training.data, s.training.switch = b"D" * 16, b"C" * 16
+    console(s)
     s.combat.shots = 0
 
     def shoot(*args):
@@ -44,14 +77,22 @@ def go(s, seconds):
 
 s = hall()
 check("they fight from the start", s.training.fights, True)
-check("the console can end that", s.training.offer == training.REST, True)
+check("both lines are there, and one says that it holds", lines(s) == ["Offensive Enemies (Active)", "Passive Enemies"], True)
 s.training.choose({101: {0: DREG, 1: DREG}})
 check("two came", sum(len(group.members) for group in s.training.groups), 2)
 go(s, 8)
 check("they shoot", s.combat.shots > 0, True)
-s.training.use(s.training.switch, training.REST)
-check("the console can start it", s.training.offer == training.WAKE, True)
-check("the client is told", any("Interact_cfgs" in props for eid, props in s.sent if eid == s.training.switch), True)
+before = list(s.training.switches)
+press(s, training.REST)
+check("now the other holds", lines(s) == ["Offensive Enemies", "Passive Enemies (Active)"], True)
+check("both are written anew", (s.gone == before, set(before) & set(s.training.switches) == set()) == (True, True), True)
+check("the console comes first, then to fight, then not", s.training.asked(list(s.training.switches)[1]) == [CONSOLE[0], *s.training.switches], True)
+check("another thing is only itself", s.training.asked(b"X" * 16) == [b"X" * 16], True)
+before = list(s.training.switches)
+s.training.use(CONSOLE[0], training.CHOOSE)
+check("its page opens: they stay below it", (s.training.fights, s.gone[-2:] == before) == (False, True), True)
+press(s, training.REST)
+check("once more changes nothing", (s.training.fights, lines(s)) == (False, ["Offensive Enemies", "Passive Enemies (Active)"]), True)
 s.combat.shots = 0
 go(s, 8)
 check("they are targets", s.combat.shots, 0)
@@ -62,12 +103,15 @@ go(s, 8)
 check("nor do new ones", s.combat.shots, 0)
 s.training.leave()
 check("it is kept", s.training.fights, False)
-s.training.data, s.training.switch = b"D" * 16, b"C" * 16
-s.training.use(b"X" * 16, training.WAKE)
+console(s)
+s.training.use(b"X" * 16, training.WAKE[0])
 check("another thing does not change it", s.training.fights, False)
-s.training.use(s.training.switch, training.WAKE)
+press(s, training.WAKE)
 go(s, 8)
 check("they shoot again", s.combat.shots > 0, True)
+hotfix.opnames = lambda: None
+check("without opmap.json they are lines that the client has", [s.training.line(kind) for kind in (training.WAKE, training.REST)] == [1008, 1009], True)
+check("and nothing is sent", training.for_client() == [], True)
 
 # ---- nobody dies there ----
 s = hall()

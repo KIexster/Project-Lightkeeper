@@ -1263,7 +1263,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has come near something: what can be done with it? The client adds the choices of
         its Interact_cfgs by itself; the list is for more, such as those of a mission. Until the answer
         there is no prompt."""
-        self.entity_call("InteractAvatar.OnReciveInteractChoiceList", eid.decode(), self.quests.choices(eid), 0, eid=self.avatar_id)
+        for thing in self.training.asked(eid):
+            self.entity_call("InteractAvatar.OnReciveInteractChoiceList", thing.decode(), self.quests.choices(thing), 0, eid=self.avatar_id)
 
     def cs_Interact__OnInteractEnd(self, eid, choice, *rest):
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
@@ -1555,7 +1556,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             hotfix.send(self, hotfix.load(hardprey.RULES), self.entity_id)  # so that tools/gamedata.py can save it
         # and these before he has a FishComponent
         hotfix.send(self, [*hotfix.fishing_last(), *hotfix.mouse_in_films(), *hotfix.peaceful_places(), *hotfix.no_aim_in_supers(),
-                           *hotfix.range_on_map(), *battlepass.buttons(), *doubles.buttons(),
+                           *hotfix.range_on_map(), *training.for_client(), *battlepass.buttons(), *doubles.buttons(),
                            *hotfix.lumia(rewards.leaves())], self.entity_id)
         DB.offer_character()
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")

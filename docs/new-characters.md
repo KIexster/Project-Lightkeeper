@@ -197,7 +197,7 @@ Made for Nova Warp of Destiny 2. Tried in the game on 2027-01-01, see "Seen in t
 neither `use` nor `shots`:
 
 ```json
-"super": {"name": "Nova Warp", "roam": {"seconds": 15, "charge": 0.8, "waits": 3, "tap": 0.4, "damage": 900, "radius": 8, "blast": 0.12, "blink": 0.05, "metres": 5.6, "camera": 4.5}}
+"super": {"name": "Nova Warp", "roam": {"seconds": 15, "charge": 0.8, "waits": 3, "tap": 0.4, "damage": 900, "radius": 8, "blast": 0.12, "blink": 0.05, "metres": 5.6, "camera": 4.5, "speed": 7.2, "walk": 4.75}}
 ```
 
 - He has a form of his own for it (number 90000 and that of the character), like that of Gwynn's Super (2): he walks, runs and jumps, and the camera is behind him. His hands are
@@ -212,6 +212,12 @@ neither `use` nor `shots`:
   own make it (`roster.camera`): `CameraLocationData` (where), `CameraMoverData` (half a second to get there) and `CameraSwitchData` (from which to which). The name in the form's `cameraConfig`
   alone does nothing in a `roam`: with the lock to third person the client asks for `TPS_STAND`, and it does so by force once the movement of the cast is over, whatever priority the other
   one has. So `hotfix.seen_from_behind` gives `CameraLocationDataEnum.ENUM_TPS_STAND` the name of ours as long as it lasts.
+- The client lets the camera swing with the steps of his running body (the bone `b_utility`, `CameraMachine._SkeletonAnimEngineTick`), also in third person. `SkeletonAnimRatio` of
+  `CameraLocationData` is the share of it, and ours has 0: he floats.
+- **Speed**: `speed` is how many metres a second he runs (4 to 25), and `walk` how fast he is while he strikes, since the client takes him down from running for that (2 to 20); to the sides
+  and back he has about 0.8 of it. Without them it is 7.2 and 4.75, as on every day. `hotfix.seen_from_behind` puts them into `Const.AvatarStandSpeeds` of the client, with its limits (10.5 and
+  6.4, and `AvatarWalkSpeedMax`, 6), and the old ones back when the Super is over. Two other ways were tried first: `runFactor` and `speedFactor` of the form do nothing in a `roam`, since the client reads them only after
+  `SuperAbility.EnterTransform`, which the movement of our blank skill does not call; and `incFlexibleSpeed` (docs/upgrades.md) ends at half as much again.
 - **Button of the first ability**: a step (9005), `metres` long, the way that the stick is pushed, or ahead if he stands. It takes 0.25 seconds, and he does not fall meanwhile. `again` is how
   many seconds lie between two. His two abilities are off meanwhile.
   It is the frame that moves Osiris in his dash (`CommonMotionFrameNew` of 2204) in a timeline of our own (`hotfix.roam_timeline`), with one speed from beginning to end instead of an
@@ -222,7 +228,7 @@ neither `use` nor `shots`:
 - `blast` and `blink` are the share of the Super that each of them takes, so it lasts `seconds` only if he does nothing. A blast that is gathering when the time is over still goes off.
 - `blows`: with it a **tap** of the fire button is a blow and not a small blast, one to five of them one after the other; who holds the button longer than 0.22 seconds gathers a blast as
   before. Each is `{"hits": 0.25, "next": 0.45, "damage": 1200, "reach": 5, "angle": 110, "cost": 0.02, "look": "", "size": 1, "lead": 0}`: it lands after `hits` seconds, the next one can begin after
-  `next`, and it hits everybody in a cone of `angle` degrees and `reach` metres ahead of him, and who stands within 1.5 m in any case. `damage` grows with the Super, `cost` is its share
+  `next`, and it hits everybody in a cone of `angle` degrees and `reach` metres ahead of him, and who stands within 2.5 m in any case. `damage` grows with the Super, `cost` is its share
   of it, and `look` is an effect of the game on the ground before him, which begins `lead` seconds before the blow lands. A tap during a blow is kept for the next one, and 0.9 seconds after one could have come he begins with the first
   again. Who is hit has a burst of nanites at him (at most three of them). Their clips are `super-blow-1.dat` to `-5`; one goes over into the next. All of it is ours.
 - `gathers`, `look`, `leaves`, `arrives`: the effects (rows of BaseModel) while it gathers, of the blast, and where a step begins and ends. Usually those of Ikora.

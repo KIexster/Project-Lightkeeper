@@ -62,6 +62,7 @@ class Roaming(unittest.TestCase):
         self.assertEqual((like, key, row["TPS"]["length"], row["Priority"], row["SpecialConflictRule"]), ("103S1_STAND", "LIGHTKEEPER_901", 4.5, 3, {}))
         self.assertEqual(form[roster.FORM_TABLE][0][2]["cameraConfig"], {"move": key, "stand": key})
         self.assertEqual(self.rows(self.said(camera=6))[2]["SunshineData/CameraLocationData"][0][2]["TPS"]["length"], 6.0)
+        self.assertEqual(row["TPS"]["SkeletonAnimRatio"], 0.0)  # he floats: nothing of the swing of his steps in it
 
     def test_what_the_client_gets(self):
         roam = self.said(charge=1, waits=2, metres=5)["parts"]["super"]["roam"]
@@ -116,7 +117,7 @@ class Roaming(unittest.TestCase):
                 mock.patch.object(abilities.prologue, "skills", lambda ids: buttons), mock.patch.object(roster, "everybody", lambda: {"h901": said}), \
                 mock.patch.object(clips, "move", lambda session, name: moves.append(name)), \
                 mock.patch.object(clips, "drop", lambda session, name: dropped.append(name)), \
-                mock.patch.object(hotfix, "seen_from_behind", lambda on, camera: [on] if camera == "LIGHTKEEPER_901" else []), mock.patch.object(hotfix, "send", lambda session, bodies: views.extend(bodies)):
+                mock.patch.object(hotfix, "seen_from_behind", lambda on, camera, paces: [(on, *paces)] if camera == "LIGHTKEEPER_901" else []), mock.patch.object(hotfix, "send", lambda session, bodies: views.extend(bodies)):
             self.assertFalse(his.roam.press(BLAST))  # not in it
             his.enter(form)
             self.assertIsNone(his.gun)
@@ -153,7 +154,7 @@ class Roaming(unittest.TestCase):
             his.enter(form)
             after(10.1)
             self.assertIsNone(his.form)
-            self.assertEqual(views, [True, False] * 3)  # each time he goes back to his own view
+            self.assertEqual(views, [(True, 7.2, 4.75), (False, *hotfix.PACES)] * 3)  # each time he goes back to his own view and pace
 
     def test_hold(self):
         said, clock, hit = self.said(charge=1, waits=2, tap=0.4, damage=100, radius=10)["parts"]["super"]["roam"], [100.0], []

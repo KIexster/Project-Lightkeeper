@@ -727,8 +727,8 @@ class Abilities:
             self.session.set_props(self.session.avatar_id, {"Weapon_usingSlot": prologue.strikes.HAND})
         if new["TransformID"] == DUEL:
             self.aim(True)
-        if self.roam.on:
-            hotfix.send(self.session, hotfix.seen_from_behind(True, new.get("cameraConfig", {}).get("stand")))
+        if said := self.roam.on:
+            hotfix.send(self.session, hotfix.seen_from_behind(True, new.get("cameraConfig", {}).get("stand"), (said["speed"], said["walk"])))
 
     # ---- a Super with a gun of its own (roster.armed) ----
     @property
@@ -827,7 +827,7 @@ class Abilities:
                 self.set("Slot_slotData", info(skill)["FireType"], value=None)
             self.set("Slot_slotData", SUPER_ENERGY, value=None)
             if roamed:
-                hotfix.send(self.session, hotfix.seen_from_behind(False, old.get("cameraConfig", {}).get("stand")))
+                hotfix.send(self.session, hotfix.seen_from_behind(False, old.get("cameraConfig", {}).get("stand"), hotfix.PACES))
                 # the button of the step is that of an ability again: it shows the last skill that it was given
                 for skill, one in self.known.get("SkillLite_skillData", {}).items():
                     if self.place(skill) in ("activeSkill_1", "activeSkill_2"):

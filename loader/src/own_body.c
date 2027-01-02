@@ -898,7 +898,8 @@ static _Thread_local struct { VkCommandBuffer cb; LONG frame; uint32_t slot[3]; 
 enum { BLOW = 2, PAST = 24, FOREARM = 21, RIGHT_ARM = 25 };
 #define PAST_SECONDS .10
 #define PAST_ENDS .05  // seconds after the blow: then the last moments stay as they are, and with them the scratches in the air
-#define CLAW 1.1f  // metres from his hand to its point
+#define CLAW 1.5f  // metres from his hand to its point
+#define FLIES 7.f  // metres that the scratches in the air go on ahead, so that one sees how far a blow reaches ("reach" in character.json). Ours
 static const float g_blow_lands[5] = { .24f, .24f, .20f, .23f, .27f };  // seconds: when the arm is out, in the clips that docs/antonio.md is about; as "hits" in character.json
 static struct { double at; int which; } g_struck[4];  // his last blows, when they landed: what they leave on an enemy (threads_wait)
 static unsigned g_strikes;
@@ -947,6 +948,7 @@ static bool blow_waits(const own_body *m, const swarm *s, uint32_t slot) {
         for (int k = 0; k < 3; k++) more[8 + i] += o[16 + 4 * i + k] * (palm[4 * k] * -.36f + palm[4 * k + 1] * .68f + palm[4 * k + 2] * -.64f);
     }
     more[3] = (float)length;
+    more[7] = FLIES;
     // The talons stand side by side across the way that the arm swings, or they would not tear: that is what its way before the blow and at it are both square to
     float arm[2][2][3], way[2][3], across[3];
     for (int k = 0; k < 2; k++) {

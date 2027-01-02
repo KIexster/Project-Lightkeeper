@@ -427,7 +427,12 @@ def picture(skill, button, icon):
         "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
 
 
-def seen_from_behind(on, camera=None):
+PACES = 7.2, 4.75  # metres a second, running and otherwise: Const.AvatarStandSpeeds of the client, and the most that it allows with any bonus
+MOST_PACES = 10.5, 6.4
+WALKS_MOST = 6.0  # Const.AvatarWalkSpeedMax: EntityBehavior.SetMoveSpeed cuts off a second time
+
+
+def seen_from_behind(on, camera=None, paces=None):
     """While a Super with "roam" lasts one sees him, as in the game's own ones: who plays in first person would only see arms. The client has a lock for it,
     with a name for each who wants it, and goes back to the player's own view with the last one (CameraManager.SetLockTpsMode):
         Game.CameraManager.SetLockTpsMode("lightkeeper", on)
@@ -436,9 +441,17 @@ def seen_from_behind(on, camera=None):
     camera: that of his Super (roster.camera). As soon as the movement of the cast is over the client forces the one of every day, whatever stands above it
     (PlayerWeaponComponent.SwitchCameraNew). So that one is ours as long as it lasts, and has its own name again before the lock is gone:
         CameraLocationDataEnum.ENUM_TPS_STAND = camera  # or "TPS_STAND"
-        Game.CamMachine.CamPlacer.Enter(camera)  # or Exit, after the other two"""
+        Game.CamMachine.CamPlacer.Enter(camera)  # or Exit, after the other two
+    paces: how fast he runs and how fast he is otherwise, as long as it lasts. The factors of the form do nothing in a "roam": the client reads them once
+    SuperAbility.EnterTransform has run, which the movement of our blank skill does not call. And attributes (incFlexibleSpeed) end at half as much again:
+        Const.AvatarStandSpeeds = 0, 3.375, walk, run
+        Const.AvatarSpeedSprintLimit, Const.AvatarSpeedWalkLimit = (6.8, most), (0, most)
+        Const.AvatarWalkSpeedMax = most
+        Game.Player.Behavior.UpdateSpeed()"""
     if not (table := opnames()):
         return []
+    run, walk = paces if on and paces else PACES
+    most = [max(pair) for pair in zip((run, walk), MOST_PACES)]
     return [function(
         table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("Game",)), ("IMPORT_NAME", "Scene.Entities.Manager.EntityManager"),
         ("IMPORT_FROM", "Game"), ("STORE_NAME", "Game"), ("POP_TOP", 0),
@@ -447,6 +460,11 @@ def seen_from_behind(on, camera=None):
            ("LOAD_CONST", camera if on else "TPS_STAND"), ("LOAD_NAME", "names"), ("STORE_ATTR", "ENUM_TPS_STAND")] if camera else []),
         ("LOAD_NAME", "Game"), ("LOAD_ATTR", "CameraManager"), *call("SetLockTpsMode", ("LOAD_CONST", "lightkeeper"), ("LOAD_CONST", on)), ("POP_TOP", 0),
         *[("LOAD_NAME", "Game"), ("LOAD_ATTR", "Player"), ("LOAD_ATTR", "Weapon")], *call("SetCarryWeaponVisible", ("LOAD_CONST", "lightkeeper"), ("LOAD_CONST", not on)), ("POP_TOP", 0),
+        *([("LOAD_CONST", 0), ("LOAD_CONST", ("Const",)), ("IMPORT_NAME", "Component.PlayerAvatarComponent.PlayerBehavior"), ("IMPORT_FROM", "Const"), ("STORE_NAME", "Const"), ("POP_TOP", 0),
+           *[step for name, value in (("AvatarStandSpeeds", (0.0, 3.375, walk, run)), ("AvatarSpeedSprintLimit", (6.8, most[0])), ("AvatarSpeedWalkLimit", (0, most[1])),
+                                        ("AvatarWalkSpeedMax", max(walk, WALKS_MOST)))
+             for step in (("LOAD_CONST", value), ("LOAD_NAME", "Const"), ("STORE_ATTR", name))],
+           ("LOAD_NAME", "Game"), ("LOAD_ATTR", "Player"), ("LOAD_ATTR", "Behavior"), *call("UpdateSpeed"), ("POP_TOP", 0)] if paces else []),
         *([("LOAD_NAME", "Game"), ("LOAD_ATTR", "CamMachine"), ("LOAD_ATTR", "CamPlacer"), *call("Enter" if on else "Exit", ("LOAD_CONST", camera)), ("POP_TOP", 0)] if camera else []),
         ("LOAD_CONST", None), ("RETURN_VALUE", 0))]
 

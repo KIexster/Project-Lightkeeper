@@ -15,9 +15,11 @@ import timers
 # field: (least, most, what it is if left out). seconds: how long all of it lasts. charge: until the blast is a full one, which has damage and radius; waits: how
 # long a full one can be held before it goes off by itself; tap: how much of both there is at once. blast, blink: the share of the Super that one of them
 # takes; again: seconds between two steps; metres: how far one takes him; camera: how many metres
-# it is behind him meanwhile, 1.9 is that of every day and 4.5 that of the Super of Gwynn. All OURS
+# it is behind him meanwhile, 1.9 is that of every day and 4.5 that of the Super of Gwynn; speed, walk: metres a second when he runs, and
+# while he strikes; to the sides and back it is about 0.8 of the second. All OURS
 NUMBERS = {"seconds": (3, 60, 15), "charge": (0, 3, 0.8), "waits": (0, 5, 3), "tap": (0, 1, 0.4), "damage": (0, 5000, 900), "radius": (0.5, 30, 8),
-           "blast": (0, 1, 0.12), "blink": (0, 1, 0.05), "again": (0.2, 10, 1), "metres": (1, 12, 5.6), "camera": (1.9, 12, 4.5)}
+           "blast": (0, 1, 0.12), "blink": (0, 1, 0.05), "again": (0.2, 10, 1), "metres": (1, 12, 5.6), "camera": (1.9, 12, 4.5),
+           "speed": (4, 25, 7.2), "walk": (2, 20, 4.75)}
 # Pictures of the client (BaseModel), those of Ikora, who is a Voidwalker: while it gathers, the blast, and where a step begins and ends
 LOOKS = {"gathers": "e102a1_xuli", "look": "e102s1_boom", "leaves": "e102_jump_flash_before", "arrives": "e102_jump_flash_after"}
 # What takes him on: a step of our own (roster.BLANKS), or a movement that the game has, which goes as far as it likes: 2204 is the dash of Osiris in his
@@ -36,7 +38,7 @@ BLOW = {"hits": (0.05, 2, 0.25), "next": (0.1, 3, 0.45), "damage": (0, 5000, 120
 BLOWS = 5  # at most
 TAP = 0.22  # seconds: who holds the button longer gathers a blast
 CHAIN = 0.9  # seconds after a blow could have been followed by the next one: then he begins with the first again
-CLOSE = 1.5  # metres: who is so near is hit wherever he stands
+CLOSE = 2.5  # metres: who is so near is hit wherever he stands
 SWARMS = 0.7  # seconds: how long nanites stay around whom a blow has hit (threads.mark)
 
 
@@ -174,6 +176,11 @@ class Roam:
         (x, y, z), far = session.position, min(2.5, one["reach"] / 2)
         session.traits.kit.scenery.flash(one["look"], (x + far * math.sin(session.yaw), y + 0.3, z + far * math.cos(session.yaw)), size=one["size"])
 
+    def off(self, spot):
+        """How far away that is, and how many degrees from where he looks."""
+        (x, y, z), yaw = self.session.position, self.session.yaw
+        return math.dist((x, y, z), spot), abs(math.degrees(math.remainder(math.atan2(spot[0] - x, spot[2] - z) - yaw, math.tau)))
+
     def land(self, one):
         """It hits whoever is in front of him."""
         kit, session = self.session.traits.kit, self.session
@@ -188,7 +195,8 @@ class Roam:
         place = session.spaceno
         for eid in hit[:threads.MOST]:
             threads.mark(session, eid, lambda enemy=foes[eid]: enemy.pos if session.spaceno == place else None, SWARMS)  # also if it has killed him
-        session.log(f"Super: blow {self.blow + 1}, {len(hit)} hit")
+        near = "" if hit or not foes else "; the nearest at {:.1f} m, {:.0f} degrees aside".format(*self.off(min((e.pos for e in foes.values()), key=lambda p: math.dist(p, session.position))))
+        session.log(f"Super: blow {self.blow + 1}, {len(hit)} hit{near}")
         self.skills.prolong(-one["cost"])
 
     def goes_off(self, said, now):

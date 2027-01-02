@@ -383,13 +383,15 @@ def camera(n, metres):
     """The camera of a Super with "roam": farther away from the press until it is over (hotfix.seen_from_behind). That of Gwynn's form (103S1_STAND) gives way
     to the one of every day (TPS_STAND), which the lock to third person asks for. This one is above that and above those of abilities (1 and 2), and below
     those of a death and of a finisher (4 and 5). It is as
-    far to the side of him as the one of Gwynn, and a little lower."""
+    far to the side of him as the one of Gwynn, and a little lower. SkeletonAnimRatio: how much of the swing of his running body (the bone b_utility) it takes
+    over (CameraMachine._GetSkeletonAnimRatio); who floats has none."""
     name = camera_of(n)
     return {
         CAMERAS + "CameraLocationData": [("103S1_STAND", name, {
             "ID": name, "Priority": 3, "SpecialConflictRule": {}, "Remark": name, "TPS": {
                 "Type": "TpsModePropData", "length": metres, "offset": [-0.6, 1.75, 0.0], "pitchRange": [-1.4, 1.4], "pitchRangeInAngle": [-80.2, 80.2],
-                "CorrectTargetDir": True, "EnableFollowDelay": False, "EnableFovFollowDelay": False, "enableHidePlayerRange": False}})],
+                "CorrectTargetDir": True, "EnableFollowDelay": False, "EnableFovFollowDelay": False, "enableHidePlayerRange": False,
+                "SkeletonAnimRatio": 0.0}})],
         CAMERAS + "CameraMoverData": [("1113", name, {"ID": name, "Remark": name, "LinearMover": {"CurveType": 13, "MoveTime": 0.5}})],
         # there from wherever it is, and back to those of every day as from that of Gwynn's Super
         CAMERAS + "CameraSwitchData": [("103S1_STAND", name, {"0_AnyLocation": name, "TPS_STAND": name}), ("TPS_STAND", "TPS_STAND", {name: "195"}),

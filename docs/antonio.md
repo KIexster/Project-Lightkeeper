@@ -179,11 +179,11 @@ docs/new-characters.md).
 
 | | Lands after | Next after | Damage (first level) | Reach | | Recorded from |
 |---|---|---|---|---|---|---|
-| 1 | 0.24 s | 0.43 s | 1800 | 5 m, 110 degrees | a leap and a slash from right to left | sword, first light blow |
-| 2 | 0.24 s | 0.44 s | 1800 | 5 m, 160 degrees | back again, from left to right and down | sword, second |
-| 3 | 0.20 s | 0.42 s | 2200 | 5 m, 140 degrees | a leap and a slash down to the left | sword, in the air |
-| 4 | 0.23 s | 0.43 s | 2400 | 5.5 m, all around | a whole turn | scythe, in Gwynn's Super |
-| 5 | 0.27 s | 0.75 s | 4500 | 6 m, 220 degrees | a turn and a slash from above, with a burst of the game's on the ground | sword, third |
+| 1 | 0.24 s | 0.43 s | 1800 | 9 m, 150 degrees | a leap and a slash from right to left | sword, first light blow |
+| 2 | 0.24 s | 0.44 s | 1800 | 9 m, 180 degrees | back again, from left to right and down | sword, second |
+| 3 | 0.20 s | 0.42 s | 2200 | 9 m, 180 degrees | a leap and a slash down to the left | sword, in the air |
+| 4 | 0.23 s | 0.43 s | 2400 | 9.5 m, all around | a whole turn | scythe, in Gwynn's Super |
+| 5 | 0.27 s | 0.75 s | 4500 | 12 m, 220 degrees | a turn and a slash from above, with a burst of the game's on the ground | sword, third |
 
 - **The movement is the game's own.** The first try had key poses made by numbers, and Romeo found it crude and unnatural. So a test build wrote down the bones of the game's body in
   every picture while he struck. From that came the clips, at 60 pictures a second, 0.16 m higher because he floats, and with the hand half open; of the scythe's the hips are lowered
@@ -191,10 +191,10 @@ docs/new-characters.md).
 - **Fast and heavy**: Romeo wanted both. The way up goes 1.3 to 1.55 times as fast as recorded (that of the turn as it was) and the strike 1.3 times, and then he all but stops for 0.05 to 0.09 seconds, as somebody
   who has hit something. They come in over what was there in 0.12 seconds (`BLOW_IN`) and not in 0.2.
 - A blow has all of him, legs too, also while he moves (`own_clip_pose`): he floats, so nothing slides.
-- **The claw**: nanites leave his arm and are five hooked talons on his hand, 1.1 metres long when the arm is out; 0.17 seconds after the blow they fly apart. `blow` in `swarm.txt` is
+- **The claw**: nanites leave his arm and are five hooked talons on his hand, 1.5 metres long (`CLAW`) when the arm is out; 0.17 seconds after the blow they fly apart. `blow` in `swarm.txt` is
   how many nanites each third of it has (1500; 0: no claw). The talons stand side by side across the way that the arm swings (row 249), or they would not tear.
-- **The scratches**: behind the point of each talon one in the air, thin at both ends, of the Void of the game's own pictures (`void.pic`). They stay where they were torn until 0.4 seconds
-  after the blow. And four red ones over whom the blow hit, as the blow went (`torn` in `marks`), in the place of the wave that a thread leaves.
+- **The scratches**: behind the point of each talon one in the air, thin at both ends, of the Void of the game's own pictures (`void.pic`). They fly on ahead of him, after the turn
+  to all sides, 7 metres (`FLIES`) in the 0.2 seconds until the next blow is there, 0.4 after the last one: so one sees how far he reaches. And four red ones over whom the blow hit, as the blow went (`torn` in `marks`), in the place of the wave that a thread leaves.
 - The scratches need to know where the hand was. The pictures a second are too few for that in a blow of a tenth of a second, so `blow_waits` in `own_body.c` asks the clip
   for the last 0.1 seconds until 0.05 after the blow (`own_clip_blow_arm`) and moves that to where the hand is now. It has the actor's rows of the bones for it, which the claw does not need.
 - `g_blow_lands` there has the seconds of `hits` a second time: who changes them in `character.json` has to change them there as well.
@@ -202,6 +202,17 @@ docs/new-characters.md).
 
 Seen in the game on 2027-01-02, standing, with three Fallen 4 m ahead: each of ten blows hit all three (22302, 22302, 27258, 29736 and 55755 with the numbers of a grown Super) and left its
 scratches. The burst of the game's (`e103s1_out`) is seen a third of a second after it is asked for, hence its `lead`. Not tried: walking, in the air, bosses, other players, a slow GPU.
+
+**Reach and pace.** The blows reached 5 to 6 m at first. Romeo played with that and found it very short, and the log agrees: of 65 blows 2 hit, both the turn that hits all around. He had run past the
+enemies. So they reach farther and to the sides now, and a blow that hits nobody says in the log how far and how far aside the nearest one was. He also wanted to be much faster:
+`"speed": 14, "walk": 10` (docs/new-characters.md).
+
+**He floats, so nothing swings.** His body already had a still clip for each way he goes. What still swung was the camera: it follows the steps of the body of the game, which runs under his. Ours takes
+none of that over (`SkeletonAnimRatio`, docs/new-characters.md).
+
+Measured in the game on 2027-01-02: 14 m/s running (7 before), 8.5 to the sides and back (4 before), 7.2 again once the Super is over. The camera went up and down by 3.5 cm with the steps, and
+now does not move at all against him. Of ten blows while he went
+sideways before three Fallen 8 m ahead, each hit at least one of them. Who runs past them has them behind him: then only the fourth blow, which goes all around, hits.
 
 ## The camera in his Super
 

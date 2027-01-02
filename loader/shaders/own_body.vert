@@ -422,11 +422,16 @@ void blows(int a) {
             p = talon(from, way, n_way, normalize(cross(way, n_way) + 1e-5), j, .97, .20, full);
             along = normalize(p - talon(next, then_, n_way, normalize(cross(then_, n_way) + 1e-5), j, .97, .20, full) + 1e-6);
             sheet = step(4.5, id);
-            there = smoothstep(-.06, -.01, after) * (1. - smoothstep(.16 - .14 * s, .42 - .22 * s, after)) * (1. - .12 * j * j);
+            // and flies on ahead (after a spin: away from him to all sides) and grows, as far as the blow reaches. The next blow is there .2 seconds after this one has landed
+            float lasts = which == 5 ? .40 : .20, flown = clamp(after / lasts, 0., 1.);
+            vec3 ahead_ = normalize(vec3(rows[a + 4].z, 0, rows[a + 6].z) + 1e-5), flat_ = normalize(vec3(way.x, 0, way.z) + ahead_ * .001);
+            flown = 1. - (1. - flown) * (1. - flown);
+            p += (which == 4 ? flat_ : normalize(ahead_ + .35 * flat_)) * rows[a + 247].w * flown * (which == 5 ? 1.3 : 1.) + n_way * j * .30 * flown;
+            there = smoothstep(-.06, -.01, after) * (1. - smoothstep(.55 * lasts, lasts, after + .06 * (s - .5))) * (1. - .12 * j * j);
             warm = .8 + .9 * fire;
             vec3 look_ = eye - p;
             far_ = length(look_);
-            vec3 w = p + normalize(cross(along, look_) + 1e-6) * across * (sheet > .5 ? .17 : .075) * pow(sin(3.14159265 * clamp(s, .0, 1.)), .8) * (1. - .1 * j * j);
+            vec3 w = p + normalize(cross(along, look_) + 1e-6) * across * (sheet > .5 ? .17 : .075) * (1. + 1.2 * flown) * pow(sin(3.14159265 * clamp(s, .0, 1.)), .8) * (1. - .1 * j * j);
             gl_Position = to_screen(a, w);
             o_normal = look_ / max(far_, .001); o_eye = eye - w;
             o_piece = vec4(there * bright * (sheet > .5 ? .7 : 2.2), t, s * 1.6 + j * .37, 0);

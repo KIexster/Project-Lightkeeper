@@ -330,12 +330,21 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - **Apadana** (`300701`) has its bosses from `server/apadana.py`. From the client: who is there (`DungeonMonstersData`; with this course the
   numbers of all kinds are exactly those of the list) and the parts of the last fight (level script `RSS6`). Six "keepers of the dream" stand
   around Jaloc, Dreamkeeper; then comes the phantom of Ta'mor; in another place six more keepers, three tentacles while Ta'mor watches, and
-  Ta'mor himself. Ours: that the keepers protect Jaloc two at a time (at 100, 66 and 33 percent), when the helpers of the phantom come, and who
+  Ta'mor himself. Ours: that the six keepers protect Jaloc when he has half of his health, when the helpers of the phantom come, and who
   is in the groups without a list. The Arc and the Solar form (`Strike6_..._Boss_Arc`, `_Solar_Float`) are not in the list of this strike.
   A tentacle has seven weak spots in `MonsterWeakSpotData`. One, at its top (`..._WS4`), has no health of its own: it is open while the tentacle
   lives, and a shot there does six times the damage (`hitRatio` 5, as with the core of a Walker). That this is the one is our reading; a player's
   guide of the raid with Njorun only says that one shoots a glowing spot on each tentacle. The other six, three "right" and three "wrong" ones at
   its foot with 16 and 8 percent of its health, stay shut and count as no weak spot: nothing in the client says when they open or what a wrong one does.
+  The palace is there twice, and its illusion is 234.4 m above it. From the client: four rifts lead up (`UniversalPortal`, "Enter the illusion via the
+  rift."), and three bells, which the texts call crystals, lead down when one shoots them (`ShootTeleportEntity`, `pos` is the way down; "Shatter the crystal
+  and leave the illusion."); and "Defeat 6 Psions.", so they come at once. That is how one gets past the broken bridge (rift 5, bell 7) and the fans
+  (rift 9, bell 11). Until 2027-01-01 the course went there through the real palace. Ours: the health of a bell, that the whole team goes with the
+  first one, and that one comes out straight above a rift where the level script has no return point. Searched on 2027-01-01 for "Destiny Rising Apadana strike
+  guide": no written guide, and the videos (https://www.youtube.com/watch?v=dlrBdQ2DBjg, https://www.youtube.com/watch?v=oo2Y07fmtI8) have no speech about it; not seen yet,
+  YouTube refused the download. Not tried in a game yet.
+  The client loads the ground at the other end before one is there: of a rift from `targetPos`, when one is within 50 m (`UniversalPortal.PortalScenePreLoading`), and of a
+  bell from `pos` (`ShootTeleportEntity.PostInit`), so both are sent. Not done: the eyes that close and open on the screen at each jump (`NotifyWillTeleport`, `PlayTeleportEffect`).
 - **The operation on the tracks** (`210401`) has its way and its Servitor (Labiks-2, Ablator) from `server/track.py`. The general plan wanted the
   player within 26 m of each group, but in the parts 2 and 3 he stands on a platform over a chasm, and the enemies on others: the nearest group is
   31 m away, so nobody could get past part 2. From the client: the places where the platforms begin and end, the groups (they stand where the
@@ -353,17 +362,35 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   nine where their guards stand). Ours: that the rooms wake one after the other, at 80, 55 and 30 percent, with their guards. Not done: the heat in
   the rooms, and the enemies that drop a ball (buff 2448) for the engine in the middle (`CombatDestructible`, two rounds). The groups A0 to C2 have
   no list of enemies in the client, so they are empty.
-- **The operation of the collapse** (`210701`, twice Ogrom the Cursed) has its way from `server/collapse.py`: along the numbered respawn points, first one way with its hall and
-  Gladiator, then the other. The general plan mixed the turrets and the waves of both. Ours: which group waits at which point, and that he is put at the
-  beginning of each way, because we know nothing in the level script that leads there. **Not solved:** the floor in the middle
-  of both arenas, three `BrokenAnimFloor` things each. Without it one falls through. We created them with the status 2, 256, 258 and 1, before he
-  came and while he stood at the door: he still falls. The rim around the middle is solid (measured in 20 places), and
-  the Gladiators stand on it, so the fights are there: he is put on the rim of the first arena, and the second is fought from the corridor before it (x = -177.5: from there one sees him 50 m away; eight places around that arena had no ground), and the mutants
-  that belong to the middle stand beside the Gladiator. Not done: that the floor breaks, and the phantoms (`输出幻影`).
-- **The operation of the torches** (`210801`, "Incomplete Domain", with Halimedron) has its way from `server/torches.py`: three places with a candelabrum each, then the lower and the upper arena.
-  From the client: who is there, the names of the groups ("0-1" to "0-7" first, then "1-1" and so on) and the respawn points. Ours: the order of
-  the places, three waves in each, that he is put at the beginning of each, and that the Minotaur is only in the upper arena (in the game he goes
-  from one to the other). Not done: the sparks that one gathers and brings to the candelabra, the nets, the way between the arenas.
+- **The operation "Incomplete Domain"** (`210801`, Halimedron) has its course from `server/torches.py` and `server/simulation.py` since 2027-01-01, after a video with chapters
+  (https://www.youtube.com/watch?v=GrQLDlpNkV8) whose objectives are those of the level script one by one:
+  1. "Find the Vex portal."
+  2. "Destroy the first "simulation."" (0/10): marked Minotaurs leave an Eye of Njorun each, and the Eyes go into the brazier. "Find the Next Brazier". The second one is the same.
+  3. "Pursue the Boss", "Defeat the boss to stop the "simulation."" down to 80 %, "Throw the Eye of Njorun at the core" (0/2), on to 40 %, then the upper arena with (0/4), and the rest.
+  4. All the time "Gaze into the Abyss" (BuffInfo 1100018) grows by one every five seconds and kills at ten. Where a marked one dies there is a safe zone for some time.
+  The third brazier of the level script, the lowest place, is not used: it has no respawn point, its sparks lie in a folder "abandoned" (废弃的火花), and the client only knows a first
+  brazier and a battle after it (gp08001, gp08002). Until then we had sent the players there. Its 38 enemies do not come. The four Minotaurs of the list come as often as it takes.
+  Ours: how large and how long a safe zone is, one marked Minotaur at a time for one player and two for more, that an Eye counts three for one player and two for two (so four or five
+  are enough), the gaze at half the pace for one, that it goes on after 15 minutes although a brazier is not full, that a spark takes the gaze away (nobody says what the sparks do), which enemies come when, and that one is put into the domain.
+  The four launch pads of the level script are there from the beginning, as in every mission (`Prologue.furnish`), and the light on three of them.
+  Not done: the crystal (`DCCrystal` "爬塔幻影水晶" near the third brazier; what it was for is not known), and the nets that sweep the arenas (`ElectricityNetEntity`, in the video during the throws). Known of the nets: 15 in the level script (seven
+  below, eight above), each goes once across its arena in 13 or 14 seconds (`MovingEnt`; `courses.Acts.move` can do that). Missing: which effect a net is made of
+  (`wallEffectID`) and how wide it is and where its holes are (`radarFillStatus`): the client gets these from the server, and the level script does not say them. **Not tried in a game yet**; to look at first: the
+  portal and the way from the first to the second brazier (after four minutes the players are brought on), the bubble of the safe zone, and whether an Eye hits Halimedron.
+- **The operation "Legion Vault"** (`210701`, twice Ogrom the Cursed) has its course from `server/collapse.py` and `server/remnants.py` since 2027-01-01. Two videos show it
+  (https://www.youtube.com/watch?v=1jeGnc8ymRY, https://www.youtube.com/watch?v=zHTdmF0fnEw with its chapters in the description); the texts of the level script say the same:
+  1. "Touch the remnant rationality to open the vault door.", "Plunder the vault."
+  2. "Direct the remnant rationality to ignite the vault brazier." (0/4): two blue orbs on each side of an abyss. Each waits until somebody is there, and flies to its next stop.
+  3. "Defeat the Sand Eater soldiers to lure out the guard.", "Defeat the guard to open the vault." (0/2)
+  4. "Direct the remnant rationality to ignite the central brazier." (0/4), "Defeat Ogrom.": nothing hurts him until four more orbs are back in the brazier in the middle.
+     Who stands beside it then has the buff 2775, "Rational Criticism". The same four parts come a second time on the other way.
+  From the level script: each orb's way (`MovingEnt.destPositions`, `moveTotalTime`), the respawn points beside three places of each way, three sets of four ways for each arena,
+  three floors that break in each, the doors. Ours: that an orb waits just at those three places, that one drives it from 3.5 m away, that the brazier burns for 90 seconds (in both
+  videos he was dead before), that one floor breaks with each of the first two sets and the third stays, a quarter more damage beside the brazier, and when the "mutants" of the arenas come. The client's own objective
+  has a counter that ours has not. Not done: that one is thrown into the vault's dream and to the second way (we put him there), and the buff in the pit below the floor.
+  **Not tried in a game yet.** To look at first: the floor of both arenas (`BrokenAnimFloor`). Before 2027-01-01 we created it with the status 2, 256, 258 and 1, and one fell through,
+  so the fights were on the rim. The client builds something solid for every status but BROKEN (`BrokenAnimFloor._OnStateChanged`, `RigidBodyComponent.CreateModelDataRB`), and in the
+  videos everybody stands on it. So the players are sent to it again. If they still fall, the fight needs another place.
 - **The raid with Njorun, the Ahamkara** (`200503`, harder `200506`) ends with him now (`server/ahamkara.py`). The general plan left him out, because the
   game's list has him with "Test" at the end of his name. From the client: he and the chest are in the middle of the first hall, two rooms are high
   above it, and there is a place "inside the ball" with six waves. Ours: that one meets him first and last, that he goes at half of his health and

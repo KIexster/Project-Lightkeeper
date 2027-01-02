@@ -46,11 +46,15 @@ import gate  # noqa: E402
 import kits  # noqa: E402
 import missions  # noqa: E402
 import prologue  # noqa: E402
+import simulation  # noqa: E402
+import remnants  # noqa: E402
 import rewards  # noqa: E402
 import strikes  # noqa: E402
 
 BEGUN = time.time() // 86400 * 86400 - clock[0]  # every run of a day is the same
 simfight.Time.time = lambda self: BEGUN + clock[0]  # the two clocks go together
+simulation.time = simfight.Time()  # it came after simfight
+remnants.time = simfight.Time()  # it came after simfight
 FIRST = 7_000_000_000  # the characters, as in simplayers.py
 ROLES = sorted({*kits.KITS, "h113", "h311"})
 WEAPONS = sorted(combat.table("WeaponData"))
@@ -238,7 +242,9 @@ class Robot:
             if dice.random() < 0.3:
                 self.says("cs_Finish", about=thing)
         for orb in acts.slag:  # what he has thrown comes down somewhere, mostly where it belongs
-            if orb.holder is session and dice.random() < 0.1:
+            if orb.holder is session and acts.simulation and acts.simulation.goal and dice.random() < 0.3:
+                self.says("cs_MissileEntity__CalibrationEntityPosition", [*acts.simulation.goal], about=orb.eid)
+            elif orb.holder is session and dice.random() < 0.1:
                 self.says("cs_MissileEntity__OnHitScene", dice.choice([*acts.spots.values(), session.position]), about=orb.eid)
         if session.ammo and (session.slot not in session.ammo or dice.random() < 0.01):  # another weapon into his hands
             session.slot = dice.choice([*session.ammo])
@@ -286,6 +292,10 @@ class Robot:
                         return ball.spot
             if acts.gun.holder is me and acts.gun.own and dice.random() < 0.1:
                 self.says("cs_OnHitGP2SpaceShip", about=acts.gun.eid)
+        if acts.simulation and any(eye.own and eye.holder is me for eye in acts.simulation.eyes) and dice.random() < 0.5:
+            return acts.simulation.goal
+        if acts.remnants and (orbs := acts.remnants.waiting()):
+            return dice.choice(orbs).spot
         duel, cup = acts.duel, acts.altar or acts.duel and acts.duel.cup
         if cup and (not cup.light or cup.who is not me and dice.random() < 0.1):  # he takes it, or it is handed to him
             self.uses(cup.eid)

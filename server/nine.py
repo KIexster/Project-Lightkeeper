@@ -819,6 +819,10 @@ class Handlers:
     def cs_DungeonCrawl__EnterPortal(self, eid, portal, *rest):
         self.nine.choose()
 
+    def cs_DungeonCrawl__EnterChaosPortal(self, eid, portal="", *rest):
+        """He begins to fly into a portal, whichever it is (DCIngameHelper.EnterPortalState). There is nothing to do yet: EnterPortal or ChaosAgain comes
+        when he has arrived."""
+
     def cs_DungeonCrawl__ChosePerksRoll(self, eid, *rest):
         # DungeonCrawlComponent.RollPerk calls the server under this name.
         self.nine.refresh()

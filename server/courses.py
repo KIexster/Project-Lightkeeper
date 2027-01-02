@@ -93,7 +93,8 @@ TOWER = "s4383"  # BaseModel: that of the cores of Fulminator
 WEAPON = "InteractWeaponEntity"
 PILLAR = "DynamicPillar"  # the client shows it only if it has seen it closed first
 LOOKS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "customDestroyEffect", "destroyWhenBroken",
-         "ignoredByMonster", "canBeExplode", "materialIDOnDestroy")
+         "ignoredByMonster", "canBeExplode", "materialIDOnDestroy",
+         "pos", "teleportScreenEffect")  # pos: how far a ShootTeleportEntity takes one. The client loads the ground there before
 CARRY = "10008"  # SkillLiteTransformData: he carries a power cell with a shield
 RETURNS = 90.0  # seconds that it lies where somebody has put it down; the time of the sword in Crota's hall (crota.RETURN_SECONDS)
 CELL = "Raid1BarrierBattery"  # SunshinePrefabData, as the level script says
@@ -334,6 +335,8 @@ class Acts:
         self.power = None  # the big power cells that one rolls (powercells.Power)
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.orbs = None  # the blue orbs of Issakis's Tabernacle
+        self.simulation = None  # the Eyes and the gaze of the Incomplete Domain (simulation.Simulation)
+        self.remnants = None  # the orbs of the Legion Vault (remnants.Remnants)
         self.totems = self.darkness = None
         self.duel = None  # that with Crota
         self.rounds = None  # of Ir Yut (deathsingers.Rounds)
@@ -397,7 +400,8 @@ class Acts:
             session.end_node()
             session.start_node(prologue.NODE_KILL_MONSTER, step.get("quest", session.quest), step["text"], killType=2, num=1, prefabIDs=[])
         if "message" in step:
-            session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
+            for one in session.crew.members():
+                one.entity_call("ShowTipsByMessageID", step["message"], eid=one.avatar_id)
         if self.shut:  # before what this step sets: the next round closes the one in the middle again
             self.shut.leave()
             self.shut = None
@@ -580,6 +584,20 @@ class Acts:
         elif self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.simulation:
+            self.simulation.leave()
+            self.simulation = None
+        if "simulation" in step:
+            import simulation
+            self.simulation = simulation.Simulation(self, step["simulation"], step.get("fight") or step.get("text"))
+            self.simulation.begin()
+        if self.remnants:
+            self.remnants.leave()
+            self.remnants = None
+        if "remnants" in step:
+            import remnants
+            self.remnants = remnants.Remnants(self, step["remnants"], step["remnants"].get("text"))
+            self.remnants.begin()
         if "song" in step and not self.duel:
             self.duel = deathsingers.Song(session, step["song"])
         if "swords" in step:
@@ -693,6 +711,8 @@ class Acts:
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
         if self.bonus and hit:
             amount *= 1 + self.gift_bonus("damageRatio")
+        if self.remnants and hit:
+            amount *= self.remnants.force(who or self.session)
         if self.stage and hit and monster == self.stage.boss:
             return 0.0
         if (soul := getattr(self.duel, "soul", None)) and soul.shuts(monster, who or self.session):
@@ -1129,6 +1149,12 @@ class Acts:
         if self.orbs:
             self.orbs.leave()
             self.orbs = None
+        if self.simulation:
+            self.simulation.leave()
+            self.simulation = None
+        if self.remnants:
+            self.remnants.leave()
+            self.remnants = None
         if self.duel:
             self.duel.leave()
             self.duel = None
@@ -1382,6 +1408,8 @@ class Acts:
                 self.session.later(1.5, self.session.step, self.altar.complete)
         if self.duel and enemy:
             self.duel.gone(enemy)
+        if self.simulation and enemy:
+            self.simulation.gone(enemy)
         for arm in ARMS:
             if enemy and arm in enemy.prefab_id:
                 self.leave(monster, arm)

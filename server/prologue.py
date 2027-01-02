@@ -527,6 +527,9 @@ class Prologue:
         if "take" in step:  # there is no way for him (missions.py)
             self.hole = None
             self.crew.go(*step["take"])
+            for one in self.crew.members():
+                if one.combat.dead:  # he gets up where the others are now: there may be no way from where he fell
+                    one.combat.back = step["take"]
         self.acts.time(step)
         self.place_zev(step)
         if "music" in step:

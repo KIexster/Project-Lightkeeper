@@ -16,6 +16,13 @@ DOOR, SOCKET = "特效门", "屏障交互点"
 
 
 class Batteries:
+    who, socket = "_Servitor_", SOCKET  # who leaves one, and where it goes
+
+    @property
+    def form(self):
+        """What its carrier is for the client."""
+        return strikes.CARRY
+
     def __init__(self, plan):
         self.plan, self.things = plan, {fights.name(thing): (key, thing) for key, thing in steps.level(plan.script).items()}
         self.left = sum(step.battery != "" for step in plan.steps)  # how many the barrier still needs
@@ -40,7 +47,7 @@ class Batteries:
         if self.holder and (self.holder.combat.dead or self.holder.space_id != self.holder.filled):
             self.put_back()
         if not self.spot:
-            if servitor := next((enemy for enemy in alive if "_Servitor_" in enemy.prefab_id), None):
+            if servitor := next((enemy for enemy in alive if self.who in enemy.prefab_id), None):
                 self.last = tuple(servitor.pos or self.home)
             elif not coming:
                 self.spot = self.falls()
@@ -50,9 +57,12 @@ class Batteries:
     def falls(self):
         """Where the battery lies: where the Servitor was, if everybody can get there."""
         boss = self.place("前线队长")
-        if not self.last or math.dist(self.last, self.home) > FAR or abs(self.last[1] - self.home[1]) > HIGH or math.dist(self.last, boss) < math.dist(self.place(SOCKET), boss):
+        if not self.last or not self.near_home(self.last) or math.dist(self.last, boss) < math.dist(self.place(SOCKET), boss):
             return self.home
         return self.last
+
+    def near_home(self, spot):
+        return math.dist(spot, self.home) <= FAR and abs(spot[1] - self.home[1]) <= HIGH
 
     def there(self):
         return [lines.session for lines in self.plan.front.people if lines.there()]
@@ -74,8 +84,22 @@ class Batteries:
         for one in self.there():
             if self.shown.get(one, (None,))[0] != one.space_id:
                 self.shown[one] = one.space_id, one.create_in_space("InteractWeaponEntity", {
-                    **strikes.ORB, "belongEtsName": self.plan.script, "createTime": time.time(), "GuideUI_visible": int(not self.holder), "GuideUI_style": 1,
+                    **self.looks(), "belongEtsName": self.plan.script, "createTime": time.time(), "GuideUI_visible": int(not self.holder), "GuideUI_style": 1,
                     "GuideUI_offset": [0, 1.0, 0], "visible": not self.holder}, (x, y + 0.5, z))
+
+    def looks(self):
+        return strikes.ORB
+
+    def taken(self):
+        """Somebody has it in his hands."""
+
+    def set_down(self):
+        """It is where it has to be."""
+        self.left -= 1
+        for one in self.there():
+            one.entity_call("ScreenNotify", MESSAGES[-1 - self.left], eid=one.avatar_id)
+        if not self.left:
+            self.open()
 
     def tell(self, props):
         for one, (space, eid) in self.shown.items():
@@ -88,22 +112,19 @@ class Batteries:
     def use(self, session, eid):
         space, wall, socket = self.walls.get(session, (None, None, None))
         if self.spot and not self.holder and self.shown.get(session) == (session.space_id, eid) and self.near(session, self.spot) and strikes.HAND not in session.ammo:
-            own = strikes.arm(session, strikes.CARRY, eid, {"belongEtsName": self.plan.script, "entityType": "InteractWeaponEntity", "entityKey": ""})
+            own = strikes.arm(session, self.form, eid, {"belongEtsName": self.plan.script, "entityType": "InteractWeaponEntity", "entityKey": ""})
             if own:
                 self.holder, self.own = session, own
+                self.taken()
                 self.tell({"visible": False, "GuideUI_visible": 0})
-        elif self.holder is session and (space, socket) == (session.space_id, eid) and self.near(session, self.place(SOCKET)):
+        elif self.holder is session and (space, socket) == (session.space_id, eid) and self.near(session, self.place(self.socket)):
             self.empty_hands()
             self.over()
-            self.left -= 1
-            for one in self.there():
-                one.entity_call("ScreenNotify", MESSAGES[-1 - self.left], eid=one.avatar_id)
-            if not self.left:
-                self.open()
+            self.set_down()
 
     def empty_hands(self):
         if self.holder:
-            strikes.disarm(self.holder, strikes.CARRY, self.own)
+            strikes.disarm(self.holder, self.form, self.own)
             self.holder = self.own = None
 
     def put_back(self):

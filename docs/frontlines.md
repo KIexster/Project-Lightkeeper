@@ -106,6 +106,7 @@ is taken; only then does the next one begin.
 | 10020105 "Laser Lockdown" | the Servitor at the entrance, its terminal, and the lasers of the front door go out. Then a Servitor and a terminal three times: ground floor, outside, upper floor |
 | 10020101 "Research Center Break-in", 10020203 "Take the Initiative" | seven times: a Servitor comes, at first with others, and leaves a battery, which has to be carried to the barrier. Then the barrier is gone, and the Captain behind it comes with his guards |
 | 10030303 "Illegal Detainment" | Vex and Cabal fight around a cage of light; when they and the Sphinx are defeated the cage is gone, and the Juggernaut in it fights |
+| 10030301 "Eye for an Eye" | the guards, then twice an Incendior: his explosive goes to a tank, is shot there, and the tank bursts |
 | 10020303 "Stop the Transport" | a chase: a Captain at a device flees twice, then two Heavy Shanks guard him (below) |
 | 10020201 "Trap Removal" | a chase through mines and lasers (below) |
 
@@ -123,6 +124,9 @@ is taken; only then does the next one begin.
   A [video of the Break-in](https://www.youtube.com/watch?v=D0QefPeLWog) (found on 2027-01-01) shows that it takes seven, with "Barriers deactivated: 1/7" and so on
   (`MessageData` de00006 to de00012). "Take the Initiative" has the same text and the client no other messages for it, so it is seven there, too.
   Ours: that they come one after the other (in the video two batteries can lie there at once), who comes with which, and that the last four Servitors come alone.
+- **The explosives** of 10030301 (`server/frontfuses.py`, [video](https://www.youtube.com/watch?v=2NWIMkeyarg)): one player takes what the Incendior leaves and has 25 seconds to put it
+  down at the tank. Then it is a target, and one hit is enough. Ours: who is too late finds it where it was, who comes with the two Incendiors, and that the second one is where the script
+  has "dropping monster 1" (`掉落怪1`). Not done: the ship that brings soldiers (`SpawnShip`), and the seconds on the screen: the server counts them, whether the client shows them is not checked.
 - **The cage** of 10030303 ([video](https://www.youtube.com/watch?v=e3JI-HdeK-o)) is an effect of the level script (`罩子`). Ours: with which group the Sphinx comes, as the
   script does not name it, and the order of the waves. Not done: the Juggernaut cannot be seen in the cage before it opens.
 - Ours: which Shrieker, Sphinx and wave comes in which step, that the rows of crystals come one after the other, and that one hit is enough. The text "Defeat the

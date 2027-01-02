@@ -34,7 +34,7 @@ def carry(session):
         session.position = things.spot
         session.frontlines.use(things.shown[session][1])
         assert things.holder is session
-        session.position = things.place(frontbatteries.SOCKET)
+        session.position = things.place(things.socket)
         session.frontlines.use(things.walls[session][2])
         assert things.holder is None
 
@@ -602,7 +602,7 @@ class Tasks(Alone):
                     self.assertTrue(all(frontlines.groups(script, usual, pattern) for pattern in step.foes))
 
     def test_every_plan_can_be_won(self):
-        for space, number in ((100301, 10030103), (100301, 10030104), (100201, 10020102), (100201, 10020106), (100201, 10020105), (100201, 10020101), (100202, 10020203), (100303, 10030303)):
+        for space, number in ((100301, 10030103), (100301, 10030104), (100201, 10020102), (100201, 10020106), (100201, 10020105), (100201, 10020101), (100202, 10020203), (100303, 10030303), (100303, 10030301)):
             with self.subTest(number):
                 self.session.spaceno = space
                 self.mine.leave()
@@ -651,6 +651,37 @@ class Tasks(Alone):
         self.wait()
         self.assertIn(cage, self.gone)
         self.assertTrue(any("_Colossus_" in enemy.prefab_id for enemy in self.mine.alive()))
+
+    def test_the_explosives(self):
+        """Each Incendior leaves one. It has to be at the tank in 25 seconds, and only there can it be shot."""
+        self.session.spaceno = 100303
+        self.start(10030301)
+        task = self.mine.front.task
+        for number in (1, 2):
+            for _ in range(20):
+                if task.number == number and task.batteries.spot:
+                    break
+                self.assertEqual(self.aims(), [])
+                self.kill()
+                self.wait()
+            things = task.batteries
+            self.session.position = things.spot
+            self.mine.use(things.shown[self.session][1])
+            self.assertIs(things.holder, self.session)
+            things.until = 0.0  # too late
+            self.wait()
+            self.assertIsNone(things.holder)
+            carry(self.session)
+            self.assertTrue(things.placed)
+            self.wait()
+            bomb, = self.aims()
+            self.assertEqual(self.made[bomb]["charid"], "o3951")
+            self.kill()
+            self.wait()
+            self.assertEqual(task.number, number)  # not before it is shot
+            self.assertTrue(self.mine.hit(bomb))
+            self.wait()
+        self.assertEqual(self.aims(), [])
 
     def test_batteries(self):
         """A Servitor leaves one, whoever dies puts it back, and the seventh opens the barrier."""

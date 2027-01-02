@@ -13,6 +13,7 @@ import braziers
 import contracts
 import fights
 import frontbatteries
+import frontfuses
 import frontbeams
 import missions
 import steps
@@ -45,6 +46,7 @@ class Step(typing.NamedTuple):
     beam: str = ""  # what the beams are like that go from a Servitor to what it protects (frontbeams.py)
     battery: str = ""  # its Servitor comes at the group with this name, and leaves a battery that has to be carried to the barrier
     again: bool = False  # the same ones as before
+    fuse: str = ""  # with `battery`: what is left is an explosive, this is where it goes, and then it can be shot (frontfuses.py)
     leader: tuple = ()  # (prefab, the name of a group): he comes instead of the first one of it
 
 
@@ -66,6 +68,12 @@ PLANS = {
     "RedSea_Frontline_curse_03": (
         Step("rHQNopPwKyvpSmi87gaELA", ("VEX0-[15]|卡巴尔0-1", "VEX0-[234]"), look="罩子", leader=("Common_Vex_Sphinx_HyperBeam_Head", "VEX0-5")),
         Step("Vchitpd3CKtHLvnY3tw9eS", ("前线巨灵兵", "卡巴尔补怪"))),
+    # "Eye for an Eye": https://www.youtube.com/watch?v=2NWIMkeyarg. The guards, and twice an Incendior with an explosive for a tank. Ours: who comes with them
+    "RedSea_Frontline_curse_01_new": (
+        Step("rHQNopPwKyvpSmi87gaELA", ("卡巴尔0-.", "卡巴尔1-1"), look="油罐[12]"),
+        Step("7mfpycSNbkfywmjMC7KGM7", ("火枪兵|掉落怪", "卡巴尔补怪|卡巴尔2-1"), ("目标炸药1",), look="油罐[12]", battery="火枪兵", fuse="公共事件交球"),
+        Step("Vchitpd3CKtHLvnY3tw9eS", ("掉落怪1|卡巴尔补怪1",), ("目标炸药2",), look="油罐2|油罐3_broken", battery="掉落怪1", fuse="公共事件交球1",
+             leader=("Wishseeker_Cabal_Incendior_MagmaThrower_Head", "掉落怪1"))),
     "JSM_Frontline_icefield_02": (  # "Teleportation Ritual"
         Step("TH7EK8CkUDCcbEEzX2WfHL", ("侍僧初始.|初始骑士.", "怪物第一波|尖啸者中")),
         Step("axWqr9jCb8P7SmVcGPSxkf", ("怪物第二波|尖啸者左", "怪物第三波|尖啸者右")),
@@ -291,7 +299,7 @@ class Plan(Hold):
         self.beams, self.again = {}, {}  # session -> (space, {entity: key}); session -> when a laser can hurt him once more
         self.panels, self.used = {}, True  # session -> (space, the terminal)
         self.links = frontbeams.Beams(self)
-        self.batteries = frontbatteries.Batteries(self) if any(step.battery for step in self.steps) else None
+        self.batteries = (frontfuses.Fuses if any(step.fuse for step in self.steps) else frontbatteries.Batteries)(self) if any(step.battery for step in self.steps) else None
         self.number, self.broken, self.targets = -1, set(), {}  # targets: session -> (space, {entity: its key in the script})
         self.go_on()
 
@@ -317,7 +325,7 @@ class Plan(Hold):
         self.used = not step.use
         if step.battery:
             spot = frontbatteries.spot_of(self, step.battery)
-            self.front.waiting = [[(prefabs, spot if any("_Servitor_" in prefab for prefab in prefabs) else place) for prefabs, place in wave] for wave in self.front.waiting]
+            self.front.waiting = [[(prefabs, spot if any(self.batteries.who in prefab for prefab in prefabs) else place) for prefabs, place in wave] for wave in self.front.waiting]
             self.batteries.begin(spot)
 
     def holding(self, now, alive):
@@ -339,7 +347,7 @@ class Plan(Hold):
             self.batteries.tick(alive, waiting or coming)
         if not self.used and not (alive or waiting or coming):
             self.terminal()
-        if (not self.batteries or self.batteries.done) and self.used and (self.taken or not step.hold) and self.row is None and not (alive or waiting or coming):
+        if (not self.batteries or self.batteries.done) and (not step.fuse or self.batteries.placed) and self.used and (self.taken or not step.hold) and self.row is None and not (alive or waiting or coming):
             self.go_on()
         if not self.full:
             self.tell(self.steps[self.number].text)
@@ -348,6 +356,8 @@ class Plan(Hold):
     @property
     def row(self):
         """What has to be destroyed now."""
+        if not self.full and self.steps[self.number].fuse and not self.batteries.placed:
+            return None
         return next((row for row in self.rows if not self.broken.issuperset(row)), None)
 
     def show(self):

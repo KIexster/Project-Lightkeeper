@@ -198,6 +198,20 @@ Both hands were bent inwards, for two reasons. The joint of the wrist had been p
 slices of the hand with those of the Osiris body: 10 degrees in every movement, those of the game too. And the movements themselves bend the wrist by up to
 58 degrees; that is taken back to nearly straight in all clips of his. A wrist that bends the other way is left as it is.
 
+## His gloves and his neck
+
+His own hands were one lump with fingers drawn on it, which showed most in first person. Both bodies now wear the gloves of Wolf (h308), taken on the player's PC from the player's own
+copy of the game, so the two `.osm` files with them never go into this repository.
+
+- The mesh is `hun_wolf_00_arms_male_lv3_lod0_mesh`. His joints are the same as those the bodies of Antonio were made for, so nothing is moved or scaled: only the numbers of the
+  bones change (`wrist_twist_fixup` becomes the forearm). Of the mesh only the glove is taken: what hangs on the hand and the fingers and has its picture in the lower right corner.
+- Antonio's own hand is cut 1.8 cm past the wrist. At 3.2 cm pieces of it came through the glove.
+- The gloves are one more piece with two pictures. Wolf's mixed picture is read as red = smoothness and green = metal, so roughness is 1 - red. That is a guess (Ours) that looks right.
+
+The neck tore when he turned his head: Blender's weights by nearness had given parts of the collar to the head and parts of the helmet to the chest. Now the collar hangs on
+`spine_3` alone, the helmet on `head` alone, and only the neck between them bends, through `neck_1` and `neck_2`. The few triangles that joined helmet and collar are gone. Triangles
+that stretch by more than 1 cm in four poses of the head: 196 to 304 before and 5 to 59 after in `body.osm`, 687 to 789 before and 2 to 56 after in `super.osm`.
+
 ## The cocoon of his Super
 
 When his Super begins a swarm of nanites comes in rings from the ground, closes around him, draws together and bursts. He changes from `body.osm` to

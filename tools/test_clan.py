@@ -196,7 +196,8 @@ class Clans(unittest.TestCase):
     def test_shop_handler(self):
         """The call of the shop reaches both: the weekly gift, and the action points."""
         got = []
-        who = types.SimpleNamespace(hunt=self.player(1).hunt, shops=types.SimpleNamespace(gift=lambda *what: got.append(what)))
+        who = types.SimpleNamespace(hunt=self.player(1).hunt, silver=types.SimpleNamespace(sells=lambda product: False),
+                                    shops=types.SimpleNamespace(gift=lambda *what: got.append(what)))
         gate.GateSession.cs_ShopCenter__OnBuy(who, None, hunt.PRODUCT, 1)
         self.assertEqual(got, [])
         gate.GateSession.cs_ShopCenter__OnBuy(who, None, 5, 1)

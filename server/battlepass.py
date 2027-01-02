@@ -22,6 +22,7 @@ import gate
 import handbook
 import hotfix
 import season
+import silver
 
 ACT, WEEKLY = 0, 1  # BattlePassTools.TaskType: Challenge ("Act Quests"), Weekly
 XP = 100  # for a level (BattlePassConstantData.Levelupexp)
@@ -184,7 +185,8 @@ class BattlePass:
         """Now and then: a week or an act can end while he plays."""
         if not self.priced:
             self.priced = True
-            hotfix.send(self.session, hotfix.prices({key: PRICES[kind] for key, kind in goods(self.state()["id"]).items() if kind in PRICES}))
+            ours = {key: PRICES[kind] for key, kind in goods(self.state()["id"]).items() if kind in PRICES}
+            hotfix.send(self.session, hotfix.prices({**silver.prices(), **ours}))
         before = self.session.avatar.get("pass", {})
         before = before.get("id"), before.get("act"), before.get("week")
         state = self.state()
@@ -308,6 +310,11 @@ class BattlePass:
         if wrong:
             self.session.entity_call("ShopCenter.BuyResult", 0, 1, False, wrong, eid=self.session.avatar_id)  # says why
             return
+        self.unlock(kind)
+
+    def unlock(self, kind):
+        """The premium row is his."""
+        state = self.state()
         if not state["adv"]:
             self.paid_row(1, self.level())
         state["adv"] = ADV if kind == ADV else S_ADV
@@ -376,6 +383,8 @@ class Handlers:
         That never comes here: nothing is sold for money."""
         if str(key) in goods(self.battlepass.state()["id"]):
             self.battlepass.buy(str(key))
+        elif len(rest) > 1 and type(rest[1]) is int and self.silver.key(rest[1]) == str(key):  # (productID, product)
+            self.silver.buy(rest[1], 1)
         elif key == emotes.OURS:  # our own half in the client says something, with a call that it knows
             self.wardrobe.own.answered(rest[0])
         elif key == OURS:

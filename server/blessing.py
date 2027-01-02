@@ -25,6 +25,12 @@ def period():
         return week, min(week * WEEK, levels * LEVEL)
 
 
+def fragment(state):
+    """The item that a fragment of his hero is, or None."""
+    hero = state.get("blessingHero")
+    return next((int(item) for item, row in combat.table("RoleFragmentData").items() if hero and row.get("roleId") == hero), None)
+
+
 def props(state):
     active = period()
     if not active:

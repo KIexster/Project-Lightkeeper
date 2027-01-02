@@ -115,6 +115,7 @@ import resonance
 import rewards
 import season
 import shops
+import silver
 import social
 import shields
 import sparrow
@@ -386,6 +387,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.characters = characters.Characters(self)
         self.rewards = rewards.Rewards(self)
         self.shops = shops.Shops(self)
+        self.silver = silver.Silver(self)
         self.bonuses = bonuses.Bonuses(self)
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
@@ -1556,6 +1558,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
         hotfix.send(self, hotfix.rows(archetypes.for_client()), self.entity_id)
         hotfix.send(self, telesto.for_client(), self.entity_id)
+        hotfix.send(self, silver.for_client(), self.entity_id)
         if event := hardprey.opened(bounties.week()):
             hotfix.send(self, hotfix.rows(event), self.entity_id)
         if os.environ.get("DRGATE_LEVELS") == "1":

@@ -19,6 +19,7 @@ import knives
 import osiris
 import roaming
 import nourish
+import own_talents
 import roster_kit
 import roster_pictures
 import roster_story
@@ -169,7 +170,7 @@ def check(said, folder):
     """What character.json says, complete and in order; ValueError says what is wrong with it."""
     if not isinstance(said, dict):
         raise ValueError("character.json has to be one {...}")
-    if unknown := said.keys() - {"id", "name", "description", "relic", "kit", "face", "weapons", "bareBack", "enabled"}:
+    if unknown := said.keys() - {"id", "name", "description", "relic", "kit", "face", "weapons", "bareBack", "enabled", "talents"}:
         raise ValueError(f"unknown: {', '.join(sorted(unknown))}")
     role = said.get("id")
     if not isinstance(role, str) or not ROLE.fullmatch(role):
@@ -194,7 +195,7 @@ def check(said, folder):
         raise ValueError("bareBack has to be true or false")
     name = text(said.get("name"), "name", most=40)
     return {"id": role, "name": name, "description": text(said.get("description", name), "description"), "relic": text(said.get("relic", name), "relic", most=40),
-            "kit": kit["like"], "parts": parts, "face": face, "weapons": guns, "bareBack": said.get("bareBack", False), "enabled": said.get("enabled", True)}
+            "kit": kit["like"], "parts": parts, "talents": own_talents.check(said.get("talents"), parts), "face": face, "weapons": guns, "bareBack": said.get("bareBack", False), "enabled": said.get("enabled", True)}
 
 
 def read(path):
@@ -249,6 +250,7 @@ def story_texts(new):
             continue
         said = everybody()[role]
         ours = {said["name"], said["description"], said["relic"], *(part[name] for part in said["parts"].values() for name in ("name", "text") if part.get(name)),
+                *(one[name] for one in said["talents"] for name in ("name", "text")),
                 *item_texts(said["name"])}
         for number, known in roster_story.texts(role, story, ours).items():
             made.setdefault(number, {}).update(known)
@@ -296,6 +298,11 @@ def body(session):
 def parts(role):
     """{"super": {"use", "rules", "cooldown"}}: the abilities that are not simply those of the kit."""
     return everybody()[role]["parts"] if role in everybody() else {}
+
+
+def talents(role):
+    """The six of his own (own_talents.py), or none: then he has those of his kit."""
+    return everybody()[role].get("talents") or [] if role in everybody() else []
 
 
 def lands(skill):
@@ -488,7 +495,8 @@ def rows(table):
         if said["parts"] and buttons[0] is not None and buttons[0] == buttons[1]:
             log(f"characters/{role} is left out: these two abilities are on the same button in the game (FireType {buttons[0]})")
             continue
-        made["SkillLite/SkillInfo"] += copies
+        gifts, tree = own_talents.rows(n, said.get("talents"))
+        made["SkillLite/SkillInfo"] += copies + gifts
         if bar := said["parts"].get(roster_kit.PASSIVE, {}).get("bar"):
             made[nourish.TABLE].append(nourish.row(n, {**bar, "icon": drawn.get("bar", bar["icon"])}))
             made[nourish.SIGNS] += nourish.signs(drawn)
@@ -515,7 +523,7 @@ def rows(table):
             prime |= {"weaponID": thing, "modelIDList": [thing]}
         # The numbers of the skills stay those of the kit, and with them their texts, pictures and effects
         made["ReliquaryData"].append((number(said["kit"]), n, {
-            "reliquaryID": n, "name": said["relic"], "getDesc": said["relic"], **others, **prime}))
+            "reliquaryID": n, "name": said["relic"], "getDesc": said["relic"], **others, **tree, **prime}))
         pages = table("RoleStoryCtrlData")
         if role in stories() and (shown := next((one for one in (said["face"], HOST) if one in pages), None)):
             drawn = roster_story.grounds(pages, stories()[role]["places"], kit.get("elementType")) | roster_pictures.story(pictures().get(role, {}))

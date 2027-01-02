@@ -18,7 +18,7 @@ Models and pictures taken out of a game stay on the PC of the player: never in t
 |---|---|
 | `id` | `h900` to `h999`, or `h111` (Antonio, docs/antonio.md), the same as the folder. The save goes by it: it must not change later |
 | `name` | what the menus show |
-| `kit` | `{"like": "h102"}`: whose abilities, relic, element, weapons, talents and prices; more under Abilities |
+| `kit` | `{"like": "h102"}`: whose abilities, relic, element, weapons, talents (unless he has his own, `talents`) and prices; more under Abilities |
 | `face` | whose pictures the menus show (left out: that of the kit) |
 | `weapons` | the two that he begins with, `["aw01c02", "aw16c01"]`; he can carry their kinds then (left out: those of the kit) |
 | `bareBack` | `true`: the relic of the kit has no model (`relic111` instead of `relic103`), so it is nowhere to be seen: on the back, in the hand, on the character screen |
@@ -242,6 +242,26 @@ health (`server/nourish.py`). In `bar`, all of it can be left out:
 `{"when": "cast", "do": "swarm", "damage": 40}` on a blank ability is on with one use and off with the next one. While it is on, whoever he hits with a weapon gets nanites besides. `every` 0.2
 to 5 (0.5): seconds between two; `uses` 0 to 100 (10): what one takes from the bar; `bounces` 0 to 5 (1): to how many more it goes on when the bar is at two thirds, within `radius` 1 to 30
 (12) metres; `speed` 5 to 100 (40). Without a `bar` it does nothing. Two dots beside the crosshair say whether it is on. Example: docs/antonio.md.
+
+### Talents of his own: `talents`
+
+A character whose passive has a `bar` can have six talents of his own (`server/own_talents.py`) in the place of those of his kit, which speak of abilities that he may not have:
+`"talents": [{"name": ..., "text": ..., "does": {"marked": {"harm": 0.15}}}, ...]`, beside `kit`, always six. The Talent Tree shows their names and texts, and they are paid with his
+Light Crystals like any other. `does` has one or more of these, and each number can be left out (then it is 0, if nothing else is said):
+
+| `does` | Numbers | What |
+|---|---|---|
+| `threads` | `stronger` 0 to 2, `feeds` 0 to 50 | a `thread` hurts and heals so much more; what each of its hits puts into the bar besides |
+| `marked` | `harm` 0 to 1, `longer` 0 to 20 | everything that he does hurts who has his nanites around him (`mark`) so much more; they stay so many seconds longer |
+| `swarm` | `bounces` 0 to 4, `stronger` 0 to 1 | a `swarm` goes on to so many more; each one is hit so much harder than the one before |
+| `wild` | `overshield` 0 to 5000, `seconds` 1 to 60 (8), `guard` 0 to 0.9 | as he gets out of control; how much less hits cost him as long as he is |
+| `kills` | `energy` 0 to 1, `bar` 0 to 200 | whom he defeats with an ability, or who has his nanites around him: a share of the first ability, and into the bar |
+| `blows` | `swarm` 0 to 50, `kill` 0 to 0.5, `most` 0 to 1 (0.4) | in a Super with `roam`: each blow that hits sends a swarm on, with so many times its damage, to one who was not hit, or to the same one if there is nobody else; the share of the Super that a defeated enemy gives back, and how much at most in one Super |
+
+- Their numbers are 1000 times that of the character and 1 to 6, like those of Osiris. The client has no code for them, so it is not told that he has such a skill (`inborn.of`): the
+  server does all of it. With them, nothing of the talents of the kit counts any more (`Traits.talent`, `Talents.has`). Traits and Weapon Mastery stay those of the kit.
+- A text can have the marks of the game's own: `#cffdd4430%#cend` is yellow, `#bold#cf5f5f5Name#cend#bend` bold. Put a comma or a full stop inside, or a line can begin with it.
+- `words` of `profile.json` can translate them, like the names and texts of the abilities.
 
 ### A Super with a gun of its own: `shots`
 

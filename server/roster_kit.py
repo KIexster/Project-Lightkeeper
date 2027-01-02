@@ -8,6 +8,7 @@ import math
 
 import abilities
 import kits
+import own_talents
 import roster
 import threads
 
@@ -417,6 +418,9 @@ class Made:
     def drew(self, count):
         """So many enemies have lost something to his threads."""
 
+    def blown(self, hit):
+        """A blow of his Super (roaming.py) has hit these: {enemy: where he was}."""
+
     def do_swarm(self, rule, spot, skill, key):
         """Only with a bar (nourish.Fed)."""
 
@@ -450,6 +454,7 @@ def of(traits, parts):
     """The kit of a character whose abilities are put together. parts: {"super": {"use": "h204", "rules": [...], "cooldown": None}}"""
     if "bar" in parts.get(PASSIVE, {}):  # his own passive, so nothing of that of the kit's character, and no spirits
         import nourish  # which needs this module
-        return type("Fed", (nourish.Fed, Made, kits.Kit), {"parts": parts})(traits)
+        gifts = (own_talents.Gifted,) if roster.talents(traits.owner) else ()
+        return type("Fed", (*gifts, nourish.Fed, Made, kits.Kit), {"parts": parts})(traits)
     kit = kits.KITS.get(traits.role, kits.Kit)
     return type(kit.__name__, (Made, kit), {"parts": parts})(traits)

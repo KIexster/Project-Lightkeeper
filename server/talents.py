@@ -61,6 +61,8 @@ class Talents:
 
     def has(self, talent):
         """Whether he has unlocked it: 1 to 6, a trait: -1 to -3, or the halo: 11 to 17. From what is saved, because the login asks before relics.py has filled in its levels."""
+        if 0 < talent <= len(relics.TALENTS) and roster.talents(self.session.characters.role):
+            return False  # his own do other things (own_talents.py)
         places = [*relics.HALO][talent - 11] if talent > 10 else [*relics.TALENTS][talent - 1] if talent > 0 else [*relics.TRAITS][-talent - 1]
         return self.session.relics.saved(self.session.characters.role).get("reliquaryData", {}).get("levelData", {}).get(str(places), 0) > 0
 

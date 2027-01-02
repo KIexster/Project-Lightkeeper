@@ -135,7 +135,15 @@ class Fed:
         bounces = (rule["bounces"] if self.wild or self.share_of >= RESTLESS else 0) + self.wild
         if not self.wild:
             self.gain(-rule["uses"], self.own)
-        self.launch(rule, skill, monster, int(bounces))
+        self.launch(rule, skill, monster, int(bounces) + self.farther())
+
+    def farther(self):
+        """How many enemies more a swarm goes on to (own_talents.py)."""
+        return 0
+
+    def harder(self, before):
+        """How much harder it hits the one after so many others."""
+        return 1.0
 
     def launch(self, rule, skill, monster, bounces, start=None, hit=()):
         """Nanites fly to this enemy, and from there on to the next one."""
@@ -150,7 +158,7 @@ class Fed:
                 return
             at = self.spot(monster) or goal
             if self.spot(monster):
-                self.strike(monster, self.grown(rule["damage"], skill), skill, skill)
+                self.strike(monster, self.grown(rule["damage"] * self.harder(len(hit)), skill), skill, skill)
             done = (*hit, monster)
             if bounces and (found := self.near(at, rule["radius"], list(done), 1)):
                 self.launch(rule, skill, found[0], bounces - 1, tuple(at), done)

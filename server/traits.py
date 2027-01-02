@@ -113,7 +113,8 @@ class Traits:
 
     def talent(self, role, which):
         """Whether he is this character and has it: 1 to 6. The same for the traits: 1 to 3."""
-        return self.role == role and self.level([*relics.TALENTS][which - 1]) > 0
+        whose = self.owner if roster.talents(self.owner) else self.role  # with talents of his own he has none of his kit's
+        return whose == role and self.level([*relics.TALENTS][which - 1]) > 0
 
     def trait(self, role, which):
         return self.role == role and self.level([*relics.TRAITS][which - 1]) > 0

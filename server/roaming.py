@@ -193,6 +193,7 @@ class Roam:
         hit += [eid for eid in kit.near(session.position, min(CLOSE, one["reach"])) if eid not in hit]
         for eid in hit:
             kit.strike(eid, kit.grown(one["damage"], skill), skill, skill)
+        kit.blown({eid: tuple(foes[eid].pos) for eid in hit})
         place = session.spaceno
         for eid in hit[:threads.MOST]:
             threads.mark(session, eid, lambda enemy=foes[eid]: enemy.pos if session.spaceno == place else None, SWARMS)  # also if it has killed him

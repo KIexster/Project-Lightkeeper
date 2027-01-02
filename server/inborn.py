@@ -28,7 +28,8 @@ def of(session, role):
               for skill in relics.abilities(role, place)]
     if saved.get("primeLevel", 0) and not roster.ascends(role):  # ours is all done by the server (traits.py)
         skills += [int(skill) for skill in as_list(combat.table("ReliquaryData").get(role[1:], {}).get("passivePrimeSkill"))]
-    return [skill for skill in dict.fromkeys(skills) if skill != corruption.PASSIVE and abilities.info(skill)]
+    ours = roster.own_talents.skills(role)  # the same: the client has no code for them
+    return [skill for skill in dict.fromkeys(skills) if skill != corruption.PASSIVE and skill not in ours and abilities.info(skill)]
 
 
 def as_list(found):

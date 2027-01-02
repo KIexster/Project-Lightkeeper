@@ -17,6 +17,7 @@ sys.modules["corruption"].PASSIVE = 999
 sys.modules["osiris"].ROLE = "osiris"
 sys.modules["roster"].of = lambda role: role
 sys.modules["roster"].ascends = lambda role: False
+sys.modules["roster"].own_talents = types.SimpleNamespace(skills=lambda role: set())
 sys.modules["kits"].ENERGIES = {"h104": {123: ("kinetic", 20)}}
 sys.modules["relics"].AT_FIRST = ()
 sys.modules["relics"].PASSIVE = "passive"

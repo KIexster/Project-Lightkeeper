@@ -13,7 +13,7 @@ begins as Wolf.
 | His first ability | never published (2513) | Ecological Shaping: threads of nanites to enemies and allies in front of him (`thread`) | what it does from the names in his scripts, the numbers Ours |
 | His second ability | never published (2705, 2708) | Nanotech Creation: on and off; hits with weapons send nanites (`swarm`) | what it does from his scripts, damage, bounces and range Ours |
 | His passive | never published (2565) | Nourish: a bar from 0 to 150 that the second ability lives on (`bar`) | the bar, its steps and 10 a swarm from his scripts; what fills it and how fast it falls Ours |
-| His talents | never published | those of Gwynn (h103) | borrowed: also a Void Warlock. The ones about her Void Spirits do nothing |
+| His talents | never published | six of his own (`talents`), see below | the names from his scripts, what they do Ours. His three traits, Weapon Mastery and Ascend are still those of Gwynn (h103), also a Void Warlock |
 | His Super | never published (520) | Nova Warp: he goes where he likes, gathers blasts and blinks (`roam`) | Ours |
 | How he moves | none | like Tan-2 (h104) | `own_body.c` knows how to draw another body over hers |
 | His weapons | none | auto rifle `aw01c02`, machine gun `aw16c01` | what his own unfinished row in the client begins with |
@@ -149,6 +149,30 @@ His scripts in the client still say what both did, and it still has the HUD that
 **Seen in the game** on 2027-01-02, on a copy of the save in 100201, in both views: the bar fills, goes over 100 with the threads, is full and out of control, and falls; both notices; the
 dots; swarms at the one he hits and from there to the others. **Not tried:** other players, a controller, a change of place while it is on.
 
+## His talents
+
+The client still has the names of his six talents and nothing else of them: classes 512 to 517 in `Skill111.py` are empty but for a name, and say "TBD" for the rest. There is no row, text or
+number for them. So the names are his and what they do is OURS (`server/own_talents.py`), each made to fit its name and one part of his kit:
+
+| | Class | Name | What it does |
+|---|---|---|---|
+| 1 | 512 | Devouring Pitcher | the threads of Ecological Shaping hurt and heal 30% more, and each hit gives 2 more Nourish |
+| 2 | 513 | Patient Guidance | his nanites stay 4 seconds longer around an enemy, who takes 15% more damage from him meanwhile |
+| 3 | 514 | Ultimate Bounce | swarms go on to one more enemy, and each one is hit 25% harder than the one before |
+| 4 | 515 | Pure, Perfect Crystal | out of control: an Overshield (200 at the first level of Nanotech Creation) for 8 seconds as it begins, and 20% less damage as long as it lasts |
+| 5 | 516 | Empiricism | who falls to an ability, or with his nanites around him, gives back 12% of Ecological Shaping and 10 more Nourish |
+| 6 | 517 | Bees and Butterflies | each blow of Nova Warp that hits sends a swarm on (15 times the damage of one), and each defeated enemy makes it last 0.6 seconds longer, 6 at most |
+
+The same scripts name three traits (508 to 510: Dream Nourishment, Fragrant Beauty, Sowing) and a Weapon Mastery with five steps (507, 638 to 641: Deconstruction Device). They are not made
+yet: he has those of Gwynn.
+
+His own names and texts of abilities, Super, passive and talents are in the player's folder, in the five languages that one can choose. "Ecological Shaping" has an official translation in
+each of them (`SkillUINameData` 2513), which they use.
+
+**Seen in the game** on 2027-01-02, on a copy of the save: the Talent Tree with names and texts in all five languages, the fourth one activated with a crystal, and the four abilities. In a fight
+with all six: 200 of Overshield, the energy given back, a swarm from a blow, 15% for marked ones, and swarms that went on to two more with 1.25 and 1.56 times the damage. The longer
+Super and the healing of allies are only covered by `tools/test_own_talents.py`.
+
 ## The glass of his right bracer
 
 Nanites swim in the violet glass on his right forearm, always, in both views. Ours, as the player asked for it on 2027-01-02.
@@ -280,7 +304,7 @@ the view that he had before came back.
 
 ## Open
 
-- His Super 520 with 584 as it was meant, with the display `IG_Aim_PrgSuper111`, and his talents.
+- His Super 520 with 584 as it was meant, with the display `IG_Aim_PrgSuper111`, and his three traits and Weapon Mastery.
 - The client asks for voice lines of his own (`char_antonio_combat_super_0060`). Whether its packs have any has not been looked at.
 - His effects (Void and SIVA), pictures of his own and a switch in the launcher.
 - The film of the most valuable player and the results screen.

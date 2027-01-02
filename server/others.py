@@ -20,7 +20,7 @@ import revive
 # What others may know. Role_roleData and Backpack_weaponData, with all that he owns, are not among it
 PUBLIC = ("name", "uid", "charid", "bodyType", "level", "pronoun", "voice", "hp", "maxhp", "shield", "maxshield", "camp", "Role_roleID", "Role_lastFormalRoleId",
           "Reliquary_nowReliquaryID", "Head_faceID", "Head_faceCreateData", "Dress_dressData", "Equip_weaponUid",
-          "Equip_showWeaponItems", "Weapon_usingSlot", "SkillLite_skillData")
+          "Equip_showWeaponItems", "Weapon_usingSlot", "SkillLite_skillData", "SnowBallFight_snowmanCharID")
 SILENT = 15  # seconds without a word: he is gone. The client says something every few seconds; ours
 EVERY = 1.0  # seconds
 CROWD = 8  # with more than so many who see him, where he is goes to them with the next tick, together with all the others who move. Ours

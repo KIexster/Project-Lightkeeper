@@ -474,7 +474,9 @@ class Prologue:
         """The player is on the way to another place. dungeon: DungeonData key, None in the open world."""
         self.practice = missions.practice(dungeon) if dungeon and dungeon == self.next_practice else None
         self.next_practice = None
-        before, self.mission, self.step = self.mission, dungeon if self.practice or story_of(dungeon) else None, -1
+        games = self.crew.lead.strikes
+        match = games.game is games.ironbar  # on the map of Snowball Showdown there is a practice, too, for who comes without a match
+        before, self.mission, self.step = self.mission, dungeon if not match and (self.practice or story_of(dungeon)) else None, -1
         has, self.has_number = self.has_number, None  # it came with the player himself: a second time, before there is a space, is an error of the client
         if (self.mission or before and not dungeon) and has != (self.mission or 0):  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
@@ -1294,7 +1296,7 @@ class Prologue:
         if strikes.HAND in self.ammo:  # he still has a weapon in his hands that he has found (strikes.arm)
             slot = strikes.HAND
         elif self.others.pvp.arsenal:
-            slot = "kinetic"
+            slot = self.others.pvp.arsenal.slot(self, slot)
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
         self.perks.swap(slot)
@@ -1646,6 +1648,9 @@ class Prologue:
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
+            arsenal = self.others.pvp.arsenal
+            if arsenal and (amount := arsenal.against(self, weapon, grenade)) is not None:
+                return self.damage(monster, hit, amount, how=weapon, blast=bool(grenade))
             closed = enemy.walker.closed if enemy.walker else self.crew.lead.acts.closed(monster)
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid) or {"weaponID": weapon, **self.frontlines.lent}  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
@@ -1786,6 +1791,8 @@ class Prologue:
     def enemy_dies(self, monster, enemy, by):
         """An enemy dies. by: the entity id of who has done it."""
         lead = self.crew.lead
+        if (match := lead.strikes.ironbar.match) and match.rules:
+            match.rules.slain(monster, enemy, by)
         if enemy and enemy.bursts:
             # The owner advances the wave and runs the fuse even if the shooter leaves.
             (enemy.group.owner if camps.of(enemy) else lead).combat.burst(enemy)

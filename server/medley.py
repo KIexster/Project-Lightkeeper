@@ -22,8 +22,8 @@ import missions
 import pvp
 
 CLONES, TAG = "PvpCloneOccupyDataEntity", "PvpRumbleDataEntity"  # DungeonData.dataEntity
-ARSENAL = "PvpDeathMatchDataEntity"
-KINDS = CLONES, TAG, ARSENAL
+ARSENAL, SNOW = "PvpDeathMatchDataEntity", "SnowBallFightDataEntity"
+KINDS = CLONES, TAG, ARSENAL, SNOW
 SCHEDULE, CROWD = 401005, 401006  # ScheduleMultipleData: `extra` has the character, or {map: the characters}
 KILL, CAPTURE = 0.34, 0.5  # how much of the Momentum they are. Ours
 BAR, MOMENTUM, FULL = 2600, 2766, 100  # PVPStrengthUI: STRENGTH_BUFF_COUTER, STRENGTH_BUFF, STRENGTH_COUNT_FULL
@@ -111,6 +111,39 @@ class Rules:
     def killed(self, who, by):
         """Returns the points that it is worth more."""
         return 0
+
+    def slain(self, monster, enemy, by):
+        """An enemy is dead. by: the entity id of who has done it."""
+
+    def birth(self, one):
+        """(position, yaw) where he comes back, if the mode has places of its own."""
+
+    def wants(self, bot):
+        """Where a bot would rather go than to an opponent."""
+
+    def hunts(self, bot, now):
+        """A bot has nobody to fight."""
+
+    def falls(self, one, by=None):
+        """He has no health left. True: he is not dead for all that."""
+        return False
+
+    def able(self, one):
+        """Whether he can do anything."""
+        return not one.combat.dead
+
+    def slot(self, one, slot):
+        """Modes that lend weapons (pvp.arsenal): which one he has in his hands when his client says this."""
+        return "kinetic"
+
+    def against(self, one, weapon, explosion):
+        """What a hit of such a weapon costs an enemy, or None: as everywhere."""
+
+    def force(self, one):
+        """How much harder he hits, and below how much less hits hurt him."""
+        return 1.0
+
+    guard = force
 
     def clear(self, one):
         """He has nothing of it any more."""
@@ -275,4 +308,7 @@ def rules(match):
     if of == ARSENAL:
         from arsenal import Arsenal
         return Arsenal(match)
+    if of == SNOW:
+        from snowball import Snow
+        return Snow(match)
     return Momentum() if of == CLONES else Hunt(match) if of == TAG else None

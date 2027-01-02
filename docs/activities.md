@@ -50,7 +50,9 @@ Strike practice includes the type 18 variants with a strike data entity, spawn a
 objectives. The 16 local entries reuse five maps. These start as missions because the client
 could not load a match card for 1500293. There is no strike settlement on this path.
 
-For solo combat practice, start Snowball with 1110101 or choose an Iron Tournament final
+Activity 1110101 from the game's own menu is the match of two teams ([pvp.md](pvp.md#snowball-showdown)).
+
+For solo combat practice, start Snowball with 1110101 from the launcher or choose an Iron Tournament final
 map with 320501, 320502 or 320503. The tournament takes a dungeon number from the event
 table and checks the parent activity lock. These use mission objectives, normal weapons
 and the ordinary mission exit. Snowball also offers nine optional five-shot cannons at

@@ -485,6 +485,8 @@ class Combat:
             return self.session.training.level
         if not self.session.dungeon:
             return mine
+        if self.session.others.pvp.equal:  # all players of a match are as if on the first level
+            return 1
         if not scene.get("dynamicLevel", True) and scene["level"][0] <= HIGHEST:
             return scene["level"][0]
         return max(scene.get("minMonsterLevel", 1), min(scene.get("maxMonsterLevel", HIGHEST), mine))
@@ -555,6 +557,8 @@ class Combat:
 
     def toughness(self, enemy):
         """How much of a hit gets through to him: his defence (the constants are the game's, the formula is ours) and his artifacts."""
+        if self.session.others.pvp.equal:  # a match with enemies in it (snowball.py)
+            return self.session.others.pvp.arsenal.guard(self.session) if self.session.others.pvp.arsenal else 1.0
         away = math.dist(self.session.position, enemy.pos)
         less = self.bonuses[artifacts.FAR] if away > FAR else self.bonuses[artifacts.CLOSE] if away < NEAR else 0.0
         return ((1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
@@ -872,6 +876,9 @@ class Combat:
         if enemy and whole and rest:  # first this: the client compares it with what he has left
             self.feel(enemy, cost or 1.0)
         self.show(shield=self.life["shield"] - caught, hp=rest)
+        arsenal = self.session.others.pvp.arsenal
+        if self.life["hp"] <= 0 and arsenal and arsenal.falls(self.session):
+            return
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))

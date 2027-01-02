@@ -95,7 +95,7 @@ def start(step):
     session.leviathan.buff = lambda eid, number, stacks=1, seconds=0: setattr(log, "stacks", stacks)
     session.teleport = lambda spot, yaw=0.0: (setattr(log, "away", log.away + 1), setattr(session, "position", spot))
     session.entity_call = lambda *args, **more: None
-    session.position = session.back[0]
+    session.position, session.last_seen = session.back[0], math.inf
     if "enemies" in step:
         boss = create("Monster", {}, step["enemies"][0][1])
         session.fight, session.monsters[boss], session.full[boss], session.places[boss] = [boss], 100.0, 100.0, step["enemies"][0][1]
@@ -138,6 +138,16 @@ for step in (plan[1], plan[3]):
     team.leave()
     session.acts.simulation = None
     check("no spark and no Eye is left", any(key in session.acts.scene for key in step["simulation"]["sparks"]) or bool(session.acts.slag), False)
+
+session, loop, log, team = start(plan[1])
+eye = kill(session, loop, log)
+eye.take(session)
+session.last_seen = simfight.clock[0]
+loop.run(simulation.orbs.SILENT - 1)
+check("who says nothing for a moment keeps the Eye", eye.own is not None, True)
+loop.run(2)
+check("who is gone does not: the others can take it", eye.own is None and eye.eid in session.guids, True)
+team.leave()
 
 session, loop, log, team = start(plan[1])
 kill(session, loop, log)

@@ -67,6 +67,7 @@ class World:
         self.team = [s, *(Player(avatar_id=f"friend{i}".encode(), entity_call=s.entity_call, set_attr=lambda *args: None, crew=SimpleNamespace(
             later=lambda what, *args: what(*args))) for i in range(1, players))]
         for one in self.team:
+            one.last_seen = float("inf")  # his client is there all the time (orbs.SILENT)
             one.position, one.teleport = (-65.0, 4.0, -1.0), lambda spot, yaw=0.0, one=one: setattr(one, "position", tuple(spot))
             one.buffs = {}
             one.leviathan = SimpleNamespace(buff=lambda eid, number, count=1, *rest, one=one: one.buffs.update({number: count}))

@@ -14,7 +14,7 @@ begins as Wolf.
 | His second ability | never published (2705, 2708) | Nanotech Creation: on and off; hits with weapons send nanites (`swarm`) | what it does from his scripts, damage, bounces and range Ours |
 | His passive | never published (2565) | Nourish: a bar from 0 to 150 that the second ability lives on (`bar`) | the bar, its steps and 10 a swarm from his scripts; what fills it and how fast it falls Ours |
 | His talents | never published | six of his own (`talents`), see below | the names from his scripts, what they do Ours. His three traits, Weapon Mastery and Ascend are still those of Gwynn (h103), also a Void Warlock |
-| His Super | never published (520) | Nova Warp: he goes where he likes, gathers blasts and blinks (`roam`) | Ours |
+| His Super | never published (520) | Unstable Bloom: he goes where he likes, gathers blasts and blinks (`roam`) | the name from his scripts, the rest Ours; made after Nova Warp of Destiny 2 |
 | How he moves | none | like Tan-2 (h104) | `own_body.c` knows how to draw another body over hers |
 | His weapons | none | auto rifle `aw01c02`, machine gun `aw16c01` | what his own unfinished row in the client begins with |
 | His profile, diary, signature and portraits | none: only two texts about his relic and the row of his ghost are in the client | the diary is the player's, the rest made from it and from those texts; all of it in the player's folder | Ours |
@@ -27,7 +27,7 @@ begins as Wolf.
 {
   "id": "h111", "name": "Antonio", "relic": "Particle Shaper", "face": "h104", "weapons": ["aw01c02", "aw16c01"], "bareBack": true,
   "description": "An independent scholar. He prefers Doctor.",
-  "kit": {"like": "h103", "super": {"name": "Nova Warp", "roam": {"seconds": 15, "charge": 0.8, "waits": 3, "tap": 0.4, "damage": 900, "radius": 8,
+  "kit": {"like": "h103", "super": {"name": "Unstable Bloom", "roam": {"seconds": 15, "charge": 0.8, "waits": 3, "tap": 0.4, "damage": 900, "radius": 8,
                                                                   "blast": 0.12, "blink": 0.05, "again": 1, "metres": 5.6}},
           "second": {"blank": true, "bare": true, "name": "Nanotech Creation", "icon": "102a1", "cooldown": 1, "rules": [{"when": "cast", "do": "swarm", "damage": 40}]},
           "passive": {"name": "Nourish", "bar": {"most": 150}}}
@@ -161,7 +161,7 @@ number for them. So the names are his and what they do is OURS (`server/own_tale
 | 3 | 514 | Ultimate Bounce | swarms go on to one more enemy, and each one is hit 25% harder than the one before |
 | 4 | 515 | Pure, Perfect Crystal | out of control: an Overshield (200 at the first level of Nanotech Creation) for 8 seconds as it begins, and 20% less damage as long as it lasts |
 | 5 | 516 | Empiricism | who falls to an ability, or with his nanites around him, gives back 12% of Ecological Shaping and 10 more Nourish |
-| 6 | 517 | Bees and Butterflies | each blow of Nova Warp that hits sends a swarm on (15 times the damage of one), and each defeated enemy makes it last 0.6 seconds longer, 6 at most |
+| 6 | 517 | Bees and Butterflies | each blow of Unstable Bloom that hits sends a swarm on (15 times the damage of one), and each defeated enemy makes it last 0.6 seconds longer, 6 at most |
 
 The same scripts name three traits (508 to 510: Dream Nourishment, Fragrant Beauty, Sowing) and a Weapon Mastery with five steps (507, 638 to 641: Deconstruction Device). They are not made
 yet: he has those of Gwynn.

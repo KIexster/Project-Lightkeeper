@@ -11,6 +11,7 @@ import strikes
 
 NEAR = 6.0  # metres from a battery or the barrier; ours, the client shows the button from 3
 FAR, HIGH = 20.0, 2.0  # metres from where the Servitor came: if it dies further away or higher up, the battery lies there
+MESSAGES = [f"de{number:05}" for number in range(6, 13)]  # MessageData: "Barriers deactivated: 1/7" to "Barrier deactivated"
 DOOR, SOCKET = "特效门", "屏障交互点"
 
 
@@ -95,6 +96,8 @@ class Batteries:
             self.empty_hands()
             self.over()
             self.left -= 1
+            for one in self.there():
+                one.entity_call("ScreenNotify", MESSAGES[-1 - self.left], eid=one.avatar_id)
             if not self.left:
                 self.open()
 

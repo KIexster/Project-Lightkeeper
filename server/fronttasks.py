@@ -44,6 +44,8 @@ class Step(typing.NamedTuple):
     off: str = ""  # the lasers that it switches off: what their names are like. They are on from the beginning of the fight
     beam: str = ""  # what the beams are like that go from a Servitor to what it protects (frontbeams.py)
     battery: str = ""  # its Servitor comes at the group with this name, and leaves a battery that has to be carried to the barrier
+    again: bool = False  # the same ones as before
+    leader: tuple = ()  # (prefab, the name of a group): he comes instead of the first one of it
 
 
 # Fights that go step by step. Which groups and things belong together is what their numbers say. Ours: where a text leaves it open (docs/frontlines.md)
@@ -59,6 +61,11 @@ PLANS = {
         Step("nzKgLDXXSqHJxwvcTyA8UP", ("刷怪笼3-.", "刷怪笼4-."), hold="通用PVE占领点2", look="场景模型特效-装置[12]"),
         Step("8hVnRP4uB8bN9HqvZCfSRA", shoot=("可破坏物",)),
         Step("wYFzyTT24orMe3Va8FxTbB", ("前线米诺陶|刷怪笼5-1",))),
+    # "Illegal Detainment": https://www.youtube.com/watch?v=e3JI-HdeK-o. Vex and Cabal around a cage of light; when the Sphinx is dead it is gone, and
+    # the Juggernaut who was in it fights. Ours: with which group the Sphinx comes (the script does not name it), and the waves
+    "RedSea_Frontline_curse_03": (
+        Step("rHQNopPwKyvpSmi87gaELA", ("VEX0-[15]|卡巴尔0-1", "VEX0-[234]"), look="罩子", leader=("Common_Vex_Sphinx_HyperBeam_Head", "VEX0-5")),
+        Step("Vchitpd3CKtHLvnY3tw9eS", ("前线巨灵兵", "卡巴尔补怪"))),
     "JSM_Frontline_icefield_02": (  # "Teleportation Ritual"
         Step("TH7EK8CkUDCcbEEzX2WfHL", ("侍僧初始.|初始骑士.", "怪物第一波|尖啸者中")),
         Step("axWqr9jCb8P7SmVcGPSxkf", ("怪物第二波|尖啸者左", "怪物第三波|尖啸者右")),
@@ -72,16 +79,19 @@ PLANS = {
         Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人下层|下层魔眼",), beam="连线下层", use="下层交互物", off="激光一楼.*"),
         Step("NWDCFQtHRPQZ9a5eHqtnum", ("hive|左侧魔眼",), beam="连线左侧", use="左侧交互物", off="激光二楼门.*"),
         Step("NWDCFQtHRPQZ9a5eHqtnum", ("敌人二层|二层魔眼",), beam="连线二楼", use="二层交互物", off="激光二楼窗户")),
-    # Ours in the next two: that it takes a battery of each Servitor that is called "drops a ball", and who comes with which
+    # Seven batteries for the barrier of the first: https://www.youtube.com/watch?v=D0QefPeLWog ("Barriers deactivated: 1/7"). The second has the same
+    # text. Ours: who comes with which, and that after the three Servitors that are called "drops a ball" the same ones come again, alone
     "JSM_Frontline_icefield_01": (  # "Research Center Break-in"
         Step("rHQNopPwKyvpSmi87gaELA", ("初始掉球魔眼|敌人初始|hive初始",), battery="魔眼"),
         Step("rHQNopPwKyvpSmi87gaELA", ("掉球魔眼A|魔眼护卫队",), battery="魔眼"),
         Step("rHQNopPwKyvpSmi87gaELA", ("掉球魔眼B|球补充",), battery="魔眼"),
+        *(Step("rHQNopPwKyvpSmi87gaELA", (name,), battery="魔眼", again=True) for name in ("掉球魔眼A", "掉球魔眼B") * 2),
         Step("Vchitpd3CKtHLvnY3tw9eS", ("前线队长|劫匪[12]", "护卫队[左右]"))),
     "JSM_Frontline_station_03": (  # "Take the Initiative"
         Step("5HJWkpZQHcgYE59zd399J5", ("掉球魔眼Elite|1-1",), battery="掉球魔眼Elite"),
         Step("5HJWkpZQHcgYE59zd399J5", ("掉球魔眼A|2-1",), battery="掉球魔眼A"),
         Step("5HJWkpZQHcgYE59zd399J5", ("掉球魔眼B|2-2",), battery="掉球魔眼B"),
+        *(Step("5HJWkpZQHcgYE59zd399J5", (name,), battery=name, again=True) for name in ("掉球魔眼A", "掉球魔眼B") * 2),
         Step("mcTj5Y2RLFYfQqAiKkb5rh", ("前线队长", "3-1")))}
 numbers = itertools.count(1)
 
@@ -300,6 +310,10 @@ class Plan(Hold):
         self.rows = [row for pattern in step.shoot if (row := {key: thing for key, thing in things.items() if fights.fits(things, thing, pattern)})]
         if step.hold:
             self.key, self.thing = next((key, thing) for key, thing in things.items() if fights.name(thing) == step.hold)
+        if step.leader:
+            prefab, name = step.leader
+            place = frontbatteries.spot_of(self, name)
+            self.front.waiting = [[([prefab, *prefabs[1:]] if spot == place else prefabs, spot) for prefabs, spot in wave] for wave in self.front.waiting]
         self.used = not step.use
         if step.battery:
             spot = frontbatteries.spot_of(self, step.battery)

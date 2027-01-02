@@ -1,6 +1,7 @@
 """Bosses of the Front Lines whom others protect (docs/frontlines.md, "The bosses"): now and then nothing hurts the boss, until his guards are defeated.
 
-What there is to do and who stands where is what the level scripts say. Ours: at how much of his health it changes, and which guards come first."""
+What there is to do and who stands where is what the level scripts say. At how much of his health it changes is from two videos for the Devil Shank
+(https://www.youtube.com/watch?v=u1m2nNmid2k) and the Bracus (https://www.youtube.com/watch?v=qzflwEFQHBk), and ours for the others, as is which guards come first."""
 import collections
 import re
 import time
@@ -28,24 +29,28 @@ class Part(typing.NamedTuple):
     charges: str = ""  # or who leaves the bombs for the devices that break his shield (frontcharges.py): the part is over when one of them has
     at: str = ""  # where those come who have something for this part, if not where the script has them
     to: tuple = ()  # the points (MonsterAIPath, MonsterBubbleBox) over which he goes meanwhile
+    before: bool = False  # he is not there yet: he comes when everything has been destroyed (step.shoot)
 
 
-DEVIL = Part(Step("WXSeSgb9LgZ4MqrKbfKPg5", ("魔鬼炮舰", "怪物初始.*")), until=0.7), Part(
+FIRST, SECOND, HALF = 2 / 3, 1 / 3, 0.5  # measured at the bars in the videos: the Devil Shank 66 % and 33 %, the Bracus 50 %
+
+
+DEVIL = Part(Step("WXSeSgb9LgZ4MqrKbfKPg5", ("魔鬼炮舰", "怪物初始.*")), until=FIRST), Part(
     Step("7HkdQvbPeMDiSFRgH9M8xi", ("增援怪物A.",), beam="连线特效[123]"), guards="魔眼[123]", to=("前往左侧",)), Part(
-    Step("9jtBmquZRt29ka8rkcuGne"), until=0.35), Part(
+    Step("9jtBmquZRt29ka8rkcuGne"), until=SECOND), Part(
     Step("tyJPhh3SFQH7rUgeaxY45m", ("增援怪物B.",), beam="连线特效[456]"), guards="魔眼[456]", to=("前往右侧",)), Part(
     Step("wJXGM8oQqSo3spkXhoyGib"))
-GUROM = Part(Step("VP9i7GiU6FsbojX3rqs9mf", ("巨塔 格尔'奥姆", "刷怪笼1-.")), until=0.7), Part(
+GUROM = Part(Step("VP9i7GiU6FsbojX3rqs9mf", ("巨塔 格尔'奥姆", "刷怪笼1-.")), until=FIRST), Part(
     Step("AoUxhJAx3hV2vS3sgConBW", ("刷怪笼4-.",), shoot=("护罩生成装置1",)), bomb="军团士兵1?", to=("BB-boss2",)), Part(
-    Step("REBTLE47mfZJiX9DNsf62o", ("刷怪笼2-.",)), until=0.35), Part(
+    Step("REBTLE47mfZJiX9DNsf62o", ("刷怪笼2-.",)), until=SECOND), Part(
     Step("zeuXoXj7snREzUsDtE9UqB", ("刷怪笼3-.",), shoot=("护罩生成装置2",)), bomb="警戒者[12]", to=("BB1-boss5", "BB1-boss4")), Part(
     Step("4z5zkNipb2vLJvhTnsLhfU", ("刷怪笼-.*",)))
 KIIROS = Part(Step("UesyWFaFdnR3TsyNB6uBNZ", ("基瑞奥斯-6", "0-.", "狙击手")), cell="侦察机掉球[13]"), Part(
     Step("tMGRD4Ksr8K8xpZuCDbixG", ("1-.",)), cannon=frontcannons.SCORCH), Part(
     Step("QCTbpymA3PN33Fu6DWLN52", ("重型侦察机掉球.*", "2-.", "3-.")))
-URUSIUS = Part(Step("NSsRSWmpq7yYtewAJTWkb2", ("boss-.*", "刷怪笼1-[01].*")), until=0.7), Part(
+URUSIUS = Part(Step("NSsRSWmpq7yYtewAJTWkb2", ("boss-.*", "刷怪笼1-[01].*")), until=FIRST), Part(
     Step("FtLsoqUMKTyqXCQHY2xnkF", ("刷怪笼1-[2-4].*",), shoot=("L1vex节点[1-3]",)), cranium="米诺陶[12]"), Part(
-    Step("Y7UxWMMexRgxERbyj4zbr9", ("刷怪笼2-.*",)), until=0.35), Part(
+    Step("Y7UxWMMexRgxERbyj4zbr9", ("刷怪笼2-.*",)), until=SECOND), Part(
     Step("YxsP6raPvMxwTeuDvomRfb", ("刷怪笼3-.*",), shoot=("L1vex节点[4-8]",), beam="连线特效管理器2"), cranium="米诺陶[34]", at="bb-中转", to=("bb-二阶段boss15",)), Part(
     Step("xzuGXmKysboZCR4Ma82TmX", ("刷怪笼4-.*",)))
 RITUAL, CLIMB = "RhLfjNLkyvZeek68TJB6j2", "平台[左右][123]|平台中"
@@ -54,12 +59,12 @@ VATHAAL = Part(Step("YM6xm2EzdDdmrB4uxMyD5U", ("凡塔尔 煽动者", "巫师初
     Step("VpddeicK6X8XD5kGEA6JUo", ("护卫占点[左右]",), hold="邪魔族占领点空中", look=CLIMB)), Part(
     Step("TE8rmsa5Fs3L8NGJDg7oJk"), cannon=frontcannons.SWORD), Part(
     Step("jhVWUgeT3QKBHsCDfujzxD", ("护卫最终[左右中]",)))
-BRACUS = Part(Step("YM6xm2EzdDdmrB4uxMyD5U", ("方阵长，戈尔图格", "刷怪笼1?")), until=0.7), Part(
-    Step("RhLfjNLkyvZeek68TJB6j2", ("刷怪笼[23]",), shoot=("卡巴尔炸药桶",), look="装置")), Part(
-    Step("MxqXbHAHHCjdtBP6mnU6tE"), until=0.35), Part(
+BRACUS = Part(Step("RhLfjNLkyvZeek68TJB6j2", ("刷怪笼[23]",), shoot=("卡巴尔炸药桶",), look="装置"), before=True), Part(
+    Step("YM6xm2EzdDdmrB4uxMyD5U", ("方阵长，戈尔图格", "刷怪笼1?")), until=HALF), Part(
     Step("VpddeicK6X8XD5kGEA6JUo", ("掉球[1-4]",), look="交球陷阱[1-4]"), charges="十夫长[1-4]"), Part(
     Step("MxqXbHAHHCjdtBP6mnU6tE"))
 DECURIONS = "DB5WdASJJ6GcyCe2ySVpwB"  # the node with "Defeat the Decurion to acquire a Cabal bomb."
+COMES = "JY3wrQ2R6MutSuEMMZK2a6"  # "Event Started": in the video when the Bracus comes
 RAYS = 8  # so many hits of the ray break a node, as with the lenses of a strike (courses.ARMS). Ours
 BROKEN = {"JSM_Frontline_campus_Boss_01": "DEV4X68pjCzqpoABoURaBb", "JSM_Frontline_icefield_Boss_01": "uVfrT5Vv6jPK3FZQARv8mT",
           "RedSea_Frontline_curse_Boss_new": "3kMJ3TfVDVVxVoFugHHdK9"}  # the nodes with "The boss's shield is broken."
@@ -91,6 +96,11 @@ class Boss(Plan):
         return self.parts[self.number]
 
     @property
+    def later(self):
+        """Whether he is still to come (Fights.fight)."""
+        return not self.full and self.part.before
+
+    @property
     def goal(self):
         """Where the players have to go now."""
         if self.place and not self.taken:
@@ -106,13 +116,18 @@ class Boss(Plan):
 
     def go_on(self):
         """Those of a part who have not come yet come with the next one."""
-        first, self.there, self.guards = self.number < 0, False, {}
+        first, comes, self.there, self.guards = self.number < 0, self.number >= 0 and self.part.before, False, {}
         late = [] if first else [group for wave in self.front.waiting for group in wave]
         super().go_on()
         if first:  # he comes before the others: frontlines.py knows him by that
             self.front.waiting = [[group for wave in self.front.waiting for group in wave]]
             return
         groups = [*(group for wave in self.front.waiting for group in wave), *late]
+        if comes:  # from now on the fight is over with the first of the groups (Fights.fight)
+            his = next(group for group in groups if self.captain.prefab in group[0])
+            groups.remove(his)
+            self.front.crowds.insert(0, self.captain.bring(*his, self.names(*his)))
+            self.say(COMES)
         self.front.waiting, self.front.coming = [groups] if groups else [], bool(groups)
         self.help()
 
@@ -191,6 +206,12 @@ class Boss(Plan):
 
     def tick(self, now, alive, waiting, coming=False):
         part, self.now = self.part, now
+        if part.before:
+            self.show()
+            if self.row is None:
+                self.go_on()
+            self.tell(self.steps[self.number].text)
+            return True
         helpers = bool(part.guards or part.bomb or part.cell or part.cranium or part.charges)
         guarded = bool(helpers or part.cannon or part.step.hold or part.step.shoot)
         if self.batteries:

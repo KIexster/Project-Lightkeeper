@@ -139,7 +139,7 @@ class Mythics:
             more += p["ratio"]
         if (p := n("633resonance")) and magazine.full():  # OURS: the share of the teammates who are that well
             mates = magazine.company(None, fallen=True)
-            more += p["ratio3"] * sum(well(one) > p["hpRatio"] for one in mates) / len(mates)
+            more += p["ratio3"] * sum(well(one) > p["hpRatio"] for one in mates) / max(1, len(mates))
         if p := n("269"):
             ills = min(int(p["maxCount"]), self.ills(uid, monster))
             more += p["ratio"] * ills + known.get("269resonance02", {}).get("ratio", 0.0) * (weak and ills >= 3)
@@ -181,13 +181,8 @@ class Mythics:
         if "631resonance" in known:
             shares = load["precise"] / max(1, load["hits"])
             more += known["631"]["num_0"] * (min(1.0, CRACKS * shares) - shares)
-        for other, theirs in magazine.all:
-            if "617resonance02" in theirs and other != uid:
-                ammo = next(ammo for ammo in self.session.ammo.values() if ammo[0] == other)
-                empty = 1.0 - min(1.0, (ammo[2] + ammo[3]) / max(1, sum(combat.magazine(ammo[1]))))
-                more += theirs["617"]["num_0"] * (min(1.0, 2 * empty) - empty)
-            if (p := theirs.get("624")) and other != uid and weak and load["m fed"]:
-                more += p["ratio"]
+        if weak and load["m fed"] and (theirs := magazine.pair("624")[0]):
+            more += theirs["624"]["ratio"]
         if (p := n("636resonance02")) and load["m over"]:
             more += p["ratio"]
         if (p := n("803")) and weak and load["m perfect"]:
@@ -284,10 +279,9 @@ class Mythics:
             gun = combat.weapon(ammo[1])[0]  # not by uid: a cannon that he has found is not in the backpack
             load["m perfect"] = int(1.0 <= ratio <= 1.0 + (gun.get("perfectTime", 0.5) + 1.1) / max(0.1, gun.get("prepareTime", 1.0)))
         load["m fed"] = 0
-        for other, theirs in magazine.all:
-            if other != uid and "624" in theirs and self.count[other, "fed"] > 0:
-                self.count[other, "fed"] -= 1
-                load["m fed"] = 1
+        if slot == "kinetic" and self.count[uid, "fed"] > 0 and magazine.pair("624")[0]:
+            self.count[uid, "fed"] -= 1
+            load["m fed"] = 1
         if "371" in known and magazine.stacks(uid, "371", now) >= 4 or "405resonance02" in known and magazine.life() < known["405resonance02"]["hpratio"]:
             self.spared(slot)
 
@@ -333,15 +327,12 @@ class Mythics:
                 load["m strong hits"] += 1
                 if load["m strong hits"] % 3 == 0:
                     self.back(slot)
-            if (p := n("624")) and weak:
-                kinetic = next((ammo[0] for other, ammo in self.session.ammo.items() if other != slot), None)
-                if kinetic:
-                    most = magazine.size(kinetic) * known.get("624resonance02", p)["maxStackRatio"]
-                    self.count[uid, "fed"] = min(round(most), self.count[uid, "fed"] + round(magazine.size(kinetic) * p["layerRatio"]))
-            if weak and slot == "kinetic":
-                for other, ammo in self.session.ammo.items():
-                    if other != slot and "624resonance" in magazine.of(ammo[0]):
-                        magazine.load(other, SIPS)
+            if weak and slot == "energy" and (theirs := magazine.pair("624")[0]):
+                main, p = self.session.ammo["kinetic"][0], theirs["624"]
+                most = magazine.size(main) * theirs.get("624resonance02", p)["maxStackRatio"]
+                self.count[main, "fed"] = min(round(most), self.count[main, "fed"] + round(magazine.size(main) * p["layerRatio"]))
+            if weak and slot == "kinetic" and magazine.pair("624resonance")[0]:
+                magazine.load("energy", SIPS)
             if (p := n("803")) and weak and load["m perfect"]:
                 load["m quick"] = 1
             if (p := n("383")) and blast:
@@ -434,7 +425,7 @@ class Mythics:
     def killed(self, slot, uid, known, load, monster, enemy, weak, tier, size, mine, how):
         """An enemy, whoever has killed it, for each of the two weapons."""
         magazine, n, now = self.session.perks, known.get, time.monotonic()
-        if "360resonance" in known and self.finisher(how):
+        if "360resonance" in known and uid == magazine.hand and self.finisher(how):
             magazine.grow(uid, "360", int(known["360"]["layer"]))
         if not mine:
             return
@@ -557,7 +548,7 @@ class Mythics:
         """An enemy has hurt him."""
         for uid, known in self.session.perks.all:
             for number in ("1", "2", "3"):
-                if f"ot108resonance0{number}" in known:
+                if f"ot108resonance0{number}" in known and uid == self.session.perks.hand:
                     self.hold(uid, "ot108", 5.0)
 
     def attacked(self):
@@ -576,7 +567,7 @@ class Mythics:
             if p := known.get("398"):
                 ammo[3] += max(1, round(self.session.perks.size(ammo[0]) * p["incHeavyBulletPick"]))
                 for other, theirs in self.session.ammo.items():
-                    self.count[theirs[0], "heavy"] = 100 * p["damageRatio"]
+                    self.count[theirs[0], "heavy"] = max(self.count[theirs[0], "heavy"], 100 * p["damageRatio"])  # on both: its buff does not stack
                     if "398resonance" in known:
                         self.session.perks.load(other, 1.0)
                 self.session.show_ammo(slot, reloaded=True)
@@ -682,9 +673,9 @@ class Mythics:
             if (p := n("803")) and load["m quick"]:
                 give("prepareTime", p["prepareTime"], "multi")
                 give(handling.RELOAD_TIME, p["reloadTime"], "multi")
-            for other, theirs in self.session.ammo.items():
-                if other != slot and (p := magazine.of(theirs[0]).get("617resonance")) and theirs[3] < combat.magazine(theirs[1])[1] * p["threshold"]:
-                    give(handling.RELOAD_TIME, -p["ratio"], "multi")
+            theirs, heavy = magazine.pair("617resonance")
+            if theirs and slot == "kinetic" and heavy[3] < combat.magazine(heavy[1])[1] * theirs["617resonance"]["threshold"]:
+                give(handling.RELOAD_TIME, -theirs["617resonance"]["ratio"], "multi")
             if p := n("ot103"):
                 found[f"{handling.PACES[0]}@add@Mythic@entity"] += p["speedUpRatio"] * self.has(uid, "sprint") * (uid == magazine.hand)
             if p := n("ot103resonance03"):

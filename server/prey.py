@@ -713,7 +713,7 @@ class Prey:
 
     def mend(self, monster, share):
         session, most = self.session, self.session.full.get(monster, 0.0)
-        if 0 < session.monsters.get(monster, 0) < most:
+        if 0 < session.monsters.get(monster, 0) < most and session.traits.frail(session.enemies.find(monster)) == 1:
             session.monsters[monster] = min(most, session.monsters[monster] + share * most)
             session.set_props(monster, {"hp": session.monsters[monster]})
 

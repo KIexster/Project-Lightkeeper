@@ -19,6 +19,7 @@ class Mutators(unittest.TestCase):
             what.start()
             self.addCleanup(what.stop)
         self.session = session = Mock(monsters={}, full={}, places={})
+        session.traits.frail.return_value = 1  # nobody is Corrupt
         self.foes = {}
         session.enemies.find = self.foes.get
         session.enemies.alive = lambda: [foe for foe in self.foes.values() if session.monsters[foe.eid] > 0]

@@ -8,6 +8,7 @@ import simfight  # noqa: E402
 from simfight import check, clock  # noqa: E402
 import buffs  # noqa: E402
 import enemies  # noqa: E402
+import kits  # noqa: E402
 import prologue  # noqa: E402
 import relics  # noqa: E402
 
@@ -53,7 +54,7 @@ s.abilities.cast(SHROUD, 1)
 s.abilities.happens(1)
 check("the client is told once", len(told), 1)
 check("that she is in that state", told[0][0] == ENTER and told[0][1][0] == buffs.UNSEEN, True)
-check("with the look of her body and of her weapons", told[0][1][1]["stateEffArgs"][4:6] == [buffs.HIDES[buffs.VEILED]] * 2, True)
+check("with the look of her body and of her weapons", told[0][1][1]["stateEffArgs"][4:6] == [buffs.LOOK] * 2, True)
 seen(s, 1)
 wait(s, 1)
 check("they have forgotten her", s.enemies.groups[0].alert, False)
@@ -87,11 +88,16 @@ check("and she can be so again", [method for method, _ in told] == [ENTER, LEAVE
 s, told = siorra()
 s.buffs.told(buffs.EXIT_STEALTH)
 check("whoever is not invisible does not lose anything", len(told), 0)
-simfight.done()
 
-for role, look in {**buffs.LOOKS, "h310": buffs.LOOK}.items():  # whoever is invisible for another reason, in his own element
+for role, look in {**buffs.LOOKS, "h310": (buffs.LOOK, "")}.items():  # whoever is invisible for another reason, in his own element
     s, told = siorra(role=role)
     s.buffs.unsee(2.0)
-    check(f"{role}: the look of his own", told[0][1][1]["stateEffArgs"][4:6] == [look] * 2, True)
+    given = told[0][1][1]["stateEffArgs"]
+    check(f"{role}: the look and the effect of his own", (given[4:6], given[1]) == ([look[0]] * 2, look[1]), True)
     wait(s, 3)
     check(f"{role}: it ends", s.buffs.unseen, False)
+
+ARC, VOID = ("sm312a1_body_invisible,sm10077", "e312a1_bodyidle"), (200, 727)  # the look of Efrideet; rows of BuffInfo that bring that of Umeko with them
+check("Ning Fei is invisible in Arc, as Efrideet", buffs.LOOKS["h305"] == ARC, True)
+check("and no state that he shows makes him purple", [row for row, _ in kits.NOTICES["h305"].values() if row in VOID] == [], True)
+simfight.done()

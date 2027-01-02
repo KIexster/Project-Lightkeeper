@@ -260,6 +260,8 @@ class Abilities:
                 known.pop(number - 1000, None)  # long gone
             if traits.fine(place := (data.get(KEY_HIT) or {}).get(KEY_PLACE)):
                 self.session.traits.kit.lands(data[KEY_SPELL], tuple(place))
+            if traits.fine(start := data.get(prologue.KEY_FROM)) and traits.fine(way := data.get(prologue.KEY_DIRECTION)):
+                self.session.traits.kit.flies(data[KEY_SPELL], tuple(start), tuple(way))
 
     def armed(self, effect):
         """Whether an effect that has hit is the weapon in his hands: a shot, or a blow with a sword. Not an ability."""
@@ -572,11 +574,11 @@ class Abilities:
                     found.append((turn, enemy.eid))
         return [enemy for _, enemy in sorted(found)[:int(number("@303_a1_02"))]]
 
-    def aim(self, on):
-        """The client begins to mark the target of Jaren's Super, or stops."""
+    def aim(self, on, spell=DUEL_AIM):
+        """The client begins to mark the target of Jaren's Super, or stops. spell: or another one that finds somebody for him."""
         me = self.session.avatar_id
         self.aiming += on
-        what = {KEY_ID: self.aiming, KEY_PARENT: 0, KEY_SPELL: DUEL_AIM, KEY_CASTER: me.decode(), KEY_OWNER: me.decode()} if on else {KEY_ID: self.aiming}
+        what = {KEY_ID: self.aiming, KEY_PARENT: 0, KEY_SPELL: spell, KEY_CASTER: me.decode(), KEY_OWNER: me.decode()} if on else {KEY_ID: self.aiming}
         self.session.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), prologue.CMD_EFFECT if on else CMD_END, what]], eid=me)
 
     def spend(self, skill):

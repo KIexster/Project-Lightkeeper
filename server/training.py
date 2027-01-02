@@ -11,6 +11,8 @@ import combat
 import gate
 import goals
 import haven
+import hotfix
+import osiris
 import prologue
 import strikes
 
@@ -18,6 +20,19 @@ SPACE, SCRIPT, ENTITY = 9982, "TrainingGround", "WorldGuildRangeDataEntity"
 SPAWN = (-57.0, -11.0, -124.0), 0.0
 ENTER, CHOOSE, AMMO, NAMELESS = 145, 133, 144, 99  # InteractData. The last one is what the client says for a thing without choices, as a pillar
 PANEL = "ClanMonsterMainUIProxy"
+# Ours: two more lines at the console, whether the enemies fight or are only targets. The client gets rows of our own for them in InteractData
+# (for_client): (the line, the same while it is what holds now). Without runtime/opmap.json nothing can be sent, and they are two lines that the
+# client has: "Start test" and "End test".
+WAKE, REST = (998201, 998202), (998203, 998204)
+LIKE = {WAKE: 1008, REST: 1009}
+PAGE_CLOSED = 204  # State.Handle of the client: a page that fills the screen is gone (203: it is there)
+NAMES = {WAKE: "Offensive Enemies", REST: "Passive Enemies"}  # also the names by which the client finds the others (hotfix.texts)
+NOW = "{} (Active)"
+WORDS = {  # by osiris.LANGUAGES: as NAMES and NOW
+    "es_la": ("Enemigos ofensivos", "Enemigos pasivos", "{} (activo)"),
+    "ja": ("攻撃する敵", "攻撃しない敵", "{}（有効）"),
+    "cn": ("会攻击的敌人", "不攻击的敌人", "{}（生效中）"),
+    "hk": ("會攻擊的敵人", "不攻擊的敵人", "{}（生效中）")}
 OWN = 1001  # avatar2level: a copy of the place that belongs to one player. While he has one, the display counts for him
 SPOTS = (-25.5, -10.8, -67.2), (-20.7, -10.8, -69.8), (-26.5, -10.8, -55.9), (-27.7, -10.8, -61.6), (-15.1, -10.8, -69.5)
 CENTRE = -18.5, -60.5  # of the round floor on which they stand (measured)
@@ -48,6 +63,18 @@ def scripts():
     return [SCRIPT]
 
 
+def for_client():
+    """The two lines of the console, for hotfix.send. Only these rows are new: "Start test" and "End test" stay what they are elsewhere."""
+    rows = [(LIKE[kind], number, {"InteractID": number, "time": 0.0, "icon": "icon_monster", "text": text})
+            for kind, name in NAMES.items() for number, text in zip(kind, (name, NOW.format(name)))]
+    said = {}
+    for language, (*words, now) in WORDS.items():
+        known = said[osiris.LANGUAGES[language]] = {}
+        for name, word in zip(NAMES.values(), words):
+            known.update({name: word, NOW.format(name): now.format(word)})
+    return [*hotfix.rows({"InteractData": rows}), *hotfix.texts(said)]
+
+
 class Training:
     """The visit of a session's player."""
     def __init__(self, session):
@@ -60,6 +87,9 @@ class Training:
         self.count, self.counts = None, 0  # what he has done since the first hit, and how many counts there were
         self.chosen = {}  # the enemies that he wanted: {activity: {spot: kind}}
         self.settings = CLOSER, 0, False  # where they come, their level (0: that of the activity), and whether they never die
+        self.console = None  # (its entity id, class, properties, place)
+        self.switches = {}  # things in the place of the console, one for each line (one with several choices would only say "Talk") -> WAKE or REST
+        self.stale = False  # the line of the console was chosen: these two have to come below it again
         self.pillars, self.endless = set(), set()  # what charges his abilities; the enemies that never die
 
     def enter(self):
@@ -107,6 +137,9 @@ class Training:
         eid = self.session.create_in_space(cls, props, level.place(thing))
         if cls == "SupplyPoint":
             self.supplies.add(eid)
+        elif cls == "InteractEntity":
+            self.console = eid, cls, props, level.place(thing)
+            self.write()
         elif cls == "GuildRangeChargeSpiling":
             self.pillars.add(eid)
         elif cls == "TrackBall":
@@ -122,6 +155,65 @@ class Training:
             self.supply()
         elif eid in self.pillars and choice == NAMELESS:
             self.charge()
+        elif self.console and eid == self.console[0]:
+            self.stale = True
+        elif eid in self.switches:
+            self.fight(self.switches[eid] == WAKE)
+
+    @property
+    def least(self):
+        """The health below which nothing takes him here: whatever hurts him counts in full, but nobody dies in this place. Ours."""
+        return 1.0 if self.data and self.session.spaceno == SPACE else 0.0
+
+    # ---- whether they fight ----
+    @property
+    def fights(self):
+        """Ours: from the start they do; what he has chosen last is kept."""
+        return not self.session.avatar.get("rangeCalm", False)
+
+    def line(self, kind):
+        """What the client writes there (InteractData): both can always be chosen, and one says that it holds."""
+        return kind[(kind == WAKE) == self.fights] if hotfix.opnames() and not hotfix.preparing() else LIKE[kind]
+
+    def told(self, command):
+        """What the client does. Its page is open after the console was chosen; the lines are left alone until it is closed."""
+        if command != PAGE_CLOSED or not self.data:
+            return
+        hotfix.send(self.session, hotfix.range_panel_again())
+        if self.stale:
+            self.write()
+
+    def write(self):
+        """The two lines below that of the console. They are made anew each time: the client does not write a line again that is there already, and
+        puts the one that was chosen last."""
+        self.stale = False
+        for eid in self.switches:
+            self.session.remove_entity(eid)
+        _, cls, props, place = self.console
+        self.switches = {self.session.create_in_space(cls, {**props, **haven.usable(self.line(kind)), "GuideUI_visible": 0}, place): kind
+                         for kind in (WAKE, REST)}
+
+    def asked(self, eid):
+        """The client wants to know what one can do with this thing. It shows the lines in the order of the answers, so all of the console come
+        together."""
+        lines = [self.console[0], *self.switches] if self.console else []
+        return lines if eid in lines else [eid]
+
+    def fight(self, on):
+        """The enemies fight back from now on, those that are there as well, or they do nothing any more."""
+        self.session.avatar["rangeCalm"] = not on
+        gate.DB.save()
+        self.write()
+        for group in self.groups:
+            if not on and group.alert:
+                self.session.enemies.notice(group, False)
+            for enemy in group.members:
+                self.calm(enemy, not on)
+        self.session.log(f"training: the enemies {'fight' if on else 'stand still'}")
+
+    @property
+    def groups(self):
+        return [group for group in self.session.enemies.groups if group.name == "training"]
 
     def supply(self):
         """As much ammunition in reserve as there is room for."""
@@ -174,16 +266,20 @@ class Training:
                     to = session.position or SPAWN[0]
                     group = session.enemies.come("training", [kind], at, math.atan2(to[0] - at[0], to[2] - at[2]), None, {})
                     for enemy in group.members:
-                        self.calm(enemy)
+                        self.calm(enemy, not self.fights)
                     if self.settings[2]:
                         self.endless.update(enemy.eid for enemy in group.members)
         session.log(f"training: {sum(map(len, sets.values()))} enemies of {', '.join(map(str, sets))}, settings {self.settings}")
 
     @staticmethod
-    def calm(enemy):
-        """An enemy here is a target: it stays where it was put and does nothing to him. It sees him, which some abilities ask for, but is never
+    def calm(enemy, on):
+        """An enemy is only a target: it stays where it is and does nothing to him. It sees him, which some abilities ask for, but is never
         sure of it, so its group never fights."""
-        enemy.hosted, enemy.notices = True, lambda player: math.inf
+        enemy.hosted = on
+        if on:
+            enemy.notices = lambda player: math.inf
+        else:
+            vars(enemy).pop("notices", None)
 
     def back(self):
         """No enemies any more: he is among the others again."""
@@ -195,7 +291,7 @@ class Training:
 
     def clear(self):
         self.endless.clear()
-        for group in [group for group in self.session.enemies.groups if group.name == "training"]:
+        for group in self.groups:
             for enemy in group.members:
                 self.session.monsters.pop(enemy.eid, None)
             self.session.enemies.remove(group)
@@ -217,9 +313,10 @@ class Training:
         the water."""
         return self.session.full[eid] if hp <= 0 and eid in self.endless else hp
 
-    def cost(self, eid, hp, amount):
-        """How much of a hit counts: no more than an enemy had left, unless he never dies."""
-        return amount if eid in self.endless and amount < math.inf else min(hp, amount)
+    def cost(self, eid, hp, amount, caught=0.0, whole=0.0):
+        """How much of a hit counts: what his shield caught, and no more than he had left. If he never dies, all of it, as the numbers on the
+        screen say."""
+        return whole if eid in self.endless and amount < whole < math.inf else caught + min(hp, amount)
 
     def tick(self, now):
         if not self.data:

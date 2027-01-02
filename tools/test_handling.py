@@ -129,7 +129,7 @@ for name in items:
         check(f"{name} has all", not {one for one in perks.numbers(name[:-3]) if one.startswith("num_")} - perks.numbers(name).keys(), True)
 attributes = {"reloadTime", "aimTime", "switchInTime", "switchOutTime", "addonReloadTime", "addonOperationalCoe", "stabilityCoe", "advPrecision",
               "addonHitRange", "advWarheadSpeed", "incFireSpeed", "incFlexibleSpeed",
-              "advAdsorb", "advAdsorbNormal"}  # var in the client's AttributeData
+              "advAdsorb", "advAdsorbNormal", "prepareTime", "advDefenseResistance", "advDefenseLasts"}  # var in the client's AttributeData
 check("known attributes", {what for _, turns in handling.TURNS.values() for what, _, _ in turns} == attributes, True)
 # ---- how fast he goes: the client does not read incBaseSpeed, whoever it comes from ----
 paced = handling.Handling.paced({"incBaseSpeed@add@Kit@entity": 0.1, "incBaseSpeed@add@Artifact@entity": 0.05, "x@add@y@kinetic": 1.0})

@@ -306,7 +306,7 @@ for talent, more in (((), 0), ((3,), value("202_t3_11"))):
     wall = s.traits.scenery.all[("wall", 1)]
     check(f"202: health of the barrier, talent {talent}", wall.life, s.kit.n("a1_02") * (1 + more), 1e-3)
     check("202: it is where the client says", wall.spot == (1.0, 0.0, 5.0), 1)
-    check("202: a row of the client", sum(name == "SummonedShieldEntity" and props["skillShieldID"] == 48 and props["camp"] == 2 for name, props in
+    check("202: a row of the client", sum(name == "barrier" and props["skillShieldID"] == 48 and props["camp"] == 2 for name, props in
                                           (one for one in s.sent if isinstance(one[1], dict))), 1)
     before = wall.life
     shot_at(s, ("wall", 1))
@@ -396,15 +396,15 @@ s = seen("h204", (4,), kind=kits.BLADE)
 s.kit.stack("lit", 5.0)
 check("204: swings faster", s.traits.hands()["SwingSpeedUpRatio@add@Kit@kinetic"], value("204_t4_01"))
 
-# The client ends her Super with its dome, and finds her only by the Summon component of the dome. Other barriers do without.
-for role, skill, row, owned in ("h204", 229, 1, True), ("h202", 1774, 48, False):
+# The client ends her Super with its dome, and finds her only by the owner of the dome
+for role, skill, row in ("h204", 229, 1), ("h202", 1774, 48):
     s = seen(role)
     cast(s, skill)
     told(s, skill, (1.0, 0.0, 5.0))
     wait(s, 2.0)
-    props = [one[1] for one in s.sent if one[0] == "SummonedShieldEntity"]
+    props = [one[1] for one in s.sent if one[0] == "barrier"]
     check(f"{role[1:]}: one barrier", [one["skillShieldID"] for one in props] == [row], 1)
-    check(f"{role[1:]}: its owner", props[0].get("Summon_ownerID") == (s.avatar_id.decode() if owned else None), 1)
+    check(f"{role[1:]}: its owner", props[0].get("Summon_ownerID") == s.avatar_id.decode(), 1)
 wait(s, 30.0)
 
 # Supers whose attacks cost less
@@ -438,4 +438,22 @@ s.position = s.kit.clones[0][0]
 check("305: faster beside it", s.traits.hands()["incBaseSpeed@add@Kit@entity"], value("305_a1_09"))
 wait(s, value("305_a1_04") + 0.1)
 check("305: and gone", len(s.traits.scenery.all), 0)
+# and the lock on a weak spot, while she aims
+s = seen("h309", mastery=4)
+
+
+def locks():
+    return [what[0][0][2].get(11) for name, what in s.sent if name == "SkillLite.HandleTotalSkillLiteEventFromRPC"].count(s.kit.LOCK)
+
+
+s.kit.stack("salvo", 10.0)
+wait(s, 0.2)
+check("309: no lock from the hip", s.kit.locks, False)
+s.perks.aims = clock[0]
+wait(s, 0.2)
+check("309: a lock in her sights", locks(), 1)
+s.perks.aims = None
+wait(s, 0.2)
+check("309: over", s.kit.locks, False)
+
 done()

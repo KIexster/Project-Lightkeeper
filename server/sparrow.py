@@ -207,6 +207,7 @@ class Handlers:
         self.filming(command)
         self.perks.aim(command, *rest[:1])
         self.arms.told(command)
+        self.training.told(command)
         if command in (SPEEDS_UP, SLOWS_DOWN):
             self.sparrow.fast = command == SPEEDS_UP
 

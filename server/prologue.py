@@ -1243,14 +1243,30 @@ class Prologue:
             self.show_ammo(slot)
 
     def take(self, slot, uid):
-        """Another weapon in this slot."""
-        self.equipped[slot] = uid, self.weapons[uid]["weaponID"]
+        """Another weapon in this slot. Whatever the one before had is over, and if it was in his hands he has the new one there at once: the client does
+        not say OnSetWeapon for it, so he would go on with the blows and the perks of the old one until he changed slots."""
+        before, self.equipped[slot] = self.equipped.get(slot), (uid, self.weapons[uid]["weaponID"])
+        if before and before[0] != uid:
+            self.perks.forget(before[0])
         if self.ammo:  # they are loaded, so this is not Haven
             weapon = self.equipped[slot][1]
+            self.perks.forget(uid)
+            self.perks.stowed[uid] = time.monotonic()  # until he draws it
             self.ammo[slot] = [*self.equipped[slot], *self.others.pvp.filled(weapon, *magazine(weapon))]
             self.show_ammo(slot)
             if slot == self.slot:
+                self.hold(slot)
                 self.draw(slot)
+        elif slot == (self.slot or next(iter(self.equipped))):
+            self.abilities.hold(self.equipped[slot][1])
+
+    def hold(self, slot):
+        """He has the weapon of this slot in his hands."""
+        self.slot = slot
+        self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
+        self.perks.swap(slot)
+        if not self.beginner and slot in self.equipped:
+            self.abilities.hold(self.equipped[slot][1])
 
     def learn(self, skill):
         """A new ability: its button gets it (see `later` of skills). It comes with the sword."""
@@ -1291,11 +1307,7 @@ class Prologue:
             slot = strikes.HAND
         elif self.others.pvp.arsenal:
             slot = "kinetic"
-        self.slot = slot
-        self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
-        self.perks.swap(slot)
-        if not self.beginner and slot in self.equipped:
-            self.abilities.hold(self.equipped[slot][1])
+        self.hold(slot)
 
     def cs_Weapon__OnReloadEnd(self, eid, slot, *rest):
         if slot in self.ammo:
@@ -1526,6 +1538,8 @@ class Prologue:
                 elif reached and (barrier := scenery.shelter(self, reached)):
                     self.combat.hit(data.get(KEY_ID), barrier)
                 continue
+            if self.traits.scenery.made(data):  # one that we have made for the client to show it: the kit counts what it does
+                continue
             if isinstance(data, dict) and command != CMD_START:
                 self.abilities.phase(command, data)
             if command == CMD_NEWS and isinstance(data, dict):
@@ -1687,7 +1701,7 @@ class Prologue:
         if hp <= 0 or enemy and enemy.immune or lead.guarded(monster):
             return
         if enemy:
-            amount *= self.camps.stronger(enemy)
+            amount *= self.camps.stronger(enemy) * self.traits.frail(enemy)
         lead.way = math.inf, 0.0, lead.way[2]
         self.prey.by = self
         shown, whole, left = {}, amount, None
@@ -1707,7 +1721,7 @@ class Prologue:
                 if self.strikes.cordon:
                     amount = self.cordon.taken(monster, amount, blast)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
-            whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
+            whole = amount + (caught := shown.pop(shields.KEY_CAUGHT, 0.0))
             if whole > 0 and camps.of(enemy):
                 enemy.by.add(self)
             if whole > 0 and hasattr(enemy, "helped"):
@@ -1717,7 +1731,7 @@ class Prologue:
             left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
             amount = max(0.0, hp - left)  # some bosses stop at a certain health: that is no kill
             self.strikes.dealt(enemy, min(hp, amount))
-            self.training.dealt(self.training.cost(monster, hp, amount), how, hit.get(KEY_HIT_POS))
+            self.training.dealt(self.training.cost(monster, hp, amount, caught, whole + shown.get(shields.KEY_BURST, 0.0)), how, hit.get(KEY_HIT_POS))
             if hit and how is not None:
                 self.feats.dealt(monster, min(hp, amount), weak, how, math.dist(self.position, enemy.pos), blast)
             if not self.beginner:

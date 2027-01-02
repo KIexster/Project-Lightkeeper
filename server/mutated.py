@@ -311,6 +311,8 @@ class Mutated:
             if enemy.eid not in self.kept and not any(math.dist(self.session.places[eid], enemy.pos) < self.number("range") for eid in owners):
                 continue
             if perk == HEAL:
+                if self.session.traits.frail(enemy) > 1:  # who is Corrupt gets nothing back
+                    continue
                 full = self.session.full[enemy.eid]
                 self.session.monsters[enemy.eid] = min(full, self.session.monsters[enemy.eid] + self.number("ratio") * full)
                 self.session.set_props(enemy.eid, {"hp": self.session.monsters[enemy.eid]})

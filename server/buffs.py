@@ -14,8 +14,9 @@ UNSEEN = "Invisible"  # AvatarStateEnum. In this state the client makes the body
 # of every enemy that it cannot see him (NonPlayerPerceptionComponent.IsEntityInSight). A buff does not do that by itself
 # How he looks then: rows of Material, for the body and for the weapons. OURS: there is none for Siorra, LOOK is that of Umeko's Void
 LOOK = "sm_310p_yinshen"
-LOOKS = {"h303": "sm303yinshen", "h305": "sm_305a1_stealth"}  # Jaren in Solar and Ning Fei in Arc have their own
-HIDES = {VEILED: LOOK}
+# Jaren has his own, in Solar. OURS: Ning Fei, in Arc, has that of Efrideet in Competition (row 1279 of BuffInfo), and in 1299, with its effect
+LOOKS = {"h303": ("sm303yinshen", ""), "h305": ("sm312a1_body_invisible,sm10077", "e312a1_bodyidle")}
+HIDES = {VEILED: (LOOK, "")}
 
 
 class Buffs:
@@ -30,12 +31,12 @@ class Buffs:
         self.on, self.unseen = {}, False
 
     def vanish(self, look):
-        """The player is invisible from now on. look: HIDES; None: he is not any more."""
+        """The player is invisible from now on. look: HIDES, a material and effects; None: he is not any more."""
         if bool(look) == self.unseen:
             return
         self.unseen, me = bool(look), self.session.avatar_id
         # InvisibleEnum: who did it, effects, those of the third person, those of the screen (the buff has its own), the two materials, brighter when he walks
-        what = [UNSEEN, {"guid": 1, "stateEffArgs": [me.decode(), "", "", "", look, look, False]}] if look else [UNSEEN]
+        what = [UNSEEN, {"guid": 1, "stateEffArgs": [me.decode(), look[1], "", "", look[0], look[0], False]}] if look else [UNSEEN]
         for one in (self.session, *self.session.others.watching()):
             one.entity_call("State.EnterStateFromRPC" if look else "State.LeaveStateFromRPC", *what, eid=me)
 
@@ -65,7 +66,7 @@ class Buffs:
         """The player is invisible for so long, without a notice of its own."""
         me = self.session.avatar_id
         if me in self.session.guids:
-            self.vanish(LOOKS.get(self.session.characters.role, LOOK))
+            self.vanish(LOOKS.get(self.session.characters.role, (LOOK, "")))
             self.on[me, UNSEEN] = time.monotonic() + seconds
 
     def hide(self, who, buff):

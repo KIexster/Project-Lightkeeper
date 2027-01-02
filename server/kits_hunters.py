@@ -204,6 +204,8 @@ class Siorra(Kit):
             self.withdraw(self.SHROUD)
             self.traits.until.pop("veiled", None)
             self.session.buffs.hide(self.session.avatar_id, buffs.VEILED)
+        for monster, until in self.traits.marks.items():
+            self.corrupt(monster, until - now)
         super().tick(now)
 
     def second(self):
@@ -375,8 +377,13 @@ class Ning(Kit):
             self.gone(self.clones.pop(0))
         self.scenery.only("clone", [one[4] for one in self.clones])
         self.scenery.clone(self.clones[-1][4], spot, self.n("a1_04"), self.session.yaw)
+        self.ring(self.clones[-1])
         if trickster:
             self.rise(self.clones[-1])
+
+    def ring(self, one):
+        """How far a Clone helps him, and the Trickster Barrier."""
+        self.scenery.field(("ring", one[4]), 1333 if one[3] else 1323, one[0], one[1] - self.now)
 
     def rise(self, one):
         """It is a Trickster Clone now."""
@@ -385,8 +392,30 @@ class Ning(Kit):
             one[1] = self.now + self.n("h1_01")
             if shown := self.scenery.all.get(one[4]):
                 shown.until = one[1]
+        self.ring(one)
+
+    # ---- what enemies do to them ----
+    def double_of(self, key):
+        return next((one for one in self.clones if one[4] == key), None)
+
+    def draws_fire(self, key):
+        return key[0] == "clone"
+
+    def taunts(self, key):
+        one = self.double_of(key)
+        return (int(self.n("h5_02" if self.halo(5) else "h0_02")), self.n("a1_08")) if one and one[3] else (0, 0.0)
+
+    def resists(self, key):
+        one = self.double_of(key)
+        return self.n("h5_01" if self.halo(5) else "h0_01") if one and one[3] else 0.0
+
+    def felled(self, key):
+        if one := self.double_of(key):
+            one[1] = self.now
+        return False
 
     def gone(self, one):
+        self.scenery.gone(("ring", one[4]))
         if one[3] and self.halo(2):
             self.skills.refund(self.STRIKE, self.n("h2_02"))
 
@@ -407,7 +436,7 @@ class Ning(Kit):
         self.take("quick")
 
     def has(self):
-        return [("beside", None, 1, math.inf)] if self.beside else ()
+        return [("beside", None, 1, math.inf), ("guarded", None, 1, math.inf)] if self.beside else ()
 
     @property
     def reloads(self):
@@ -438,6 +467,9 @@ class Ning(Kit):
     def clone(self, one, monster, amount):
         """A Clone hits somebody."""
         more = 1 + self.n("s1_05") * bool(self.skills.form)
+        if (shown := self.scenery.all.get(one[4])) and isinstance(shown.name, bytes):
+            self.scenery.link([shown.name, monster], "e305a1_chain")
+        self.scenery.on(monster, "e305a1_chain_boom")
         self.minion(monster, amount * more, self.TRICK, self.TRICK)
         self.heal(amount * more * self.n("a1_16"))
         if one[3]:
@@ -450,6 +482,7 @@ class Ning(Kit):
         if not base or not spot:
             return
         if skill == self.STRIKE:
+            self.corrupt(monster, self.n("a2_05"))
             for one in self.clones:
                 if math.dist(one[0], spot) <= self.n("a1_06") and self.once(("clone", id(one)), skill):
                     if self.halo() and not one[3]:
@@ -474,6 +507,8 @@ class Ning(Kit):
             return
         each = amount * self.steps("g1_02", "g1_07", "g1_08", "g1_08", "g1_15")
         hit = [monster, *self.near(self.spot(monster), self.n("g1_05"), (monster,), int(self.n("g1_06")))]
+        self.scenery.link(hit, "e305p_chain")
+        self.scenery.on(hit[1:], "e305p_chain_boom_lv2")
         for one in hit[1:]:  # that of the first is a part of the shot
             self.deal(one, each, self.OVERLOAD)
         if self.step >= 4:
@@ -591,6 +626,8 @@ class Wolf(Kit):
 
     def landed(self, monster, skill, spell, base):
         spot = self.spot(monster)
+        if spell == self.IGNITES:
+            self.corrupt(monster, 6.0)  # by the text
         if spell == self.IGNITES and self.enhanced.get(skill) and spot and self.once("twice", skill):
             center = tuple(spot)
             self.later(0.3, lambda: self.blast(center, self.n("a2_02") * (1 + self.n("p1_02")), self.n("a2_03"), skill, skill))
@@ -615,6 +652,8 @@ class Wolf(Kit):
 
     def bang(self, monster, spot):
         if kept := self.kept.pop(monster, 0.0):
+            if spot:
+                self.scenery.spell(429, spot)
             for one in self.near(spot, self.n("g1_04")):
                 self.deal(one, kept * self.n("g1_04_01"), self.COMBUSTION)
 
@@ -637,8 +676,10 @@ class Helhest(Kit):
     """Drones, Salvo and Data Fragments."""
     BOOST, HEAL, SALVO, STORM, DATA, ANALYSIS = 1055, 1060, 2805, 233, 230, 2079
     ROCKET = {107, 1972}
+    LOCK = 552  # SkillSpell: finds the weak spot that is nearest to her sights, and her shots go there
 
     def begin(self):
+        self.locks = False  # whether the client does that now
         self.drones = {}  # skill -> [level, until when, when it fires again, where it is]
         self.storm = [NEVER, 0.0]  # until when her Super Drone is there, and when it fires again
         self.aim = None
@@ -756,6 +797,8 @@ class Helhest(Kit):
 
     def support(self, spot):
         """What the drones do when she fires a volley."""
+        if self.drone(self.BOOST) or self.drone(self.HEAL):
+            self.scenery.spell(1972, spot)
         for skill in (self.BOOST, self.HEAL):
             if self.drone(skill):
                 for monster in self.blast(spot, self.n("a2_04"), self.n("a2_05"), skill, self.SALVO):
@@ -790,6 +833,8 @@ class Helhest(Kit):
 
     def killed(self, monster, how):
         if self.take("analysis", monster):
+            if self.spot(monster):
+                self.scenery.spell(133, self.spot(monster), self.session.position)
             self.gain(self.n("b1_09"))
 
     def second(self):
@@ -807,9 +852,14 @@ class Helhest(Kit):
         needs = self.supplies
         if self.energy >= needs and any(self.drone(one) for one in (self.BOOST, self.HEAL)):  # OURS: at once, without going to the drone
             self.gain(-needs)
+            self.stack("supply", 3.0)
             self.session.rewards.lay(rewards.HEAVY_AMMO, self.session.position)
 
     def tick(self, now):
+        locks = bool(self.step and self.overclocked and self.session.perks.aims is not None and not self.session.combat.dead)
+        if locks != self.locks:  # Overclocked Shot, while she aims. OURS: with every weapon, as the text names none
+            self.locks = locks
+            self.skills.aim(locks, self.LOCK)
         slot = (self.skills.known.get("Slot_slotData") or {}).get(abilities.info(self.BOOST).get("FireType"))
         if slot and self.skills.energy(slot["fireType"]) >= slot["maxEnergy"]:
             self.stack("full", 0.3)
@@ -818,10 +868,13 @@ class Helhest(Kit):
             if one[1] > now >= one[2]:
                 one[2] = now + self.n("a1_14") * (self.n("s1_09") if self.stormy else 1.0)
                 for monster in [target] if target else self.near(self.session.position, self.n("a1_15"), most=1):
+                    self.scenery.on(monster, "e309a1_uav01_hit01")
                     self.minion(monster, self.n("a1_17" if one[0] == 1 else "a1_18"), skill, self.BOOST)
         if self.stormy and now >= self.storm[1]:
             self.storm[1] = now + self.n("s1_05")
             for monster in [target] if target else self.near(self.session.position, self.n("s1_04"), most=1):
+                if shown := self.scenery.all.get("storm"):
+                    self.scenery.link([shown.name, monster], "e309s1attack")
                 self.minion(monster, self.n("s1_07") * self.n("s1_06"), self.STORM, self.STORM)
         super().tick(now)
 
@@ -829,7 +882,7 @@ class Helhest(Kit):
 @kit("h310")
 class Umeko(Kit):
     """Shadow Energy and the stacks of Shadow's Curse."""
-    SHURIKEN, VOIDSTEP, SINGULARITY, SHADOW, WEAKNESS, LIGHT = 737, 217, 481, 734, 745, 782
+    SHURIKEN, VOIDSTEP, AGAIN, SINGULARITY, SHADOW, WEAKNESS, LIGHT = 737, 217, 621, 481, 734, 745, 782  # AGAIN: the second dash of her first talent
     TEARS = 428, 463  # what the Singularity costs besides
 
     def begin(self):
@@ -850,8 +903,19 @@ class Umeko(Kit):
             ahead = {one: n for n, one in enumerate(self.ahead(self.n("a1_01"), 10.0))}  # OURS: the nearest one, before all one that she looks at
             for one in sorted(self.near(self.session.position, self.n("a1_01")), key=lambda one: one not in ahead)[:int(self.n("a2_07"))]:
                 self.tangled = one, self.now + self.n("a2_09")
+        elif skill == self.AGAIN:
+            self.slip()
         elif place == SUPER:
             self.reached = set()
+
+    def has(self):
+        found = [("spite", one, 1, math.inf) for one in self.spite]
+        if self.traits.array:
+            best = self.traits.array[2] >= self.n("a2_04") * self.n("a2_06") - 1e-6
+            found.append(("best" if best else "array", None, 1, self.traits.array[1]))
+        if self.lights:
+            found.append(("lights", None, len(self.lights), max(self.lights)))
+        return found
 
     def slip(self):
         """She is invisible as long as Voidstep lasts."""
@@ -954,6 +1018,8 @@ class Umeko(Kit):
         self.spite.discard(monster)
         if self.take("curse", monster, 9):
             self.shadow(self.n("b1_02"))
+            if self.spot(monster):
+                self.scenery.spell(431, self.spot(monster), self.session.position)
             if self.trait(3) and self.tier(monster) >= weaponry.ELITE:
                 count = int(self.n("t5_01" if self.talent(5) else "p3_01"))
                 self.lights += [self.now + self.n("p3_04")] * count
@@ -983,6 +1049,7 @@ class Efrideet(Kit):
     COMPETITION, JAVELIN, STORM, EDGE, BURST = 837, 855, 857, 838, 841
     SHOT, THROW, LOST, FADES = 8.0, 20.0, 150.0, 2.0  # OURS: Competitive Advantage for a shot and a javelin; for a hit that costs everything; per second
     LANDS = 478, 476
+    CRASH, FLIES = 557, 5.0  # the blow when an enemy is thrown against another one, which the client never begins; OURS: how far the javelin throws him
 
     def begin(self):
         self.score = 0.0
@@ -993,7 +1060,7 @@ class Efrideet(Kit):
         self.flying = 0  # javelins of which nobody knows yet whom they hit
 
     def has(self):
-        return [("playing", None, 1, self.playing)]
+        return [("playing", None, 1, self.playing), ("hunting", None, 1, self.playing), ("charged", None, int(self.free), self.playing)]
 
     @property
     def plays(self):
@@ -1050,13 +1117,30 @@ class Efrideet(Kit):
             if first:
                 self.gain(self.THROW)
             self.pin(monster, seconds)
+            if spot:
+                self.crash(monster, spot)
             if first and spot:  # the Phantom Javelins look for others
-                for one in self.near(spot, 15.0, (monster,), self.trait(1) + self.talent(6)):
+                others = self.near(spot, 15.0, (monster,), self.trait(1) + self.talent(6))
+                for one in others or [monster] * self.talent(6):  # that of the sixth talent comes back to him if there is nobody else
                     self.strike(one, self.n("a2_02") * self.n("p1_01"), skill, skill)
                     if self.session.monsters.get(one, 0) > 0:
                         self.pin(one, seconds)
         elif self.place(skill) == SUPER and base and spot:
             self.storm(tuple(spot))
+
+    def crash(self, monster, spot):
+        """Where the javelin throws him he hits another enemy, or the edge of Storm Exclusion. OURS: what else is in his way we do not know."""
+        x, _, z = self.session.position
+        yaw = math.atan2(spot[0] - x, spot[2] - z)
+        others = [one for one, way in self.along(spot, yaw, self.FLIES, 1.0) if one != monster and way > 0.1]
+        end = spot[0] + self.FLIES * math.sin(yaw), spot[1], spot[2] + self.FLIES * math.cos(yaw)
+        center, until = self.field
+        edge = until > self.now and math.dist(center, spot) < self.n("s1_04") < math.dist(center, end)
+        if others or edge:
+            self.scenery.spell(self.CRASH, (self.spot(others[0]) if others else None) or end)
+            for one in [monster, *others]:
+                if self.once(("crash", one), self.JAVELIN):
+                    self.strike(one, self.n("a2_03"), self.JAVELIN, self.JAVELIN)
 
     def storm(self, spot):
         """The field of lightning where the javelin of her Super has come down."""
@@ -1064,7 +1148,7 @@ class Efrideet(Kit):
             self.field = [spot, self.now + self.n("s1_10")]
             self.every(1 / self.n("s1_05"), self.n("s1_10"), self.lightning)
             self.scenery.summon("tree", "npc312a2", spot, self.n("s1_10"), 9)
-            self.scenery.effect("storm", "e312a2_area", spot, self.n("s1_10"))
+            self.scenery.field("storm", 479, spot, self.n("s1_10"))
 
     def pin(self, monster, seconds):
         self.pinned[monster] = [self.now + seconds, self.n("g1_01")]
@@ -1098,9 +1182,11 @@ class Efrideet(Kit):
         names = ("", "g1_09", "g1_10", "g1_10", "g1_11") if weak else ("", "g1_06", "g1_07", "g1_07", "g1_08")
         amount = used * self.n("g1_04") * (1 + self.steps(*names) + self.n("t4_01") * self.talent(4))
         spot = self.spot(monster)
+        self.scenery.on(monster, "e312g1_hit")
         self.strike(monster, amount, self.BURST)
         if self.step >= 4 and spot:
             others = self.near(spot, self.n("g1_12"), (monster,))
+            self.scenery.link([monster, *others[:1]], "e312_thunder_beam")
             for one in others[:1]:
                 self.strike(one, amount * self.n("g1_13"), self.BURST)
             for one in [one for one in others if self.pinned.get(one, (NEVER,))[0] > self.now][:1]:  # the other javelin
@@ -1153,6 +1239,10 @@ class Tariq(Kit):
 
     def empowers(self):
         return (self.BLADES, self.VORTEX) if self.session.feats.passive.get("solar_ready") else ()
+
+    def has(self):
+        gale = self.scenery.all.get("gale")
+        return [("gale", None, 1, gale.until)] if gale else ()
 
     @property
     def marks(self):

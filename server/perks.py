@@ -39,6 +39,8 @@ WITH_ALLIES = "169", "192", "402", "404", "632", "633"  # their "resonance" form
 # Perks that get stronger when something happens: perk -> (what, how much for each time, how often at most, for how many seconds, for which hits).
 # A text is one of its numbers. RELOAD: until the weapon is reloaded or put away; LIFE: until he dies
 RELOAD, LIFE = "reload", "life"
+# What happens to him and not by one weapon: a perk waits for it with its weapon in his hands, or if it works in the holster (stowed())
+TO_HIM = "any kill", "hurt", "mended", "a teammate is down"
 GROWS = {
     "101": (KILL, "num_0", "num_1", SHORT, ALL),  # Rampage
     "215": (ANY_KILL, "num_0", "num_1", FOREVER, ALL),  # Flash Mob
@@ -79,6 +81,8 @@ GROWS = {
     "177": (PRECISE_HIT, None, "num_2", SHORT, ALL),
     "208": (KILL, None, "num_2", "num_3", ALL),
     "e213": (KILL, None, 1, RELOAD, ALL),
+    "109": (HIT, None, 5, 2.0, ALL),  # Zen Moment
+    "ot101": (KILL, None, 1, "num_3", ALL),
     # Of mythic weapons, with the names of perkProParams; more in mythics.py
     "360": (KILL, "damage", "layer", "time", ALL),
     "370": (KILL, "damageRatio", "maxStackNum", "buffDuration", ALL),
@@ -176,6 +180,13 @@ def graded(perk, level):
     return {name: plain.get(name, value) + (value - plain.get(name, value)) * level / 5 for name, value in best.items()}
 
 
+def stowed(perk):
+    """Whether a perk works with its weapon away as well. The client says it: those run on the server whatever he holds ("ServerCommonPassive",
+    all whose text speaks of the holster or of the other weapon among them), the rest are a passive of the weapon in his hands ("WeaponPassive")."""
+    rows = combat.table("PerkProData")
+    return any(rows.get(one, {}).get("funcName") == "ServerCommonPassive" for one in combat.table("PerkItemData").get(perk, {}).get("perkProperty") or [])
+
+
 class Perks:
     """Those of the weapons that a session's player has with him."""
     def __init__(self, session):
@@ -191,6 +202,7 @@ class Perks:
         self.loads = collections.defaultdict(collections.Counter)  # uid -> what has happened with this magazine
         self.gifts = {}  # (uid, perk) -> more damage until the next reload
         self.kills = collections.defaultdict(list)  # uid -> when it has killed
+        self.counts = {}  # uid -> its shots, and how many enemies its last two have hit, while it is away
         self.stowed, self.loaded = {}, {}  # uid -> since when it is away; when it was reloaded
         self.drawn = NEVER  # since when he has the one in his hands
         self.fight = self.calm = self.last = NEVER  # since when he fights; when he was hurt last; when anything happened in the fight
@@ -208,6 +220,40 @@ class Perks:
         self.session.mythics.reset()
         self.session.upgrades.reset()
         self.session.blades.fires = []
+        self.super = False  # whether he was in one
+        self.worn = {}  # slot -> (uid, its perks), as of the last tick
+
+    def forget(self, uid, gone=None):
+        """He has put this weapon back into his bag: whatever was counted for it is over. gone: only what these perks had."""
+        session = self.session
+        if gone is None and uid in session.arms.second:
+            weapon = session.weapons.get(uid, {}).get("weaponID")
+            session.arms.leave(uid, arms.way(weapon)[0])
+        for part in (self, session.arms, session.mythics, session.upgrades, session.exotics):
+            for name, kept in vars(part).items():
+                if name == "known" or not isinstance(kept, (dict, set)):
+                    continue
+                for key in [key for key in kept if key == uid and gone is None or isinstance(key, tuple) and key[0] == uid and (
+                        gone is None or str(key[1]).split(" ")[0] in gone)]:
+                    kept.remove(key) if isinstance(kept, set) else kept.pop(key)
+
+    def tick(self):
+        """Ten times a second: another perk, node or part of a weapon that he has with him counts at once."""
+        session, worn, form = self.session, {}, bool(self.session.abilities.form)
+        if self.super and not form:
+            for uid, known in self.all:
+                if "190" in known:
+                    self.until[uid, "190"] = time.monotonic() + known["190"]["num_0"]
+        self.super = form
+        for slot, ammo in list(session.ammo.items()):
+            uid, known = ammo[0], self.of(ammo[0])
+            worn[slot] = uid, known
+            before = self.worn.get(slot)
+            if before and before[0] == uid and before[1] is not known:
+                self.forget(uid, before[1].keys() - known.keys())
+                if slot == session.slot and slot in session.equipped:
+                    session.abilities.hold(ammo[1])
+        self.worn = worn
 
     # ---- which there are ----
     def of(self, uid, rival=False):
@@ -235,6 +281,18 @@ class Perks:
         """The weapons that he has with him: [(uid, its perks)]"""
         return [(ammo[0], self.of(ammo[0])) for ammo in self.session.ammo.values()]
 
+    def pair(self, perk, rival=False):
+        """617, 624 and 625 tie the main weapon to the heavy one: what the one does helps the other. Their texts name both and not which has the perk,
+        and only main weapons come with 617 and 625. Returns (the perks of the one that has it, the heavy one: [uid, weapon, magazine, reserve]), or
+        two times None. OURS: on both it counts once, that of the main one."""
+        ammo = self.session.ammo
+        if "kinetic" in ammo and "energy" in ammo:
+            for slot in ("kinetic", "energy"):
+                known = self.of(ammo[slot][0], rival)
+                if perk in known:
+                    return known, ammo["energy"]
+        return None, None
+
     @property
     def hand(self):
         ammo = self.session.ammo.get(self.session.slot)
@@ -257,7 +315,8 @@ class Perks:
         """uid: only the perks of this weapon."""
         for one, known in self.all:
             for perk in known:
-                if perk in GROWS and GROWS[perk][0] == what and uid in (None, one):
+                if perk in GROWS and GROWS[perk][0] == what and uid in (None, one) and (
+                        what not in TO_HIM or one == self.hand or stowed(perk)):
                     self.grow(one, perk)
 
     def health(self, monster, who=None):
@@ -302,9 +361,13 @@ class Perks:
         return bool(p and uid == self.hand and self.aims is not None and now - max(self.aims, self.fired) >= p["num_0"])
 
     def full(self):
-        """Whether nobody else fits into his fireteam. Alone nobody is one."""
+        """Whether nobody else fits into his fireteam. Who has none at all lacks nobody, outside of the activities for several: a picture of the live game
+        has Trinklieder (633) and its second resonance with a single player in the Training Ground."""
+        mates = self.company(None, fallen=True)
+        if not self.session.dungeon and not mates and not self.session.strikes.fireteam.mates():
+            return True
         most = finder.rules(self.session.strikes.gameplay).get("maxTeamAvatarNum") if self.session.dungeon else TRIO
-        return len(self.company(None, fallen=True)) + 1 >= max(2, most or TRIO)
+        return len(mates) + 1 >= max(2, most or TRIO)
 
     def share(self):
         """He has killed an enemy: that counts for the teammates near him, too."""
@@ -312,7 +375,7 @@ class Perks:
             if not getattr(one, "bot", False):
                 near = math.dist(one.position, self.session.position) <= NEARBY
                 for uid, known in one.perks.all:
-                    if near or "291resonance" in known:
+                    if uid == one.perks.hand and (near or "291resonance" in known):  # "the weapon in his hands", all three
                         for perk in known.keys() & ({*SHARED} if near else {"291"}):
                             one.perks.grow(uid, perk)
                         one.mythics.mate(uid, known)
@@ -381,6 +444,10 @@ class Perks:
             more += p["num_0"] * (not weak and away <= combat.NEAR) + p["num_1"] * (weak and away > combat.NEAR)
         if p := n("283"):  # Point-Blank
             more += (p["num_0"] - 1.0) * max(0.0, 1.0 - away / combat.NEAR)
+        if (p := n("190")) and blast and self.until.get((uid, "190"), NEVER) > now:  # Unstoppable: after a Super
+            more += p["num_0" if p["num_0"] < 1 else "num_1"]
+        if (p := n("285")) and weak:
+            more += p["num_1"] * self.calmer(p, now)
         if p := n("163"):  # Surrounded
             more += p["num_1"] * (len(session.nine.gifts.near(session.position, combat.NEAR)) >= p["num_0"])
         # how he is
@@ -403,7 +470,7 @@ class Perks:
             more += p["num_0"]
         if (p := n("633")) and self.full():  # Trinklieder: and the more of them still have their shields
             mates = self.company(None, fallen=True)
-            more += p["num_0"] + p["num_1"] * sum(not one.combat.dead and one.combat.life.get("shield", 0) > 0 for one in mates) / len(mates)
+            more += p["num_0"] + p["num_1"] * sum(not one.combat.dead and one.combat.life.get("shield", 0) > 0 for one in mates) / max(1, len(mates))
         if (p := n("635")) and combat.table("WeaponData").get(session.weapons[uid]["weaponID"], {}).get("elementType") == (
                 combat.table("RoleData").get(session.characters.role, {}).get("elementType")):  # Conjugation
             more += p["num_0"]
@@ -528,10 +595,6 @@ class Perks:
             more += p["num_1"]
         if (p := n("609")) and load["double"]:  # Time Marches On
             more += p["num_2"] - 1.0
-        for other, theirs in self.all:  # Emboldening Support: for the others, the emptier this one is
-            if (p := theirs.get("617")) and other != uid:
-                ammo = next(ammo for ammo in session.ammo.values() if ammo[0] == other)
-                more += p["num_0"] * (1.0 - min(1.0, (ammo[2] + ammo[3]) / max(1, sum(combat.magazine(ammo[1])))))
         more += session.upgrades.stronger(uid, known, load, monster, tier, weak, blast, away, health, size, left)
         more += session.mythics.stronger(uid, known, load, monster, enemy, tier, weak, blast, away, health, size, left)
         more += session.upgrades.lent(uid, load, bool(who)) + session.exotics.given(uid, bool(who))
@@ -729,6 +792,10 @@ class Perks:
         """For how many seconds he has been in a fight, 0 without one."""
         return now - self.fight if now - self.last < FIGHT else 0.0
 
+    def calmer(self, p, now):
+        """285: how often it counts. OURS: that it takes as long for each as for a fight to be over."""
+        return min(int(p["num_3"]), 1 + int(self.fighting(now) / FIGHT)) if self.fighting(now) else 0
+
     def standing(self, now):
         """Whether he does not move."""
         return self.session.emanare.place is not None and now - self.session.emanare.since >= STANDS
@@ -756,9 +823,9 @@ class Perks:
                                (SAME_KILL, hit)):
                 if true:
                     self.happened(what, uid)
-            if "137" in known and blow:
+            if "137" in known and blow and uid == self.hand:
                 self.grow(uid, "137")
-            if (p := known.get("129")) and blow:  # Grave Robber
+            if (p := known.get("129")) and blow and uid == self.hand:  # Grave Robber
                 self.load(slot, p["num_0"])
             if (p := known.get("ot107")) and gun and not mine:  # Sequential Activation
                 self.load(slot, p["num_0"])
@@ -899,7 +966,8 @@ class Perks:
         now, uid = time.monotonic(), self.session.ammo.get(slot, [None])[0]
         for one, known in self.all:
             if one != uid:
-                self.stowed.setdefault(one, now)
+                if one not in self.stowed:
+                    self.stowed[one], self.counts[one] = now, (self.shots, self.many, self.before)
                 if "165" in known:
                     self.grown.pop((one, "165"), None)
                 self.loads[one]["focus"] = 0
@@ -910,6 +978,7 @@ class Perks:
             self.load(slot, 1.0)
         if self.stowed.pop(uid, None) is not None:
             self.drawn, self.eager = now, 0.0
+            self.shots, self.many, self.before = self.counts.pop(uid, (0, 1, 0))  # those of the other one are not its own
             self.same, self.precise = [None, 0], []  # hits in a row are those of one weapon
 
     def hurt(self, share):
@@ -929,7 +998,7 @@ class Perks:
 
     def broken(self):
         """His shield is gone."""
-        most = max((int(known["ot106"]["num_2"]) for _, known in self.all if "ot106" in known), default=0)
+        most = int(self.of(self.hand).get("ot106", {}).get("num_2", 0))
         self.shield = [time.monotonic()] * (most + 1) if most else []
 
     def mended(self):
@@ -940,7 +1009,7 @@ class Perks:
         """He has found ammunition for a weapon."""
         ammo = self.session.ammo[slot]
         known, size = self.of(ammo[0]), self.size(ammo[0])
-        if known.keys() & {"e158", "aw01s01"} or "297" in known and ammo[2] <= size / 2:  # one of an exotic weapon; Low-ammo Phobia
+        if known.keys() & {"e158", "aw01s01"} or "297" in known and ammo[0] == self.hand and ammo[2] <= size / 2:  # one of an exotic weapon; Low-ammo Phobia
             self.load(slot, 1.0)
         self.session.mythics.picked(slot)
         if (p := known.get("117")) and ammo[3]:  # Overflow

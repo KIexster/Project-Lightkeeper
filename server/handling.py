@@ -10,13 +10,15 @@ import combat
 ATTR = "Attribute_attrSyncValueDict"
 BASE, MOST_PACE = "incBaseSpeed@", 0.4  # AttributeData 1205: its maxValue
 PACES = "incSprintSpeed", "incFlexibleSpeed", "incSquatSpeed"  # running; walking, aiming and to the sides; crouching (PlayerBehavior._GetSpeedByLevel)
-RELOAD_TIME, AIM_TIME, DRAW, STOW = "reloadTime", "aimTime", "switchInTime", "switchOutTime"  # seconds: a share more or less
+RELOAD_TIME, AIM_TIME, DRAW, STOW, CHARGE = "reloadTime", "aimTime", "switchInTime", "switchOutTime", "prepareTime"  # seconds: a share more or less
 RELOAD, HANDLING, STEADY, PRECISE, RANGE, WARHEAD = (  # points, up to 100 or 200
     "addonReloadTime", "addonOperationalCoe", "stabilityCoe", "advPrecision", "addonHitRange", "advWarheadSpeed")
 RATE = "incFireSpeed"  # a share: 0.3 is 30 % more shots
-TIMES = (RELOAD_TIME, AIM_TIME, DRAW, STOW)
+TIMES = (RELOAD_TIME, AIM_TIME, DRAW, STOW, CHARGE)
 
 ALWAYS, STACKS, LOW, FIGHTING, OWN, ALONE, AIMS = "always", "stacks", "low", "fighting", "own", "alone", "aims"
+RESIST, ENDURE = "advDefenseResistance", "advDefenseLasts"  # of a sword
+SWORD = 12  # the gunType of a sword, as in blades.py (which cannot be imported here)
 FLIES = 11, 15, 16  # WeaponData.gunType of bows, rocket and grenade launchers: what they shoot has a speed (120)
 # perk -> when, and what: (attribute, which number, 1 or -1)
 # STACKS: as often as perks.GROWS has it. LOW: with less health than the number. FIGHTING: after that many seconds of a fight. ALONE: with nobody near.
@@ -50,6 +52,17 @@ TURNS = {
     "361": (AIMS, [(PRECISE, "num_0", 1), (STEADY, "num_0", 1), (RATE, "num_1", 1), (PACES[1], "speedRatio", 1)]),
     "ctaw20s01_01": (AIMS, [(RATE, "num_0", 1)]),
     "373": (OWN, [(RATE, "num_3", 1), (RELOAD_TIME, "num_3", -1)]),
+    "107": (OWN, [(STEADY, "num_0", 1), (PRECISE, "num_1", 1)]),  # Under Pressure: the more the emptier the magazine is
+    "109": (STACKS, [(STEADY, "1090", 1)]),  # Zen Moment
+    "110": (OWN, [(STEADY, "num_1", 1), (PRECISE, "num_2", 1)]),  # Tap the Trigger
+    "119": (OWN, [(PRECISE, "num_0", 1), (RANGE, "num_1", 1)]),  # Opening Shot
+    "123": (OWN, [(RELOAD, "num_0", 1), (STEADY, "num_0", 1), (HANDLING, "num_0", 1)]),  # Threat Detector
+    "135": (LOW, [(PRECISE, "num_1", 1), (HANDLING, "num_2", 1)]),  # Eye of the Storm
+    "175": (OWN, [(PRECISE, "num_0", 1)]),
+    "179": (OWN, [(HANDLING, "addonOperationalCoeValue", 1), (CHARGE, "prepareTimeRatio", 1)]),  # Backup Plan
+    "285": (OWN, [(PRECISE, "num_0", 1), (RELOAD, "num_2", 1)]),
+    "ot100": (OWN, [(STEADY, "num_1", 1), (PRECISE, "num_2", 1), (RESIST, "num_3", 1), (ENDURE, "num_4", 1)]),
+    "ot101": (STACKS, [(RANGE, "num_0", 1), (STEADY, "num_1", 1)]),
     "619": (OWN, [(RATE, "num_0", 1), (RANGE, "num_1", 1), (RELOAD, "num_3", 1)]),
 }
 HALVES = {RANGE: True, RELOAD: False}  # 619: with the first half of the magazine, or with the second
@@ -88,6 +101,21 @@ class Handling:
         if perk == "149":
             stacks, until = perks.grown.get((uid, RAMPAGE), (0, 0.0))
             return min(stacks, int(p.get("num_1", 1))) if until > now else 0
+        if perk == "107":
+            return round(1.0 - min(1.0, left / size), 1)
+        if perk == "110":
+            return int(uid == perks.hand and now - perks.fired < p["num_0"])
+        if perk == "119":
+            return int(now - perks.fired >= p.get("cd", 3.0))
+        if perk == "123":
+            return min(int(p["num_1"]), len(self.session.nine.gifts.near(self.session.position, combat.NEAR)))
+        if perk == "175":
+            return int(perks.life() < 0.5)
+        if perk in ("179", "ot100"):  # he has just drawn it. What is for swords is not for guns
+            sword = combat.table("WeaponData").get(self.session.weapons[uid]["weaponID"], {}).get("gunType") == SWORD
+            return int(uid == perks.hand and now - perks.drawn < p["num_0"] and (perk == "179" or sword == (what in (RESIST, ENDURE))))
+        if perk == "285":
+            return perks.calmer(p, now)
         if perk == "207":
             return int(perks.until.get((uid, perk), 0.0) > now)
         if perk == "126":

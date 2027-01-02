@@ -383,10 +383,10 @@ SIZE = combat.magazine(GUN)[0]
 row("624", 1, "the main weapon, precise", 1.45, feeds(1, more=[WEAK]))
 row("624", 5, "the main weapon, precise", 1.6, feeds(5, more=[WEAK]))
 row("624", 5, "not precise", 1.0, feeds(5, more=[HIT]))
-row("624", 1, "bullets that have it, one hit", round(0.3 * SIZE), feeds(1, more=[lambda s: s.mythics.count["V", "fed"]]))
-row("624", 5, "bullets that have it, ten hits", round(2.5 * SIZE), feeds(5, hits=10, more=[lambda s: s.mythics.count["V", "fed"]]))
-row("624resonance02", 5, "bullets that have it, ten hits", round(3.0 * SIZE), feeds(5, ["resonance02"], hits=10, more=[lambda s: s.mythics.count["V", "fed"]]))
-row("624resonance02", 5, "bullets that have it, ten hits, weapon not adept", round(2.5 * SIZE), feeds(5, ["resonance02"], hits=10, more=[lambda s: s.mythics.count["V", "fed"]], adept=False))
+row("624", 1, "bullets that have it, one hit", round(0.3 * SIZE), feeds(1, more=[lambda s: s.mythics.count["U", "fed"]]))
+row("624", 5, "bullets that have it, ten hits", round(2.5 * SIZE), feeds(5, hits=10, more=[lambda s: s.mythics.count["U", "fed"]]))
+row("624resonance02", 5, "bullets that have it, ten hits", round(3.0 * SIZE), feeds(5, ["resonance02"], hits=10, more=[lambda s: s.mythics.count["U", "fed"]]))
+row("624resonance02", 5, "bullets that have it, ten hits, weapon not adept", round(2.5 * SIZE), feeds(5, ["resonance02"], hits=10, more=[lambda s: s.mythics.count["U", "fed"]], adept=False))
 for adept in (True, False):
     row("624resonance", 5, "bullets for it with a precise hit of the main one" + ("" if adept else ", weapon not adept"), int(adept),
         lambda adept=adept: (lambda s: (s.ammo["energy"].__setitem__(2, 1), shot(s, True), s.ammo["energy"][2] - 1)[2])(
@@ -452,8 +452,9 @@ native("614", "after a kill with little health", 1 + V("614", "num_1"), 1 + V("6
 native("636", "bullets for a kill", round(SIZE0 * V("636", "num_0")), round(SIZE0 * V("636et1", "num_0")), rounds(KILL, 2))
 native("404", "alone", 1 + V("404", "num_0"), 1 + V("404et1", "num_0"), HIT)
 native("404", "rate, alone", V("404", "num_0"), V("404et1", "num_0"), rate)
-for name in ("169", "402", "633"):
+for name in ("169", "402"):
     native(name, "alone (it needs others)", 1.0, 1.0, WEAK)
+native("633", "alone he lacks nobody", 1 + V("633", "num_0"), 1 + V("633et1", "num_0"), HIT)
 def cracked(s):
     s.perks.shield = [clock[0]] * 4
 

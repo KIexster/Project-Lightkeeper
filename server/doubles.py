@@ -85,7 +85,7 @@ def shown(session, role, name, **more):
             "stickerData": races.STICKERS, "skinColor": {}, "roleDress": looks[wardrobe.DRESS], "reliquaryDress": looks[wardrobe.RELIC],
             "showHelmet": bool(saved.get("showHelmet", True)), "bodyType": avatar.get("bodyType", 0) if wolf else data.get("bodyType", 0),
             "faceID": avatar.get("faceId", "fh01"), "faceCreateData": avatar.get("faceCreateData") or {},
-            "talentNum": session.relics.number(role, relics.TALENTS), "haloEffectLevel": session.relics.number(role, relics.HALO),
+            "talentNum": session.relics.number(role, relics.TALENTS), "haloEffectLevel": session.relics.wings(role),
             "maxhp": life["hp"], "maxshield": life["shield"], "online": 1, **score(session, role), **more}
 
 

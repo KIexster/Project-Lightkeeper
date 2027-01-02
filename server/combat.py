@@ -595,7 +595,8 @@ class Combat:
             return
         number = self.show_shot(enemy, gun, self.session.enemies.target(enemy).avatar_id.decode(), enemy.warns)
         self.loose(number, enemy, gun.damage, gun.skill)
-        self.session.crew.bots.shot_at(enemy, gun.damage)
+        if not self.session.lures.shot_at(enemy, gun.damage, gun.skill, number):
+            self.session.crew.bots.shot_at(enemy, gun.damage)
 
     def loose(self, number, enemy, damage, skill):
         """A shot is on its way. Everybody who has this enemy can be hit by it."""
@@ -679,7 +680,8 @@ class Combat:
                 enemy.strike.append((start + frame["duration"], "Skill.RpcSkillTimelineAction", {**call, "isEnd": True}))
             if what == GOES and to:
                 enemy.strike.append((start + frame["duration"], self.session.enemies.put, enemy, above["targetPos"]))
-        self.session.crew.bots.struck(enemy, blow)
+        if not self.session.lures.struck(enemy, skill, blow):
+            self.session.crew.bots.struck(enemy, blow)
         for begin, frame in blow.areas:
             if blow.damage.get(frame["frameId"]):
                 enemy.strike.append((now + begin, self.around, enemy, skill, frame))
@@ -692,9 +694,10 @@ class Combat:
         live server's. How fast it flies and how far it reaches is from the table; that it lands where the player is now is ours."""
         whom = self.session.enemies.target(enemy)
         number, player = next(self.numbers), whom.avatar_id.decode()
-        if thrown or skill not in extras(enemy.prefab_id) or stamps(skill):
+        counts = thrown or skill not in extras(enemy.prefab_id) or stamps(skill)
+        if counts:
             self.loose(number, enemy, damage, skill)
-        if not thrown:
+        if not thrown and not self.session.lures.shot_at(enemy, damage, skill, number if counts else None):
             self.session.crew.bots.shot_at(enemy, damage)
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
             **call, "cidList": [{KEY_ID: number}], "maxCount": 1, "curCount": 1, "isWarnFire": False, "entityIDList": [player],
@@ -712,6 +715,7 @@ class Combat:
             one.combat.shaken(bullet, spot, data)
         if bullet:
             self.session.crew.bots.near(enemy, lambda at: bullet[1] * shake(data, math.dist(spot, at)))
+            self.session.lures.near(enemy, lambda at: bullet[1] * shake(data, math.dist(spot, at)))
 
     def shaken(self, bullet, spot, data):
         enemy, damage, skill = bullet
@@ -770,6 +774,7 @@ class Combat:
             if (cost := costs(one.position)) and enemy.sees_him(one, self.session):
                 one.combat.wound(enemy, cost, enemy.bursts)
         self.session.crew.bots.near(enemy, costs)
+        self.session.lures.near(enemy, costs)
 
     def around(self, enemy, skill, frame):
         """A blow that hurts whoever stands around the enemy, or before it (shape 2). No recording shows one: that it has to see him is ours."""
@@ -777,6 +782,7 @@ class Combat:
             if one.position and (frame.get("throws") or enemy.sees_him(one, self.session)):
                 one.combat.beside(enemy, skill, frame)
         self.session.crew.bots.near(enemy, lambda at: enemy.blows[skill].damage[frame["frameId"]] * reaches(enemy, frame, at))
+        self.session.lures.near(enemy, lambda at: enemy.blows[skill].damage[frame["frameId"]] * reaches(enemy, frame, at))
 
     def beside(self, enemy, skill, frame):
         """That blow, for one of them."""
@@ -834,7 +840,7 @@ class Combat:
     def harder(self, enemy):
         """How much harder this enemy hits than its numbers say."""
         return (self.toughness(enemy) * self.session.camps.harder(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy, self.session)
-                * self.session.leviathan.harder * self.session.mutated.rage(enemy))
+                * self.session.leviathan.harder * self.session.mutated.rage(enemy) * self.session.traits.feeble(enemy))
 
     def wound(self, enemy, damage, skill):
         """What a hit costs the player. The shield catches it first. enemy: None if it is the ground that hurts him."""
@@ -842,7 +848,8 @@ class Combat:
         if self.dead or now < max(self.hurt, self.session.reads):
             return
         harder = self.harder(enemy) if enemy else 1.0
-        self.hurt, damage = self.hurt if enemy and self.mending and self.session.feats.steady() else now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
+        steady = enemy and (self.session.traits.kit.steady() or self.mending and self.session.feats.steady())
+        self.hurt, damage = self.hurt if steady else now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
         if enemy:
             damage *= self.session.feats.braced(element(skill), math.dist(self.session.position, enemy.pos))
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
@@ -868,6 +875,7 @@ class Combat:
         rest = max(0.0, self.life["hp"] - left * HEALTH_RATE)
         if not rest and (risen := self.session.abilities.osiris.rise()):
             rest, self.hurt = risen[0] * self.full["hp"], now + risen[1]
+        rest = max(rest, self.session.training.least)
         cost = caught + left * HEALTH_RATE
         if enemy and whole and rest:  # first this: the client compares it with what he has left
             self.feel(enemy, cost or 1.0)
@@ -944,6 +952,10 @@ class Combat:
     def fall(self, position, yaw):
         """The player has fallen into an abyss, or drowned. He comes back there. During a film the ground can be gone: that does not count."""
         if not self.dead and self.session.arrived and not self.session.watching and not self.session.film_fall():
+            if least := self.session.training.least:  # he is put back, hurt as by any other fatal thing there
+                self.show(hp=least, shield=0.0)
+                self.session.teleport(position, yaw)
+                return
             self.show(hp=0.0, shield=0.0)
             self.die(None, (position, yaw), fallen=True)
 

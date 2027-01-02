@@ -88,7 +88,7 @@ class Snow(test_pvpbots.Match):
         self.assertEqual(self.match.game.points[self.camp] - before[self.camp], 12)
         table = combat.table("BasePrefab/MonsterPrefab")
         for rank, points in (("Normal", 1), ("Elite", 3), ("Head", 6)):
-            kind = snowball.crowd(PLACE, "Hive", rank)[0]
+            kind = next(kind for _, _, *groups in snowball.COMES for kinds in groups for kind in kinds if kind.endswith("_" + rank))
             self.assertEqual(snowball.RANKS[table[kind].get("numericTier", 1)], (rank, points))
             before = self.match.game.points[self.camp]
             for _ in range(2):  # an enemy is dead once
@@ -139,19 +139,19 @@ class Snow(test_pvpbots.Match):
         self.assertEqual(self.a.combat.life, self.a.combat.full)
 
     def test_what_lies_there(self):
-        """Who walks over a pile has more, and it comes back; the cannon is for one, and his hands are as before when it is empty."""
+        """Who walks over a Powerful Snowball has it, and it does not come back; the cannon is for one, and his hands are as before when it is empty."""
         self.begin()
-        eid, (key, thing, spot) = next(one for one in self.rules.piles.items() if one[1][1]["Property"]["charid"] != "s5147")
+        self.assertEqual({thing["Property"]["charid"] for _, thing, _ in self.rules.piles.values()}, {"s5147"})  # live has no others
+        eid, (key, thing, spot) = next(iter(self.rules.piles.items()))
         self.a.arrived, self.a.position = True, spot
         self.rules.lights(self.now)
-        self.assertIn(eid, self.rules.piles)  # he has all 99
-        self.a.ammo[snowball.SLOT][2] = 5
-        self.rules.lights(self.now)
-        self.assertEqual(self.a.ammo[snowball.SLOT][2], 5 + snowball.PILE)
-        self.assertNotIn(key, [one[0] for one in self.rules.piles.values()])
+        self.assertEqual(self.a.ammo[snowball.GOLD][2], 3)
+        self.assertNotIn(eid, self.rules.piles)
         self.a.position = (900.0, 0.0, 900.0)
-        self.go(snowball.AGAIN + 0.5)
-        self.assertIn(key, [one[0] for one in self.rules.piles.values()])
+        self.go(60)
+        self.assertNotIn(key, [one[0] for one in self.rules.piles.values()])
+        self.a.ammo[snowball.GOLD][2] = 0
+        self.go(1)
         self.rules.cannons()
         gun, (_, spot) = next(iter(self.rules.guns.items()))
         self.assertFalse(self.rules.take(self.a, gun))  # too far away
@@ -186,10 +186,30 @@ class Snow(test_pvpbots.Match):
             crowd, guns = max(crowd, self.rules.alive()), max(guns, len(self.rules.guns))
             bosses |= {one.prefab_id for group in self.a.enemies.groups for one in group.members if one.prefab_id.endswith("MiniBoss")}
         self.assertTrue(self.match.over)
-        self.assertEqual((guns, len(bosses)), (2, 3))
+        self.assertEqual((guns, len(bosses)), (2, 2))
         self.assertTrue(0 < crowd <= snowball.MOST + 12)
         self.assertGreater(min(self.match.game.points.values()), 50)
         print("points", self.match.game.points, "at", round(self.now - self.rules.start), "most enemies", crowd, "melted", self.rules.felled)
+
+    def test_who_comes_when(self):
+        """As in the recording of a live match."""
+        self.begin()
+        known = combat.table("BasePrefab/MonsterPrefab")
+        for _, where, *groups in snowball.COMES:
+            spots = [thing for thing, _ in snowball.named(PLACE, "BatchSpawn", where).values() if snowball.name(thing) == where]
+            self.assertEqual(len(spots), len(groups), where)
+            self.assertEqual([kind for kinds in groups for kind in kinds if kind not in known], [])
+        self.go(4)
+        here = [one for group in self.a.enemies.groups for one in group.members]
+        self.assertEqual(len(here), 34)
+        self.assertTrue(all(one.pos[0] < -60 for one in here if one.prefab_id == snowball.CAPTAIN))  # blue is in the west
+
+    def test_a_snowman_is_slow(self):
+        self.begin()
+        self.rules.falls(self.a)
+        self.assertEqual(self.a.traits.favors["melting"][1], {"pace": -0.5})
+        self.rules.saved(self.a)
+        self.assertNotIn("melting", self.a.traits.favors)
 
 
 del test_pvpbots.Match  # its own tests run in test_pvpbots.py

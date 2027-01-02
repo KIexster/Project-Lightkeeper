@@ -164,22 +164,38 @@ From videos of the live event, looked at on 2027-01-01: [LOxgfwJ28cY](https://ww
 [RPssQyzcBXE](https://www.youtube.com/watch?v=RPssQyzcBXE), [DA3p_1KzD1k](https://www.youtube.com/watch?v=DA3p_1KzD1k),
 [uf8lwfL_8W0](https://www.youtube.com/watch?v=uf8lwfL_8W0), [4gNiuwE8mws](https://www.youtube.com/watch?v=4gNiuwE8mws).
 
+A player has given us a recording of a live match (2027-01-02, private, never in the repository): 175 of its 240 seconds, one player and one bot on the blue side. It says
+which point of the level script each thing belongs to (`belongSpawnKey`, `instanceID`), so that `snowball.COMES` is the live order and not a guess any more:
+
+| Second | What comes |
+|---|---|
+| 0.3 | the Powerful Snowballs of lot 0; no ordinary piles, in the whole match |
+| 1.4 to 4.6 | twelve groups, 2 or 3 each, four with an elite |
+| 51.4, 52.6 | an overlord on each side (Prime Servitor, Boomer Knight), two more enemies near each place of the later bosses |
+| 90.3 | both mini-bosses, and lot 1 of the Powerful Snowballs; 3.5 and 7.4 seconds later two more at each |
+| 102.2, 145.9 | six Powerful Snowballs around the place of a mini-boss that has died |
+| 121.4 to 124 | the second overlords, and six groups again |
+| 140.3, 145.3 | two cannons; lot 2 |
+
+Also from it: 101 is red. The snowballs are `o3959_11` in the slot `snowball` with 99 in the hand and 1,000,000 in reserve, `o3960` in `snowball_gold`. A snowman has 800 health, loses 12
+in each tenth of a second and goes at half the speed (buff 2987); three seconds after his end he is back with an overshield of 600 for eight seconds. The first level of
+the snowman came at 40 points, the second with 105. No Powerful Snowball that was taken came again.
+
 - Points: a Lightbearer 12, a mini-boss 50, an overlord 6, an elite 3, other enemies 1. Until a team has 600, or for four minutes. In the two older
   videos 400 were enough; 600 is in the newer ones and in `DungeonData` (`winScore`).
-- 99 snowballs, full again after a death. Three Powerful Snowballs from a purple light. At 1:25 left two cannons, at two of nine places, with five shots.
+- 99 snowballs, which one can load again without end. Three Powerful Snowballs from a purple light. At 1:25 left two cannons, at two of nine places, with five shots.
 - Without health one is a snowman whose red bar runs out in 6 to 8 seconds. A teammate can get him back; only the end of it gives the points
   (`SnowBallFight_snowmanCharID`, s5206 and s5207).
 - A hit is 147, and 245 more where it bursts, against an enemy, and 150 and 250 against a player. Enemies have the health of level 1.
 - The snowman of a team grows with its points: seen at about 92, 175 and 355. `SnowBallBoxData.exp` has 40, 100, 180, 350 and 500. With every level
   other gifts lie beside it. What they do is in the names of their folders in the level script: faster, less damage, back on his feet, more damage, recovery.
-- The mini-bosses: the Prime Servitor after about 65 seconds, the two with Powerful Snowballs around them after about 92.
 
 **Not here:** the three buckets for snowballs of which the client knows (`SnowBallBox`). No level script has a place for them, and none of the five videos
 shows one.
 
-**Ours:** how strong the gifts are and how long they last, how many snowballs a pile has, when something is there again, how many enemies a wave has and
-when it comes (the level script only numbers the waves), and how the bots play. **Not proved yet:** that team 101 is the red one, and the names of the two
-weapon slots; both can be read in a running game.
+**Ours:** how strong the gifts are and how long they last, when a gift is there again, that a group comes at once (live: one after the other within three seconds), three at
+the points that the recording shows only from afar, the health of a snowman (that of the player, which melts in the same time), and how the bots play. **Not here yet:** the
+two enemies beside each mini-boss at his place (`boss近身草怪`, not seen in the recording), and the ships that bring enemies.
 
 Who starts the map without a match still has the [practice](activities.md).
 

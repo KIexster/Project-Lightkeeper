@@ -10,11 +10,13 @@ https://www.youtube.com/watch?v=DA3p_1KzD1k and https://www.youtube.com/watch?v=
   Who comes back at the base has an overshield for eight seconds.
 - The snowman of a team grows with its points: at about 92, 175 and 355 in RPssQyzcBXE. The client's SnowBallBoxData has 40, 100, 180, 350 and 500.
 - At 2:28 both mini-bosses come (the client names one of them as the target), and the Powerful Snowballs of the level script's second lot at half time.
-From the level script: all places, which enemies come first (its boxes 【BB】 have the number of the wave), and what the gifts at the snowman do on
-each level (the names of their folders: faster, less damage, back on his feet, more damage, recovery).
+From a recording of a live match, 175 of its 240 seconds (given by a player, 2027-01-02, docs/pvp.md): which enemies come where and when (COMES), the three
+lots of Powerful Snowballs, which do not come again once they are taken, and no other piles; the cannons; how a snowman melts; the overshield; the slots.
+From the level script: all places, and what the gifts at the snowman do on each level (the names of their folders: faster, less damage, back on his feet,
+more damage, recovery).
 The client also has three buckets for snowballs (SnowBallBox). No level script has a place for them, and none of the videos shows one: so they are not here.
-Ours: how strong the gifts are and how long they last, how many enemies are in a wave and its seconds except for the mini-bosses, when something that was
-taken is there again, how many snowballs a pile has, and how the bots play it."""
+Ours: how strong the gifts are and how long they last, when a gift is there again, how many come at the places that the recording shows only from afar, that
+a group comes at once (live: one after the other within three seconds), and how the bots play."""
 import math
 import random
 import re
@@ -27,20 +29,35 @@ import medley
 import missions
 import strikes
 
-ROUNDS = 99
-SNOWBALL, POWERFUL, FORM = "o3959_0", "o3960", "102"  # WeaponData; the cannon's SkillLiteTransformData
-# What the client calls the two slots (UConst.EQUIP_SLOT_SNOWBALL and its _GOLD). Not read in a running game yet: to be checked first
+ROUNDS, RESERVE = 99, 1000000  # as live: he can load again as often as he wants
+SNOWBALL, POWERFUL, FORM = "o3959_11", "o3960", "102"  # WeaponData; the cannon's SkillLiteTransformData
+# What the client calls the two slots (UConst.EQUIP_SLOT_SNOWBALL and its _GOLD), and the live server, too
 SLOT, GOLD = "snowball", "snowball_gold"
 RANKS = {1: ("Normal", 1), 2: ("Elite", 3), 3: ("Head", 6), 5: ("MiniBoss", 50)}  # numericTier -> the client's name for it, points
 LIGHTBEARER = 12
 LEVELS = 40, 100, 180, 350, 500  # SnowBallBoxData.exp, if the table is not there
-MELTS = 7.0  # seconds: in the videos 6 to 8
-SHIELD = 0.3, 8.0  # the overshield at the base: its share (ours), and seconds
-WAVES = {"0": 0.0, "1": 50.0, "2": 92.0, "4": 170.0, "5": 170.0}  # the number of a box -> seconds after the beginning. Only that of the 2 is known
-BOSSES, SERVITOR, CANNONS, LEFT = 92.0, 65.0, 155.0, 30.0
-CROWD, MOST = 3, 30  # enemies of a wave at one place, and at most on the map
+MELTS, SLOW = 800 / 120, -0.5  # seconds: live he has 800 and loses 12 in each tenth; and he goes at half the speed
+SHIELD = 600.0, 8.0  # the overshield at the base, and its seconds
+DREG, WRETCH, SHANK, VANDAL, MARAUDER, CAPTAIN, RIFLE = ("Common_Fallen_" + kind for kind in (
+    "Dreg_Pistol_Normal", "Wretch_Spear_Normal", "Shank_Sniper_Normal", "Vandal_Rifle_Normal", "Marauder_Blade_Normal", "Captain_Blade_Elite", "Captain_Rifle_Elite"))
+THRALL, CURSED, ACOLYTE, SHREDDER, FIRE, WIZARD = ("Common_Hive_" + kind for kind in (
+    "Thrall_Default_Normal", "Thrall_Cursed_Normal", "Acolyte_Shredder_Normal", "Acolyte_Shredder_Elite", "Acolyte_SoulfireRifle_Normal", "Wizard_Default_Elite"))
+# Seconds after the beginning, the spawn point of the level script, who comes there. Two points have the same name twice: the first one is that further to the west
+COMES = [
+    (1.4, "蓝方广场前草怪", [DREG] * 3), (1.4, "红方广场前草怪", [ACOLYTE] * 3), (1.4, "蓝方塔草怪", [DREG] * 2), (1.4, "红方塔草怪", [ACOLYTE] * 2),
+    (1.8, "fallen边路草怪", [THRALL] * 3), (1.8, "hive边路草怪", [DREG] * 3),  # the names have the two sides the wrong way round
+    (2.6, "hive边路精英团草怪", [THRALL] * 3), (2.6, "hive边路精英团精英", [SHREDDER, CURSED, CURSED]),
+    (3.0, "fallen边路精英团草怪", [SHANK] * 3), (2.8, "fallen边路精英团精英", [RIFLE, MARAUDER, MARAUDER]),
+    (3.0, "hive边路草怪+精英", [WIZARD, ACOLYTE, ACOLYTE]), (2.8, "hive边路精英+草怪", [CAPTAIN, VANDAL, VANDAL]),
+    (51.4, "fallen边路head", ["Common_Fallen_PrimeServitor_Default_Head"]), (51.4, "hive边路head", ["Common_Hive_Knight_Boomer_Head"]),
+    (52.6, "boss额外草怪", [DREG] * 2, [ACOLYTE] * 2), (93.8, "fallen边路boss草怪", [DREG] * 2), (97.7, "hive边路boss草怪", [FIRE] * 2),
+    (121.4, "hive边路head2", ["Common_Fallen_Captain_Blade_Head"], ["Common_Hive_Knight_Cleaver_Head"]),
+    (122.6, "fallen边路草怪", [THRALL] * 3), (122.8, "hive边路草怪", [DREG] * 3), (122.8, "蓝方广场右草怪", [WRETCH] * 3), (123.0, "蓝方广场左草怪", [WRETCH] * 3),
+    (123.0, "红方广场右草怪", [ACOLYTE] * 3), (123.0, "红方广场左草怪", [ACOLYTE] * 3)]  # the last one is not in the recording: as its neighbour
+BOSSES, CANNONS, SECOND, LEFT = 90.3, 140.3, 145.3, 30.0
+MOST = 60  # enemies on the map
 NEAR, REACH = 2.0, 4.0  # metres to what lies there, and to a button
-PILE, AGAIN, LATER = 15, 25.0, 40.0  # snowballs of a pile; seconds until it is there again, and until a gift is
+LATER = 40.0  # seconds until a gift is there again
 GIFT, FASTER, GUARD, FORCE, HEALS = 15.0, 0.2, 0.7, 1.5, 60.0  # seconds; what the gifts do
 FASTER_1, GUARD_2, BACK_3, FORCE_4, HEALS_5 = range(1, 6)
 HELPS, MINDS = 2.0, 25.0  # a bot needs so many seconds; and minds a teammate so near
@@ -48,9 +65,8 @@ TARGET, HURRY, GUNS = "ts01263", "ts01262", "ts01261"  # MessageData
 YOURS, TEAM = "ts01272", ("ts01275", "ts01276")
 POWER = "ts01260"
 SNOWMAN, FIRST, TENTH, CANNON, BOTH, BOSS = 4001, 4011, 4013, 4015, 4017, 4021  # SysVoiceResourceData: red. Blue is always the next one
-SIDES = "红", "蓝"  # red and blue in the names of the level script, in the order of the camps. That 101 is red is not proved yet
+SIDES = "红", "蓝"  # red and blue in the names of the level script, in the order of the camps. 101 is red in the live match, too
 SMALL = "s5206", "s5207"  # who is a snowman himself
-KINDS = {"L": "Hive", "R": "Fallen"}
 
 
 def name(thing):
@@ -66,12 +82,6 @@ def named(place, kind, start=""):
 def levels():
     table = combat.table("SnowBallBoxData")
     return tuple(table[str(level)]["exp"] for level in range(1, 6)) if all(str(level) in table for level in range(1, 6)) else LEVELS
-
-
-def crowd(place, race, rank):
-    """Which enemies of a rank the match has (DungeonMonstersData)."""
-    known = combat.table("BasePrefab/MonsterPrefab")
-    return [kind for kind in missions.listed(place) if kind in known and f"_{race}_" in kind and kind.endswith("_" + rank) and "_Spawn_" not in kind]
 
 
 class Near:
@@ -112,22 +122,19 @@ class Snow(medley.Rules):
     def begin(self):
         place, host = self.match.place, self.match.session
         self.start = time.monotonic()
-        half = self.match.seconds / 2
-        self.due = sorted([*((at, lambda wave=wave: self.wave(wave)) for wave, at in WAVES.items()), (SERVITOR, self.servitor), (BOSSES, self.bosses),
-                           (CANNONS, self.cannons), (half, lambda: self.powerful("第1批")), (half + 60, lambda: self.powerful("第2批")),
+        self.due = sorted([*((when, lambda what=(where, *who): self.wave(*what)) for when, where, *who in COMES),
+                           (BOSSES, self.bosses), (BOSSES, lambda: self.powerful("第1批")), (CANNONS, self.cannons), (SECOND, lambda: self.powerful("第2批")),
                            (self.match.seconds - LEFT, lambda: self.all("ScreenNotify", HURRY))], key=lambda one: one[0])
         script = missions.script(place)
         for camp, side in zip(self.match.camps, SIDES):
             for key, (thing, spot) in named(place, "SnowmanEntity", side).items():
                 self.men[camp] = host.create_in_space("SnowmanEntity", {**missions.ids(script, key), "level": 0}, spot)
-        for group in ("红1", "中1", "蓝1", "第0批"):
-            for key, (thing, spot) in named(place, "SnowBallPile", group).items():
-                self.lay(key, thing, spot)
+        self.powerful("第0批", notify=False)
         for one in self.match.everybody():
             self.joined(one)
 
     def lay(self, key, thing, spot):
-        """A pile of snowballs, or a Powerful one. Who walks over it has it."""
+        """Powerful Snowballs. Who walks over them has them."""
         eid = self.match.session.create_in_space("InteractEntity", {**missions.ids(missions.script(self.match.place), key),
                                                                     "charid": thing["Property"]["charid"], "Interact_enable": 0}, spot)
         self.piles[eid] = key, thing, spot
@@ -170,7 +177,7 @@ class Snow(medley.Rules):
             self.due.pop(0)[1]()
         for one in [one for one in self.gone if not one.combat.dead]:
             self.gone.discard(one)
-            one.overshield.share(*SHIELD)
+            one.overshield.add(*SHIELD)
         self.melt(now)
         self.lights(now)
         self.hands(now)
@@ -218,23 +225,15 @@ class Snow(medley.Rules):
         host = self.match.session
         return sum(host.monsters.get(one.eid, 0) > 0 for group in host.enemies.groups for one in group.members)
 
-    def wave(self, number):
-        """Those of one number. What the level script calls them says which ranks there are."""
-        for thing, (x, y, z) in named(self.match.place, "MonsterBubbleBox", f"【BB】{number}-").values():
-            what = name(thing)
-            race = KINDS.get(what[6:7]) or ("Fallen" if "蓝" in what else "Hive")
-            ranks = ["Head"] * ("head" in what) + ["Elite"] * ("精英" in what) + ["Normal"] * CROWD
+    def wave(self, where, *groups):
+        """Those of one spawn point, or of the two with this name."""
+        spots = sorted(spot for thing, spot in named(self.match.place, "BatchSpawn", where).values() if name(thing) == where)
+        for (x, y, z), kinds in zip(spots, groups):
             eids = []
-            for turn, rank in enumerate(ranks):
-                if (kinds := crowd(self.match.place, race, rank)) and self.alive() < MOST:
-                    angle = math.tau * turn / len(ranks)
-                    eids.append(self.add(random.choice(kinds), (x + 2 * math.sin(angle), y, z + 2 * math.cos(angle))))
+            for turn, kind in enumerate(kinds[:max(0, MOST - self.alive())]):
+                angle, away = math.tau * turn / len(kinds), 2 if len(kinds) > 1 else 0
+                eids.append(self.add(kind, (x + away * math.sin(angle), y, z + away * math.cos(angle))))
             self.match.session.enemies.together(eids)
-
-    def servitor(self):
-        """Its place is the box that is called after it."""
-        for _, spot in named(self.match.place, "MonsterBubbleBox", "魔眼").values():
-            self.add("Common_Fallen_PrimeServitor_Default_MiniBoss", spot)
 
     def bosses(self):
         for thing, spot in named(self.match.place, "Monster").values():
@@ -289,6 +288,9 @@ class Snow(medley.Rules):
                 other.set_props(one.avatar_id, props)
         else:
             one.set_props(one.avatar_id, props)
+        one.traits.favors.pop("melting", None)
+        if charid:
+            one.traits.favor("melting", MELTS, pace=SLOW)
 
     def saved(self, one):
         """A teammate has helped him."""
@@ -370,7 +372,7 @@ class Snow(medley.Rules):
         return False
 
     def filled(self, weapon, loaded, reserve):
-        return (ROUNDS if weapon == SNOWBALL else loaded), 0
+        return (ROUNDS, RESERVE) if weapon == SNOWBALL else (loaded, 0)
 
     def against(self, one, weapon, explosion):
         """What a hit costs an enemy: here everybody is the same."""
@@ -394,16 +396,8 @@ class Snow(medley.Rules):
             for eid, (key, thing, spot) in list(self.piles.items()):
                 if math.dist(one.position, spot) > NEAR:
                     continue
-                if thing["Property"]["charid"] == "s5147":
-                    if not self.loads(one):
-                        continue
-                elif one.ammo[SLOT][2] >= ROUNDS:
-                    continue
-                else:
-                    one.ammo[SLOT][2] = min(ROUNDS, one.ammo[SLOT][2] + PILE)
-                    one.show_ammo(SLOT, reloaded=True)
-                self.takes_away(eid, self.piles)
-                self.again.append((now + AGAIN, lambda what=(key, thing, spot): self.lay(*what)))
+                if self.loads(one):
+                    self.takes_away(eid, self.piles)
 
     def loads(self, one):
         """Three Powerful Snowballs, in his hands at once. Not if he still has all."""

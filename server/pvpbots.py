@@ -131,7 +131,10 @@ class Overshield:
 
     def share(self, share, seconds):
         if not self.bot.combat.dead:
-            self.left, self.until = share * sum(self.bot.combat.full.values()), time.monotonic() + seconds
+            self.add(share * sum(self.bot.combat.full.values()), seconds)
+
+    def add(self, amount, seconds):
+        self.left, self.until = amount, time.monotonic() + seconds
 
     def catch(self, damage):
         caught = min(self.now, damage)

@@ -394,7 +394,8 @@ class Acts:
             session.end_node()
             session.start_node(prologue.NODE_KILL_MONSTER, step.get("quest", session.quest), step["text"], killType=2, num=1, prefabIDs=[])
         if "message" in step:
-            session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
+            for one in session.crew.members():
+                one.entity_call("ShowTipsByMessageID", step["message"], eid=one.avatar_id)
         if self.shut:  # before what this step sets: the next round closes the one in the middle again
             self.shut.leave()
             self.shut = None

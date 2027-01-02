@@ -144,7 +144,8 @@ class Snow(medley.Rules):
             one.wield(SNOWBALL)
             return
         uid = f"snow_{one.avatar_id.decode()}"
-        self.original[one] = one.equipped, one.ammo, one.slot, uid
+        self.drop(one)
+        self.original.setdefault(one, (one.equipped, one.ammo, one.slot, uid))  # he can be welcomed twice: his own ones are those of the first time
         one.others.pvp.arsenal = self
         one.equipped, one.ammo, one.slot = {SLOT: (uid, SNOWBALL)}, {}, SLOT
         self.gives(one, SLOT, uid, SNOWBALL)

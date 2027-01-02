@@ -9,7 +9,6 @@ Ours: which of the groups come when, and that one is put into the domain and int
 import math
 import re
 
-import courses
 import missions
 
 TEXT = "TID_ETS_Gauntletprimary_seduction_torch_NOD.{}.Data.bbList.0.nodeDesc".format
@@ -19,7 +18,7 @@ DEFEAT = [TEXT(part) for part in ("6VzVXbVcpRCbsg5WTeJDYj", "PxCQmHyD4GY5NHH4PpT
 THROW = [TEXT(part) for part in ("WMToLYxr3VTNGCpN64uxuP", "4ULe2q8UQ22LrAtSy7MJuL")]
 LIT, BEGINS, STOPPED = "gp08001", "gp08002", "gp08004"
 NEAR, LOST = 14.0, 240.0  # metres; seconds after which the others are brought on, if nobody finds the way
-NEEDS = 10  # Eyes for a brazier
+NEEDS, PATIENCE = 10, 900  # Eyes for a brazier, and seconds until it goes on although it is not full. Ours, as in collapse.py
 SHARES = 0.8, 0.4  # of his health, from the bar in the video
 WAVES = r"0-\d|初始", r"\d-\d", ""  # in this order; the last one is everybody else
 HELP = 0.34, 0.27, 0.2, 0.13, 0.06  # the share of its health that he has when more of them come, in the upper arena
@@ -65,7 +64,7 @@ def story(plan, things):
 
     def brazier(number, text, start, folder, message, marked, **more):
         around, *others = crowds(number)
-        return {"hold": courses.LONG, "text": text, "at": spot(f"Raid烛台1-{number}"), "waves": [], "back": start, "floor": start[0][1] - 40, "around": around, **more,
+        return {"hold": PATIENCE, "text": text, "at": spot(f"Raid烛台1-{number}"), "waves": [], "back": start, "floor": start[0][1] - 40, "around": around, **more,
                 "simulation": {"need": NEEDS, "candle": keys[f"Raid烛台1-{number}"], "shows": [keys[f"烛台{number}充满"], keys[f"烛台{number}特效"]], "crowds": others,
                                "marked": [spot(one) for one in marked], "sparks": sparks(folder), "message": message}}
 

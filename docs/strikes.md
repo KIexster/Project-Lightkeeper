@@ -362,7 +362,7 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   The third brazier of the level script, the lowest place, is not used: it has no respawn point, its sparks lie in a folder "abandoned" (废弃的火花), and the client only knows a first
   brazier and a battle after it (gp08001, gp08002). Until then we had sent the players there. Its 38 enemies do not come. The four Minotaurs of the list come as often as it takes.
   Ours: how large and how long a safe zone is, one marked Minotaur at a time for one player and two for more, that an Eye counts three for one player and two for two (so four or five
-  are enough), the gaze at half the pace for one, that a spark takes the gaze away (nobody says what the sparks do), which enemies come when, and that one is put into the domain.
+  are enough), the gaze at half the pace for one, that it goes on after 15 minutes although a brazier is not full, that a spark takes the gaze away (nobody says what the sparks do), which enemies come when, and that one is put into the domain.
   Not done: the nets that sweep the arenas (`ElectricityNetEntity`, in the video during the throws), the crystal, the launch pads. **Not tried in a game yet**; to look at first: the
   portal and the way from the first to the second brazier (after four minutes the players are brought on), the bubble of the safe zone, and whether an Eye hits Halimedron.
 - **The operation "Legion Vault"** (`210701`, twice Ogrom the Cursed) has its course from `server/collapse.py` and `server/remnants.py` since 2027-01-01. Two videos show it

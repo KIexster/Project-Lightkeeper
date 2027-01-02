@@ -46,6 +46,9 @@ for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
         who.update(dict.fromkeys({enemy[0] for kind in ("bearers", "guards") for enemy in swords[kind]}, 99))
     if dungeon == 210801:  # those of the abandoned place do not come, and the marked Minotaurs as often as it takes (torches.py, test_torches.py)
         who.update(missions.listed(dungeon))
+    if dungeon == 210601:  # the rooms wake in waves, and those with containers come as often as it takes (monitor.py, test_monitor.py)
+        who.update(enemy[0] for step in plan if "base" in step for _, group in step["waves"] for enemy in group)
+        who.update(kind for kind in missions.listed(dungeon) if "_Servitor_" in kind or "_HeavyShank_" in kind)
     if dungeon == 998501:  # the arena at the end brings them in its phases (coliseum.py, test_coliseum.py)
         things = missions.script(dungeon)
         who.update(things[key]["PrefabID"] for name, key in coliseum.named(things).items() if things[key].get("PrefabID") and name.startswith(

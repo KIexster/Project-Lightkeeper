@@ -4,7 +4,7 @@
 layout(location=0) in vec2 uv;
 layout(location=1) in vec3 i_normal;
 layout(location=2) in vec3 i_eye;
-layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha; +4096: light over the rest; +8192: the glass; +16384: its glow; +65536: his sword
+layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha; +4096: light over the rest; +8192: the glass; +16384: its glow; +65536: his sword; +131072: a nanite
 layout(location=4) flat in int first;     // of this actor's rows
 layout(location=0) out vec4 around;
 layout(location=1) out vec4 material;
@@ -180,7 +180,22 @@ void over() {
     around = vec4(vec3(BRIGHT * most / some), some);
     colour = vec4(light / max(most, .0001) * some * .75, some);
 }
+// A nanite: dark metal, and light of its colour where it is hot (uv.x). Lit like the body
+void nanite() {
+    vec3 N = normalize(i_normal), V = normalize(i_eye), glow = uv.y > .5 ? rows[first + 243].rgb : rows[first + 242].rgb, dark = vec3(.035, .03, .032);
+    if (dot(N, V) < 0.) N = -N;
+    float hot = clamp(uv.x, 0., 1.), away = rows[first + LIGHT + 1].z / gl_FragCoord.w;
+    bool known = rows[first + LIGHT + 7].z == 1.;
+    vec3 place = known ? max(rows[first + LIGHT + 9].rgb, vec3(0.)) * rows[first + LIGHT].w : vec3(0.);
+    vec3 lit = rows[first + LIGHT].rgb + (place + rows[first + LIGHT + 4].x * .5) * (.7 + .3 * N.y);
+    around = vec4(clamp(mix(lit, vec3(BRIGHT * (.6 + .9 * uv.x) * (.6 + .4 * abs(dot(N, V)))), hot), vec3(0.), vec3(1000.)), away);
+    material = vec4(.8 * (1. - hot), .35, 1., known ? max(rows[first + LIGHT + 9].w, 0.) : 0.);
+    colour = vec4(mix(dark, glow, hot), 1. / 255.);
+    o_normal = vec4(N * (127. / 255.) + 127. / 255., 0.);
+    distance_ = vec4(away);
+}
 void main() {
+    if ((picture & 131072u) != 0u) { nanite(); return; }
     if ((picture & 2048u) != 0u) { crystal(); return; }
     if ((picture & 4096u) != 0u) { over(); return; }
     vec2 du = dFdx(uv), dv = dFdy(uv);

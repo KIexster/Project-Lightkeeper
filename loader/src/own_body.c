@@ -78,6 +78,11 @@ static own_body g_supers[BODIES];  // super.osm: another body while he is in his
 static own_body g_helds[BODIES], g_knife[BODIES];  // what he throws: in his hand (knife-hand.osm, placed as the gun is), and as it flies (knife.osm, its point to +Z)
 static float g_backs[BODIES][12];  // from the shield on the back, as the game has it, to where his own hangs
 static bool g_unseen[BODIES];  // "hidden" in shield.txt: there is none on his back, only the one that he throws
+// The swarm that closes around him when his Super begins: who has swarm.txt has one (docs/antonio.md). Its movement is in own_body.vert (nanite)
+enum { NANITE = 131072, SWARM_ROWS = 240 * 4, SWARM_MOST = 60000 };
+typedef struct { bool there; float number, closed, bursts, gone, wide, high, size, bright, colour[3], second[3], share; buffer mesh; uint32_t indices; } swarm;
+static swarm g_swarms[BODIES];
+static volatile LONG g_swarm_at = -1;  // milliseconds since it began; below 0: there is none
 static int g_count;
 static own_body *body(LONG place) { own_body *m = place ? &g_bodies[place - 1] : NULL; return m && m->ready ? m : NULL; }
 static LONG nth(const own_body *m) { return (LONG)(m >= g_supers && m < g_supers + BODIES ? m - g_supers : m - g_bodies); }  // whose body it is, from 0
@@ -124,6 +129,30 @@ static bool hang(const char *path, float *o) {
     }
     return strstr(all, "hidden") != NULL;
 }
+// swarm.txt: a name and its numbers in each line, all of them may be left out. What is no number, or out of bounds, stays as it is here
+static void read_swarm(const char *path, swarm *s) {
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    *s = (swarm){ .there = true, .number = 30000, .closed = .45f, .bursts = .88f, .gone = 1.95f, .wide = .97f, .high = 1.38f, .size = .022f, .bright = 1,
+        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .12f };
+    const struct { const char *name; float *to, least, most; int n; } known[] = { { "number", &s->number, 100, SWARM_MOST, 1 }, { "closed", &s->closed, .05f, 5, 1 }, { "bursts", &s->bursts, .1f, 10, 1 },
+        { "gone", &s->gone, .2f, 12, 1 }, { "wide", &s->wide, .2f, 4, 1 }, { "high", &s->high, .2f, 4, 1 }, { "size", &s->size, .005f, .3f, 1 }, { "bright", &s->bright, 0, 5, 1 },
+        { "colour", s->colour, 0, 1, 3 }, { "second", s->second, 0, 1, 3 }, { "share", &s->share, 0, 1, 1 } };
+    char line[256], name[32];
+    while (fgets(line, sizeof line, f)) {
+        float v[3];
+        const int n = sscanf(line, "%31s %f %f %f", name, &v[0], &v[1], &v[2]) - 1;
+        for (size_t i = 0; i < sizeof known / sizeof *known; i++) {
+            if (strcmp(name, known[i].name) || n < known[i].n) continue;
+            bool ok = true;
+            for (int k = 0; k < known[i].n; k++) ok = ok && v[k] >= known[i].least && v[k] <= known[i].most;
+            if (ok) memcpy(known[i].to, v, (size_t)known[i].n * sizeof(float));
+            else LOGW("own body: %s: %s is out of bounds", path, name);
+        }
+    }
+    fclose(f);
+    s->bursts = fmaxf(s->bursts, s->closed); s->gone = fmaxf(s->gone, s->bursts + .2f);
+}
 static void there_is(const char *role, const char *folder) {
     if (g_count == BODIES) return;
     own_body *m = &g_bodies[g_count];
@@ -144,6 +173,9 @@ static void there_is(const char *role, const char *folder) {
     snprintf(g_supers[g_count].path, sizeof g_supers[g_count].path, "%s\\%s\\super.osm", g_opt.data_root, folder);
     if (GetFileAttributesA(m->path) == INVALID_FILE_ATTRIBUTES) return;
     snprintf(s->preview_path, sizeof s->preview_path, "%s\\%s\\shield.txt", g_opt.data_root, folder);
+    char swarm_path[1100];
+    snprintf(swarm_path, sizeof swarm_path, "%s\\%s\\swarm.txt", g_opt.data_root, folder);
+    read_swarm(swarm_path, &g_swarms[g_count]);
     g_unseen[g_count] = hang(s->preview_path, g_backs[g_count]);
     g_count++;
 }
@@ -262,6 +294,23 @@ static bool place(own_body *m, const header *h, const vertex *v, const uint32_t 
     }
     return true;
 }
+static void make_swarm(swarm *s) {  // four triangles for each, long and thin; the shader puts them where they are
+    static const float tip[4][3] = { { 0, 0, 1.25f }, { .5f, 0, -.6f }, { -.3f, .42f, -.6f }, { -.3f, -.42f, -.6f } };
+    static const uint8_t side[4][3] = { { 0, 1, 2 }, { 0, 2, 3 }, { 0, 3, 1 }, { 1, 3, 2 } };
+    const uint32_t n = (uint32_t)s->number;
+    if (!s->there || !host_buffer(&s->mesh, (VkDeviceSize)n * 12 * sizeof(vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)) return;
+    vertex *o = (vertex *)s->mesh.at;
+    for (uint32_t i = 0; i < n; i++) for (int f = 0; f < 4; f++) {
+        const float *a = tip[side[f][0]], *b = tip[side[f][1]], *c = tip[side[f][2]];
+        const float x[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, y[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+        const float up[3] = { x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0] }, len = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+        for (int k = 0; k < 3; k++) {
+            const float *t = tip[side[f][k]];
+            *o++ = (vertex){ { t[0], t[1], t[2] }, { up[0] / len, up[1] / len, up[2] / len }, { (float)i, 0 }, { 0 }, { 255 }, NANITE };
+        }
+    }
+    s->indices = n * 12;
+}
 // A local, sampled clip and a separate rigid mesh for the right hand. Neither is required to load a body.
 static bool read_preview(own_body *m, uint32_t pictures, uint32_t *level) {
     FILE *f = fopen(m->preview_path, "rb");
@@ -372,7 +421,7 @@ static DWORD WINAPI reading(void *p) {  // each body once, when it is wanted; un
         LONG wanted[2 + BODIES] = { g_page, g_mine };
         for (int i = 0; i < BODIES; i++) wanted[2 + i] = g_wanted[i] ? i + 1 : 0;
         bool did = false;
-        for (int i = 0; i < 2 + BODIES; i++) if (wanted[i] && !tried[wanted[i] - 1]) { tried[wanted[i] - 1] = did = true; left--; settle(&g_bodies[wanted[i] - 1]); settle(&g_shields[wanted[i] - 1]); settle(&g_guns[wanted[i] - 1]); settle(&g_helds[wanted[i] - 1]); settle(&g_knife[wanted[i] - 1]); settle(&g_supers[wanted[i] - 1]); }
+        for (int i = 0; i < 2 + BODIES; i++) if (wanted[i] && !tried[wanted[i] - 1]) { tried[wanted[i] - 1] = did = true; left--; settle(&g_bodies[wanted[i] - 1]); settle(&g_shields[wanted[i] - 1]); settle(&g_guns[wanted[i] - 1]); settle(&g_helds[wanted[i] - 1]); settle(&g_knife[wanted[i] - 1]); settle(&g_supers[wanted[i] - 1]); make_swarm(&g_swarms[wanted[i] - 1]); }
         if (!did) Sleep(50);
     }
     return 0;
@@ -437,8 +486,22 @@ void own_body_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkG
     if (t) CloseHandle(t);
     else { LOGW("own body: Vulkan refuses it, the game's own stays"); g_layout = VK_NULL_HANDLE; }
 }
+static void swarm_time(void) {  // it begins with super.dat, or with the Super if that is known first
+    static LONGLONG began;
+    static LONG was;
+    const LONG place_ = g_mine, in = g_in_super, rises = in && !was;
+    was = in;
+    if (!place_ || !g_swarms[place_ - 1].there) { InterlockedExchange(&g_swarm_at, -1); began = 0; return; }
+    const double plays = own_clip_plays(g_bodies[place_ - 1].role, "super");
+    const LONGLONG now = (LONGLONG)GetTickCount64();
+    const LONG long_ = (LONG)(g_swarms[place_ - 1].gone * 1000);
+    if (began && now - began > long_ && plays < 0) began = 0;
+    if (!began && (rises || plays >= 0)) began = now - (LONGLONG)(fmax(0, plays) * 1000);
+    InterlockedExchange(&g_swarm_at, began && now - began <= long_ ? (LONG)(now - began) : -1);
+}
 void own_body_frame(void) {
     if (!g_actors.at) return;
+    swarm_time();
     if (g_frame % 8 == 0) {
         char role[NAME + 2] = "";
         FILE *f = fopen(g_preview_path, "rb");
@@ -546,6 +609,27 @@ static void draw(const own_body *m, VkCommandBuffer cb, const bound_now *b, uint
     }
     put_back(cb, b);
     vertices_back(cb, b, 1);
+}
+static bool hidden_yet(LONG place_) {  // he changes his form inside the swarm, where nobody sees it
+    const LONG at = g_swarm_at;
+    return at >= 0 && g_swarms[place_ - 1].indices && at < g_swarms[place_ - 1].closed * 1000;
+}
+static void draw_swarm(const own_body *m, const bound_now *b, uint32_t slot) {  // with the bones of the body that was just drawn
+    const swarm *s = &g_swarms[nth(m)];
+    const LONG at = g_swarm_at;
+    const VkDeviceSize zero = 0;
+    if (at < 0 || !s->indices) return;
+    uint32_t next;
+    float *o = actor(&next);
+    memcpy(o, g_actors.at + slot * ACTOR, ACTOR);
+    const float rows[16] = { at / 1000.f, s->closed, s->bursts, s->gone, s->wide, s->high, s->size, s->bright, s->colour[0], s->colour[1], s->colour[2], 0, s->second[0], s->second[1], s->second[2], s->share };
+    memcpy(o + SWARM_ROWS, rows, sizeof rows);
+    VKF(CmdBindPipeline)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.ours);
+    VKF(CmdBindDescriptorSets)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &m->set, 0, NULL);
+    VKF(CmdBindVertexBuffers)(b->cb, 0, 1, &s->mesh.b, &zero);
+    VKF(CmdDraw)(b->cb, s->indices, 1, 0, next);
+    put_back(b->cb, b);
+    vertices_back(b->cb, b, 1);
 }
 // The gun of his Super, or NULL: as long as he has the stance of it. The game has no model for that weapon then (roster.armed)
 static const own_body *gun(const own_body *m) {
@@ -1130,7 +1214,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
     static volatile LONG body_frame;  // the last one with the body from nearby or from afar in it
     const LONG place_ = g_mine;
     const own_body *mine = body(place_), *page = body(g_page);  // in the world and in films; on the character screen
-    if (mine && g_in_super && g_supers[place_ - 1].ready) mine = &g_supers[place_ - 1];
+    if (mine && g_in_super && g_supers[place_ - 1].ready && !hidden_yet(place_)) mine = &g_supers[place_ - 1];
     if (mine && g_unseen[place_ - 1] && g_shields[place_ - 1].ready && instances == 1 && unseen(b, n)) return true;
     if (!g_staged && instances == 1 && their_shield(b, n)) return true;
     if (!g_staged && !(mine && g_shields[place_ - 1].ready) && instances == 1 && their_throw(b, n)) return true;
@@ -1214,6 +1298,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
         own_clip_pose(mine->role, (float (*)[12])(o + 32), o + 16);  // an emote of his own
         remember(o);
         draw(mine, b->cb, b, slot, 0, solid(mine, g_bare_there), mine->solid, mine->over, false);
+        draw_swarm(mine, b, slot);
         draw_gun(mine, b, slot);
         draw_knives(mine, b, slot, true);
         if (others) draw_flights(b, slot);

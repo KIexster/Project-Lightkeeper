@@ -5,6 +5,7 @@ import os
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
+import coliseum  # noqa: E402
 import missions  # noqa: E402
 
 FEW = 80  # so many of the listed enemies may be missing in all of these missions together: those that no group can take
@@ -38,11 +39,17 @@ check("the great sword at the end of M11 comes while Zauul lives (test_lethe.py)
 missing = {}
 for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
     plan = missions.plan(dungeon) if dungeon not in missions.WRITTEN and dungeon not in missions.STRIKES else []
-    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
+    who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *step.get("around", ()), *(
         enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *step.get("beyond", {}).get("crew", ()), *filter(None, [step.get("beyond", {}).get("soul"), step.get("champion")]), *step.get("throne", {}).get("begin", ()), *step.get("throne", {}).get("stop", ()), *(
         enemy for group in (*step.get("song", {}).values(), *step.get("passage", {}).get("groups", ())) for enemy in group)))
     if swords := next((step["crossing"] for step in plan if "crossing" in step), None):  # they come as often as it takes (deathsingers.Crossing)
         who.update(dict.fromkeys({enemy[0] for kind in ("bearers", "guards") for enemy in swords[kind]}, 99))
+    if dungeon == 210801:  # those of the abandoned place do not come, and the marked Minotaurs as often as it takes (torches.py, test_torches.py)
+        who.update(missions.listed(dungeon))
+    if dungeon == 998501:  # the arena at the end brings them in its phases (coliseum.py, test_coliseum.py)
+        things = missions.script(dungeon)
+        who.update(things[key]["PrefabID"] for name, key in coliseum.named(things).items() if things[key].get("PrefabID") and name.startswith(
+            tuple(one for phase in coliseum.PHASES for group in phase for one in group)))
     left = {kind: number for kind, number in (collections.Counter(missions.listed(dungeon)) - who).items() if not missions.EXTRAS.search(kind)}
     if plan and left:
         missing[dungeon] = sum(left.values())

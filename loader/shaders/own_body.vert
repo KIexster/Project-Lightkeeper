@@ -208,6 +208,88 @@ void on_him(int a) {
     o_whole = vec4(k == 0, k == 1, k == 2, e);
 }
 
+// ---- the threads from his hands to somebody else (own_threads.c), all of it Ours ----
+// bone.x: to whom, bone.y: 0 the left hand. Row 240: the time; 241 to 243 as for the swarm; 246 to 248: where each ends; 249: the seconds since it began;
+// 250: how much of it is gone. s goes from the hand, 0, to the other end, 1. All that moves on them goes to the hand: he draws it out of whoever is there.
+vec3 g_from, g_over, g_to, g_side, g_up;
+float g_long;
+vec3 middle_of(float s) { return mix(mix(g_from, g_over, s), mix(g_over, g_to, s), s); }
+vec3 strand(float s, float k, float t) {  // k: which one; they begin in one point, wind around each other and meet again at the end
+    float open = pow(max(0., sin(3.14159265 * clamp(s, 0., 1.))), .7), r = open * (.035 + .011 * min(g_long, 12.)) * (.55 + .45 * chance(k + 5.));
+    float angle = k * 2.3999632 + 6.5 * s * (mod(k, 2.) < .5 ? 1. : -1.) + 1.9 * t + .8 * sin(5. * s - 2.3 * t + k);
+    return middle_of(s) + (g_side * cos(angle) + g_up * sin(angle)) * r + g_up * open * .03 * sin(9. * s + 3.1 * t + 1.7 * k);
+}
+void threads(int a) {
+    const vec3 tip[4] = vec3[4](vec3(0, 0, 1.25), vec3(.5, 0, -.6), vec3(-.3, .42, -.6), vec3(-.3, -.42, -.6));
+    const int side[12] = int[12](0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2);
+    int who = int(bone.x);
+    bool left = bone.y == 0u, air = (picture & 262144u) != 0u;
+    vec4 end = rows[a + 246 + who];
+    gl_Position = vec4(0, 0, -1, 1);  // not there
+    o_uv = vec2(0); o_normal = vec3(0, 0, 1); o_eye = vec3(0);
+    if (end.w < .5) return;
+    float t = rows[a + 240].x, age = rows[a + 249][who], gone = rows[a + 250][who], id = uv.x, key = id + 977. * float(who) + 4001. * float(bone.y);
+    float h = chance(key + 1.), g = chance(key + 9001.), d = chance(key + 17003.), e = chance(key + 26007.);
+    vec3 eye = rows[a + 7].xyz;
+    g_from = to_world(a, of_bone(a, left ? 27 : 25, vec3(left ? -.405 : .405, 1.131, -.336)));  // the palm
+    g_to = end.xyz;
+    vec3 way = g_to - g_from, body_side = normalize(to_world(a, vec3(left ? -1 : 1, 0, 0)) - to_world(a, vec3(0)));
+    g_long = max(length(way), .01);
+    g_side = normalize(cross(vec3(0, 1, 0), way) + vec3(1e-5)); g_up = normalize(cross(way, g_side));
+    g_over = mix(g_from, g_to, .42) + body_side * g_long * (.10 + .02 * sin(1.3 * t + float(who))) + vec3(0, g_long * (.045 + .02 * sin(1.7 * t + 2. * float(who))), 0);
+    // It shoots out of the hand, and in the end comes loose from the other one and is drawn in
+    float reach = smoothstep(0., .22, age), stays = 1. - gone * gone * (3. - 2. * gone), upto = reach * stays, burst = exp(-7. * age) + sin(3.14159265 * gone);
+    if (!air) {
+        bool around = d > .78 && gone <= 0.;  // some fly around whoever is at the end
+        float s = fract(h - t * (.28 + .30 * g)), there = smoothstep(0., .06, s) * (1. - smoothstep(upto - .05, upto, s));
+        vec3 p = strand(s, floor(7. * e), t), next = strand(s - .01, floor(7. * e), t);
+        vec3 off = normalize(vec3(g - .5, e - .5, h - .5) + 1e-4) * (.008 + .05 * d * d) * sin(3.14159265 * s);
+        if (around) {
+            float turn = 6.2831853 * h + (e < .5 ? 1. : -1.) * (2.5 + 3. * g) * t, high = .75 * sin(1.7 * t * (.5 + g) + 31. * e), wide = .42 + .16 * sin(3. * t + 17. * g);
+            p = g_to + vec3(cos(turn) * wide, high, sin(turn) * wide); next = p + vec3(-sin(turn), .2, cos(turn)) * (e < .5 ? .05 : -.05);
+            off = vec3(0); s = 1.; there = smoothstep(.2, .5, age);
+        }
+        p += off;
+        vec3 z = normalize(next - p + off * .2 + 1e-5), x = normalize(cross(vec3(0, 1, 0), z) + 1e-5), y = cross(z, x);
+        float spin = (3. + 6. * e) * t + 40. * h;
+        x = x * cos(spin) + y * sin(spin); y = cross(z, x);
+        float wave = pow(.5 + .5 * sin(11. * s + 9. * t + 2. * float(who)), 5.);
+        float size = rows[a + 241].z * (.28 + .55 * e * e) * there * (.4 + .6 * smoothstep(0., .2, s)) * smoothstep(.2, .7, length(eye - p));
+        int corner = int(uv.y), k = corner % 3, n = corner / 3 * 3;
+        vec3 q = tip[side[corner]] * vec3(.5, .4, 1.5) * size, n_ = cross(tip[side[n + 1]] - tip[side[n]], tip[side[n + 2]] - tip[side[n]]);
+        vec3 w = p + x * q.x + y * q.y + z * q.z;
+        gl_Position = to_screen(a, w);
+        o_normal = normalize(x * n_.x + y * n_.y + z * n_.z);
+        o_eye = eye - w;
+        o_uv = vec2(clamp((e > .88 ? .8 : .05) + .8 * wave + .4 * burst, 0., 1.4) * rows[a + 241].w, chance(key + 33013.) < rows[a + 243].w ? 1. : 0.);
+        o_whole = vec4(k == 0, k == 1, k == 2, e);
+        return;
+    }
+    if (at.z > .5) {  // a ribbon
+        float s = at.x * upto, pulse = pow(.5 + .5 * sin(10. * s + 8.5 * t + 2.1 * id), 7.);
+        vec3 p = strand(s, id, t), along = normalize(strand(s + .01, id, t) - strand(s - .01, id, t) + 1e-6), look_ = eye - p;
+        float away = length(look_), wide = max((.0045 + .006 * g) * (1. + .9 * pulse), .0016 * away) * (id < .5 ? 1.7 : 1.);
+        vec3 w = p + normalize(cross(along, look_) + 1e-6) * at.y * wide;
+        gl_Position = to_screen(a, w);
+        o_normal = look_ / max(away, .001); o_eye = eye - w;
+        o_uv = vec2(at.y, 0);
+        o_whole = vec4(.9 + 1.5 * pulse + burst, mod(id, 3.) < 1.5 && id > .5 ? 0. : 1., 31. * h, .25);  // two of three are red
+        o_piece = vec4(smoothstep(0., .05, s) * smoothstep(0., .04, 1. - at.x) * smoothstep(.15, .5, away) * rows[a + 241].w, t, 0, 0);
+        return;
+    }
+    bool palm = id < 2., end_ = !palm && id < 9., smoke = end_ ? id > 4. : d > .45;  // a light in the hand and on whoever is there; the rest goes along
+    float s = palm ? 0. : end_ ? 1. : fract(h - t * (.16 + .2 * g)), there = palm ? smoothstep(0., .1, age) * (1. - gone * gone) : end_ ? smoothstep(.15, .3, age) * (1. - smoothstep(0., .3, gone)) : sin(3.14159265 * s) * (1. - smoothstep(upto - .08, upto, s));
+    vec3 p = palm ? g_from : end_ ? g_to + (vec3(h, g, e) - .5) * vec3(.5, 1., .5) : strand(s, floor(7. * e), t) * .5 + middle_of(s) * .5;
+    vec3 f = normalize(eye - p), r = normalize(cross(vec3(0, 1, 0), f)), top = cross(f, r);
+    float turned = 6.2831853 * g + (e - .5) * 2.4 * t, wide = palm ? .035 + .02 * burst + .004 * sin(17. * t) : end_ ? (smoke ? .42 : .16) : smoke ? .07 + .11 * e : .02 + .03 * e;
+    vec2 c = mat2(cos(turned), sin(turned), -sin(turned), cos(turned)) * at.xy * wide;
+    vec3 w = p + r * c.x + top * c.y;
+    gl_Position = to_screen(a, w);
+    o_normal = f; o_eye = eye - w; o_uv = at.xy;
+    o_whole = vec4(palm ? .3 + .35 * burst : smoke ? .5 : .3, palm ? 1. : smoke ? 1. : d < .25 ? 0. : 1., 31. * h, smoke ? 1. : 0.);
+    o_piece = vec4(there * (palm ? 1. : smoothstep(.5, 1.6, length(eye - p))) * rows[a + 241].w, t, 0, 0);
+}
+
 void main() {
     int a = gl_InstanceIndex * 256;
     float time = rows[a + 7].w - 1.;  // of the character screen; less than nothing elsewhere
@@ -217,6 +299,7 @@ void main() {
     o_lamp = vec4(rows[a + 7].xyz - to_world(a, lamp.xyz), lamp.w * (1. - smoothstep(7.05, 8.21, time)));
     if ((picture & 2048u) != 0u) { crystal(a, lamp, time); return; }
     o_whole = o_piece = vec4(0);
+    if ((picture & 1048576u) != 0u) { threads(a); return; }
     if ((picture & 524288u) != 0u) { on_him(a); return; }
     if ((picture & 393216u) != 0u) { nanite(a); return; }
     vec4 x = vec4(0), y = x, z = x;

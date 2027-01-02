@@ -68,7 +68,7 @@ The client has the name of his first ability (2513) and effects that were meant 
 `temporaryRGB`), but no row in SkillInfo. The names in his scripts tell what it did: threads of nanites from his right hand to whoever is in a cone of 25 m in front
 of him, enemies and allies apart, every 0.3 seconds, and Nano Repair for allies: 5 seconds, up to 5 times. This is `thread`, a rule of docs/new-characters.md:
 
-- It is a `blank` ability. Two rules of the same kind: one hurts and heals with the red thread `e111a1_line`, the other only shows the violet `e102s1_line` beside it.
+- It is a `blank` ability. It had two rules of the same kind until it got threads of our own (below): one hurts and heals with the red thread `e111a1_line`, the other only shows the violet `e102s1_line` beside it.
 - The client draws them with `SFX.PlayLinkEffectByServer` (`Scenery.link`): an effect between a bone of his and one of somebody else, that follows both.
   It refuses the whole call if an offset is None (`ConvertError`, "need tuple"), and the context has to be a list; nine arguments are enough.
 - OURS: 75 damage a time to three enemies at most, 12 health a second for each stack, 2.25 seconds, a cooldown of 25, the cone of 60 degrees, and that who plays
@@ -83,6 +83,21 @@ blue of Arc. Not seen: an ally who is healed, a strike.
 
 Seen again with Soul Siphon on 2027-01-01, in first and in third person, in the latter also walking: the threads hang between both hands and the enemies, eight hits for each, and the gun comes
 up again after it. Without `eye` the same threads had filled half of the picture in first person, which nobody had tried before.
+
+### Threads of our own
+
+Until 2027-01-02 the threads were two ribbons of the game. They are flat and thick, flash white when they begin, and hang at a fixed point before him, because the client does not
+know where a clip of ours has his hands. Now the one rule that is left has `"look": "nanites"`, and the loader draws the threads, all of it Ours:
+
+- `server/threads.py` keeps to whom they go and tells the loader (`/player-threads`) whenever one of them moves. `own_threads.c` smooths the places between two answers, and has a thread
+  for 0.45 seconds more after it is gone here: it comes loose from the other one and is drawn into his hands.
+- From each hand to each of up to three others: seven thin ribbons that wind around each other, two of three red and the rest violet, with pulses that run to the hand; nanites that fly along
+  them to him, and some around whoever is at the end; a little smoke of the Void. The way is `strand` in `own_body.vert`. It begins at the joint of the hand in the body that is just drawn,
+  so it follows the clip in both views.
+- In first person the game draws the arms before the world, which would paint over light that leaves no depth. So the threads wait for the end of that pass (`own_body_pass_ends`, called from
+  vkCmdEndRenderPass and vkCmdNextSubpass in `vk_follow.c`) with the bones and the camera of the body that was drawn.
+- `thread 260` in `swarm.txt`: how many nanites each thread has, at most 2000; 0: no threads. Colours, `size`, `bright` and `share` are those of the swarm.
+- Other players do not see them: the client gets no effect for them.
 
 ## Standing still in the Super, and his hands
 

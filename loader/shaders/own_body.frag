@@ -213,6 +213,7 @@ void air() {
         much = pow(wisp, 5.) * (1. - smoothstep(.25, 1., r)) * .2 * whole.x;
         glow = mix(glow, vec3(.75, .45, 1.), .35 * pow(wisp, 12.));
     } else much = pow(1. - r, 2.5) * .55 * whole.x;
+    if (whole.w > .1 && whole.w < .5) glow = mix(glow, vec3(.9, .65, 1.), .55 * pow(1. - r, 6.) * min(whole.x * .5, 1.));  // a ribbon: paler in its middle
     vec3 light = glow * much * piece.x;
     float most = max(light.r, max(light.g, light.b));
     if (most < .002) discard;

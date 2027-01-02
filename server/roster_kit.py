@@ -9,6 +9,7 @@ import math
 import abilities
 import kits
 import roster
+import threads
 
 PASSIVE = "passive"  # the fourth part: only rules, for what he does with his weapons
 LEAD = 0.08  # seconds that a hit of ours is sent early: the server counts in steps of 0.1, and the picture of it needs 0.05 more. Measured
@@ -357,7 +358,11 @@ class Made:
 
         def untie(whom=None):
             for who in list(tied) if whom is None else [who for who in whom if who in tied]:
-                if tied.pop(who):
+                if not tied.pop(who):
+                    continue
+                if rule["look"] == threads.NANITES:
+                    threads.untie(self.session, key, who)
+                else:
                     self.scenery.link(f"{key[0]}_{key[1]}_{who.decode()}", "", who, 0.0)
 
         def pulse():
@@ -373,10 +378,13 @@ class Made:
                 mended = friends if rule["heal"] else []
             now = [*enemies, *[one.session.avatar_id for one in friends if rule["heal"]]]
             untie([who for who in tied if who not in now])
+            where = {enemy.eid: lambda enemy=enemy: enemy.pos for enemy in self.foes()} | {one.session.avatar_id: lambda one=one: one.session.position for one in friends}
             for who in now:
                 if who not in tied:
                     tied[who] = bool(rule["look"])
-                    if rule["look"]:
+                    if rule["look"] == threads.NANITES:
+                        threads.tie(self.session, key, who, where[who], until - self.now)
+                    elif rule["look"]:
                         self.scenery.link(f"{key[0]}_{key[1]}_{who.decode()}", rule["look"], who, until - self.now, **({"begins": begins} if begins else {}))
             for who in enemies if rule["damage"] else ():
                 self.strike(who, self.grown(rule["damage"], skill), skill, skill)

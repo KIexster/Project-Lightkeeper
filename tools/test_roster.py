@@ -34,6 +34,7 @@ import osiris  # noqa: E402
 import relics  # noqa: E402
 import roster  # noqa: E402
 import roster_kit  # noqa: E402
+import threads  # noqa: E402
 import roster_pictures  # noqa: E402
 import talents  # noqa: E402
 import traits  # noqa: E402
@@ -489,6 +490,23 @@ class RosterTests(unittest.TestCase):
             his.do_thread({**his.rules["activeSkill_1"][0], "after": 0.35}, (0.0, 0.0, 0.0), 11, (11, 7))
             me.session.combat.dead = True
             after(2)
+            self.assertEqual(links, [])
+            # of nanites: nothing for the client, and the loader is told where each ends for as long as it is there
+            me.session.combat.dead = False
+            me.session.characters = types.SimpleNamespace(role="h901")
+            friends.clear()
+            with mock.patch.object(threads, "time", types.SimpleNamespace(monotonic=lambda: clock[0])):
+                his.do_thread({**his.rules["activeSkill_1"][0], "look": threads.NANITES}, (0.0, 0.0, 0.0), 11, (11, 7))
+                role, *lines = threads.now(me.session).split("\n")
+                self.assertEqual((role, sorted(line.split(" ", 1)[1] for line in lines)), ("h901", ["0.00 1.10 12.00", "0.00 1.10 20.00"]))
+                del spots[b"A"]
+                after(1)
+                self.assertEqual([line.split(" ", 1)[1] for line in threads.now(me.session).split("\n")[1:]], ["0.00 1.10 20.00"])
+                after(4)
+                self.assertEqual(threads.now(me.session), "h901")
+                threads.tie(me.session, "left", b"F", lambda: (1.0, 2.0, 3.0), 1)  # nobody takes it away: it goes by itself
+                clock[0] += 2
+                self.assertEqual((threads.now(me.session), threads.now(None)), ("h901", ""))
             self.assertEqual(links, [])
 
     def test_other_button(self):

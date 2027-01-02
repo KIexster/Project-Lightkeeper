@@ -44,6 +44,7 @@ add_executable(drloader
   src/own_body.c
   src/own_clip.c
   src/own_knives.c
+  src/own_threads.c
   src/own_others.c
   src/portrait.c
   src/fsr3_game.c

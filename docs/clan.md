@@ -123,7 +123,9 @@ large stronghold. What a member has done this week stays his when he changes cla
 **What comes by mail** (seen in the game, 2026-12-31): with a new week, each personal reward that somebody has not taken (`selfMailId`) and each stage of the
 contribution that he had reached (`mailID`); and for all members a letter at each new level (`ClanLevelData.selfMailId`, and that of the season's levels). The
 tables name the letters, and the client has their texts. It writes "claim your rewards" for a new level, too, but the rewards of a level are materials for the
-clan, so they go straight into its store and the letter is empty. The letters are written when he is next in the game and in a clan or looks at the page. A Pack Hunt
+clan, so they go straight into its store and the letter is empty. The client also asks for them (`Guild.ReqAcquireLevelReward`, seen in a recording). What live answered
+is not known (searched on 2027-01-01 for "Destiny Rising clan level rewards claim": found nothing). **Ours:** the request gives nothing again, it only notes for this member up
+to which level they are taken (`Guild_acquiredLevel`, `Guild_acquiredSeasonLevel`, which the client compares with the level). The letters are written when he is next in the game and in a clan or looks at the page. A Pack Hunt
 counts for the goal once something is explored or collected, also while he is away, and not when it is called off.
 
 ## The banner (server/banner.py)

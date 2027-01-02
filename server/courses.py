@@ -89,7 +89,8 @@ TOWER = "s4383"  # BaseModel: that of the cores of Fulminator
 WEAPON = "InteractWeaponEntity"
 PILLAR = "DynamicPillar"  # the client shows it only if it has seen it closed first
 LOOKS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "customDestroyEffect", "destroyWhenBroken",
-         "ignoredByMonster", "canBeExplode", "materialIDOnDestroy")
+         "ignoredByMonster", "canBeExplode", "materialIDOnDestroy",
+         "pos", "teleportScreenEffect")  # pos: how far a ShootTeleportEntity takes one. The client loads the ground there before
 CARRY = "10008"  # SkillLiteTransformData: he carries a power cell with a shield
 RETURNS = 90.0  # seconds that it lies where somebody has put it down; the time of the sword in Crota's hall (crota.RETURN_SECONDS)
 CELL = "Raid1BarrierBattery"  # SunshinePrefabData, as the level script says

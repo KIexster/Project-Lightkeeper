@@ -330,12 +330,21 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - **Apadana** (`300701`) has its bosses from `server/apadana.py`. From the client: who is there (`DungeonMonstersData`; with this course the
   numbers of all kinds are exactly those of the list) and the parts of the last fight (level script `RSS6`). Six "keepers of the dream" stand
   around Jaloc, Dreamkeeper; then comes the phantom of Ta'mor; in another place six more keepers, three tentacles while Ta'mor watches, and
-  Ta'mor himself. Ours: that the keepers protect Jaloc two at a time (at 100, 66 and 33 percent), when the helpers of the phantom come, and who
+  Ta'mor himself. Ours: that the six keepers protect Jaloc when he has half of his health, when the helpers of the phantom come, and who
   is in the groups without a list. The Arc and the Solar form (`Strike6_..._Boss_Arc`, `_Solar_Float`) are not in the list of this strike.
   A tentacle has seven weak spots in `MonsterWeakSpotData`. One, at its top (`..._WS4`), has no health of its own: it is open while the tentacle
   lives, and a shot there does six times the damage (`hitRatio` 5, as with the core of a Walker). That this is the one is our reading; a player's
   guide of the raid with Njorun only says that one shoots a glowing spot on each tentacle. The other six, three "right" and three "wrong" ones at
   its foot with 16 and 8 percent of its health, stay shut and count as no weak spot: nothing in the client says when they open or what a wrong one does.
+  The palace is there twice, and its illusion is 234.4 m above it. From the client: four rifts lead up (`UniversalPortal`, "Enter the illusion via the
+  rift."), and three bells, which the texts call crystals, lead down when one shoots them (`ShootTeleportEntity`, `pos` is the way down; "Shatter the crystal
+  and leave the illusion."); and "Defeat 6 Psions.", so they come at once. That is how one gets past the broken bridge (rift 5, bell 7) and the fans
+  (rift 9, bell 11). Until 2027-01-01 the course went there through the real palace. Ours: the health of a bell, that the whole team goes with the
+  first one, and that one comes out straight above a rift where the level script has no return point. Searched on 2027-01-01 for "Destiny Rising Apadana strike
+  guide": no written guide, and the videos (https://www.youtube.com/watch?v=dlrBdQ2DBjg, https://www.youtube.com/watch?v=oo2Y07fmtI8) have no speech about it; not seen yet,
+  YouTube refused the download. Not tried in a game yet.
+  The client loads the ground at the other end before one is there: of a rift from `targetPos`, when one is within 50 m (`UniversalPortal.PortalScenePreLoading`), and of a
+  bell from `pos` (`ShootTeleportEntity.PostInit`), so both are sent. Not done: the eyes that close and open on the screen at each jump (`NotifyWillTeleport`, `PlayTeleportEffect`).
 - **The operation on the tracks** (`210401`) has its way and its Servitor (Labiks-2, Ablator) from `server/track.py`. The general plan wanted the
   player within 26 m of each group, but in the parts 2 and 3 he stands on a platform over a chasm, and the enemies on others: the nearest group is
   31 m away, so nobody could get past part 2. From the client: the places where the platforms begin and end, the groups (they stand where the

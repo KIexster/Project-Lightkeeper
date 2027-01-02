@@ -906,6 +906,20 @@ class Goals(Clans):
         first.clan.tell_all()
         self.assertEqual((second.known[state["id"].encode()]["level"], second.known[b"id2"]["Guild_level"]), (3, 3))
 
+    def test_claim_levels(self):
+        """Taking the rewards of the levels gives nothing twice, and is remembered for each member."""
+        first, second = self.two()
+        state = first.clan.state()
+        goals.grow(state, 310)
+        bag = dict(state["bag"])
+        clan.Handlers.cs_Guild__ReqAcquireLevelReward(first, first.avatar_id)
+        clan.Handlers.cs_Guild__ReqAcquireLevelReward(first, first.avatar_id)
+        self.assertEqual(state["bag"], bag)
+        mine, other = (who.clan.mine(who.avatar_id.decode()) for who in (first, second))
+        self.assertEqual((mine["Guild_acquiredLevel"], mine["Guild_acquiredSeasonLevel"]), (3, 1))
+        self.assertEqual((other["Guild_acquiredLevel"], other["Guild_acquiredSeasonLevel"]), (0, 0))
+        self.assertEqual(first.known[first.avatar_id]["Guild_acquiredLevel"], 3)
+
     def test_season(self):
         first, second = self.two()
         state = first.clan.state()

@@ -5,6 +5,7 @@ import os
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
+import coliseum  # noqa: E402
 import missions  # noqa: E402
 
 FEW = 80  # so many of the listed enemies may be missing in all of these missions together: those that no group can take
@@ -48,6 +49,10 @@ for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
     if dungeon == 210601:  # the rooms wake in waves, and those with containers come as often as it takes (monitor.py, test_monitor.py)
         who.update(enemy[0] for step in plan if "base" in step for _, group in step["waves"] for enemy in group)
         who.update(kind for kind in missions.listed(dungeon) if "_Servitor_" in kind or "_HeavyShank_" in kind)
+    if dungeon == 998501:  # the arena at the end brings them in its phases (coliseum.py, test_coliseum.py)
+        things = missions.script(dungeon)
+        who.update(things[key]["PrefabID"] for name, key in coliseum.named(things).items() if things[key].get("PrefabID") and name.startswith(
+            tuple(one for phase in coliseum.PHASES for group in phase for one in group)))
     left = {kind: number for kind, number in (collections.Counter(missions.listed(dungeon)) - who).items() if not missions.EXTRAS.search(kind)}
     if plan and left:
         missing[dungeon] = sum(left.values())

@@ -285,12 +285,15 @@ It brought two kinds of steps:
 past the first place of the ride. Now he begins at the `BornPoint` of the level script, beside Finnala. Of all missions only this one was that far away (Desperado: 53 m, but
 9 m from its first place). The places of the ride count within 30 m (ours): the first one is 17 m above the ground.
 
-**Back Again** (602202, side quest 20305, from level 8) has no source either: a list on Game8 has the quest, but nobody describes it. Its level script `SQ-Oldcity-M1` has the places, the
-things, Zev at three of them and the groups of enemies, and `DungeonMonstersData` has the number of each enemy: the groups in `library.py` come to
-exactly those. The order is inferred from the names, the folders and the map: the first fight, the bookshelf, the corridor, the data thief (a
-Servitor), the terminal, the download, the Captain with three places of his own, the room behind the hall. Ours are the words, who of the
-enemies without a named place stands where, the 40 seconds of the download, and that the Captain falls back at two thirds and one third of his health.
-No line and no film is known. The level script also has five doors without a look and danger ground, which are not built.
+**Back Again** (602202, side quest 20305, from level 8) follows a video, https://www.youtube.com/watch?v=0GNjZgy0Czo (2:20 to 9:50; another one, not looked at
+yet: https://www.youtube.com/watch?v=uQ523xg9iII). The level script `SQ-Oldcity-M1` has the places, the things, Zev at three of them, the groups of enemies and the words of
+the objectives (`TID_ETS_SQ-Oldcity-M1_NOD`), `DialogData` has the lines (`SideQuest_Oldcity_01` to `_13`, numbered in their order), and `DungeonMonstersData`
+the number of each enemy: the groups in `library.py` come to exactly those. The order: the first fight, the bookshelf and a conversation, the corridor, the
+Servitor, the terminal, the download (40 seconds, as in the video), a conversation, the Captain in the last room, then what happened there: the
+shelf, the tracks, the gun, the memo, the backpack, and a conversation. Ours: how near one has to come, who of the enemies without a named place stands
+where, and that the Captain falls back at two thirds and one third of his health. Missing: the golden pictures of the people who were there (seen in the video beside
+the shelves and in the last room), the two books that one gets (`ItemData` 8000033 and 8000035), the five doors without a look, and the danger ground.
+Not tried in the game yet.
 
 The quest travels into it by itself (`TaskTeleport`) and then waits for a signal (`TaskWaitEtsSignal`), whose script names the open world.
 `quests.signal_of` counts that step as part of the mission: its end is the signal, and who has left it gets back in by a tap on the quest.

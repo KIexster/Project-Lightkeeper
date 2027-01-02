@@ -4,7 +4,7 @@
 layout(location=0) in vec2 uv;
 layout(location=1) in vec3 i_normal;
 layout(location=2) in vec3 i_eye;
-layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha; +4096: light over the rest; +8192: the glass; +16384: its glow; +65536: his sword; +131072: a nanite
+layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha; +4096: light over the rest; +8192: the glass; +16384: its glow; +65536: his sword; +131072: a nanite; +262144: the air around one
 layout(location=4) flat in int first;     // of this actor's rows
 layout(location=0) out vec4 around;
 layout(location=1) out vec4 material;
@@ -180,22 +180,50 @@ void over() {
     around = vec4(vec3(BRIGHT * most / some), some);
     colour = vec4(light / max(most, .0001) * some * .75, some);
 }
-// A nanite: dark metal, and light of its colour where it is hot (uv.x). Lit like the body
+// A nanite: dark metal, the plates nearly black: a light of the Void effect is right beside them, and what is no metal has a shine that it paints lilac; it burns only towards its point and in some cracks (uv.x). One colour all over it looks like plastic
 void nanite() {
-    vec3 N = normalize(i_normal), V = normalize(i_eye), glow = uv.y > .5 ? rows[first + 243].rgb : rows[first + 242].rgb, dark = vec3(.035, .03, .032);
+    vec3 N = normalize(i_normal), V = normalize(i_eye), glow = uv.y > .5 ? rows[first + 243].rgb : rows[first + 242].rgb;
     if (dot(N, V) < 0.) N = -N;
-    float hot = clamp(uv.x, 0., 1.), away = rows[first + LIGHT + 1].z / gl_FragCoord.w;
+    float px = fwidth(whole.x), away = rows[first + LIGHT + 1].z / gl_FragCoord.w;
+    float point = smoothstep(.05, .75, whole.x), some = abs(whole.w), crack = 1. - smoothstep(0., .05 + px, abs(fract(whole.x * 2.3 + some * 7. + .5 * whole.y) - .5));
+    float hot = clamp(uv.x * (.95 * point + .45 * crack * whole.x + .05), 0., 1.);
     bool known = rows[first + LIGHT + 7].z == 1.;
     vec3 place = known ? max(rows[first + LIGHT + 9].rgb, vec3(0.)) * rows[first + LIGHT].w : vec3(0.);
     vec3 lit = rows[first + LIGHT].rgb + (place + rows[first + LIGHT + 4].x * .5) * (.7 + .3 * N.y);
-    around = vec4(clamp(mix(lit, vec3(BRIGHT * (.6 + .9 * uv.x) * (.6 + .4 * abs(dot(N, V)))), hot), vec3(0.), vec3(1000.)), away);
-    material = vec4(.8 * (1. - hot), .35, 1., known ? max(rows[first + LIGHT + 9].w, 0.) : 0.);
-    colour = vec4(mix(dark, glow, hot), 1. / 255.);
+    around = vec4(clamp(mix(lit, vec3(BRIGHT * (1. + 1.2 * uv.x)), hot), vec3(0.), vec3(1000.)), away);
+    material = vec4(1. - hot, .7 + .3 * some, 1., known ? max(rows[first + LIGHT + 9].w, 0.) : 0.);
+    colour = vec4(mix(whole.w < 0. ? mix(vec3(.003), vec3(.016, .012, .016), some * some) : vec3(.03, .025, .03), glow, hot), 1. / 255.);
     o_normal = vec4(N * (127. / 255.) + 127. / 255., 0.);
     distance_ = vec4(away);
 }
+// What is in the air around them: whole.x how bright, .y which colour, .z another one each time, .w smoke or a glow; piece: how much of it is there, and the time
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f *= f * (3. - 2. * f);
+    vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5453);
+    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+void air() {
+    float r = length(uv), much;
+    if (r >= 1.) discard;
+    vec3 glow = whole.y > .5 ? rows[first + 243].rgb : rows[first + 242].rgb;
+    if (whole.w > .5) {
+        vec2 p = uv * 1.6 + whole.z + vec2(0., .6 * piece.y);
+        float n = .6 * noise(p + .8 * noise(p * 1.7)) + .28 * noise(p * 2.3) + .12 * noise(p * 5.1), wisp = 1. - abs(2. * n - 1.);
+        much = pow(wisp, 5.) * (1. - smoothstep(.25, 1., r)) * .2 * whole.x;
+        glow = mix(glow, vec3(.75, .45, 1.), .35 * pow(wisp, 12.));
+    } else much = pow(1. - r, 2.5) * .55 * whole.x;
+    vec3 light = glow * much * piece.x;
+    float most = max(light.r, max(light.g, light.b));
+    if (most < .002) discard;
+    material = o_normal = distance_ = vec4(0.);
+    float some = sqrt(min(most, 1.));
+    around = vec4(vec3(BRIGHT * most / some), some);
+    colour = vec4(light / most * some * .75, some);
+}
 void main() {
     if ((picture & 131072u) != 0u) { nanite(); return; }
+    if ((picture & 262144u) != 0u) { air(); return; }
     if ((picture & 2048u) != 0u) { crystal(); return; }
     if ((picture & 4096u) != 0u) { over(); return; }
     vec2 du = dFdx(uv), dv = dFdy(uv);

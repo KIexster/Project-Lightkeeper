@@ -118,7 +118,8 @@ void feathers(inout vec3 p, inout vec3 n, float t) {  // those of the collar: th
 // ---- the swarm that closes around him when his Super begins (docs/antonio.md), all of it Ours ----
 // Each nanite is four triangles: uv.x is which one. The rows from 240 on are those of own_body.c (swarm): the time, when it is closed, when it bursts
 // and when it is gone; how wide, how high, how big and how bright; two colours, the second with how many have it. It comes in rings from the
-// ground, weaves strands that cross each other, draws together and bursts.
+// ground, weaves strands that cross each other, draws together and bursts. With 262144 it is no nanite but what one leaves in the air, a soft
+// picture that looks at the eye (at.xy is its corner): a glow around the hot ones, smoke of the second colour around the plates.
 vec3 of_bone(int a, int b, vec3 p) { vec4 v = vec4(p, 1); int r = a + 8 + b * 3; return vec3(dot(rows[r], v), dot(rows[r + 1], v), dot(rows[r + 2], v)); }
 void nanite(int a) {
     vec4 when = rows[a + 240], shape = rows[a + 241];
@@ -139,14 +140,30 @@ void nanite(int a) {
     p.y = max(p.y, .01);
     float size = shape.z * (.55 + .9 * e) * (lining ? 2.4 * (1. - smoothstep(.02, .22, u)) : 1.) * smoothstep(0., .15, come + .05 * t) * (1. - smoothstep(.1 + .3 * g, .6 + .4 * g, u));
     size *= smoothstep(.25, 1., length(rows[a + 7].xyz - to_world(a, p)));  // the camera is close behind him: what flies past it would fill the picture
+    float wave = pow(.5 + .5 * sin(7. * s - 11. * t + strand), 6.), flash = smoothstep(when.z - .15, when.z, t) * (1. - u);
+    float heat = clamp(lining ? .35 * flash : (e > .86 ? .8 : .03) + .75 * wave + .6 * flash, 0., 1.5), second = chance(id + 33013.) < rows[a + 243].w ? 1. : 0.;
+    if ((picture & 262144u) != 0u) {
+        float seen = clamp((come + .05 * t) * 3., 0., 1.) * smoothstep(.35, 1.3, length(rows[a + 7].xyz - to_world(a, p)));
+        vec3 mid = to_world(a, p), f = normalize(rows[a + 7].xyz - mid), r = normalize(cross(vec3(0, 1, 0), f)), top = cross(f, r);
+        float turned = 6.2831853 * g + (e - .5) * 3. * t, wide = lining ? (.20 + .22 * e) * (1. + 1.6 * gone) : .055 + .06 * e;
+        vec2 c = mat2(cos(turned), sin(turned), -sin(turned), cos(turned)) * at.xy * wide;
+        vec3 w = mid + r * c.x + top * c.y;
+        gl_Position = to_screen(a, w);
+        o_normal = f;
+        o_eye = rows[a + 7].xyz - w;
+        o_uv = at.xy;
+        o_whole = vec4(lining ? .55 + .45 * flash : heat, lining ? 1. : second, 31. * h, lining ? 1. : 0.);
+        o_piece = vec4(seen * (1. - smoothstep(.15 + .25 * g, .7 + .3 * g, u)) * shape.w, t, 0, 0);
+        return;
+    }
     vec3 axis = normalize(vec3(g - .5, d - .43, e - .5) + .001);
     float spin = (4. + 9. * e) * t + 40. * h;
-    vec3 w = to_world(a, p + tumble(at, axis, spin) * size);
+    vec3 w = to_world(a, p + tumble(at * (lining ? vec3(1) : vec3(.5, .5, 1.3)), axis, spin) * size);
     gl_Position = to_screen(a, w);
     o_normal = normalize(to_world(a, tumble(normal, axis, spin)) - to_world(a, vec3(0)));
     o_eye = rows[a + 7].xyz - w;
-    float wave = pow(.5 + .5 * sin(7. * s - 11. * t + strand), 6.), flash = smoothstep(when.z - .15, when.z, t) * (1. - u);
-    o_uv = vec2(clamp(lining ? .5 * flash : (e > .86 ? .8 : .03) + .75 * wave + .6 * flash, 0., 1.5) * shape.w, chance(id + 33013.) < rows[a + 243].w ? 1. : 0.);
+    o_uv = vec2(heat * shape.w, second);
+    o_whole = vec4(uv.y < .5, abs(uv.y - 1.) < .5, uv.y > 1.5, lining ? -e : e);  // where in the triangle; below 0: a plate
 }
 
 void main() {
@@ -158,7 +175,7 @@ void main() {
     o_lamp = vec4(rows[a + 7].xyz - to_world(a, lamp.xyz), lamp.w * (1. - smoothstep(7.05, 8.21, time)));
     if ((picture & 2048u) != 0u) { crystal(a, lamp, time); return; }
     o_whole = o_piece = vec4(0);
-    if ((picture & 131072u) != 0u) { nanite(a); return; }
+    if ((picture & 393216u) != 0u) { nanite(a); return; }
     vec4 x = vec4(0), y = x, z = x;
     float collar = 0.;
     for (int i = 0; i < 4; i++) {

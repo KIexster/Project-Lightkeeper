@@ -45,6 +45,7 @@ DO = {
     "reload": {"share": (0.0, 1.0, 1.0)},  # bullets go from the reserve into the weapon in his hand: this share of its magazine
     "bubble": {"seconds": SECONDS, "life": (1.0, 100000.0, None)},  # the round barrier of Jolder's Super: it stops bullets
 }
+SHOWN = {"after": (0.0, 10.0, 0.0), "rise": (0.0, 10.0, 0.0), "size": (0.1, 5.0, 1.0)}  # of "look": seconds until it is seen, metres over the spot, and how big
 MOST = 8  # rules of one ability
 
 
@@ -58,7 +59,7 @@ def check(rules, name, moments=WHEN):
         if not isinstance(rule, dict) or rule.get("when") not in moments or not isinstance(rule.get("do"), str) or rule["do"] not in DO:
             raise ValueError(f"{where}: when has to be one of {', '.join(moments)}, and do one of {', '.join(DO)}")
         fields, extra = DO[rule["do"]], {"at", "look", "of", "near"}
-        if unknown := rule.keys() - {"when", "do", "again"} - fields.keys() - extra:
+        if unknown := rule.keys() - {"when", "do", "again"} - fields.keys() - extra - SHOWN.keys():
             raise ValueError(f"{where}: unknown: {', '.join(sorted(unknown))}")
         done = {"when": rule["when"], "do": rule["do"], "at": rule.get("at", "self" if rule["when"] == "cast" else "target"), "look": rule.get("look"),
                 "of": rule.get("of", "first" if name == PASSIVE else name), "again": rule.get("again", 0.0)}
@@ -70,7 +71,7 @@ def check(rules, name, moments=WHEN):
             raise ValueError(f"{where}: a ricochet begins at somebody who was hit")
         if done["look"] is not None and not isinstance(done["look"], str) or done["of"] not in PLACES:
             raise ValueError(f"{where}: look has to be the name of an effect, and of one of {', '.join(PLACES)}")
-        for field, (least, most, usual) in {**fields, "again": (0.0, 600.0, 0.0), "near": (0.0, 50.0, 0.0)}.items():
+        for field, (least, most, usual) in {**fields, **SHOWN, "again": (0.0, 600.0, 0.0), "near": (0.0, 50.0, 0.0)}.items():
             value = rule.get(field, usual)
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not least <= value <= most:
                 raise ValueError(f"{where}: {field} has to be a number from {least:g} to {most:g}")
@@ -198,7 +199,20 @@ class Made:
                     continue
                 getattr(self, "do_" + rule["do"])(rule, tuple(spot), skill, (place, n))
                 if rule["look"] and rule["do"] not in ("field", "bubble", "throw", "thread"):
-                    self.scenery.flash(rule["look"], spot, size=rule.get("visualScale", 1.0))
+                    Made.picture(self, rule, spot)
+
+    def picture(self, rule, spot):
+        """Its picture. One that comes later is where he is by then, if it is about him."""
+        space, size = self.session.spaceno, rule.get("visualScale", 1.0) * rule["size"]
+
+        def seen():
+            if self.session.spaceno == space and not self.fight.dead:
+                x, y, z = self.session.position if rule["at"] == "self" else spot
+                self.scenery.flash(rule["look"], (x, y + rule["rise"], z), size=size)
+        if rule["after"]:
+            self.later(rule["after"], seen)
+        else:
+            self.scenery.flash(rule["look"], (spot[0], spot[1] + rule["rise"], spot[2]), size=size)
 
     def grown(self, amount, skill):
         """A number of a rule at the level of its ability."""

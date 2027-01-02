@@ -210,6 +210,18 @@ class RosterTests(unittest.TestCase):
         kit.session.position = spot
         roster_kit.Made.happens(kit, "cast", 42, "activeSkill_2", None)
         kit.scenery.flash.assert_called_once_with("test", spot, size=0.8)
+        kit = mock.Mock(deep=False, rules={"activeSkill_2": [parse({"after": 0.8, "rise": 1.5, "size": 0.5})]})
+        kit.session.position, kit.fight.dead = spot, False
+        roster_kit.Made.happens(kit, "cast", 42, "activeSkill_2", None)
+        kit.scenery.flash.assert_not_called()
+        kit.session.position = (4, 5, 6)  # he has gone on
+        (seconds, seen), _ = kit.later.call_args
+        seen()
+        self.assertEqual(seconds, 0.8)
+        kit.scenery.flash.assert_called_once_with("test", (4, 6.5, 6), size=0.5)
+        kit.fight.dead = True
+        seen()
+        self.assertEqual(kit.scenery.flash.call_count, 1)
         self.assertEqual(kit.do_blast.call_args.args[0]["radius"], 7)
 
     def test_antonio(self):

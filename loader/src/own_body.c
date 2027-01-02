@@ -79,8 +79,8 @@ static own_body g_helds[BODIES], g_knife[BODIES];  // what he throws: in his han
 static float g_backs[BODIES][12];  // from the shield on the back, as the game has it, to where his own hangs
 static bool g_unseen[BODIES];  // "hidden" in shield.txt: there is none on his back, only the one that he throws
 // The swarm that closes around him when his Super begins: who has swarm.txt has one (docs/antonio.md). Its movement is in own_body.vert (nanite)
-enum { NANITE = 131072, SWARM_ROWS = 240 * 4, SWARM_MOST = 60000 };
-typedef struct { bool there; float number, closed, bursts, gone, wide, high, size, bright, colour[3], second[3], share; buffer mesh; uint32_t indices; } swarm;
+enum { NANITE = 131072, AIR = 262144,  SWARM_ROWS = 240 * 4, SWARM_MOST = 60000 };
+typedef struct { bool there; float number, air, closed, bursts, gone, wide, high, size, bright, colour[3], second[3], share; buffer mesh; uint32_t indices, airy; } swarm;
 static swarm g_swarms[BODIES];
 static volatile LONG g_swarm_at = -1;  // milliseconds since it began; below 0: there is none
 static int g_count;
@@ -133,9 +133,9 @@ static bool hang(const char *path, float *o) {
 static void read_swarm(const char *path, swarm *s) {
     FILE *f = fopen(path, "r");
     if (!f) return;
-    *s = (swarm){ .there = true, .number = 30000, .closed = .45f, .bursts = .88f, .gone = 1.95f, .wide = .97f, .high = 1.38f, .size = .022f, .bright = 1,
-        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .12f };
-    const struct { const char *name; float *to, least, most; int n; } known[] = { { "number", &s->number, 100, SWARM_MOST, 1 }, { "closed", &s->closed, .05f, 5, 1 }, { "bursts", &s->bursts, .1f, 10, 1 },
+    *s = (swarm){ .there = true, .number = 30000, .air = 3000, .closed = .45f, .bursts = .88f, .gone = 1.95f, .wide = .97f, .high = 1.38f, .size = .022f, .bright = 1,
+        .colour = { 1, .035f, .012f }, .second = { .42f, .06f, 1 }, .share = .2f };
+    const struct { const char *name; float *to, least, most; int n; } known[] = { { "number", &s->number, 100, SWARM_MOST, 1 }, { "air", &s->air, 0, SWARM_MOST / 4, 1 }, { "closed", &s->closed, .05f, 5, 1 }, { "bursts", &s->bursts, .1f, 10, 1 },
         { "gone", &s->gone, .2f, 12, 1 }, { "wide", &s->wide, .2f, 4, 1 }, { "high", &s->high, .2f, 4, 1 }, { "size", &s->size, .005f, .3f, 1 }, { "bright", &s->bright, 0, 5, 1 },
         { "colour", s->colour, 0, 1, 3 }, { "second", s->second, 0, 1, 3 }, { "share", &s->share, 0, 1, 1 } };
     char line[256], name[32];
@@ -297,8 +297,8 @@ static bool place(own_body *m, const header *h, const vertex *v, const uint32_t 
 static void make_swarm(swarm *s) {  // four triangles for each, long and thin; the shader puts them where they are
     static const float tip[4][3] = { { 0, 0, 1.25f }, { .5f, 0, -.6f }, { -.3f, .42f, -.6f }, { -.3f, -.42f, -.6f } };
     static const uint8_t side[4][3] = { { 0, 1, 2 }, { 0, 2, 3 }, { 0, 3, 1 }, { 1, 3, 2 } };
-    const uint32_t n = (uint32_t)s->number;
-    if (!s->there || !host_buffer(&s->mesh, (VkDeviceSize)n * 12 * sizeof(vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)) return;
+    const uint32_t n = (uint32_t)s->number, air = (uint32_t)fminf(s->air, s->number);
+    if (!s->there || !host_buffer(&s->mesh, ((VkDeviceSize)n * 12 + air * 6) * sizeof(vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)) return;
     vertex *o = (vertex *)s->mesh.at;
     for (uint32_t i = 0; i < n; i++) for (int f = 0; f < 4; f++) {
         const float *a = tip[side[f][0]], *b = tip[side[f][1]], *c = tip[side[f][2]];
@@ -306,9 +306,12 @@ static void make_swarm(swarm *s) {  // four triangles for each, long and thin; t
         const float up[3] = { x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0] }, len = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
         for (int k = 0; k < 3; k++) {
             const float *t = tip[side[f][k]];
-            *o++ = (vertex){ { t[0], t[1], t[2] }, { up[0] / len, up[1] / len, up[2] / len }, { (float)i, 0 }, { 0 }, { 255 }, NANITE };
+            *o++ = (vertex){ { t[0], t[1], t[2] }, { up[0] / len, up[1] / len, up[2] / len }, { (float)i, (float)k }, { 0 }, { 255 }, NANITE };
         }
     }
+    static const float corner[6][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, -1 }, { 1, 1 }, { -1, 1 } };
+    for (uint32_t i = 0; i < air; i++) for (int k = 0; k < 6; k++) *o++ = (vertex){ { corner[k][0], corner[k][1], 0 }, { 0, 0, 1 }, { (float)i, 0 }, { 0 }, { 255 }, AIR };
+    s->airy = air * 6;
     s->indices = n * 12;
 }
 // A local, sampled clip and a separate rigid mesh for the right hand. Neither is required to load a body.
@@ -628,6 +631,10 @@ static void draw_swarm(const own_body *m, const bound_now *b, uint32_t slot) {  
     VKF(CmdBindDescriptorSets)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &m->set, 0, NULL);
     VKF(CmdBindVertexBuffers)(b->cb, 0, 1, &s->mesh.b, &zero);
     VKF(CmdDraw)(b->cb, s->indices, 1, 0, next);
+    if (s->airy && b->l.over) {
+        VKF(CmdBindPipeline)(b->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.over);
+        VKF(CmdDraw)(b->cb, s->airy, 1, s->indices, next);
+    }
     put_back(b->cb, b);
     vertices_back(b->cb, b, 1);
 }

@@ -94,13 +94,19 @@ slices of the hand with those of the Osiris body: 10 degrees in every movement, 
 When his Super begins a swarm of nanites comes in rings from the ground, closes around him, draws together and bursts. He changes from `body.osm` to
 `super.osm` while it is closed, where nobody sees it. All of it is Ours: nobody has seen what was meant for him.
 
-- It is there for who has `swarm.txt` beside his body. Each line is a name and its numbers, and what is left out is as here: `number 30000` (at most 60000),
+- It is there for who has `swarm.txt` beside his body. Each line is a name and its numbers, and what is left out is as here: `number 30000` (at most 60000), `air 3000`,
   `closed 0.45`, `bursts 0.88`, `gone 1.95` (seconds since the Super began), `wide 0.97`, `high 1.38` (half of it, metres), `size 0.022`, `bright 1`,
-  `colour 1 0.035 0.012`, `second 0.42 0.06 1` and `share 0.12` (how many have the second colour).
+  `colour 1 0.035 0.012`, `second 0.42 0.06 1` and `share 0.2` (how many have the second colour).
 - Each nanite is four triangles. Nothing of it is in a file: the shader of the body (`nanite` in `own_body.vert` and `own_body.frag`) works out where each one is
   from its number and the time. Some weave twelve strands that cross, some are dark plates behind them so that one does not see through, the rest fly around.
 - Its middle is between his back and his knees. Around his back alone the knees came through: while he is curled up all of him is 0.8 m to one side of it.
   It bursts when he stretches, or his feet would come out.
+- A nanite is a thin splinter of black metal that burns towards its point. All of one bright colour, as they were at first, they looked like plastic.
+  A plate that is no metal, or a bright one, gets the lilac of the light in the Void effect.
+- `air` of them leave something soft in the air: a glow around the hot ones, smoke of the second colour around the plates.
+- The Void around it is the game's own, from Gwynn's Super: `e103s1_in` at the press, `e103s1_out` half a second later, which is when it bursts to the eye. They are
+  `rules` of his `super` in `character.json` (`look` with `after`, `rise` and `size`, docs/new-characters.md). Others that were looked at and are bigger than he is:
+  `e102a1_boom` and `e102s1_mf` (black holes), `e30982`.
 - What is near the camera is small, and gone at 0.25 m: in the game it is some 2 m behind him, and what the burst threw at it filled the picture.
 - They have the light of the game like his body, throw no shadow, and only the player himself sees them: not on bots or other players, and not in first person.
 

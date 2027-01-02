@@ -126,6 +126,7 @@ Without the game: `tools/test_clips.py`, `tools/test_roaming.py` and `loader/tes
 | `ricochet` | `damage` | `bounces`, `radius`, `speed` (metres a second), `overshield` and its `seconds`: from who was hit on to the nearest one not hit yet, once for each use. `look` is what flies |
 
   Every rule can have `near` (metres: only if an enemy is so near him), `at` (`self`, `target`, `ahead`), `look` (an effect of the game, a row of BaseModel) and `again` (seconds until it works again).
+  A `look` can have `after` (seconds until it is seen; one at `self` is where he is by then), `rise` (metres over the spot) and `size`. They do nothing for `field`, `bubble`, `throw` and `thread`.
   Damage and health are those of the first level and grow with the ability.
 
 `kit` can have a `passive` as well, `{"rules": [...]}`: there `when` is `shot` (a hit with a weapon), `kill` (somebody falls to a weapon) or `weak` (to a hit of a

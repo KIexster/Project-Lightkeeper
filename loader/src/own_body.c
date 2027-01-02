@@ -896,9 +896,9 @@ static _Thread_local struct { VkCommandBuffer cb; LONG frame; uint32_t slot[3]; 
 // The claw of his blow (blows in own_body.vert). The rows of the bones are of no use to it, so they have where his hand and the point of the claw were, the last
 // of them first: as the clip has it at those times, moved to where his hand is now. So it is as round with few pictures a second as with many
 enum { BLOW = 2, PAST = 24, FOREARM = 21, RIGHT_ARM = 25 };
-#define PAST_SECONDS .15
+#define PAST_SECONDS .11
 #define CLAW 1.3f  // metres from his hand to its point
-static const float g_blow_lands[5] = { .23f, .25f, .42f, .25f, .25f };  // seconds: when the arm is out, in the clips that docs/antonio.md is about; as "hits" in character.json
+static const float g_blow_lands[5] = { .34f, .33f, .34f, .33f, .33f };  // seconds: when the arm is out, in the clips that docs/antonio.md is about; as "hits" in character.json
 static bool blow_waits(const own_body *m, const swarm *s, uint32_t slot) {
     double since, length;
     const int which = s->blow_indices ? own_clip_blow(m->role, &since, &length) : 0;

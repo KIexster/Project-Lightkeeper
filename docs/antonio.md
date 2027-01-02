@@ -179,20 +179,24 @@ docs/new-characters.md).
 
 | | Lands after | Damage (first level) | Reach | |
 |---|---|---|---|---|
-| 1 | 0.23 s | 1500 | 5 m, 90 degrees | ahead, past his right shoulder |
-| 2 | 0.25 s | 1500 | 5 m, 160 degrees | across, from left to right |
-| 3 | 0.42 s | 3200 | 6 m, 220 degrees | from above, with a burst of the game's on the ground |
+| 1 | 0.34 s | 1500 | 5 m, 90 degrees | a leap and a slash from right to left |
+| 2 | 0.33 s | 1500 | 5 m, 160 degrees | back again, from left to right and down |
+| 3 | 0.34 s | 3200 | 6 m, 220 degrees | a turn and a slash from above, with a burst of the game's on the ground |
 
-- The clips are made by numbers and not recorded: key poses of the hips, the back and both hands, a smooth way between them, and arms that reach for it. They are not in the repository.
+- **The movement is the game's own**: the three light blows of a sword. The first try had key poses made by numbers, and Romeo found it crude and unnatural. So a test build wrote down the bones
+  of the game's body in every picture while he struck with a sword, without enemies (with them each blow stops for a moment when it hits). From that came the clips, at 60 pictures
+  a second, 0.16 m higher because he floats, and with the hand half open. Each blow was recorded as the last one of its combo, so it has its own end, and the next one begins in the pose where the
+  one before it has come to after its `next`. Clips and recordings are game data and not in the repository.
+- A blow has all of him, legs too, also while he moves (`own_clip_pose`): he floats, so nothing slides.
 - **The claw**: nanites leave his arm and are five talons on his hand, 1.3 metres long when the arm is out; 0.1 seconds after the blow they fly apart. `blow` in `swarm.txt` is how many
   nanites each third of it has (1100; 0: no claw). In the talons, and as a sheet behind them, the Void of the game's own pictures (`void.pic`).
 - What it leaves in the air needs to know where the hand was. The pictures a second are too few for that in a blow of a tenth of a second, so `blow_waits` in `own_body.c` asks the clip
-  for the last 0.15 seconds (`own_clip_blow_arm`) and moves that to where the hand is now. It has the actor's rows of the bones for it, which the claw does not need.
+  for the last 0.11 seconds (`own_clip_blow_arm`) and moves that to where the hand is now. It has the actor's rows of the bones for it, which the claw does not need.
 - `g_blow_lands` there has the seconds of `hits` a second time: who changes them in `character.json` has to change them there as well.
 
-Seen in the game on 2027-01-02, standing, with three Fallen 4 m ahead: each of six blows hit all three (18585, 18585 and 39648 with the numbers of a grown Super), they go over into each
-other, a held button still gives the blast, and the Super ended as ever. The straight one went through the middle first, where his own back hid it from the camera: now it goes past his right
-shoulder. The burst of the game's (`e103s1_out`) is seen a third of a second after it is asked for, hence its `lead`. Not tried: walking, in the air, bosses, other players, a slow GPU.
+Seen in the game on 2027-01-02, standing, with three Fallen 4 m ahead: each of seven blows hit all three (18585, 18585 and 39648 with the numbers of a grown Super), they go over into each
+other, and a held button still gives the blast. What the claw leaves behind it is there only for some 0.2 seconds around the blow, mostly at its points: when it was longer it hid him.
+The burst of the game's (`e103s1_out`) is seen a third of a second after it is asked for, hence its `lead`. Not tried: walking, in the air, bosses, other players, a slow GPU.
 
 ## The camera in his Super
 

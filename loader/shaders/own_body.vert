@@ -341,8 +341,8 @@ void blows(int a) {
     float t = rows[a + 240].x, age = rows[a + 241].x, lands = rows[a + 241].y, bright = rows[a + 241].w, id = uv.x, key = id + 1733. * float(part) + 91001.;
     float h = chance(key + 1.), g = chance(key + 9001.), d = chance(key + 17003.), e = chance(key + 26007.);
     vec3 eye = rows[a + 7].xyz, hand = rows[a + 246].xyz, z = rows[a + 247].xyz, x = normalize(rows[a + 248].xyz - z * dot(rows[a + 248].xyz, z) + 1e-5), y = cross(z, x);
-    float grows = smoothstep(0., .75 * lands, age), out_ = smoothstep(lands - .11, lands, age), gone = smoothstep(lands + .10, lands + .42, age), fire = exp(-9. * abs(age - lands));
-    float long_ = rows[a + 242].w * (.35 + .65 * out_) * grows * (which == 3 ? 1.15 : 1.), wide = (which == 1 ? .11 : which == 2 ? .17 : .15) * (.5 + .5 * out_);
+    float grows = smoothstep(0., .75 * lands, age), out_ = smoothstep(lands - .12, lands - .03, age), gone = smoothstep(lands + .10, lands + .42, age), fire = exp(-9. * abs(age - lands));
+    float long_ = rows[a + 242].w * (.22 + .78 * out_) * grows * (which == 3 ? 1.15 : 1.), wide = (which == 1 ? .11 : which == 2 ? .17 : .15) * (.5 + .5 * out_);
     gl_Position = vec4(0, 0, -1, 1);  // not there
     o_uv = vec2(0); o_normal = vec3(0, 0, 1); o_eye = vec3(0);
     if ((picture & 262144u) == 0u) {
@@ -388,7 +388,7 @@ void blows(int a) {
             float j = mod(id, 5.) - 2.;
             p = talon(hand, z, x, y, j, s, wide, long_); along = normalize(p - talon(hand, z, x, y, j, s + .02, wide, long_) + 1e-6);
             sheet = step(4.5, id);
-            there = smoothstep(.2, .7, grows) * (1. - gone) * smoothstep(0., .08, s) * smoothstep(0., .15, 1. - s); warm = .7 + .9 * fire;
+            there = smoothstep(.2, .7, grows) * (.25 + .75 * out_) * (1. - gone) * smoothstep(0., .08, s) * smoothstep(0., .15, 1. - s); warm = .7 + .9 * fire;
             vec3 look_ = eye - p;
             vec3 w = p + normalize(cross(along, look_) + 1e-6) * across * (sheet > .5 ? .055 : .018) * (1. - .8 * s);
             far_ = length(look_);
@@ -400,8 +400,8 @@ void blows(int a) {
             was(a, s, from, way); was(a, s + .02, next, then_);
             float band = (id + .5 + .5 * (part == 2 ? -across : across)) / 12., reach_ = .15 + (long_ + .1) * band;
             vec3 w = from + way * reach_;
-            float fast = length(next + then_ * reach_ - w) / (.02 * .15);  // metres a second
-            there = pow(1. - s, 1.4) * smoothstep(0., .03, s) * smoothstep(5., 16., fast) * smoothstep(lands - .2, lands - .1, age) * (1. - smoothstep(lands + .05, lands + .25, age)) * (.25 + .75 * band) * smoothstep(.1, .6, grows);
+            float fast = length(next + then_ * reach_ - w) / (.02 * .11);  // metres a second
+            there = pow(1. - s, 1.8) * smoothstep(0., .03, s) * smoothstep(12., 30., fast) * smoothstep(lands - .09, lands - .04, age) * (1. - smoothstep(lands + .06, lands + .16, age)) * (.06 + .94 * band * band * band) * (1. - smoothstep(.96, 1., band));
             warm = .35 + .8 * band * (1. - s) + .5 * fire; sheet = 1.;
             vec3 look_ = eye - w;
             far_ = length(look_);
@@ -421,7 +421,7 @@ void blows(int a) {
     if (core) { p = hand + z * (.1 + .25 * id * long_); there = grows * (1. - gone) * (.6 + .8 * fire); size = .22 + .12 * fire; }
     else {
         p = from + way * (.1 + (long_ + .1) * (part == 0 ? g : .35 + .65 * g)) + (vec3(h, e, d) - .5) * (.12 + .25 * s) + vec3(0, .2 * s, 0) + z * gone * .7 * g;
-        there = sin(3.14159265 * s) * grows * (1. - smoothstep(lands + .15, lands + .45, age)); size = .07 + .12 * e + .08 * out_;
+        there = sin(3.14159265 * s) * grows * (.15 + .5 * out_) * (1. - smoothstep(lands + .08, lands + .28, age)); size = .07 + .12 * e + .08 * out_;
     }
     vec3 f = normalize(eye - p), r = normalize(cross(vec3(0, 1, 0), f)), top = cross(f, r);
     float turned = 6.2831853 * g + (e - .5) * 3. * t;

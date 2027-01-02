@@ -249,7 +249,7 @@ bool own_clip_pose(const char *role, float (*bones)[12], const float *world) {
         did = g_hold.frames && (g_move[AHEAD].frames ? floats(since, until, &to, bones) : hold(&g_hold, since, until, &to, bones));
         float pelvis[12];  // what is laid over the stance stands on the legs that he has by now
         memcpy(pelvis, did && g_move[AHEAD].frames ? bones[PELVIS] : theirs[PELVIS], sizeof pelvis);
-        const aim on = { .pelvis = pelvis, .up = to.up, .moves = to.moves };
+        const aim on = { .pelvis = pelvis, .up = to.up, .moves = is_blow(g_name) ? 0 : to.moves };  // a blow is with all of him, legs too: he floats, so nothing slides over the ground
         const double ended = g_ended > 0 ? g_ended - g_began : -1;
         if (g_clip.frames && g_gathers) did = gathers(&g_clip, t - g_began, ended, &on, bones) || did;
         else {
